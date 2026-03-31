@@ -2,7 +2,7 @@ package com.ticketwar.backend.global.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
-import com.ticketwar.backend.global.response.ApiResponse;
+import com.ticketwar.backend.global.exception.ProblemDetails;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -15,7 +15,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 @Component
-public class ApiResponseAccessDeniedHandler implements AccessDeniedHandler {
+public class ProblemDetailAccessDeniedHandler implements AccessDeniedHandler {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -32,7 +32,7 @@ public class ApiResponseAccessDeniedHandler implements AccessDeniedHandler {
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         objectMapper.writeValue(
                 response.getWriter(),
-                ApiResponse.error(errorCode.getCode(), errorCode.getMessage())
+                ProblemDetails.of(errorCode, request.getRequestURI())
         );
     }
 }

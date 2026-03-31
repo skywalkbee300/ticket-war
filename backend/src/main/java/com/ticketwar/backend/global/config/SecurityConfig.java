@@ -1,7 +1,7 @@
 package com.ticketwar.backend.global.config;
 
-import com.ticketwar.backend.global.security.ApiResponseAccessDeniedHandler;
-import com.ticketwar.backend.global.security.ApiResponseAuthenticationEntryPoint;
+import com.ticketwar.backend.global.security.ProblemDetailAccessDeniedHandler;
+import com.ticketwar.backend.global.security.ProblemDetailAuthenticationEntryPoint;
 import com.ticketwar.backend.global.security.jwt.JwtAuthenticationFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,13 +16,13 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @Configuration
 public class SecurityConfig {
 
-    private final ApiResponseAuthenticationEntryPoint authenticationEntryPoint;
-    private final ApiResponseAccessDeniedHandler accessDeniedHandler;
+    private final ProblemDetailAuthenticationEntryPoint authenticationEntryPoint;
+    private final ProblemDetailAccessDeniedHandler accessDeniedHandler;
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
     public SecurityConfig(
-            ApiResponseAuthenticationEntryPoint authenticationEntryPoint,
-            ApiResponseAccessDeniedHandler accessDeniedHandler,
+            ProblemDetailAuthenticationEntryPoint authenticationEntryPoint,
+            ProblemDetailAccessDeniedHandler accessDeniedHandler,
             JwtAuthenticationFilter jwtAuthenticationFilter
     ) {
         this.authenticationEntryPoint = authenticationEntryPoint;

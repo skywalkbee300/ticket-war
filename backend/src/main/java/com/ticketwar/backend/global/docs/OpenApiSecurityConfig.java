@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @OpenAPIDefinition(
         info = @Info(
-                title = "티켓 워 API",
+                title = "Ticket War API",
                 version = "v1",
                 description = "실시간 야구장 좌석 예매 백엔드 API 문서"
         )

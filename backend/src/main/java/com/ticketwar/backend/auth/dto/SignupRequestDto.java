@@ -7,12 +7,12 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record SignupRequestDto(
-        @Schema(example = "user1@test.com")
+        @Schema(description = "사용자 이메일 주소", example = "user1@test.com")
         @NotBlank(message = "이메일은 필수입니다.")
         @Email(message = "이메일 형식이 올바르지 않습니다.")
         String email,
 
-        @Schema(example = "Passw0rd!")
+        @Schema(description = "로그인에 사용할 비밀번호", example = "Passw0rd!")
         @NotBlank(message = "비밀번호는 필수입니다.")
         @Size(min = 4, max = 100, message = "비밀번호는 4자 이상 100자 이하이어야 합니다.")
         @Pattern(
