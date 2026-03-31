@@ -18,7 +18,10 @@ import java.lang.annotation.Target;
                 description = "잘못된 요청",
                 content = @Content(
                         schema = @Schema(implementation = com.ticketwar.backend.global.response.ApiResponse.class),
-                        examples = @ExampleObject(name = "BAD_REQUEST", value = SwaggerExampleValues.BAD_REQUEST)
+                        examples = {
+                                @ExampleObject(name = "BAD_REQUEST", value = SwaggerExampleValues.BAD_REQUEST),
+                                @ExampleObject(name = "VALIDATION_FAILED", value = SwaggerExampleValues.VALIDATION_FAILED)
+                        }
                 )
         ),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(
@@ -43,6 +46,14 @@ import java.lang.annotation.Target;
                 content = @Content(
                         schema = @Schema(implementation = com.ticketwar.backend.global.response.ApiResponse.class),
                         examples = @ExampleObject(name = "NOT_FOUND", value = SwaggerExampleValues.NOT_FOUND)
+                )
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                responseCode = "409",
+                description = "충돌",
+                content = @Content(
+                        schema = @Schema(implementation = com.ticketwar.backend.global.response.ApiResponse.class),
+                        examples = @ExampleObject(name = "DUPLICATE_EMAIL", value = SwaggerExampleValues.DUPLICATE_EMAIL)
                 )
         ),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(
