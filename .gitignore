@@ -1,0 +1,35 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Env files
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Java / Gradle (backend)
+backend/.gradle/
+backend/build/
+backend/out/
+
+# Node / React (frontend)
+frontend/node_modules/
+frontend/build/
+frontend/dist/
+frontend/.cache/
+
+# Coverage / Reports
+coverage/
+*.lcov
+
+# Docker local override
+docker-compose.override.yml

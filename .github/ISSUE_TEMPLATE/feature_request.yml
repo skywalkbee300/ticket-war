@@ -1,0 +1,42 @@
+name: "기능 요청"
+description: "새 기능 요구사항과 완료 조건을 정의합니다."
+title: "feat: "
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 목표
+      description: 이 기능으로 해결하려는 문제를 작성해주세요.
+      placeholder: "예) 결제 성공 콜백 중복 수신 시 멱등 처리 보장"
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 작업 범위
+      description: 이번 이슈에서 구현할 항목만 작성해주세요.
+      placeholder: |
+        - payment idempotency_key 검증
+        - 중복 성공 콜백 무시
+        - 테스트 코드 추가
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: 제외 범위
+      description: 이번 이슈에서 하지 않을 내용을 작성해주세요.
+      placeholder: "예) 실제 PG 연동은 제외 (Mock만)"
+  - type: textarea
+    id: done
+    attributes:
+      label: 완료 조건(DoD)
+      description: 완료 여부를 판단할 체크리스트를 작성해주세요.
+      placeholder: |
+        - [ ] API 동작 확인
+        - [ ] 단위/통합 테스트 통과
+        - [ ] 문서 업데이트
+    validations:
+      required: true

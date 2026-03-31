@@ -1,0 +1,44 @@
+name: "버그 리포트"
+description: "버그를 제보하고 재현/수정 범위를 정리합니다."
+title: "fix: "
+labels:
+  - bug
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: 요약
+      description: 어떤 문제가 발생했는지 간단히 작성해주세요.
+      placeholder: "예) Hold 만료 후에도 좌석이 HELD 상태로 남아있음"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 재현 방법
+      description: 재현 가능한 순서대로 작성해주세요.
+      placeholder: |
+        1. 경기 A의 좌석 B 선택
+        2. Hold 후 5분 대기
+        3. 좌석 상태 조회
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대 결과
+      placeholder: "예) 만료 후 AVAILABLE 상태로 복원되어야 함"
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 실제 결과
+      placeholder: "예) HELD 상태가 유지됨"
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 수정 범위(예상)
+      placeholder: "예) reservation 만료 배치, seat 상태 복원 로직"
