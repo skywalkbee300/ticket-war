@@ -26,6 +26,7 @@ lerna-debug.log*
 
 # Java / Gradle (backend)
 backend/.gradle/
+backend/.gradle-home/
 backend/build/
 backend/out/
 backend/.classpath

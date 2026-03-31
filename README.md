@@ -44,15 +44,31 @@ docker compose down -v
 - 사용자: `ticket_user`
 - 비밀번호: `ticket_pass`
 
-Spring 설정 예시:
+## 백엔드 실행 프로필
 
-```properties
-spring.datasource.url=jdbc:postgresql://localhost:5432/ticket_war
-spring.datasource.username=ticket_user
-spring.datasource.password=ticket_pass
-spring.datasource.driver-class-name=org.postgresql.Driver
+설정 파일:
+- 공통: `backend/src/main/resources/application.yml`
+- 로컬: `backend/src/main/resources/application-local.yml`
+- 운영: `backend/src/main/resources/application-prod.yml`
+
+### local 프로필 실행
+
+```bash
+cd backend
+.\gradlew.bat bootRun --args="--spring.profiles.active=local"
 ```
 
-스키마 버전 파일:
+### prod 프로필 실행
+
+```bash
+cd backend
+$env:DB_URL="jdbc:postgresql://<HOST>:5432/<DB>"
+$env:DB_USERNAME="<USER>"
+$env:DB_PASSWORD="<PASSWORD>"
+.\gradlew.bat bootRun --args="--spring.profiles.active=prod"
+```
+
+## 스키마 버전 파일
 
 - `db/migration/V1__init.sql`
+- `backend/src/main/resources/db/migration/V1__init.sql`
