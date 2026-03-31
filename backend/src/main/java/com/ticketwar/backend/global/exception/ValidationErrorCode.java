@@ -26,18 +26,16 @@ public enum ValidationErrorCode implements ErrorCode {
         }
 
         String validationType = fieldError.getCode();
-        String field = fieldError.getField();
-
         if ("NotBlank".equals(validationType)) {
             return REQUIRED_FIELD;
         }
-        if ("Email".equals(validationType) && "email".equals(field)) {
+        if ("ValidEmail".equals(validationType) || "Email".equals(validationType)) {
             return INVALID_EMAIL_FORMAT;
         }
-        if ("Size".equals(validationType) && "password".equals(field)) {
+        if ("PasswordLength".equals(validationType) || "Size".equals(validationType)) {
             return PASSWORD_LENGTH;
         }
-        if ("Pattern".equals(validationType) && "password".equals(field)) {
+        if ("PasswordCharset".equals(validationType) || "Pattern".equals(validationType)) {
             return PASSWORD_CHARSET;
         }
 
