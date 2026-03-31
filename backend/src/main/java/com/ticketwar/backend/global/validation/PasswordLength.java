@@ -15,10 +15,10 @@ import java.lang.annotation.Target;
 @Target({ElementType.FIELD, ElementType.PARAMETER})
 @Retention(RetentionPolicy.RUNTIME)
 @Constraint(validatedBy = {})
-@Size(min = 4, max = 100)
+@Size(min = 8, max = 100)
 @ReportAsSingleViolation
 public @interface PasswordLength {
-    String message() default "비밀번호는 4자 이상 100자 이하이어야 합니다.";
+    String message() default "비밀번호는 8자 이상 100자 이하이어야 합니다.";
 
     Class<?>[] groups() default {};
 
