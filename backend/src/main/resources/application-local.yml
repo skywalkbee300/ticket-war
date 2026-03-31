@@ -8,3 +8,7 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+
+jwt:
+  secret: ${JWT_SECRET:change-this-to-at-least-32-bytes-secret-key}
+  access-token-expiration-seconds: ${JWT_ACCESS_TOKEN_EXPIRATION_SECONDS:3600}

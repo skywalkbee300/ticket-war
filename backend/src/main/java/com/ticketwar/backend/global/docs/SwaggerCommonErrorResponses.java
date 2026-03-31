@@ -18,10 +18,7 @@ import java.lang.annotation.Target;
                 description = "잘못된 요청",
                 content = @Content(
                         schema = @Schema(implementation = com.ticketwar.backend.global.response.ApiResponse.class),
-                        examples = @ExampleObject(
-                                name = "BAD_REQUEST",
-                                value = "{\"success\":false,\"code\":\"COMMON_400_1\",\"message\":\"잘못된 요청입니다.\",\"data\":null}"
-                        )
+                        examples = @ExampleObject(name = "BAD_REQUEST", value = SwaggerExampleValues.BAD_REQUEST)
                 )
         ),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(
@@ -29,10 +26,7 @@ import java.lang.annotation.Target;
                 description = "인증 필요",
                 content = @Content(
                         schema = @Schema(implementation = com.ticketwar.backend.global.response.ApiResponse.class),
-                        examples = @ExampleObject(
-                                name = "UNAUTHORIZED",
-                                value = "{\"success\":false,\"code\":\"COMMON_401_1\",\"message\":\"인증이 필요합니다.\",\"data\":null}"
-                        )
+                        examples = @ExampleObject(name = "UNAUTHORIZED", value = SwaggerExampleValues.UNAUTHORIZED)
                 )
         ),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(
@@ -40,10 +34,7 @@ import java.lang.annotation.Target;
                 description = "권한 없음",
                 content = @Content(
                         schema = @Schema(implementation = com.ticketwar.backend.global.response.ApiResponse.class),
-                        examples = @ExampleObject(
-                                name = "FORBIDDEN",
-                                value = "{\"success\":false,\"code\":\"COMMON_403_1\",\"message\":\"접근 권한이 없습니다.\",\"data\":null}"
-                        )
+                        examples = @ExampleObject(name = "FORBIDDEN", value = SwaggerExampleValues.FORBIDDEN)
                 )
         ),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(
@@ -51,10 +42,7 @@ import java.lang.annotation.Target;
                 description = "대상 없음",
                 content = @Content(
                         schema = @Schema(implementation = com.ticketwar.backend.global.response.ApiResponse.class),
-                        examples = @ExampleObject(
-                                name = "NOT_FOUND",
-                                value = "{\"success\":false,\"code\":\"COMMON_404_1\",\"message\":\"요청한 대상을 찾을 수 없습니다.\",\"data\":null}"
-                        )
+                        examples = @ExampleObject(name = "NOT_FOUND", value = SwaggerExampleValues.NOT_FOUND)
                 )
         ),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(
@@ -64,7 +52,7 @@ import java.lang.annotation.Target;
                         schema = @Schema(implementation = com.ticketwar.backend.global.response.ApiResponse.class),
                         examples = @ExampleObject(
                                 name = "INTERNAL_SERVER_ERROR",
-                                value = "{\"success\":false,\"code\":\"COMMON_500_1\",\"message\":\"서버 내부 오류가 발생했습니다.\",\"data\":null}"
+                                value = SwaggerExampleValues.INTERNAL_SERVER_ERROR
                         )
                 )
         )

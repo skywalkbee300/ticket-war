@@ -1,6 +1,7 @@
 package com.ticketwar.backend.global.controller;
 
 import com.ticketwar.backend.global.docs.SwaggerCommonErrorResponses;
+import com.ticketwar.backend.global.docs.SwaggerExampleValues;
 import com.ticketwar.backend.global.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -25,9 +26,7 @@ public class HealthController {
                     description = "정상 응답",
                     content = @Content(
                             schema = @Schema(implementation = com.ticketwar.backend.global.response.ApiResponse.class),
-                            examples = @ExampleObject(
-                                    value = "{\"success\":true,\"code\":\"SUCCESS\",\"message\":\"요청이 정상 처리되었습니다.\",\"data\":{\"status\":\"UP\"}}"
-                            )
+                            examples = @ExampleObject(value = SwaggerExampleValues.HEALTH_SUCCESS)
                     )
             )
     })

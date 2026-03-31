@@ -70,5 +70,4 @@ $env:DB_PASSWORD="<PASSWORD>"
 
 ## 스키마 버전 파일
 
-- `db/migration/V1__init.sql`
-- `backend/src/main/resources/db/migration/V1__init.sql`
+- 마이그레이션 위치: `backend/src/main/resources/db/migration`
