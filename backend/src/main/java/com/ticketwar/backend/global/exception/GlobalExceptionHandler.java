@@ -1,11 +1,11 @@
 package com.ticketwar.backend.global.exception;
 
 import com.ticketwar.backend.auth.exception.AuthErrorCode;
-import com.ticketwar.backend.global.response.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
@@ -15,12 +15,17 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final int MAX_VALIDATION_ERRORS = 5;
 
     @ExceptionHandler(BusinessException.class)
-    public ResponseEntity<ApiResponse<Void>> handleBusinessException(
+    public ResponseEntity<ProblemDetail> handleBusinessException(
             BusinessException exception,
             HttpServletRequest request
     ) {
@@ -29,32 +34,42 @@ public class GlobalExceptionHandler {
                 request.getMethod(), request.getRequestURI(), errorCode.getCode(), exception.getMessage());
         return ResponseEntity
                 .status(errorCode.getHttpStatus())
-                .body(ApiResponse.error(errorCode.getCode(), exception.getMessage()));
+                .body(ProblemDetails.of(errorCode, request.getRequestURI(), exception.getMessage()));
     }
 
     @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})
-    public ResponseEntity<ApiResponse<Void>> handleValidationException(
+    public ResponseEntity<ProblemDetail> handleValidationException(
             Exception exception,
             HttpServletRequest request
     ) {
         BindingResult bindingResult = exception instanceof MethodArgumentNotValidException methodArgumentNotValidException
                 ? methodArgumentNotValidException.getBindingResult()
                 : ((BindException) exception).getBindingResult();
-        FieldError firstFieldError = bindingResult.getFieldErrors().stream().findFirst().orElse(null);
-        ValidationErrorCode errorCode = ValidationErrorCode.from(firstFieldError);
-        String message = firstFieldError != null && firstFieldError.getDefaultMessage() != null
-                ? firstFieldError.getDefaultMessage()
-                : errorCode.getMessage();
+        List<FieldError> fieldErrors = bindingResult.getFieldErrors();
+        ValidationErrorCode errorCode = ValidationErrorCode.INVALID_INPUT;
+        String message = "요청 값 검증에 실패했습니다.";
         log.warn("Validation exception: method={}, uri={}, code={}, message={}",
                 request.getMethod(), request.getRequestURI(), errorCode.getCode(), message);
 
+        List<Map<String, String>> errors = fieldErrors.stream()
+                .limit(MAX_VALIDATION_ERRORS)
+                .map(this::toValidationErrorItem)
+                .toList();
+
+        ProblemDetail problemDetail = ProblemDetails.of(errorCode, request.getRequestURI(), message);
+        problemDetail.setProperty("errors", errors);
+        problemDetail.setProperty("errorCount", fieldErrors.size());
+        if (fieldErrors.size() > MAX_VALIDATION_ERRORS) {
+            problemDetail.setProperty("truncated", true);
+        }
+
         return ResponseEntity
                 .status(errorCode.getHttpStatus())
-                .body(ApiResponse.error(errorCode.getCode(), message));
+                .body(problemDetail);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ApiResponse<Void>> handleInvalidRequest(
+    public ResponseEntity<ProblemDetail> handleInvalidRequest(
             HttpMessageNotReadableException exception,
             HttpServletRequest request
     ) {
@@ -63,11 +78,11 @@ public class GlobalExceptionHandler {
                 request.getMethod(), request.getRequestURI(), errorCode.getCode(), errorCode.getMessage());
         return ResponseEntity
                 .status(errorCode.getHttpStatus())
-                .body(ApiResponse.error(errorCode.getCode(), errorCode.getMessage()));
+                .body(ProblemDetails.of(errorCode, request.getRequestURI()));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolation(
+    public ResponseEntity<ProblemDetail> handleDataIntegrityViolation(
             DataIntegrityViolationException exception,
             HttpServletRequest request
     ) {
@@ -77,7 +92,7 @@ public class GlobalExceptionHandler {
                     request.getMethod(), request.getRequestURI(), errorCode.getCode(), errorCode.getMessage());
             return ResponseEntity
                     .status(errorCode.getHttpStatus())
-                    .body(ApiResponse.error(errorCode.getCode(), errorCode.getMessage()));
+                    .body(ProblemDetails.of(errorCode, request.getRequestURI()));
         }
 
         CommonErrorCode errorCode = CommonErrorCode.INTERNAL_SERVER_ERROR;
@@ -85,11 +100,11 @@ public class GlobalExceptionHandler {
                 request.getMethod(), request.getRequestURI(), errorCode.getCode(), exception.getMessage(), exception);
         return ResponseEntity
                 .status(errorCode.getHttpStatus())
-                .body(ApiResponse.error(errorCode.getCode(), errorCode.getMessage()));
+                .body(ProblemDetails.of(errorCode, request.getRequestURI()));
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponse<Void>> handleUnhandledException(
+    public ResponseEntity<ProblemDetail> handleUnhandledException(
             Exception exception,
             HttpServletRequest request
     ) {
@@ -98,7 +113,7 @@ public class GlobalExceptionHandler {
                 request.getMethod(), request.getRequestURI(), errorCode.getCode(), exception.getMessage(), exception);
         return ResponseEntity
                 .status(errorCode.getHttpStatus())
-                .body(ApiResponse.error(errorCode.getCode(), errorCode.getMessage()));
+                .body(ProblemDetails.of(errorCode, request.getRequestURI()));
     }
 
     private boolean isDuplicateEmailViolation(Throwable throwable) {
@@ -116,5 +131,17 @@ public class GlobalExceptionHandler {
             current = current.getCause();
         }
         return false;
+    }
+
+    private Map<String, String> toValidationErrorItem(FieldError fieldError) {
+        ValidationErrorCode errorCode = ValidationErrorCode.from(fieldError);
+        String message = fieldError.getDefaultMessage() != null
+                ? fieldError.getDefaultMessage()
+                : errorCode.getMessage();
+        Map<String, String> item = new LinkedHashMap<>();
+        item.put("field", fieldError.getField());
+        item.put("code", errorCode.getCode());
+        item.put("message", message);
+        return item;
     }
 }

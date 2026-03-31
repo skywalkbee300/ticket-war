@@ -2,7 +2,7 @@ package com.ticketwar.backend.global.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
-import com.ticketwar.backend.global.response.ApiResponse;
+import com.ticketwar.backend.global.exception.ProblemDetails;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.MediaType;
@@ -14,7 +14,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 @Component
-public class ApiResponseAuthenticationEntryPoint implements AuthenticationEntryPoint {
+public class ProblemDetailAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -31,7 +31,7 @@ public class ApiResponseAuthenticationEntryPoint implements AuthenticationEntryP
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         objectMapper.writeValue(
                 response.getWriter(),
-                ApiResponse.error(errorCode.getCode(), errorCode.getMessage())
+                ProblemDetails.of(errorCode, request.getRequestURI())
         );
     }
 }
