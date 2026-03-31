@@ -4,8 +4,8 @@ import com.ticketwar.backend.global.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 public enum AuthErrorCode implements ErrorCode {
-    INVALID_CREDENTIALS("AUTH_401_1", HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
-    DUPLICATE_EMAIL("AUTH_409_1", HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다.");
+    INVALID_CREDENTIALS("AUTH_INVALID_CREDENTIALS", HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
+    DUPLICATE_EMAIL("AUTH_DUPLICATE_EMAIL", HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다.");
 
     private final String code;
     private final HttpStatus httpStatus;

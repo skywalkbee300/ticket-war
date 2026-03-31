@@ -18,7 +18,10 @@ import java.lang.annotation.Target;
                 description = "잘못된 요청",
                 content = @Content(
                         schema = @Schema(implementation = com.ticketwar.backend.global.response.ApiResponse.class),
-                        examples = @ExampleObject(name = "BAD_REQUEST", value = SwaggerExampleValues.BAD_REQUEST)
+                        examples = {
+                                @ExampleObject(name = "BAD_REQUEST", value = SwaggerExampleValues.BAD_REQUEST),
+                                @ExampleObject(name = "VALIDATION_FAILED", value = SwaggerExampleValues.VALIDATION_FAILED)
+                        }
                 )
         ),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(
