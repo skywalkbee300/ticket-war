@@ -7,6 +7,7 @@ public enum ValidationErrorCode implements ErrorCode {
     REQUIRED_FIELD("VALIDATION_REQUIRED_FIELD", HttpStatus.BAD_REQUEST, "필수 입력값이 누락되었습니다."),
     INVALID_EMAIL_FORMAT("VALIDATION_INVALID_EMAIL_FORMAT", HttpStatus.BAD_REQUEST, "이메일 형식이 올바르지 않습니다."),
     PASSWORD_LENGTH("VALIDATION_PASSWORD_LENGTH", HttpStatus.BAD_REQUEST, "비밀번호는 4자 이상 100자 이하이어야 합니다."),
+    PASSWORD_CHARSET("VALIDATION_PASSWORD_CHARSET", HttpStatus.BAD_REQUEST, "비밀번호는 영문, 숫자, 특수문자만 사용할 수 있습니다."),
     INVALID_INPUT("VALIDATION_INVALID_INPUT", HttpStatus.BAD_REQUEST, "요청 값 검증에 실패했습니다.");
 
     private final String code;
@@ -35,6 +36,9 @@ public enum ValidationErrorCode implements ErrorCode {
         }
         if ("Size".equals(validationType) && "password".equals(field)) {
             return PASSWORD_LENGTH;
+        }
+        if ("Pattern".equals(validationType) && "password".equals(field)) {
+            return PASSWORD_CHARSET;
         }
 
         return INVALID_INPUT;
