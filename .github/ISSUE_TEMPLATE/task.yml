@@ -1,0 +1,29 @@
+name: "작업(Task)"
+description: "설정/문서/리팩토링 등의 작업 단위를 기록합니다."
+title: "chore: "
+labels:
+  - chore
+body:
+  - type: textarea
+    id: why
+    attributes:
+      label: 배경
+      description: 왜 이 작업이 필요한지 작성해주세요.
+      placeholder: "예) 초기 모노레포 품질 기준 정리가 필요함"
+    validations:
+      required: true
+  - type: textarea
+    id: todo
+    attributes:
+      label: 작업 목록
+      placeholder: |
+        - [ ] 항목 1
+        - [ ] 항목 2
+        - [ ] 항목 3
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 기대 결과
+      placeholder: "예) 누구나 동일하게 실행 가능한 개발 환경 확보"
