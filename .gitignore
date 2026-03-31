@@ -1,35 +1,72 @@
 # OS
 .DS_Store
 Thumbs.db
+Desktop.ini
 
 # Logs
 *.log
 logs/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+lerna-debug.log*
 
 # Env files
 .env
 .env.*
 !.env.example
+.envrc
 
 # IDE
 .idea/
 *.iml
 .vscode/
+*.ipr
+*.iws
 
 # Java / Gradle (backend)
 backend/.gradle/
 backend/build/
 backend/out/
+backend/.classpath
+backend/.project
+backend/.settings/
+backend/bin/
+backend/.apt_generated/
 
 # Node / React (frontend)
 frontend/node_modules/
 frontend/build/
 frontend/dist/
 frontend/.cache/
+frontend/.vite/
+frontend/.turbo/
+frontend/.eslintcache
+frontend/*.tsbuildinfo
 
 # Coverage / Reports
 coverage/
 *.lcov
+*.coverage
+backend/**/build/reports/
+backend/**/build/test-results/
+frontend/coverage/
 
 # Docker local override
 docker-compose.override.yml
+
+# Runtime / temp files
+tmp/
+temp/
+*.tmp
+*.swp
+*.swo
+
+# Archives / binaries
+*.zip
+*.tar
+*.tar.gz
+*.rar
+
+# Tool caches
+.cache/
