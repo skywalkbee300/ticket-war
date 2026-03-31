@@ -37,7 +37,7 @@ public final class AuthSwaggerExamples {
                 {
                   "field": "password",
                   "code": "VALIDATION_PASSWORD_LENGTH",
-                  "message": "비밀번호는 4자 이상 100자 이하이어야 합니다."
+                  "message": "비밀번호는 8자 이상 100자 이하이어야 합니다."
                 }
               ]
             }
