@@ -62,7 +62,7 @@ public class AuthController {
             )
     })
     @SwaggerCommonErrorResponses
-    public ApiResponse<LoginResponseDto> login(@Valid @RequestBody LoginRequestDto request) {
-        return ApiResponse.success(authService.login(request));
+    public ResponseEntity<ApiResponse<LoginResponseDto>> login(@Valid @RequestBody LoginRequestDto request) {
+        return ResponseEntity.ok(ApiResponse.success(authService.login(request)));
     }
 }
