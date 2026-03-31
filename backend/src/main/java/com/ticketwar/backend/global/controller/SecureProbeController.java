@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -36,7 +37,7 @@ public class SecureProbeController {
             )
     })
     @SwaggerCommonErrorResponses
-    public ApiResponse<Map<String, String>> secureProbe() {
-        return ApiResponse.success(Map.of("message", "authenticated"));
+    public ResponseEntity<ApiResponse<Map<String, String>>> secureProbe() {
+        return ResponseEntity.ok(ApiResponse.success(Map.of("message", "authenticated")));
     }
 }
