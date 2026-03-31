@@ -1,20 +1,27 @@
 package com.ticketwar.backend.global.config;
 
 import com.ticketwar.backend.global.security.ApiResponseAuthenticationEntryPoint;
+import com.ticketwar.backend.global.security.jwt.JwtAuthenticationFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration
 public class SecurityConfig {
 
     private final ApiResponseAuthenticationEntryPoint authenticationEntryPoint;
+    private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
-    public SecurityConfig(ApiResponseAuthenticationEntryPoint authenticationEntryPoint) {
+    public SecurityConfig(
+            ApiResponseAuthenticationEntryPoint authenticationEntryPoint,
+            JwtAuthenticationFilter jwtAuthenticationFilter
+    ) {
         this.authenticationEntryPoint = authenticationEntryPoint;
+        this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
 
     @Bean
@@ -25,11 +32,12 @@ public class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(exception -> exception.authenticationEntryPoint(authenticationEntryPoint))
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth
-                        // 개발 단계 임시 오픈: JWT/인가 로직 적용 전까지 API 접근을 허용합니다.
-                        // 인증 기능을 붙이는 시점에 /api/v1/** 허용 범위를 반드시 축소해야 합니다.
+                        // 개발 단계 오픈 경로: 인증 없이 접근 가능한 경로만 최소로 허용합니다.
                         .requestMatchers(
-                                "/api/v1/**",
+                                "/api/v1/health",
+                                "/api/v1/auth/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
                                 "/v3/api-docs/**",
