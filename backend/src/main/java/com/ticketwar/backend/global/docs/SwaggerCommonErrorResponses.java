@@ -46,6 +46,14 @@ import java.lang.annotation.Target;
                 )
         ),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                responseCode = "409",
+                description = "충돌",
+                content = @Content(
+                        schema = @Schema(implementation = com.ticketwar.backend.global.response.ApiResponse.class),
+                        examples = @ExampleObject(name = "DUPLICATE_EMAIL", value = SwaggerExampleValues.DUPLICATE_EMAIL)
+                )
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
                 responseCode = "500",
                 description = "서버 오류",
                 content = @Content(
