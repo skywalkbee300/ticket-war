@@ -1,23 +1,31 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { loginFormSchema, type LoginFormValues } from "@/features/auth/model/auth-form-schema";
 import { useAuth } from "@/features/auth/model";
 import { getApiErrorMessage } from "@/shared/api";
 import { consumeAuthFailureReason } from "@/shared/auth/session";
 import { Button, Card, FormField, Input } from "@/shared/ui";
 
-interface LoginFormState {
-  email: string;
-  password: string;
-}
-
 export function LoginPage() {
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [form, setForm] = useState<LoginFormState>({ email: "", password: "" });
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginFormSchema),
+    defaultValues: {
+      email: "",
+      password: "",
+    },
+  });
 
   useEffect(() => {
     const reason = consumeAuthFailureReason();
@@ -30,28 +38,26 @@ export function LoginPage() {
     return <Navigate to="/" replace />;
   }
 
+  const hasFieldError = Boolean(errors.email || errors.password);
   const routeNotice = (location.state as { message?: string } | null)?.message ?? null;
-  const notice = errorMessage ? null : routeNotice ?? sessionNotice;
+  const notice = useMemo(() => {
+    if (errorMessage || hasFieldError) {
+      return null;
+    }
+    return routeNotice ?? sessionNotice;
+  }, [errorMessage, hasFieldError, routeNotice, sessionNotice]);
 
-  const onChange = (key: keyof LoginFormState, value: string) => {
-    setForm((prev) => ({ ...prev, [key]: value }));
-  };
-
-  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setIsSubmitting(true);
+  const onSubmit = handleSubmit(async (values) => {
     setErrorMessage(null);
     setSessionNotice(null);
 
     try {
-      await login(form);
+      await login(values);
       navigate("/", { replace: true });
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "로그인 처리 중 오류가 발생했습니다."));
-    } finally {
-      setIsSubmitting(false);
     }
-  };
+  });
 
   return (
     <main className="app-shell flex items-center justify-center">
@@ -60,27 +66,26 @@ export function LoginPage() {
         title="로그인"
         description="이메일과 비밀번호를 입력해 로그인하세요."
       >
-        <form className="space-y-2" onSubmit={onSubmit}>
-          <FormField label="이메일" htmlFor="email">
+        <form className="space-y-2" onSubmit={onSubmit} noValidate>
+          <FormField label="이메일" htmlFor="email" error={errors.email?.message}>
             <Input
               id="email"
-              type="email"
-              value={form.email}
-              onChange={(event) => onChange("email", event.target.value)}
+              type="text"
               autoComplete="email"
               placeholder="user1@test.com"
+              hasError={Boolean(errors.email)}
+              {...register("email")}
             />
           </FormField>
 
-          <FormField label="비밀번호" htmlFor="password">
+          <FormField label="비밀번호" htmlFor="password" error={errors.password?.message}>
             <Input
               id="password"
               type="password"
-              value={form.password}
-              onChange={(event) => onChange("password", event.target.value)}
               autoComplete="current-password"
               placeholder="비밀번호를 입력하세요"
-              hasError={Boolean(errorMessage)}
+              hasError={Boolean(errors.password) || Boolean(errorMessage)}
+              {...register("password")}
             />
           </FormField>
 
