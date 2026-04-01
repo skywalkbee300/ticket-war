@@ -16,12 +16,16 @@ export class ApiError extends Error {
   readonly traceId?: string;
   readonly payload?: ProblemDetailResponse | unknown;
 
-  constructor(status: number, message: string, options?: {
-    code?: string;
-    detail?: string;
-    traceId?: string;
-    payload?: ProblemDetailResponse | unknown;
-  }) {
+  constructor(
+    status: number,
+    message: string,
+    options?: {
+      code?: string;
+      detail?: string;
+      traceId?: string;
+      payload?: ProblemDetailResponse | unknown;
+    }
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
@@ -52,4 +56,3 @@ export function toApiError(status: number, payload: unknown): ApiError {
     payload: problem,
   });
 }
-

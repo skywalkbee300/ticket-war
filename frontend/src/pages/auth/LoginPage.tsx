@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/features/auth/model";
 import { ApiError } from "@/shared/api";
@@ -27,7 +27,7 @@ export function LoginPage() {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsSubmitting(true);
     setErrorMessage(null);
@@ -72,7 +72,7 @@ export function LoginPage() {
               value={form.password}
               onChange={(event) => onChange("password", event.target.value)}
               autoComplete="current-password"
-              placeholder="비밀번호를 입력하세요."
+              placeholder="비밀번호를 입력하세요"
               hasError={Boolean(errorMessage)}
             />
           </FormField>
@@ -94,4 +94,3 @@ export function LoginPage() {
     </main>
   );
 }
-

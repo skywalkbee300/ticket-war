@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { signupApi } from "@/features/auth/api/auth-api";
 import { useAuth } from "@/features/auth/model";
@@ -25,7 +25,7 @@ export function SignupPage() {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsSubmitting(true);
     setErrorMessage(null);
@@ -70,7 +70,7 @@ export function SignupPage() {
             label="비밀번호"
             htmlFor="password"
             error={errorMessage}
-            helperText="8자 이상 100자 이하, 영문/숫자/특수문자만 사용"
+            helperText="8자 이상 100자 이하, 영문/숫자/특수문자 사용"
           >
             <Input
               id="password"
@@ -98,4 +98,3 @@ export function SignupPage() {
     </main>
   );
 }
-

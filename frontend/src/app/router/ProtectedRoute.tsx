@@ -5,7 +5,7 @@ export function ProtectedRoute() {
   const { isAuthenticated, isInitializing } = useAuth();
 
   if (isInitializing) {
-    return <div className="app-shell text-sm text-ink-700">세션 확인 중...</div>;
+    return <div className="app-shell text-sm text-ink-700">인증 상태를 확인하는 중입니다...</div>;
   }
 
   if (!isAuthenticated) {
@@ -14,4 +14,3 @@ export function ProtectedRoute() {
 
   return <Outlet />;
 }
-

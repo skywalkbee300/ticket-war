@@ -1,6 +1,6 @@
+import { getAccessToken, notifyAuthFailure, refreshAccessToken } from "../auth/session";
 import { env } from "../config/env";
 import { ApiError, toApiError } from "./errors";
-import { getAccessToken, notifyAuthFailure, refreshAccessToken } from "../auth/session";
 
 type Primitive = string | number | boolean | null;
 type Json = Primitive | Json[] | { [key: string]: Json };
@@ -36,6 +36,7 @@ async function parseResponseBody(response: Response): Promise<unknown> {
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), env.apiTimeoutMs);
+
   const accessToken = options.auth ? (options.accessToken ?? getAccessToken()) : null;
   const requestHeaders = {
     "Content-Type": "application/json",
@@ -80,9 +81,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     if (error instanceof ApiError) {
       throw error;
     }
+
     if (error instanceof DOMException && error.name === "AbortError") {
       throw new ApiError(408, "요청 시간이 초과되었습니다.");
     }
+
     throw new ApiError(0, "네트워크 오류가 발생했습니다.");
   } finally {
     window.clearTimeout(timeout);
