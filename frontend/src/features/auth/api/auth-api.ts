@@ -1,5 +1,5 @@
 import { request } from "../../../shared/api";
-import type { LoginRequest, LoginResponse } from "../model/types";
+import type { LoginRequest, LoginResponse, SignupRequest, SignupResponse } from "../model/types";
 
 export async function loginApi(payload: LoginRequest): Promise<LoginResponse> {
   return request<LoginResponse>("/api/v1/auth/login", {
@@ -14,9 +14,15 @@ export async function refreshApi(): Promise<LoginResponse> {
   });
 }
 
+export async function signupApi(payload: SignupRequest): Promise<SignupResponse> {
+  return request<SignupResponse>("/api/v1/auth/signup", {
+    method: "POST",
+    body: payload,
+  });
+}
+
 export async function logoutApi(): Promise<void> {
   await request<null>("/api/v1/auth/logout", {
     method: "POST",
   });
 }
-

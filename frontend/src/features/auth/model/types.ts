@@ -9,3 +9,13 @@ export interface LoginResponse {
   expiresIn: number;
 }
 
+export interface SignupRequest {
+  email: string;
+  password: string;
+}
+
+export interface SignupResponse {
+  userId: number;
+  email: string;
+  role: string;
+}
