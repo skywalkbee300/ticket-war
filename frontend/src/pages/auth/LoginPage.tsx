@@ -20,7 +20,7 @@ export function LoginPage() {
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
-    resolver: zodResolver(loginFormSchema),
+    resolver: zodResolver(loginFormSchema, undefined, { mode: "sync" }),
     defaultValues: {
       email: "",
       password: "",
@@ -66,7 +66,13 @@ export function LoginPage() {
         title="로그인"
         description="이메일과 비밀번호를 입력해 로그인하세요."
       >
-        <form className="space-y-2" onSubmit={onSubmit} noValidate>
+        <form
+          className="space-y-2"
+          onSubmit={(event) => {
+            onSubmit(event).catch(() => undefined);
+          }}
+          noValidate
+        >
           <FormField label="이메일" htmlFor="email" error={errors.email?.message}>
             <Input
               id="email"

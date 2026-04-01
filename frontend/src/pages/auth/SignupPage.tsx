@@ -17,7 +17,7 @@ export function SignupPage() {
     setError,
     formState: { errors, isSubmitting },
   } = useForm<SignupFormValues>({
-    resolver: zodResolver(signupFormSchema),
+    resolver: zodResolver(signupFormSchema, undefined, { mode: "sync" }),
     defaultValues: {
       email: "",
       password: "",
@@ -62,7 +62,13 @@ export function SignupPage() {
         title="회원가입"
         description="회원가입 후 로그인하면 좌석 예매를 시작할 수 있습니다."
       >
-        <form className="space-y-2" onSubmit={onSubmit} noValidate>
+        <form
+          className="space-y-2"
+          onSubmit={(event) => {
+            onSubmit(event).catch(() => undefined);
+          }}
+          noValidate
+        >
           <FormField label="이메일" htmlFor="email" error={errors.email?.message}>
             <Input
               id="email"
