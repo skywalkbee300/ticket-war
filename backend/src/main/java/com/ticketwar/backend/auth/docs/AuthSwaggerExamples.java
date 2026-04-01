@@ -69,6 +69,19 @@ public final class AuthSwaggerExamples {
             }
             """;
 
+    public static final String INVALID_REFRESH_TOKEN =
+            """
+            {
+              "type": "urn:ticketwar:error:auth-invalid-refresh-token",
+              "title": "Unauthorized",
+              "status": 401,
+              "detail": "유효하지 않은 리프레시 토큰입니다.",
+              "instance": "/api/v1/auth/refresh",
+              "code": "AUTH_INVALID_REFRESH_TOKEN",
+              "traceId": "9f8d7c6b5a4e3210"
+            }
+            """;
+
     public static final String INTERNAL_SERVER_ERROR =
             """
             {
@@ -83,6 +96,15 @@ public final class AuthSwaggerExamples {
             """;
 
     public static final String LOGIN_SUCCESS =
+            """
+            {
+              "accessToken": "<JWT>",
+              "tokenType": "Bearer",
+              "expiresIn": 3600
+            }
+            """;
+
+    public static final String REFRESH_SUCCESS =
             """
             {
               "accessToken": "<JWT>",

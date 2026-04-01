@@ -2,8 +2,10 @@ package com.ticketwar.backend.auth.docs;
 
 import com.ticketwar.backend.auth.dto.LoginRequestDto;
 import com.ticketwar.backend.auth.dto.LoginResponseDto;
+import com.ticketwar.backend.auth.dto.RefreshTokenResponseDto;
 import com.ticketwar.backend.auth.dto.SignupRequestDto;
 import com.ticketwar.backend.auth.dto.SignupResponseDto;
+import jakarta.servlet.http.HttpServletRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
@@ -102,4 +104,34 @@ public interface AuthApiDocs {
             )
     })
     ResponseEntity<LoginResponseDto> login(LoginRequestDto request);
+
+    @Operation(summary = "토큰 재발급", description = "HttpOnly 쿠키의 리프레시 토큰으로 액세스 토큰을 재발급합니다.")
+    @ApiResponses(value = {
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "재발급 성공",
+                    content = @Content(
+                            schema = @Schema(implementation = RefreshTokenResponseDto.class),
+                            examples = @ExampleObject(value = AuthSwaggerExamples.REFRESH_SUCCESS)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "유효하지 않은 리프레시 토큰",
+                    content = @Content(
+                            schema = @Schema(implementation = ProblemDetail.class),
+                            examples = @ExampleObject(name = "리프레시 토큰 오류", value = AuthSwaggerExamples.INVALID_REFRESH_TOKEN)
+                    )
+            )
+    })
+    ResponseEntity<RefreshTokenResponseDto> refresh(HttpServletRequest request);
+
+    @Operation(summary = "로그아웃", description = "리프레시 토큰을 무효화하고 쿠키를 만료시킵니다.")
+    @ApiResponses(value = {
+            @ApiResponse(
+                    responseCode = "204",
+                    description = "로그아웃 성공"
+            )
+    })
+    ResponseEntity<Void> logout(HttpServletRequest request);
 }
