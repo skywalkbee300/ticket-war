@@ -1,5 +1,5 @@
-import { Button, Card } from "../shared/ui";
-import { useAuth } from "../features/auth/model";
+import { useAuth } from "@/features/auth/model";
+import { Button, Card } from "@/shared/ui";
 
 export function HomePage() {
   const { isAuthenticated, logout } = useAuth();
@@ -25,4 +25,3 @@ export function HomePage() {
     </main>
   );
 }
-

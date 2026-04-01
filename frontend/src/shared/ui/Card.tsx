@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cn } from "../lib/cn";
+import { cn } from "@/shared/lib/cn";
 
 interface CardProps {
   title: string;
@@ -17,4 +17,3 @@ export function Card({ title, description, children, className }: CardProps) {
     </section>
   );
 }
-

@@ -1,5 +1,5 @@
-import { request } from "../../../shared/api";
-import type { LoginRequest, LoginResponse, SignupRequest, SignupResponse } from "../model/types";
+import { request } from "@/shared/api";
+import type { LoginRequest, LoginResponse, SignupRequest, SignupResponse } from "@/features/auth/model/types";
 
 export async function loginApi(payload: LoginRequest): Promise<LoginResponse> {
   return request<LoginResponse>("/api/v1/auth/login", {

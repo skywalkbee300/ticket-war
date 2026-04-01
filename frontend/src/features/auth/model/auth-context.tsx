@@ -7,8 +7,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { loginApi, logoutApi, refreshApi } from "../api/auth-api";
-import type { LoginRequest } from "./types";
+import { loginApi, logoutApi, refreshApi } from "@/features/auth/api/auth-api";
+import type { LoginRequest } from "@/features/auth/model/types";
 
 interface AuthContextValue {
   accessToken: string | null;

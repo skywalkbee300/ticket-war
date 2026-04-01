@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { ApiError } from "../../shared/api";
-import { Button, Card, FormField, Input } from "../../shared/ui";
-import { useAuth } from "../../features/auth/model";
+import { useAuth } from "@/features/auth/model";
+import { ApiError } from "@/shared/api";
+import { Button, Card, FormField, Input } from "@/shared/ui";
 
 interface LoginFormState {
   email: string;
@@ -94,4 +94,3 @@ export function LoginPage() {
     </main>
   );
 }
-

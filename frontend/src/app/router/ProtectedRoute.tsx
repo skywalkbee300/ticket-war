@@ -1,5 +1,5 @@
 import { Navigate, Outlet } from "react-router-dom";
-import { useAuth } from "../../features/auth/model";
+import { useAuth } from "@/features/auth/model";
 
 export function ProtectedRoute() {
   const { isAuthenticated, isInitializing } = useAuth();
@@ -14,4 +14,3 @@ export function ProtectedRoute() {
 
   return <Outlet />;
 }
-

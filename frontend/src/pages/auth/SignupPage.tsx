@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { ApiError } from "../../shared/api";
-import { signupApi } from "../../features/auth/api/auth-api";
-import { Button, Card, FormField, Input } from "../../shared/ui";
-import { useAuth } from "../../features/auth/model";
+import { signupApi } from "@/features/auth/api/auth-api";
+import { useAuth } from "@/features/auth/model";
+import { ApiError } from "@/shared/api";
+import { Button, Card, FormField, Input } from "@/shared/ui";
 
 interface SignupFormState {
   email: string;
@@ -98,4 +98,3 @@ export function SignupPage() {
     </main>
   );
 }
-

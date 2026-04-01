@@ -1,5 +1,5 @@
 import { forwardRef, type InputHTMLAttributes } from "react";
-import { cn } from "../lib/cn";
+import { cn } from "@/shared/lib/cn";
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   hasError?: boolean;
@@ -22,4 +22,3 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
     />
   );
 });
-
