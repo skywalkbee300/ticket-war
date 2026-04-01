@@ -19,7 +19,10 @@ function buildUrl(path: string): string {
 
 async function parseResponseBody(response: Response): Promise<unknown> {
   const contentType = response.headers.get("content-type") ?? "";
-  if (!contentType.includes("application/json")) {
+  const isJsonResponse =
+    contentType.includes("application/json") || contentType.includes("+json");
+
+  if (!isJsonResponse) {
     return null;
   }
 

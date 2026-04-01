@@ -15,6 +15,21 @@
 docker compose up -d --build
 ```
 
+필요 시 CORS 허용 Origin을 환경변수로 지정할 수 있습니다.
+
+```bash
+# PowerShell 예시
+$env:CORS_ALLOWED_ORIGINS="http://localhost:5173"
+docker compose up -d --build
+```
+
+여러 Origin 허용이 필요하면 쉼표(`,`)로 구분해 설정합니다.
+
+```bash
+$env:CORS_ALLOWED_ORIGINS="http://localhost:5173,https://your-domain.com"
+docker compose up -d --build
+```
+
 ## 2) 상태/로그 확인
 
 ```bash
@@ -55,3 +70,37 @@ docker compose down
 ```bash
 docker compose down -v
 ```
+
+## 자주 만나는 이슈
+
+### 8080 포트 충돌
+
+에러 예시:
+
+`bind: Only one usage of each socket address ...`
+
+원인:
+- 로컬에서 이미 8080 포트를 사용 중인 프로세스가 있음
+
+해결:
+- 로컬 백엔드(또는 8080 사용 프로세스) 종료 후 재실행
+- 또는 `docker-compose.yml`에서 backend 포트를 변경
+
+### Docker 데몬 미실행
+
+에러 예시:
+
+`failed to connect to the docker API ... dockerDesktopLinuxEngine`
+
+해결:
+- Docker Desktop 실행 후 다시 시도
+
+### 프론트에서 API 호출 실패(CORS)
+
+원인:
+- 백엔드 CORS 미설정
+- 허용 Origin과 실제 프론트 Origin 불일치
+
+해결:
+- 백엔드에서 `allowCredentials(true)` + 명시 Origin 설정
+- 필요 시 `CORS_ALLOWED_ORIGINS` 환경변수 재설정 후 컨테이너 재기동
