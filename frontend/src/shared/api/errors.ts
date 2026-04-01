@@ -1,3 +1,9 @@
+export interface ApiFieldError {
+  field: string;
+  code: string;
+  message: string;
+}
+
 export interface ProblemDetailResponse {
   type?: string;
   title?: string;
@@ -6,6 +12,8 @@ export interface ProblemDetailResponse {
   instance?: string;
   code?: string;
   traceId?: string;
+  errors?: ApiFieldError[];
+  errorCount?: number;
   [key: string]: unknown;
 }
 
@@ -78,9 +86,43 @@ function getStatusFallbackMessage(status: number): string {
   }
 }
 
+function extractFieldErrors(error: ApiError): ApiFieldError[] {
+  const payload = error.payload;
+  if (!payload || typeof payload !== "object") {
+    return [];
+  }
+
+  const problem = payload as ProblemDetailResponse;
+  if (!Array.isArray(problem.errors)) {
+    return [];
+  }
+
+  return problem.errors.filter((item): item is ApiFieldError => {
+    return (
+      item !== null &&
+      typeof item === "object" &&
+      typeof item.field === "string" &&
+      typeof item.code === "string" &&
+      typeof item.message === "string"
+    );
+  });
+}
+
+export function getApiFieldErrors(error: unknown): ApiFieldError[] {
+  if (!(error instanceof ApiError)) {
+    return [];
+  }
+  return extractFieldErrors(error);
+}
+
 export function getApiErrorMessage(error: unknown, fallback = "요청 처리 중 오류가 발생했습니다."): string {
   if (!(error instanceof ApiError)) {
     return fallback;
+  }
+
+  const fieldErrors = extractFieldErrors(error);
+  if (fieldErrors.length > 0) {
+    return fieldErrors[0].message;
   }
 
   if (error.detail && error.detail.trim().length > 0) {

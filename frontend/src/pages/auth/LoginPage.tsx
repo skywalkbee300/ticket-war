@@ -30,7 +30,8 @@ export function LoginPage() {
     return <Navigate to="/" replace />;
   }
 
-  const notice = (location.state as { message?: string } | null)?.message ?? sessionNotice;
+  const routeNotice = (location.state as { message?: string } | null)?.message ?? null;
+  const notice = errorMessage ? null : routeNotice ?? sessionNotice;
 
   const onChange = (key: keyof LoginFormState, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -40,6 +41,7 @@ export function LoginPage() {
     event.preventDefault();
     setIsSubmitting(true);
     setErrorMessage(null);
+    setSessionNotice(null);
 
     try {
       await login(form);

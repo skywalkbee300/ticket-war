@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { signupApi } from "@/features/auth/api/auth-api";
 import { useAuth } from "@/features/auth/model";
-import { getApiErrorMessage } from "@/shared/api";
+import { getApiErrorMessage, getApiFieldErrors } from "@/shared/api";
 import { Button, Card, FormField, Input } from "@/shared/ui";
 
 interface SignupFormState {
@@ -10,11 +10,17 @@ interface SignupFormState {
   password: string;
 }
 
+interface SignupFieldErrors {
+  email?: string;
+  password?: string;
+}
+
 export function SignupPage() {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState<SignupFormState>({ email: "", password: "" });
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<SignupFieldErrors>({});
+  const [globalErrorMessage, setGlobalErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (isAuthenticated) {
@@ -28,7 +34,8 @@ export function SignupPage() {
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsSubmitting(true);
-    setErrorMessage(null);
+    setFieldErrors({});
+    setGlobalErrorMessage(null);
 
     try {
       await signupApi(form);
@@ -37,11 +44,25 @@ export function SignupPage() {
         state: { message: "회원가입이 완료되었습니다. 로그인해 주세요." },
       });
     } catch (error) {
-      setErrorMessage(getApiErrorMessage(error, "회원가입 처리 중 오류가 발생했습니다."));
+      const apiFieldErrors = getApiFieldErrors(error);
+      if (apiFieldErrors.length > 0) {
+        const nextFieldErrors: SignupFieldErrors = {};
+        for (const item of apiFieldErrors) {
+          if (item.field === "email" || item.field === "password") {
+            nextFieldErrors[item.field] = item.message;
+          }
+        }
+        setFieldErrors(nextFieldErrors);
+        setGlobalErrorMessage(null);
+      } else {
+        setGlobalErrorMessage(getApiErrorMessage(error, "회원가입 처리 중 오류가 발생했습니다."));
+      }
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const passwordHelperText = fieldErrors.password ? undefined : "8자 이상 100자 이하, 영문/숫자/특수문자 사용";
 
   return (
     <main className="app-shell flex items-center justify-center">
@@ -51,7 +72,7 @@ export function SignupPage() {
         description="회원가입 후 로그인하면 좌석 예매를 시작할 수 있습니다."
       >
         <form className="space-y-2" onSubmit={onSubmit}>
-          <FormField label="이메일" htmlFor="email">
+          <FormField label="이메일" htmlFor="email" error={fieldErrors.email}>
             <Input
               id="email"
               type="email"
@@ -59,13 +80,15 @@ export function SignupPage() {
               onChange={(event) => onChange("email", event.target.value)}
               autoComplete="email"
               placeholder="user1@test.com"
+              hasError={Boolean(fieldErrors.email)}
             />
           </FormField>
 
           <FormField
             label="비밀번호"
             htmlFor="password"
-            helperText="8자 이상 100자 이하, 영문/숫자/특수문자 사용"
+            error={fieldErrors.password}
+            helperText={passwordHelperText}
           >
             <Input
               id="password"
@@ -74,11 +97,11 @@ export function SignupPage() {
               onChange={(event) => onChange("password", event.target.value)}
               autoComplete="new-password"
               placeholder="Passw0rd!"
-              hasError={Boolean(errorMessage)}
+              hasError={Boolean(fieldErrors.password)}
             />
           </FormField>
 
-          {errorMessage ? <p className="text-xs text-red-600">{errorMessage}</p> : null}
+          {globalErrorMessage ? <p className="text-xs text-red-600">{globalErrorMessage}</p> : null}
 
           <Button type="submit" className="mt-2 w-full" disabled={isSubmitting}>
             {isSubmitting ? "가입 중..." : "회원가입"}
