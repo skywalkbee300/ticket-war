@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController implements AuthApiDocs {
+    private static final String AUTHORIZATION_HEADER = "Authorization";
+    private static final String BEARER_PREFIX = "Bearer ";
 
     private final AuthService authService;
     private final RefreshTokenCookieManager refreshTokenCookieManager;
@@ -64,11 +66,20 @@ public class AuthController implements AuthApiDocs {
     @Override
     public ResponseEntity<Void> logout(HttpServletRequest request) {
         String refreshToken = refreshTokenCookieManager.resolveRefreshToken(request);
-        authService.logout(refreshToken);
+        String accessToken = resolveAccessToken(request);
+        authService.logout(refreshToken, accessToken);
         HttpHeaders headers = new HttpHeaders();
         refreshTokenCookieManager.expireRefreshTokenCookie(headers);
         return ResponseEntity.noContent()
                 .headers(headers)
                 .build();
+    }
+
+    private String resolveAccessToken(HttpServletRequest request) {
+        String authorizationHeader = request.getHeader(AUTHORIZATION_HEADER);
+        if (authorizationHeader == null || !authorizationHeader.startsWith(BEARER_PREFIX)) {
+            return null;
+        }
+        return authorizationHeader.substring(BEARER_PREFIX.length());
     }
 }

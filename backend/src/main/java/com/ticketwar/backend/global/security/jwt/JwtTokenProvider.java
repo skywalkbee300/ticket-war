@@ -38,11 +38,13 @@ public class JwtTokenProvider {
     public String generateAccessToken(Long userId, Role role) {
         Instant now = Instant.now();
         Instant expiresAt = now.plusSeconds(jwtProperties.getAccessTokenExpirationSeconds());
+        String jti = UUID.randomUUID().toString();
 
         return Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim(ROLE_CLAIM, role.name())
                 .claim(TOKEN_TYPE_CLAIM, ACCESS_TOKEN_TYPE)
+                .claim(JTI_CLAIM, jti)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiresAt))
                 .signWith(secretKey)
@@ -99,6 +101,13 @@ public class JwtTokenProvider {
     public String getJti(String token) {
         Claims claims = parseClaims(token);
         return claims.get(JTI_CLAIM, String.class);
+    }
+
+    public long getRemainingValiditySeconds(String token) {
+        Claims claims = parseClaims(token);
+        Date expiration = claims.getExpiration();
+        long remainingMillis = expiration.getTime() - System.currentTimeMillis();
+        return Math.max(0L, remainingMillis / 1000L);
     }
 
     private Claims parseClaims(String token) {

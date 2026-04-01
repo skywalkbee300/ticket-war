@@ -25,19 +25,22 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final JwtProperties jwtProperties;
     private final RefreshTokenStore refreshTokenStore;
+    private final AccessTokenBlacklistStore accessTokenBlacklistStore;
 
     public AuthService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             JwtTokenProvider jwtTokenProvider,
             JwtProperties jwtProperties,
-            RefreshTokenStore refreshTokenStore
+            RefreshTokenStore refreshTokenStore,
+            AccessTokenBlacklistStore accessTokenBlacklistStore
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
         this.jwtProperties = jwtProperties;
         this.refreshTokenStore = refreshTokenStore;
+        this.accessTokenBlacklistStore = accessTokenBlacklistStore;
     }
 
     public LoginResult login(LoginRequestDto request) {
@@ -90,19 +93,30 @@ public class AuthService {
         );
     }
 
-    public void logout(String refreshToken) {
+    public void logout(String refreshToken, String accessToken) {
         if (refreshToken == null || refreshToken.isBlank()) {
+            // pass
+        } else if (jwtTokenProvider.validateToken(refreshToken) && jwtTokenProvider.isRefreshToken(refreshToken)) {
+            String jti = jwtTokenProvider.getJti(refreshToken);
+            if (jti != null && !jti.isBlank()) {
+                refreshTokenStore.delete(jti);
+            }
+        }
+
+        if (accessToken == null || accessToken.isBlank()) {
             return;
         }
 
-        if (!jwtTokenProvider.validateToken(refreshToken) || !jwtTokenProvider.isRefreshToken(refreshToken)) {
+        if (!jwtTokenProvider.validateToken(accessToken) || !jwtTokenProvider.isAccessToken(accessToken)) {
             return;
         }
 
-        String jti = jwtTokenProvider.getJti(refreshToken);
-        if (jti != null && !jti.isBlank()) {
-            refreshTokenStore.delete(jti);
+        String accessJti = jwtTokenProvider.getJti(accessToken);
+        if (accessJti == null || accessJti.isBlank()) {
+            return;
         }
+        long ttl = jwtTokenProvider.getRemainingValiditySeconds(accessToken);
+        accessTokenBlacklistStore.blacklist(accessJti, Duration.ofSeconds(ttl));
     }
 
     public SignupResponseDto signup(SignupRequestDto request) {
