@@ -11,6 +11,7 @@ export async function loginApi(payload: LoginRequest): Promise<LoginResponse> {
 export async function refreshApi(): Promise<LoginResponse> {
   return request<LoginResponse>("/api/v1/auth/refresh", {
     method: "POST",
+    skipAuthRefresh: true,
   });
 }
 

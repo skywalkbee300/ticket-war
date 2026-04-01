@@ -9,6 +9,11 @@ import {
 } from "react";
 import { loginApi, logoutApi, refreshApi } from "@/features/auth/api/auth-api";
 import type { LoginRequest } from "@/features/auth/model/types";
+import {
+  setAccessToken as setSessionAccessToken,
+  setAuthFailureHandler,
+  setRefreshHandler,
+} from "@/shared/auth/session";
 
 interface AuthContextValue {
   accessToken: string | null;
@@ -47,6 +52,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setAccessToken(null);
     }
+  }, []);
+
+  useEffect(() => {
+    setSessionAccessToken(accessToken);
+  }, [accessToken]);
+
+  useEffect(() => {
+    setRefreshHandler(async () => {
+      try {
+        const response = await refreshApi();
+        setAccessToken(response.accessToken);
+        return response.accessToken;
+      } catch {
+        setAccessToken(null);
+        return null;
+      }
+    });
+
+    setAuthFailureHandler(() => {
+      setAccessToken(null);
+    });
+
+    return () => {
+      setRefreshHandler(null);
+      setAuthFailureHandler(null);
+    };
   }, []);
 
   useEffect(() => {
@@ -89,3 +120,4 @@ export function useAuth(): AuthContextValue {
   }
   return context;
 }
+

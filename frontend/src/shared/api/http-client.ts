@@ -1,5 +1,6 @@
 import { env } from "../config/env";
 import { ApiError, toApiError } from "./errors";
+import { getAccessToken, notifyAuthFailure, refreshAccessToken } from "../auth/session";
 
 type Primitive = string | number | boolean | null;
 type Json = Primitive | Json[] | { [key: string]: Json };
@@ -9,6 +10,8 @@ interface RequestOptions {
   body?: Json;
   headers?: Record<string, string>;
   accessToken?: string | null;
+  auth?: boolean;
+  skipAuthRefresh?: boolean;
   signal?: AbortSignal;
 }
 
@@ -33,19 +36,39 @@ async function parseResponseBody(response: Response): Promise<unknown> {
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), env.apiTimeoutMs);
+  const accessToken = options.auth ? (options.accessToken ?? getAccessToken()) : null;
+  const requestHeaders = {
+    "Content-Type": "application/json",
+    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    ...(options.headers ?? {}),
+  };
 
   try {
-    const response = await fetch(buildUrl(path), {
+    let response = await fetch(buildUrl(path), {
       method: options.method ?? "GET",
-      headers: {
-        "Content-Type": "application/json",
-        ...(options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : {}),
-        ...(options.headers ?? {}),
-      },
+      headers: requestHeaders,
       credentials: "include",
       body: options.body ? JSON.stringify(options.body) : undefined,
       signal: options.signal ?? controller.signal,
     });
+
+    if (response.status === 401 && options.auth && !options.skipAuthRefresh) {
+      const refreshedToken = await refreshAccessToken();
+      if (refreshedToken) {
+        response = await fetch(buildUrl(path), {
+          method: options.method ?? "GET",
+          headers: {
+            ...requestHeaders,
+            Authorization: `Bearer ${refreshedToken}`,
+          },
+          credentials: "include",
+          body: options.body ? JSON.stringify(options.body) : undefined,
+          signal: options.signal ?? controller.signal,
+        });
+      } else {
+        notifyAuthFailure();
+      }
+    }
 
     const payload = await parseResponseBody(response);
     if (!response.ok) {
@@ -65,4 +88,3 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     window.clearTimeout(timeout);
   }
 }
-
