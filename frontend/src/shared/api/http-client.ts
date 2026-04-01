@@ -2,12 +2,9 @@ import { getAccessToken, notifyAuthFailure, refreshAccessToken } from "../auth/s
 import { env } from "../config/env";
 import { ApiError, toApiError } from "./errors";
 
-type Primitive = string | number | boolean | null;
-type Json = Primitive | Json[] | { [key: string]: Json };
-
 interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  body?: Json;
+  body?: unknown;
   headers?: Record<string, string>;
   accessToken?: string | null;
   auth?: boolean;
