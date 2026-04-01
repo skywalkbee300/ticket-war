@@ -23,3 +23,7 @@ jwt:
   refresh-token-cookie-name: ${JWT_REFRESH_TOKEN_COOKIE_NAME:refresh_token}
   refresh-token-cookie-secure: ${JWT_REFRESH_TOKEN_COOKIE_SECURE:true}
   refresh-token-cookie-same-site: ${JWT_REFRESH_TOKEN_COOKIE_SAME_SITE:None}
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS}
