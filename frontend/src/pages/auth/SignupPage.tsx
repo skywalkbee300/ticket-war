@@ -13,11 +13,12 @@ export function SignupPage() {
 
   const {
     register,
-    handleSubmit,
     setError,
+    clearErrors,
     formState: { errors, isSubmitting },
+    handleSubmit,
   } = useForm<SignupFormValues>({
-    resolver: zodResolver(signupFormSchema, undefined, { mode: "sync" }),
+    resolver: zodResolver(signupFormSchema),
     defaultValues: {
       email: "",
       password: "",
@@ -28,7 +29,9 @@ export function SignupPage() {
     return <Navigate to="/" replace />;
   }
 
-  const onSubmit = handleSubmit(async (values) => {
+  const onValidSubmit = async (values: SignupFormValues) => {
+    clearErrors("root.serverError");
+
     try {
       await signupApi(values);
       navigate("/login", {
@@ -51,7 +54,11 @@ export function SignupPage() {
         message: getApiErrorMessage(error, "회원가입 처리 중 오류가 발생했습니다."),
       });
     }
-  });
+  };
+
+  const onInvalidSubmit = () => {
+    clearErrors("root.serverError");
+  };
 
   const passwordHelperText = errors.password ? undefined : "8자 이상 100자 이하, 영문/숫자/특수문자 사용";
 
@@ -62,13 +69,7 @@ export function SignupPage() {
         title="회원가입"
         description="회원가입 후 로그인하면 좌석 예매를 시작할 수 있습니다."
       >
-        <form
-          className="space-y-2"
-          onSubmit={(event) => {
-            onSubmit(event).catch(() => undefined);
-          }}
-          noValidate
-        >
+        <form className="space-y-2" onSubmit={handleSubmit(onValidSubmit, onInvalidSubmit)} noValidate>
           <FormField label="이메일" htmlFor="email" error={errors.email?.message}>
             <Input
               id="email"

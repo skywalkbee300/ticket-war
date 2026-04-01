@@ -17,10 +17,11 @@ export function LoginPage() {
 
   const {
     register,
-    handleSubmit,
+    clearErrors,
     formState: { errors, isSubmitting },
+    handleSubmit,
   } = useForm<LoginFormValues>({
-    resolver: zodResolver(loginFormSchema, undefined, { mode: "sync" }),
+    resolver: zodResolver(loginFormSchema),
     defaultValues: {
       email: "",
       password: "",
@@ -47,9 +48,10 @@ export function LoginPage() {
     return routeNotice ?? sessionNotice;
   }, [errorMessage, hasFieldError, routeNotice, sessionNotice]);
 
-  const onSubmit = handleSubmit(async (values) => {
+  const onValidSubmit = async (values: LoginFormValues) => {
     setErrorMessage(null);
     setSessionNotice(null);
+    clearErrors();
 
     try {
       await login(values);
@@ -57,7 +59,11 @@ export function LoginPage() {
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "로그인 처리 중 오류가 발생했습니다."));
     }
-  });
+  };
+
+  const onInvalidSubmit = () => {
+    setErrorMessage(null);
+  };
 
   return (
     <main className="app-shell flex items-center justify-center">
@@ -66,13 +72,7 @@ export function LoginPage() {
         title="로그인"
         description="이메일과 비밀번호를 입력해 로그인하세요."
       >
-        <form
-          className="space-y-2"
-          onSubmit={(event) => {
-            onSubmit(event).catch(() => undefined);
-          }}
-          noValidate
-        >
+        <form className="space-y-2" onSubmit={handleSubmit(onValidSubmit, onInvalidSubmit)} noValidate>
           <FormField label="이메일" htmlFor="email" error={errors.email?.message}>
             <Input
               id="email"
