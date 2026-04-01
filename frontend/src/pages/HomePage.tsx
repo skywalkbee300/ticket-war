@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { secureProbeApi } from "@/features/auth/api/secure-probe-api";
 import { useAuth } from "@/features/auth/model";
-import { ApiError } from "@/shared/api";
+import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card } from "@/shared/ui";
 
 export function HomePage() {
@@ -21,12 +21,7 @@ export function HomePage() {
         }
       } catch (error) {
         if (!mounted) return;
-
-        if (error instanceof ApiError) {
-          setProbeError(error.detail ?? error.message);
-        } else {
-          setProbeError("보호 API 호출 중 오류가 발생했습니다.");
-        }
+        setProbeError(getApiErrorMessage(error, "보호 API 호출 중 오류가 발생했습니다."));
       }
     })();
 

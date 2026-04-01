@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { signupApi } from "@/features/auth/api/auth-api";
 import { useAuth } from "@/features/auth/model";
-import { ApiError } from "@/shared/api";
+import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card, FormField, Input } from "@/shared/ui";
 
 interface SignupFormState {
@@ -37,11 +37,7 @@ export function SignupPage() {
         state: { message: "회원가입이 완료되었습니다. 로그인해 주세요." },
       });
     } catch (error) {
-      if (error instanceof ApiError) {
-        setErrorMessage(error.detail ?? error.message);
-      } else {
-        setErrorMessage("회원가입 처리 중 오류가 발생했습니다.");
-      }
+      setErrorMessage(getApiErrorMessage(error, "회원가입 처리 중 오류가 발생했습니다."));
     } finally {
       setIsSubmitting(false);
     }
@@ -69,7 +65,6 @@ export function SignupPage() {
           <FormField
             label="비밀번호"
             htmlFor="password"
-            error={errorMessage}
             helperText="8자 이상 100자 이하, 영문/숫자/특수문자 사용"
           >
             <Input
@@ -82,6 +77,8 @@ export function SignupPage() {
               hasError={Boolean(errorMessage)}
             />
           </FormField>
+
+          {errorMessage ? <p className="text-xs text-red-600">{errorMessage}</p> : null}
 
           <Button type="submit" className="mt-2 w-full" disabled={isSubmitting}>
             {isSubmitting ? "가입 중..." : "회원가입"}

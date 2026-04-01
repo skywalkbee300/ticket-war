@@ -56,3 +56,40 @@ export function toApiError(status: number, payload: unknown): ApiError {
     payload: problem,
   });
 }
+
+function getStatusFallbackMessage(status: number): string {
+  switch (status) {
+    case 400:
+      return "요청 값을 다시 확인해 주세요.";
+    case 401:
+      return "세션이 만료되었습니다. 다시 로그인해 주세요.";
+    case 403:
+      return "접근 권한이 없습니다.";
+    case 404:
+      return "요청한 대상을 찾을 수 없습니다.";
+    case 409:
+      return "이미 존재하는 정보입니다.";
+    case 408:
+      return "요청 시간이 초과되었습니다.";
+    case 500:
+      return "서버 내부 오류가 발생했습니다.";
+    default:
+      return "요청 처리 중 오류가 발생했습니다.";
+  }
+}
+
+export function getApiErrorMessage(error: unknown, fallback = "요청 처리 중 오류가 발생했습니다."): string {
+  if (!(error instanceof ApiError)) {
+    return fallback;
+  }
+
+  if (error.detail && error.detail.trim().length > 0) {
+    return error.detail;
+  }
+
+  if (error.message && error.message.trim().length > 0) {
+    return error.message;
+  }
+
+  return getStatusFallbackMessage(error.status);
+}
