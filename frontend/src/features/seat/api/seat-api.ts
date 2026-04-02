@@ -11,7 +11,9 @@ export function getGamesApi(): Promise<GameListResponse> {
 }
 
 export function getSeatsApi(gameId: number): Promise<SeatListResponse> {
-  return request<SeatListResponse>(`/api/v1/games/${gameId}/seats`);
+  return request<SeatListResponse>(`/api/v1/games/${gameId}/seats`, {
+    auth: true,
+  });
 }
 
 export function holdSeatApi(payload: HoldSeatRequest): Promise<HoldSeatResponse> {
