@@ -35,7 +35,6 @@ export function useSeatEvents({
 
   useEffect(() => {
     if (!enabled || !gameId) {
-      setConnected(false);
       return;
     }
 
