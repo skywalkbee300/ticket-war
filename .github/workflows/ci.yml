@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  backend-test:
+    name: Backend Test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: ticket_war
+          POSTGRES_USER: ticket_user
+          POSTGRES_PASSWORD: ticket_pass
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ticket_user -d ticket_war"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      SPRING_PROFILES_ACTIVE: local
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: ticket_war
+      DB_USERNAME: ticket_user
+      DB_PASSWORD: ticket_pass
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
+      CORS_ALLOWED_ORIGINS: http://localhost:5173
+      JWT_SECRET: change-this-to-at-least-32-bytes-secret-key
+      JWT_ACCESS_TOKEN_EXPIRATION_SECONDS: 3600
+      JWT_REFRESH_TOKEN_EXPIRATION_SECONDS: 1209600
+      JWT_REFRESH_TOKEN_COOKIE_NAME: refresh_token
+      JWT_REFRESH_TOKEN_COOKIE_SECURE: false
+      JWT_REFRESH_TOKEN_COOKIE_SAME_SITE: Lax
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run backend tests
+        run: ./gradlew test --no-daemon
+
+  frontend-check:
+    name: Frontend Lint & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      VITE_API_BASE_URL: http://localhost:8080
+      VITE_API_TIMEOUT_MS: 10000
+      VITE_WS_BASE_URL: ws://localhost:8080/ws
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run lint
+        run: npm run lint
+
+      - name: Build frontend
+        run: npm run build

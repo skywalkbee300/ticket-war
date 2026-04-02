@@ -55,6 +55,7 @@ frontend/coverage/
 
 # Docker local override
 docker-compose.override.yml
+compose.ecr.env
 
 # Runtime / temp files
 tmp/
