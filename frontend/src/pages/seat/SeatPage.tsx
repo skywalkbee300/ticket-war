@@ -44,6 +44,10 @@ export function SeatPage() {
     }
   }, [parsedGameId]);
 
+  const handleReconnect = useCallback(() => {
+    void loadSeats();
+  }, [loadSeats]);
+
   useEffect(() => {
     void loadSeats();
   }, [loadSeats]);
@@ -85,9 +89,7 @@ export function SeatPage() {
   const { connected } = useSeatEvents({
     gameId: Number.isFinite(parsedGameId) && parsedGameId > 0 ? parsedGameId : null,
     onEvent: handleSeatEvent,
-    onReconnect: () => {
-      void loadSeats();
-    },
+    onReconnect: handleReconnect,
   });
 
   const groupedSeats = useMemo(() => {

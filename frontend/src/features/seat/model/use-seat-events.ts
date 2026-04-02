@@ -19,6 +19,16 @@ export function useSeatEvents({
   const [connected, setConnected] = useState(false);
   const clientRef = useRef<Client | null>(null);
   const connectedOnceRef = useRef(false);
+  const onEventRef = useRef(onEvent);
+  const onReconnectRef = useRef(onReconnect);
+
+  useEffect(() => {
+    onEventRef.current = onEvent;
+  }, [onEvent]);
+
+  useEffect(() => {
+    onReconnectRef.current = onReconnect;
+  }, [onReconnect]);
 
   useEffect(() => {
     if (!enabled || !gameId) {
@@ -32,7 +42,7 @@ export function useSeatEvents({
       debug: () => {},
       onConnect: () => {
         if (connectedOnceRef.current) {
-          onReconnect?.();
+          onReconnectRef.current?.();
         }
         connectedOnceRef.current = true;
         setConnected(true);
@@ -42,7 +52,7 @@ export function useSeatEvents({
             if (!payload || typeof payload !== "object") {
               return;
             }
-            onEvent({
+            onEventRef.current({
               eventType: (payload.eventType ?? "SEAT_RELEASED") as SeatStatusEvent["eventType"],
               eventId:
                 typeof payload.eventId === "string" && payload.eventId.length > 0
@@ -93,7 +103,7 @@ export function useSeatEvents({
       clientRef.current?.deactivate();
       clientRef.current = null;
     };
-  }, [enabled, gameId, onEvent, onReconnect]);
+  }, [enabled, gameId]);
 
   return { connected };
 }
