@@ -1,7 +1,5 @@
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useState,
@@ -9,22 +7,12 @@ import {
 } from "react";
 import { loginApi, logoutApi, refreshApi } from "@/features/auth/api/auth-api";
 import type { LoginRequest } from "@/features/auth/model/types";
+import { AuthContext, type AuthContextValue } from "@/features/auth/model/auth-context-store";
 import {
   setAccessToken as setSessionAccessToken,
   setAuthFailureHandler,
   setRefreshHandler,
 } from "@/shared/auth/session";
-
-interface AuthContextValue {
-  accessToken: string | null;
-  isAuthenticated: boolean;
-  isInitializing: boolean;
-  login: (payload: LoginRequest) => Promise<void>;
-  logout: () => Promise<void>;
-  refreshSession: () => Promise<boolean>;
-}
-
-const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [accessToken, setAccessToken] = useState<string | null>(null);
@@ -111,12 +99,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
-
-export function useAuth(): AuthContextValue {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("AuthProvider 내부에서 useAuth를 사용해야 합니다.");
-  }
-  return context;
 }

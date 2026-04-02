@@ -11,33 +11,44 @@
 
 ## 1) 전체 실행
 
+### 로컬 빌드 실행(개발 권장)
+
 ```bash
-docker compose up -d --build
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml up -d --build
 ```
 
-필요 시 CORS 허용 Origin을 환경변수로 지정할 수 있습니다.
+`compose.local.env`에 로컬 환경변수를 정의해두면 매번 PowerShell 환경변수를 입력할 필요가 없습니다.
 
 ```bash
-# PowerShell 예시
-$env:CORS_ALLOWED_ORIGINS="http://localhost:5173"
-docker compose up -d --build
+# 파일 편집 후 실행
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml up -d --build
 ```
 
-여러 Origin 허용이 필요하면 쉼표(`,`)로 구분해 설정합니다.
+여러 Origin 허용이 필요하면 `compose.local.env`의 `CORS_ALLOWED_ORIGINS`를 쉼표(`,`)로 구분해 수정합니다.
 
 ```bash
-$env:CORS_ALLOWED_ORIGINS="http://localhost:5173,https://your-domain.com"
-docker compose up -d --build
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml up -d --build
+```
+
+### 이미지 실행(ECR/원격 이미지)
+
+```bash
+# 템플릿 복사
+cp compose.ecr.env.example compose.ecr.env
+
+# compose.ecr.env 값 수정 후 실행
+docker compose --env-file compose.ecr.env -f docker-compose.yml up -d
 ```
 
 ## 2) 상태/로그 확인
 
 ```bash
-docker compose ps
-docker compose logs -f backend
-docker compose logs -f frontend
-docker compose logs -f postgres
-docker compose logs -f redis
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml ps
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml logs -f
+
+# ECR 모드에서 확인할 때
+docker compose --env-file compose.ecr.env -f docker-compose.yml ps
+docker compose --env-file compose.ecr.env -f docker-compose.yml logs -f
 ```
 
 ## 3) 접속 확인
@@ -50,25 +61,25 @@ docker compose logs -f redis
 중지(컨테이너 유지):
 
 ```bash
-docker compose stop
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml stop
 ```
 
 재시작:
 
 ```bash
-docker compose start
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml start
 ```
 
 정리(컨테이너/네트워크 삭제):
 
 ```bash
-docker compose down
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml down
 ```
 
 완전 초기화(볼륨 포함):
 
 ```bash
-docker compose down -v
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml down -v
 ```
 
 ## 자주 만나는 이슈

@@ -18,21 +18,20 @@
 ### 1) Docker로 전체 실행 (권장)
 
 ```bash
-docker compose up -d --build
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml up -d --build
 ```
 
 ### 2) 상태 확인
 
 ```bash
-docker compose ps
-docker compose logs -f backend
-docker compose logs -f frontend
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml ps
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml logs -f
 ```
 
 ### 3) 중지
 
 ```bash
-docker compose down
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml down
 ```
 
 ## 백엔드 직접 실행 (선택)
