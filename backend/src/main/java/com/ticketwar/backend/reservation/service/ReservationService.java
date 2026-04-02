@@ -5,6 +5,9 @@ import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.realtime.dto.SeatEventType;
+import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
+import com.ticketwar.backend.realtime.service.SeatEventPublisher;
 import com.ticketwar.backend.reservation.config.ReservationProperties;
 import com.ticketwar.backend.reservation.dto.HoldSeatRequestDto;
 import com.ticketwar.backend.reservation.dto.HoldSeatResponseDto;
@@ -30,15 +33,18 @@ public class ReservationService {
     private final SeatRepository seatRepository;
     private final ReservationRepository reservationRepository;
     private final ReservationProperties reservationProperties;
+    private final SeatEventPublisher seatEventPublisher;
 
     public ReservationService(
             SeatRepository seatRepository,
             ReservationRepository reservationRepository,
-            ReservationProperties reservationProperties
+            ReservationProperties reservationProperties,
+            SeatEventPublisher seatEventPublisher
     ) {
         this.seatRepository = seatRepository;
         this.reservationRepository = reservationRepository;
         this.reservationProperties = reservationProperties;
+        this.seatEventPublisher = seatEventPublisher;
     }
 
     @Transactional
@@ -66,6 +72,17 @@ public class ReservationService {
                 seat.markAvailable();
             }
             reservation.expire();
+            seatEventPublisher.publish(new SeatStatusEvent(
+                    SeatEventType.SEAT_HOLD_EXPIRED,
+                    reservation.getGame().getId(),
+                    seat.getId(),
+                    seat.getStatus().name(),
+                    reservation.getStatus().name(),
+                    null,
+                    reservation.getUserId(),
+                    reservation.getHoldExpiresAt(),
+                    OffsetDateTime.now()
+            ));
             expiredCount++;
         }
 
@@ -126,7 +143,19 @@ public class ReservationService {
                 expiresAt
         );
 
-        return reservationRepository.save(reservation);
+        Reservation saved = reservationRepository.save(reservation);
+        seatEventPublisher.publish(new SeatStatusEvent(
+                SeatEventType.SEAT_HELD,
+                saved.getGame().getId(),
+                saved.getSeat().getId(),
+                saved.getSeat().getStatus().name(),
+                saved.getStatus().name(),
+                null,
+                saved.getUserId(),
+                saved.getHoldExpiresAt(),
+                OffsetDateTime.now()
+        ));
+        return saved;
     }
 
     private HoldSeatResponseDto toResponse(Reservation reservation) {
