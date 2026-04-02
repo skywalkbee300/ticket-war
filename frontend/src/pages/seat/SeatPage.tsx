@@ -82,6 +82,7 @@ export function SeatPage() {
   const [seats, setSeats] = useState<SeatItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [holdError, setHoldError] = useState<string | null>(null);
+  const [holdNotice, setHoldNotice] = useState<string | null>(null);
   const [lastEvent, setLastEvent] = useState("없음");
 
   const [myHeldSeatId, setMyHeldSeatId] = useState<number | null>(null);
@@ -164,6 +165,7 @@ export function SeatPage() {
       }
 
       setHoldError(null);
+      setHoldNotice(null);
       setHoldingSeatId(seat.seatId);
 
       try {
@@ -176,6 +178,7 @@ export function SeatPage() {
         setMyHoldReservationId(response.reservationId);
         setHoldExpiresAt(response.holdExpiresAt);
         setRemainingSeconds(toRemainingSeconds(response.holdExpiresAt));
+        setHoldNotice(`좌석 ${response.seatId}번 Hold 완료`);
         setSeats((prev) =>
           prev.map((item) =>
             item.seatId === response.seatId
@@ -208,12 +211,14 @@ export function SeatPage() {
     }
 
     setHoldError(null);
+    setHoldNotice(null);
     setCancellingHold(true);
 
     try {
       const targetSeatId = myHeldSeatId;
       await releaseHoldApi(myHoldReservationId);
       clearMyHold();
+      setHoldNotice(`좌석 ${targetSeatId}번 Hold를 해제했습니다.`);
       setSeats((prev) =>
         prev.map((seat) =>
           seat.seatId === targetSeatId
@@ -249,6 +254,7 @@ export function SeatPage() {
     seatLastEventMsRef.current.clear();
     setLastEvent("없음");
     setHoldError(null);
+    setHoldNotice(null);
     clearMyHold();
     setHoldingSeatId(null);
     setCancellingHold(false);
@@ -266,6 +272,9 @@ export function SeatPage() {
       const next = toRemainingSeconds(holdExpiresAt);
       setRemainingSeconds(next);
       if (next <= 0) {
+        if (myHeldSeatIdRef.current !== null) {
+          setHoldNotice("Hold가 만료되었습니다.");
+        }
         clearMyHold();
       }
     }, 1000);
@@ -335,6 +344,15 @@ export function SeatPage() {
           event.eventType === "PAYMENT_FAILED" ||
           event.seatStatus !== "HELD"
         ) {
+          if (event.eventType === "SEAT_HOLD_EXPIRED") {
+            setHoldNotice("Hold가 만료되었습니다.");
+          } else if (event.eventType === "SEAT_RELEASED") {
+            setHoldNotice("Hold가 해제되었습니다.");
+          } else if (event.eventType === "RESERVATION_CONFIRMED") {
+            setHoldNotice("예약이 확정되었습니다.");
+          } else if (event.eventType === "PAYMENT_FAILED") {
+            setHoldNotice("결제 실패로 Hold가 해제되었습니다.");
+          }
           clearMyHold();
         }
       }
@@ -405,6 +423,7 @@ export function SeatPage() {
       {holdingSeatId ? (
         <p className="mb-2 text-sm text-ink-700">좌석 {holdingSeatId}번 Hold 처리 중입니다...</p>
       ) : null}
+      {holdNotice ? <p className="mb-2 text-sm text-blue-700">{holdNotice}</p> : null}
       {holdError ? <p className="mb-4 text-sm text-red-600">{holdError}</p> : null}
 
       <section className="grid gap-4">
