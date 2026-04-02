@@ -121,4 +121,10 @@ public class Reservation extends BaseTimeEntity {
     public void expire() {
         this.status = ReservationStatus.EXPIRED;
     }
+
+    public void cancel() {
+        this.status = ReservationStatus.CANCELLED;
+        this.cancelledAt = OffsetDateTime.now();
+        this.failureReason = null;
+    }
 }

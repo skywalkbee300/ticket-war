@@ -4,6 +4,10 @@ import com.ticketwar.backend.global.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 public enum ReservationErrorCode implements ErrorCode {
+    RESERVATION_NOT_FOUND("RESERVATION_NOT_FOUND", HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."),
+    RESERVATION_NOT_OWNED("RESERVATION_NOT_OWNED", HttpStatus.FORBIDDEN, "본인 예약만 해제할 수 있습니다."),
+    RESERVATION_NOT_CANCELLABLE("RESERVATION_NOT_CANCELLABLE", HttpStatus.CONFLICT, "현재 해제할 수 없는 예약 상태입니다."),
+
     SEAT_NOT_FOUND("RESERVATION_SEAT_NOT_FOUND", HttpStatus.NOT_FOUND, "좌석을 찾을 수 없습니다."),
     SEAT_GAME_MISMATCH("RESERVATION_SEAT_GAME_MISMATCH", HttpStatus.BAD_REQUEST, "선택한 좌석이 해당 경기에 속하지 않습니다."),
     SEAT_ALREADY_HELD("RESERVATION_SEAT_ALREADY_HELD", HttpStatus.CONFLICT, "이미 다른 사용자가 선점한 좌석입니다."),

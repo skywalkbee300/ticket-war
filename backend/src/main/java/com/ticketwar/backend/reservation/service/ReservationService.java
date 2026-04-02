@@ -59,6 +59,45 @@ public class ReservationService {
     }
 
     @Transactional
+    public void releaseHold(Long userId, Long reservationId) {
+        if (userId == null) {
+            throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+        }
+
+        Reservation reservation = reservationRepository.findByIdForUpdate(reservationId)
+                .orElseThrow(() -> new BusinessException(ReservationErrorCode.RESERVATION_NOT_FOUND));
+
+        if (!reservation.getUserId().equals(userId)) {
+            throw new BusinessException(ReservationErrorCode.RESERVATION_NOT_OWNED);
+        }
+
+        if (!ACTIVE_HOLD_STATUSES.contains(reservation.getStatus())) {
+            throw new BusinessException(ReservationErrorCode.RESERVATION_NOT_CANCELLABLE);
+        }
+
+        Seat seat = seatRepository.findByIdForUpdate(reservation.getSeat().getId())
+                .orElseThrow(() -> new BusinessException(ReservationErrorCode.SEAT_NOT_FOUND));
+
+        if (seat.getStatus() == SeatStatus.HELD) {
+            seat.markAvailable();
+        }
+        reservation.cancel();
+
+        seatEventPublisher.publish(new SeatStatusEvent(
+                SeatEventType.SEAT_RELEASED,
+                null,
+                reservation.getGame().getId(),
+                seat.getId(),
+                seat.getStatus().name(),
+                reservation.getStatus().name(),
+                null,
+                reservation.getUserId(),
+                reservation.getHoldExpiresAt(),
+                OffsetDateTime.now()
+        ));
+    }
+
+    @Transactional
     public int expireHolds() {
         OffsetDateTime now = OffsetDateTime.now();
         List<Reservation> expiredReservations = reservationRepository.findExpiredReservations(ACTIVE_HOLD_STATUSES, now);

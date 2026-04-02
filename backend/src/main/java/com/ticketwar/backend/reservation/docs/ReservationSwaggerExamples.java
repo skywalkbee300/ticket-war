@@ -73,4 +73,40 @@ public final class ReservationSwaggerExamples {
               "traceId": "53f7ce5aa7dd4d0c8de3e2b41f61fd7b"
             }
             """;
+
+    public static final String RELEASE_HOLD_NOT_OWNED = """
+            {
+              "type": "urn:ticketwar:error:reservation-not-owned",
+              "title": "Forbidden",
+              "status": 403,
+              "detail": "본인 예약만 해제할 수 있습니다.",
+              "instance": "/api/v1/reservations/1001/hold",
+              "code": "RESERVATION_NOT_OWNED",
+              "traceId": "74f7ce5aa7dd4d0c8de3e2b41f61fd7b"
+            }
+            """;
+
+    public static final String RELEASE_HOLD_NOT_FOUND = """
+            {
+              "type": "urn:ticketwar:error:reservation-not-found",
+              "title": "Not Found",
+              "status": 404,
+              "detail": "예약을 찾을 수 없습니다.",
+              "instance": "/api/v1/reservations/1001/hold",
+              "code": "RESERVATION_NOT_FOUND",
+              "traceId": "51f7ce5aa7dd4d0c8de3e2b41f61fd7b"
+            }
+            """;
+
+    public static final String RELEASE_HOLD_NOT_CANCELLABLE = """
+            {
+              "type": "urn:ticketwar:error:reservation-not-cancellable",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "현재 해제할 수 없는 예약 상태입니다.",
+              "instance": "/api/v1/reservations/1001/hold",
+              "code": "RESERVATION_NOT_CANCELLABLE",
+              "traceId": "31f7ce5aa7dd4d0c8de3e2b41f61fd7b"
+            }
+            """;
 }
