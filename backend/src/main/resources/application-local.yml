@@ -23,8 +23,8 @@ logging:
     root: INFO
     com.ticketwar.backend: DEBUG
     org.springframework.security: DEBUG
-    org.hibernate.SQL: DEBUG
-    org.hibernate.orm.jdbc.bind: TRACE
+    org.hibernate.SQL: INFO
+    org.hibernate.orm.jdbc.bind: INFO
 
 jwt:
   secret: ${JWT_SECRET:change-this-to-at-least-32-bytes-secret-key}
@@ -40,4 +40,4 @@ app:
   reservation:
     hold-seconds: ${RESERVATION_HOLD_SECONDS:180}
     max-hold-per-user: ${RESERVATION_MAX_HOLD_PER_USER:2}
-    expire-scan-ms: ${RESERVATION_EXPIRE_SCAN_MS:1000}
+    expire-scan-ms: ${RESERVATION_EXPIRE_SCAN_MS:5000}

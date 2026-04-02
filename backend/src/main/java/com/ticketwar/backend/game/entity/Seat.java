@@ -96,4 +96,8 @@ public class Seat extends BaseTimeEntity {
     public void markAvailable() {
         this.status = SeatStatus.AVAILABLE;
     }
+
+    public void markBooked() {
+        this.status = SeatStatus.BOOKED;
+    }
 }

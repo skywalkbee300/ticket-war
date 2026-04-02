@@ -99,6 +99,25 @@ public class Reservation extends BaseTimeEntity {
         return failureReason;
     }
 
+    public void markPaymentPending() {
+        this.status = ReservationStatus.PAYMENT_PENDING;
+    }
+
+    public void confirm() {
+        this.status = ReservationStatus.CONFIRMED;
+        this.confirmedAt = OffsetDateTime.now();
+        this.failureReason = null;
+    }
+
+    public void fail(String reason) {
+        this.status = ReservationStatus.FAILED;
+        this.failureReason = reason;
+    }
+
+    public boolean isExpired(OffsetDateTime now) {
+        return holdExpiresAt != null && holdExpiresAt.isBefore(now);
+    }
+
     public void expire() {
         this.status = ReservationStatus.EXPIRED;
     }
