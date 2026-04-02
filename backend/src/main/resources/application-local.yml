@@ -8,10 +8,23 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+  devtools:
+    restart:
+      enabled: true
+    livereload:
+      enabled: true
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+
+logging:
+  level:
+    root: INFO
+    com.ticketwar.backend: DEBUG
+    org.springframework.security: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.hibernate.orm.jdbc.bind: TRACE
 
 jwt:
   secret: ${JWT_SECRET:change-this-to-at-least-32-bytes-secret-key}
