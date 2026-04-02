@@ -1,0 +1,38 @@
+package com.ticketwar.backend.reservation.exception;
+
+import com.ticketwar.backend.global.exception.ErrorCode;
+import org.springframework.http.HttpStatus;
+
+public enum ReservationErrorCode implements ErrorCode {
+    SEAT_NOT_FOUND("RESERVATION_SEAT_NOT_FOUND", HttpStatus.NOT_FOUND, "좌석을 찾을 수 없습니다."),
+    SEAT_GAME_MISMATCH("RESERVATION_SEAT_GAME_MISMATCH", HttpStatus.BAD_REQUEST, "선택한 좌석이 해당 경기에 속하지 않습니다."),
+    SEAT_ALREADY_HELD("RESERVATION_SEAT_ALREADY_HELD", HttpStatus.CONFLICT, "이미 다른 사용자가 선점한 좌석입니다."),
+    SEAT_ALREADY_BOOKED("RESERVATION_SEAT_ALREADY_BOOKED", HttpStatus.CONFLICT, "이미 예약 확정된 좌석입니다."),
+    HOLD_LIMIT_EXCEEDED("RESERVATION_HOLD_LIMIT_EXCEEDED", HttpStatus.CONFLICT, "선점 가능한 좌석 수를 초과했습니다."),
+    SEAT_NOT_HOLDABLE("RESERVATION_SEAT_NOT_HOLDABLE", HttpStatus.CONFLICT, "현재 선점할 수 없는 좌석 상태입니다.");
+
+    private final String code;
+    private final HttpStatus httpStatus;
+    private final String message;
+
+    ReservationErrorCode(String code, HttpStatus httpStatus, String message) {
+        this.code = code;
+        this.httpStatus = httpStatus;
+        this.message = message;
+    }
+
+    @Override
+    public String getCode() {
+        return code;
+    }
+
+    @Override
+    public HttpStatus getHttpStatus() {
+        return httpStatus;
+    }
+
+    @Override
+    public String getMessage() {
+        return message;
+    }
+}

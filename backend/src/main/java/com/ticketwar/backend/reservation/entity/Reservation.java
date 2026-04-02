@@ -1,0 +1,105 @@
+package com.ticketwar.backend.reservation.entity;
+
+import com.ticketwar.backend.game.entity.Game;
+import com.ticketwar.backend.game.entity.Seat;
+import com.ticketwar.backend.global.entity.BaseTimeEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+
+import java.time.OffsetDateTime;
+
+@Entity
+@Table(name = "reservations")
+public class Reservation extends BaseTimeEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false)
+    private Long userId;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "game_id", nullable = false)
+    private Game game;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "seat_id", nullable = false)
+    private Seat seat;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private ReservationStatus status;
+
+    @Column
+    private OffsetDateTime holdExpiresAt;
+
+    @Column
+    private OffsetDateTime confirmedAt;
+
+    @Column
+    private OffsetDateTime cancelledAt;
+
+    @Column
+    private String failureReason;
+
+    protected Reservation() {
+    }
+
+    public Reservation(Long userId, Game game, Seat seat, ReservationStatus status, OffsetDateTime holdExpiresAt) {
+        this.userId = userId;
+        this.game = game;
+        this.seat = seat;
+        this.status = status;
+        this.holdExpiresAt = holdExpiresAt;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public Long getUserId() {
+        return userId;
+    }
+
+    public Game getGame() {
+        return game;
+    }
+
+    public Seat getSeat() {
+        return seat;
+    }
+
+    public ReservationStatus getStatus() {
+        return status;
+    }
+
+    public OffsetDateTime getHoldExpiresAt() {
+        return holdExpiresAt;
+    }
+
+    public OffsetDateTime getConfirmedAt() {
+        return confirmedAt;
+    }
+
+    public OffsetDateTime getCancelledAt() {
+        return cancelledAt;
+    }
+
+    public String getFailureReason() {
+        return failureReason;
+    }
+
+    public void expire() {
+        this.status = ReservationStatus.EXPIRED;
+    }
+}

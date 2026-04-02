@@ -88,4 +88,12 @@ public class Seat extends BaseTimeEntity {
     public Long getVersion() {
         return version;
     }
+
+    public void markHeld() {
+        this.status = SeatStatus.HELD;
+    }
+
+    public void markAvailable() {
+        this.status = SeatStatus.AVAILABLE;
+    }
 }

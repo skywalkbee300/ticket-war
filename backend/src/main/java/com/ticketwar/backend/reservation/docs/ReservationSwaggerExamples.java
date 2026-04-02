@@ -1,0 +1,76 @@
+package com.ticketwar.backend.reservation.docs;
+
+public final class ReservationSwaggerExamples {
+    private ReservationSwaggerExamples() {
+    }
+
+    public static final String HOLD_SUCCESS = """
+            {
+              "reservationId": 1001,
+              "gameId": 1,
+              "seatId": 101,
+              "seatStatus": "HELD",
+              "holdExpiresAt": "2026-04-02T10:30:00+09:00"
+            }
+            """;
+
+    public static final String HOLD_LIMIT_EXCEEDED = """
+            {
+              "type": "urn:ticketwar:error:reservation-hold-limit-exceeded",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "선점 가능한 좌석 수를 초과했습니다.",
+              "instance": "/api/v1/reservations/hold",
+              "code": "RESERVATION_HOLD_LIMIT_EXCEEDED",
+              "traceId": "2d3a8b8d82d648dca8f7c71b4e7b1257"
+            }
+            """;
+
+    public static final String SEAT_ALREADY_HELD = """
+            {
+              "type": "urn:ticketwar:error:reservation-seat-already-held",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "이미 다른 사용자가 선점한 좌석입니다.",
+              "instance": "/api/v1/reservations/hold",
+              "code": "RESERVATION_SEAT_ALREADY_HELD",
+              "traceId": "5dddf1fb0c274b4bad40a6847736933f"
+            }
+            """;
+
+    public static final String SEAT_ALREADY_BOOKED = """
+            {
+              "type": "urn:ticketwar:error:reservation-seat-already-booked",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "이미 예약 확정된 좌석입니다.",
+              "instance": "/api/v1/reservations/hold",
+              "code": "RESERVATION_SEAT_ALREADY_BOOKED",
+              "traceId": "8d5c58edce65497ca8e77f8336ef9312"
+            }
+            """;
+
+    public static final String SEAT_NOT_FOUND = """
+            {
+              "type": "urn:ticketwar:error:reservation-seat-not-found",
+              "title": "Not Found",
+              "status": 404,
+              "detail": "좌석을 찾을 수 없습니다.",
+              "instance": "/api/v1/reservations/hold",
+              "code": "RESERVATION_SEAT_NOT_FOUND",
+              "traceId": "d2d53a4b95f64d53a9b4b0e75e6f73df"
+            }
+            """;
+
+    public static final String UNAUTHORIZED = """
+            {
+              "type": "urn:ticketwar:error:common-unauthorized",
+              "title": "Unauthorized",
+              "status": 401,
+              "detail": "인증이 필요합니다.",
+              "instance": "/api/v1/reservations/hold",
+              "code": "COMMON_UNAUTHORIZED",
+              "traceId": "53f7ce5aa7dd4d0c8de3e2b41f61fd7b"
+            }
+            """;
+}
