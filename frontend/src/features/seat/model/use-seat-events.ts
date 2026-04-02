@@ -10,6 +10,9 @@ interface UseSeatEventsOptions {
   onReconnect?: () => void;
 }
 
+const DEFAULT_EVENT_TYPE: SeatStatusEvent["eventType"] = "SEAT_RELEASED";
+const DEFAULT_SEAT_STATUS = "AVAILABLE";
+
 export function useSeatEvents({
   gameId,
   enabled = true,
@@ -53,14 +56,14 @@ export function useSeatEvents({
               return;
             }
             onEventRef.current({
-              eventType: (payload.eventType ?? "SEAT_RELEASED") as SeatStatusEvent["eventType"],
+              eventType: (payload.eventType ?? DEFAULT_EVENT_TYPE) as SeatStatusEvent["eventType"],
               eventId:
                 typeof payload.eventId === "string" && payload.eventId.length > 0
                   ? payload.eventId
                   : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
               gameId: Number(payload.gameId ?? gameId),
               seatId: Number(payload.seatId ?? -1),
-              seatStatus: String(payload.seatStatus ?? "AVAILABLE"),
+              seatStatus: String(payload.seatStatus ?? DEFAULT_SEAT_STATUS),
               reservationStatus:
                 payload.reservationStatus === null || payload.reservationStatus === undefined
                   ? null

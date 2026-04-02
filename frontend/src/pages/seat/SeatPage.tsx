@@ -26,7 +26,8 @@ export function SeatPage() {
   const [error, setError] = useState<string | null>(null);
   const [lastEvent, setLastEvent] = useState<string>("없음");
 
-  const processedEventIdsRef = useRef<string[]>([]);
+  const processedEventIdsRef = useRef<Set<string>>(new Set());
+  const processedEventQueueRef = useRef<string[]>([]);
   const seatLastEventMsRef = useRef<Map<number, number>>(new Map());
 
   const loadSeats = useCallback(async () => {
@@ -52,15 +53,31 @@ export function SeatPage() {
     void loadSeats();
   }, [loadSeats]);
 
+  useEffect(() => {
+    processedEventIdsRef.current.clear();
+    processedEventQueueRef.current = [];
+    seatLastEventMsRef.current.clear();
+    setLastEvent("없음");
+  }, [parsedGameId]);
+
   const handleSeatEvent = useCallback((event: SeatStatusEvent) => {
-    const processed = processedEventIdsRef.current;
-    if (processed.includes(event.eventId)) {
+    if (!Number.isFinite(event.seatId) || event.seatId <= 0) {
       return;
     }
 
-    processed.push(event.eventId);
-    if (processed.length > MAX_PROCESSED_EVENT_IDS) {
-      processed.splice(0, processed.length - MAX_PROCESSED_EVENT_IDS);
+    const processedSet = processedEventIdsRef.current;
+    if (processedSet.has(event.eventId)) {
+      return;
+    }
+
+    processedSet.add(event.eventId);
+    const queue = processedEventQueueRef.current;
+    queue.push(event.eventId);
+    if (queue.length > MAX_PROCESSED_EVENT_IDS) {
+      const removed = queue.shift();
+      if (removed) {
+        processedSet.delete(removed);
+      }
     }
 
     const eventMs = Number.isNaN(Date.parse(event.occurredAt)) ? 0 : Date.parse(event.occurredAt);
