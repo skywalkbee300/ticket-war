@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getSeatsApi } from "@/features/seat/api/seat-api";
 import { useSeatEvents } from "@/features/seat/model/use-seat-events";
@@ -17,12 +17,17 @@ function seatColor(status: string): string {
   }
 }
 
+const MAX_PROCESSED_EVENT_IDS = 500;
+
 export function SeatPage() {
   const { gameId } = useParams<{ gameId: string }>();
   const parsedGameId = Number(gameId ?? "0");
   const [seats, setSeats] = useState<SeatItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [lastEvent, setLastEvent] = useState<string>("없음");
+
+  const processedEventIdsRef = useRef<string[]>([]);
+  const seatLastEventMsRef = useRef<Map<number, number>>(new Map());
 
   const loadSeats = useCallback(async () => {
     if (!Number.isFinite(parsedGameId) || parsedGameId <= 0) {
@@ -44,6 +49,25 @@ export function SeatPage() {
   }, [loadSeats]);
 
   const handleSeatEvent = useCallback((event: SeatStatusEvent) => {
+    const processed = processedEventIdsRef.current;
+    if (processed.includes(event.eventId)) {
+      return;
+    }
+
+    processed.push(event.eventId);
+    if (processed.length > MAX_PROCESSED_EVENT_IDS) {
+      processed.splice(0, processed.length - MAX_PROCESSED_EVENT_IDS);
+    }
+
+    const eventMs = Number.isNaN(Date.parse(event.occurredAt)) ? 0 : Date.parse(event.occurredAt);
+    const lastMs = seatLastEventMsRef.current.get(event.seatId) ?? -1;
+
+    if (eventMs < lastMs) {
+      return;
+    }
+
+    seatLastEventMsRef.current.set(event.seatId, eventMs);
+
     setSeats((prev) =>
       prev.map((seat) =>
         seat.seatId === event.seatId
@@ -54,16 +78,21 @@ export function SeatPage() {
           : seat
       )
     );
-    setLastEvent(`${event.eventType} (seatId=${event.seatId})`);
+
+    setLastEvent(`${event.eventType} (${event.eventId.slice(0, 8)})`);
   }, []);
 
   const { connected } = useSeatEvents({
     gameId: Number.isFinite(parsedGameId) && parsedGameId > 0 ? parsedGameId : null,
     onEvent: handleSeatEvent,
+    onReconnect: () => {
+      void loadSeats();
+    },
   });
 
   const groupedSeats = useMemo(() => {
     const map = new Map<string, SeatItem[]>();
+
     seats.forEach((seat) => {
       const key = `${seat.section}-${seat.rowLabel}`;
       const list = map.get(key) ?? [];
@@ -89,9 +118,13 @@ export function SeatPage() {
 
       <div className="mb-4 flex gap-3">
         <Link to="/">
-          <Button type="button" variant="ghost">홈으로</Button>
+          <Button type="button" variant="ghost">
+            홈으로
+          </Button>
         </Link>
-        <Button type="button" onClick={() => void loadSeats()}>좌석 새로고침</Button>
+        <Button type="button" onClick={() => void loadSeats()}>
+          좌석 새로고침
+        </Button>
       </div>
 
       {error ? <p className="mb-4 text-sm text-red-600">{error}</p> : null}
