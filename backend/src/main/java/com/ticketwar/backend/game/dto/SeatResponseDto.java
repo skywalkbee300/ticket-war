@@ -2,6 +2,8 @@ package com.ticketwar.backend.game.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import java.time.OffsetDateTime;
+
 public record SeatResponseDto(
         @Schema(description = "좌석 ID", example = "101")
         Long seatId,
@@ -16,6 +18,12 @@ public record SeatResponseDto(
         @Schema(description = "가격", example = "120000")
         Integer price,
         @Schema(description = "상태", example = "AVAILABLE")
-        String status
+        String status,
+        @Schema(description = "현재 로그인 사용자의 Hold 좌석 여부", example = "false")
+        boolean heldByMe,
+        @Schema(description = "활성 Hold 예약 ID", example = "1001", nullable = true)
+        Long holdReservationId,
+        @Schema(description = "활성 Hold 만료 시각", example = "2026-04-02T10:30:00+09:00", nullable = true)
+        OffsetDateTime holdExpiresAt
 ) {
 }

@@ -10,21 +10,38 @@ import com.ticketwar.backend.game.exception.GameErrorCode;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.reservation.entity.Reservation;
+import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
 public class GameQueryService {
+    private static final List<ReservationStatus> ACTIVE_HOLD_STATUSES = List.of(
+            ReservationStatus.HOLDING,
+            ReservationStatus.PAYMENT_PENDING
+    );
 
     private final GameRepository gameRepository;
     private final SeatRepository seatRepository;
+    private final ReservationRepository reservationRepository;
 
-    public GameQueryService(GameRepository gameRepository, SeatRepository seatRepository) {
+    public GameQueryService(
+            GameRepository gameRepository,
+            SeatRepository seatRepository,
+            ReservationRepository reservationRepository
+    ) {
         this.gameRepository = gameRepository;
         this.seatRepository = seatRepository;
+        this.reservationRepository = reservationRepository;
     }
 
     public GameListResponseDto getGames() {
@@ -35,14 +52,26 @@ public class GameQueryService {
         return new GameListResponseDto(games);
     }
 
-    public SeatListResponseDto getSeats(Long gameId) {
+    public SeatListResponseDto getSeats(Long gameId, Long userId) {
         if (!gameRepository.existsById(gameId)) {
             throw new BusinessException(GameErrorCode.GAME_NOT_FOUND);
         }
 
+        OffsetDateTime now = OffsetDateTime.now();
+        Map<Long, Reservation> activeHoldBySeatId = reservationRepository.findActiveGameHolds(
+                        gameId,
+                        ACTIVE_HOLD_STATUSES,
+                        now
+                ).stream()
+                .collect(Collectors.toMap(
+                        reservation -> reservation.getSeat().getId(),
+                        Function.identity(),
+                        (first, ignored) -> first
+                ));
+
         List<SeatResponseDto> seats = seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(gameId)
                 .stream()
-                .map(this::toSeatResponse)
+                .map(seat -> toSeatResponse(seat, userId, activeHoldBySeatId.get(seat.getId())))
                 .toList();
 
         return new SeatListResponseDto(gameId, seats);
@@ -58,7 +87,11 @@ public class GameQueryService {
         );
     }
 
-    private SeatResponseDto toSeatResponse(Seat seat) {
+    private SeatResponseDto toSeatResponse(Seat seat, Long userId, Reservation activeHold) {
+        boolean heldByMe = activeHold != null
+                && userId != null
+                && activeHold.getUserId().equals(userId);
+
         return new SeatResponseDto(
                 seat.getId(),
                 seat.getSection(),
@@ -66,7 +99,10 @@ public class GameQueryService {
                 seat.getSeatNumber(),
                 seat.getGrade().name(),
                 seat.getPrice(),
-                seat.getStatus().name()
+                seat.getStatus().name(),
+                heldByMe,
+                activeHold == null ? null : activeHold.getId(),
+                activeHold == null ? null : activeHold.getHoldExpiresAt()
         );
     }
 }
