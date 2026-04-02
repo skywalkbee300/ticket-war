@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { secureProbeApi } from "@/features/auth/api/secure-probe-api";
 import { useAuth } from "@/features/auth/model";
+import { getGamesApi } from "@/features/seat/api/seat-api";
+import type { GameSummary } from "@/features/seat/model/types";
 import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card } from "@/shared/ui";
 
@@ -8,6 +11,8 @@ export function HomePage() {
   const { isAuthenticated, logout } = useAuth();
   const [probeMessage, setProbeMessage] = useState<string>("확인 중...");
   const [probeError, setProbeError] = useState<string | null>(null);
+  const [games, setGames] = useState<GameSummary[]>([]);
+  const [gamesError, setGamesError] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -22,6 +27,19 @@ export function HomePage() {
       } catch (error) {
         if (!mounted) return;
         setProbeError(getApiErrorMessage(error, "보호 API 호출 중 오류가 발생했습니다."));
+      }
+    })();
+
+    void (async () => {
+      try {
+        const response = await getGamesApi();
+        if (mounted) {
+          setGames(response.games);
+          setGamesError(null);
+        }
+      } catch (error) {
+        if (!mounted) return;
+        setGamesError(getApiErrorMessage(error, "경기 목록 조회 중 오류가 발생했습니다."));
       }
     })();
 
@@ -40,7 +58,7 @@ export function HomePage() {
 
       <section className="grid gap-4 md:grid-cols-2">
         <Card title="인증 상태" description="AuthProvider 기준 로그인 상태를 표시합니다.">
-          <p className="text-sm text-ink-900">현재 상태: {isAuthenticated ? "로그인됨" : "로그아웃됨"}</p>
+          <p className="text-sm text-ink-900">현재 상태: {isAuthenticated ? "로그인됨" : "로그아웃"}</p>
           <Button type="button" variant="ghost" className="mt-4" onClick={() => void logout()}>
             로그아웃
           </Button>
@@ -49,6 +67,27 @@ export function HomePage() {
         <Card title="보호 API 응답" description="GET /api/v1/secure/probe 호출 결과입니다.">
           <p className="text-sm text-ink-900">응답: {probeMessage}</p>
           {probeError ? <p className="mt-2 text-xs text-red-600">{probeError}</p> : null}
+        </Card>
+      </section>
+
+      <section className="mt-8">
+        <Card title="경기 목록" description="경기를 선택하면 좌석 실시간 화면으로 이동합니다.">
+          {gamesError ? <p className="mb-3 text-sm text-red-600">{gamesError}</p> : null}
+          <ul className="space-y-2">
+            {games.map((game) => (
+              <li key={game.gameId} className="rounded-xl border border-ink-200 px-3 py-2">
+                <p className="text-sm font-semibold text-ink-900">
+                  {game.homeTeam} vs {game.awayTeam}
+                </p>
+                <p className="text-xs text-ink-600">
+                  {game.stadiumName} | {new Date(game.startsAt).toLocaleString()}
+                </p>
+                <Link to={`/games/${game.gameId}/seats`} className="mt-2 inline-block text-sm font-semibold text-brand-700">
+                  좌석 보기
+                </Link>
+              </li>
+            ))}
+          </ul>
         </Card>
       </section>
     </main>

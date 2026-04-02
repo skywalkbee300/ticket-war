@@ -1,0 +1,45 @@
+export interface GameSummary {
+  gameId: number;
+  homeTeam: string;
+  awayTeam: string;
+  startsAt: string;
+  stadiumName: string;
+}
+
+export interface GameListResponse {
+  games: GameSummary[];
+}
+
+export interface SeatItem {
+  seatId: number;
+  section: string;
+  rowLabel: string;
+  seatNumber: number;
+  grade: string;
+  price: number;
+  status: string;
+}
+
+export interface SeatListResponse {
+  gameId: number;
+  seats: SeatItem[];
+}
+
+export type SeatEventType =
+  | "SEAT_HELD"
+  | "SEAT_RELEASED"
+  | "SEAT_HOLD_EXPIRED"
+  | "RESERVATION_CONFIRMED"
+  | "PAYMENT_FAILED";
+
+export interface SeatStatusEvent {
+  eventType: SeatEventType;
+  gameId: number;
+  seatId: number;
+  seatStatus: string;
+  reservationStatus: string | null;
+  paymentStatus: string | null;
+  actorUserId: number | null;
+  holdExpiresAt: string | null;
+  occurredAt: string;
+}

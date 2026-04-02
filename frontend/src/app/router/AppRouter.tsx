@@ -4,6 +4,7 @@ import { PublicOnlyRoute } from "@/app/router/PublicOnlyRoute";
 import { HomePage } from "@/pages/HomePage";
 import { LoginPage } from "@/pages/auth/LoginPage";
 import { SignupPage } from "@/pages/auth/SignupPage";
+import { SeatPage } from "@/pages/seat/SeatPage";
 
 export function AppRouter() {
   return (
@@ -16,6 +17,7 @@ export function AppRouter() {
 
         <Route element={<ProtectedRoute />}>
           <Route path="/" element={<HomePage />} />
+          <Route path="/games/:gameId/seats" element={<SeatPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />
