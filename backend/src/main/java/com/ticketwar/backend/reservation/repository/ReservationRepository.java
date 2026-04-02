@@ -44,6 +44,20 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     @Query("""
             select r
             from Reservation r
+            where r.game.id = :gameId
+              and r.status in :statuses
+              and r.holdExpiresAt > :now
+            order by r.id desc
+            """)
+    List<Reservation> findActiveGameHolds(
+            @Param("gameId") Long gameId,
+            @Param("statuses") List<ReservationStatus> statuses,
+            @Param("now") OffsetDateTime now
+    );
+
+    @Query("""
+            select r
+            from Reservation r
             where r.status in :statuses
               and r.holdExpiresAt <= :now
             """)

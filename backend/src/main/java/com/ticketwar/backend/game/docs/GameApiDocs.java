@@ -12,12 +12,13 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 
 @Tag(name = "경기/좌석 조회 API", description = "경기 목록과 경기별 좌석 상태를 조회합니다.")
 public interface GameApiDocs {
 
-    @Operation(summary = "경기 목록 조회", description = "오름차순(경기 시작 시간 기준)으로 경기 목록을 조회합니다.")
+    @Operation(summary = "경기 목록 조회", description = "시작 시각 오름차순으로 경기 목록을 조회합니다.")
     @ApiResponses(value = {
             @ApiResponse(
                     responseCode = "200",
@@ -66,6 +67,8 @@ public interface GameApiDocs {
             )
     })
     ResponseEntity<SeatListResponseDto> getSeats(
+            @Parameter(hidden = true)
+            @AuthenticationPrincipal Long userId,
             @Parameter(description = "경기 ID", example = "1")
             @PathVariable Long gameId
     );
