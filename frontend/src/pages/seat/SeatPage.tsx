@@ -49,9 +49,20 @@ export function SeatPage() {
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [holdingSeatId, setHoldingSeatId] = useState<number | null>(null);
 
+  const myHeldSeatIdRef = useRef<number | null>(null);
   const processedEventIdsRef = useRef<Set<string>>(new Set());
   const processedEventQueueRef = useRef<string[]>([]);
   const seatLastEventMsRef = useRef<Map<number, number>>(new Map());
+
+  const clearMyHold = useCallback(() => {
+    setMyHeldSeatId(null);
+    setHoldExpiresAt(null);
+    setRemainingSeconds(0);
+  }, []);
+
+  useEffect(() => {
+    myHeldSeatIdRef.current = myHeldSeatId;
+  }, [myHeldSeatId]);
 
   const loadSeats = useCallback(async () => {
     if (!Number.isFinite(parsedGameId) || parsedGameId <= 0) {
@@ -63,10 +74,19 @@ export function SeatPage() {
       const response = await getSeatsApi(parsedGameId);
       setSeats(response.seats);
       setError(null);
+
+      // 재연결/재조회 시점에 "내가 들고 있던 좌석"이 실제로 여전히 HELD인지 보정
+      const currentMySeatId = myHeldSeatIdRef.current;
+      if (currentMySeatId !== null) {
+        const currentMySeat = response.seats.find((seat) => seat.seatId === currentMySeatId);
+        if (!currentMySeat || currentMySeat.status !== "HELD") {
+          clearMyHold();
+        }
+      }
     } catch (err) {
       setError(getApiErrorMessage(err, "좌석 목록 조회 중 오류가 발생했습니다."));
     }
-  }, [parsedGameId]);
+  }, [clearMyHold, parsedGameId]);
 
   const handleSeatHold = useCallback(
     async (seat: SeatItem) => {
@@ -127,11 +147,9 @@ export function SeatPage() {
     seatLastEventMsRef.current.clear();
     setLastEvent("없음");
     setHoldError(null);
-    setMyHeldSeatId(null);
-    setHoldExpiresAt(null);
-    setRemainingSeconds(0);
+    clearMyHold();
     setHoldingSeatId(null);
-  }, [parsedGameId]);
+  }, [clearMyHold, parsedGameId]);
 
   useEffect(() => {
     if (!holdExpiresAt) {
@@ -146,50 +164,69 @@ export function SeatPage() {
       setRemainingSeconds(next);
 
       if (next <= 0) {
-        setHoldExpiresAt(null);
-        setMyHeldSeatId(null);
+        clearMyHold();
       }
     }, 1000);
 
     return () => {
       window.clearInterval(timer);
     };
-  }, [holdExpiresAt]);
+  }, [clearMyHold, holdExpiresAt]);
 
-  const handleSeatEvent = useCallback((event: SeatStatusEvent) => {
-    if (!Number.isFinite(event.seatId) || event.seatId <= 0) {
-      return;
-    }
-
-    const processedSet = processedEventIdsRef.current;
-    if (processedSet.has(event.eventId)) {
-      return;
-    }
-
-    processedSet.add(event.eventId);
-    const queue = processedEventQueueRef.current;
-    queue.push(event.eventId);
-    if (queue.length > MAX_PROCESSED_EVENT_IDS) {
-      const removed = queue.shift();
-      if (removed) {
-        processedSet.delete(removed);
+  const handleSeatEvent = useCallback(
+    (event: SeatStatusEvent) => {
+      if (!Number.isFinite(event.seatId) || event.seatId <= 0) {
+        return;
       }
-    }
 
-    const eventMs = Number.isNaN(Date.parse(event.occurredAt)) ? 0 : Date.parse(event.occurredAt);
-    const lastMs = seatLastEventMsRef.current.get(event.seatId) ?? -1;
-    if (eventMs < lastMs) {
-      return;
-    }
+      const processedSet = processedEventIdsRef.current;
+      if (processedSet.has(event.eventId)) {
+        return;
+      }
 
-    seatLastEventMsRef.current.set(event.seatId, eventMs);
+      processedSet.add(event.eventId);
+      const queue = processedEventQueueRef.current;
+      queue.push(event.eventId);
+      if (queue.length > MAX_PROCESSED_EVENT_IDS) {
+        const removed = queue.shift();
+        if (removed) {
+          processedSet.delete(removed);
+        }
+      }
 
-    setSeats((prev) =>
-      prev.map((seat) => (seat.seatId === event.seatId ? { ...seat, status: event.seatStatus } : seat))
-    );
+      const eventMs = Number.isNaN(Date.parse(event.occurredAt)) ? 0 : Date.parse(event.occurredAt);
+      const lastMs = seatLastEventMsRef.current.get(event.seatId) ?? -1;
+      if (eventMs < lastMs) {
+        return;
+      }
 
-    setLastEvent(`${event.eventType} (${event.eventId.slice(0, 8)})`);
-  }, []);
+      seatLastEventMsRef.current.set(event.seatId, eventMs);
+
+      setSeats((prev) =>
+        prev.map((seat) => (seat.seatId === event.seatId ? { ...seat, status: event.seatStatus } : seat))
+      );
+
+      const currentMySeatId = myHeldSeatIdRef.current;
+      if (currentMySeatId === event.seatId) {
+        if (event.eventType === "SEAT_HELD") {
+          setHoldExpiresAt(event.holdExpiresAt);
+        }
+
+        if (
+          event.eventType === "SEAT_HOLD_EXPIRED" ||
+          event.eventType === "SEAT_RELEASED" ||
+          event.eventType === "RESERVATION_CONFIRMED" ||
+          event.eventType === "PAYMENT_FAILED" ||
+          event.seatStatus !== "HELD"
+        ) {
+          clearMyHold();
+        }
+      }
+
+      setLastEvent(`${event.eventType} (${event.eventId.slice(0, 8)})`);
+    },
+    [clearMyHold]
+  );
 
   const { connected } = useSeatEvents({
     gameId: Number.isFinite(parsedGameId) && parsedGameId > 0 ? parsedGameId : null,
