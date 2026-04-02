@@ -4,6 +4,9 @@ import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.realtime.dto.SeatEventType;
+import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
+import com.ticketwar.backend.realtime.service.SeatEventPublisher;
 import com.ticketwar.backend.payment.dto.PaymentEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
@@ -29,10 +32,16 @@ public class PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final ReservationService reservationService;
+    private final SeatEventPublisher seatEventPublisher;
 
-    public PaymentService(PaymentRepository paymentRepository, ReservationService reservationService) {
+    public PaymentService(
+            PaymentRepository paymentRepository,
+            ReservationService reservationService,
+            SeatEventPublisher seatEventPublisher
+    ) {
         this.paymentRepository = paymentRepository;
         this.reservationService = reservationService;
+        this.seatEventPublisher = seatEventPublisher;
     }
 
     @Transactional
@@ -87,6 +96,17 @@ public class PaymentService {
             }
             reservation.expire();
             payment.markCancelled("Hold expired before payment success");
+            seatEventPublisher.publish(new SeatStatusEvent(
+                    SeatEventType.SEAT_HOLD_EXPIRED,
+                    reservation.getGame().getId(),
+                    seat.getId(),
+                    seat.getStatus().name(),
+                    reservation.getStatus().name(),
+                    payment.getStatus().name(),
+                    reservation.getUserId(),
+                    reservation.getHoldExpiresAt(),
+                    OffsetDateTime.now()
+            ));
             throw new BusinessException(PaymentErrorCode.PAYMENT_HOLD_EXPIRED);
         }
 
@@ -100,6 +120,17 @@ public class PaymentService {
 
         log.info("Reservation confirmed: paymentRequestId={}, reservationId={}, seatId={}",
                 paymentRequestId, reservation.getId(), seat.getId());
+        seatEventPublisher.publish(new SeatStatusEvent(
+                SeatEventType.RESERVATION_CONFIRMED,
+                reservation.getGame().getId(),
+                seat.getId(),
+                seat.getStatus().name(),
+                reservation.getStatus().name(),
+                payment.getStatus().name(),
+                reservation.getUserId(),
+                reservation.getHoldExpiresAt(),
+                OffsetDateTime.now()
+        ));
 
         return toResultResponse(payment);
     }
@@ -129,6 +160,17 @@ public class PaymentService {
 
         log.info("Reservation released by payment failure: paymentRequestId={}, reservationId={}, seatId={}, reason={}",
                 paymentRequestId, reservation.getId(), seat.getId(), payment.getFailReason());
+        seatEventPublisher.publish(new SeatStatusEvent(
+                SeatEventType.PAYMENT_FAILED,
+                reservation.getGame().getId(),
+                seat.getId(),
+                seat.getStatus().name(),
+                reservation.getStatus().name(),
+                payment.getStatus().name(),
+                reservation.getUserId(),
+                reservation.getHoldExpiresAt(),
+                OffsetDateTime.now()
+        ));
 
         return toResultResponse(payment);
     }
