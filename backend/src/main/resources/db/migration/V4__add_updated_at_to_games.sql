@@ -1,4 +1,4 @@
-﻿ALTER TABLE games
+ALTER TABLE games
     ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ;
 
 UPDATE games
