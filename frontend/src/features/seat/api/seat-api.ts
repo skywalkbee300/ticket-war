@@ -21,3 +21,10 @@ export function holdSeatApi(payload: HoldSeatRequest): Promise<HoldSeatResponse>
     auth: true,
   });
 }
+
+export function releaseHoldApi(reservationId: number): Promise<void> {
+  return request<void>(`/api/v1/reservations/${reservationId}/hold`, {
+    method: "DELETE",
+    auth: true,
+  });
+}

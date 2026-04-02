@@ -18,6 +18,9 @@ export interface SeatItem {
   grade: string;
   price: number;
   status: string;
+  heldByMe: boolean;
+  holdReservationId: number | null;
+  holdExpiresAt: string | null;
 }
 
 export interface SeatListResponse {
@@ -36,6 +39,10 @@ export interface HoldSeatResponse {
   seatId: number;
   seatStatus: string;
   holdExpiresAt: string;
+}
+
+export interface ReleaseHoldResponse {
+  success: true;
 }
 
 export type SeatEventType =
