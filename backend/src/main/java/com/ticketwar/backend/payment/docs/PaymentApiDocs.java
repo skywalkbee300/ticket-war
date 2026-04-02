@@ -1,0 +1,63 @@
+package com.ticketwar.backend.payment.docs;
+
+import com.ticketwar.backend.payment.dto.PaymentEntryRequestDto;
+import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
+import com.ticketwar.backend.payment.dto.PaymentFailRequestDto;
+import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PathVariable;
+
+@Tag(name = "결제 API", description = "결제 진입/성공/실패 처리 API")
+public interface PaymentApiDocs {
+
+    @Operation(summary = "결제 진입", description = "결제 단계에 진입하면서 좌석 Hold를 생성(또는 재사용)합니다.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "결제 진입 성공",
+                    content = @Content(schema = @Schema(implementation = PaymentEntryResponseDto.class),
+                            examples = @ExampleObject(value = PaymentSwaggerExamples.PAYMENT_ENTRY_SUCCESS)))
+    })
+    ResponseEntity<PaymentEntryResponseDto> entry(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+            @Valid PaymentEntryRequestDto request
+    );
+
+    @Operation(summary = "결제 성공", description = "결제 성공을 반영하고 예약을 확정합니다.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "결제 성공 반영",
+                    content = @Content(schema = @Schema(implementation = PaymentResultResponseDto.class),
+                            examples = @ExampleObject(value = PaymentSwaggerExamples.PAYMENT_SUCCESS))),
+            @ApiResponse(responseCode = "409", description = "상태 충돌",
+                    content = @Content(schema = @Schema(implementation = ProblemDetail.class),
+                            examples = {
+                                    @ExampleObject(name = "Hold 만료", value = PaymentSwaggerExamples.HOLD_EXPIRED),
+                                    @ExampleObject(name = "이미 완료됨", value = PaymentSwaggerExamples.PAYMENT_ALREADY_FINALIZED)
+                            }))
+    })
+    ResponseEntity<PaymentResultResponseDto> success(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+            @PathVariable String paymentRequestId
+    );
+
+    @Operation(summary = "결제 실패", description = "결제 실패를 반영하고 Hold를 해제합니다.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "결제 실패 반영",
+                    content = @Content(schema = @Schema(implementation = PaymentResultResponseDto.class),
+                            examples = @ExampleObject(value = PaymentSwaggerExamples.PAYMENT_FAILED)))
+    })
+    ResponseEntity<PaymentResultResponseDto> fail(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+            @PathVariable String paymentRequestId,
+            @Valid PaymentFailRequestDto request
+    );
+}
