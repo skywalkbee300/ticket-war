@@ -74,6 +74,7 @@ public class ReservationService {
             reservation.expire();
             seatEventPublisher.publish(new SeatStatusEvent(
                     SeatEventType.SEAT_HOLD_EXPIRED,
+                    null,
                     reservation.getGame().getId(),
                     seat.getId(),
                     seat.getStatus().name(),
@@ -146,6 +147,7 @@ public class ReservationService {
         Reservation saved = reservationRepository.save(reservation);
         seatEventPublisher.publish(new SeatStatusEvent(
                 SeatEventType.SEAT_HELD,
+                null,
                 saved.getGame().getId(),
                 saved.getSeat().getId(),
                 saved.getSeat().getStatus().name(),

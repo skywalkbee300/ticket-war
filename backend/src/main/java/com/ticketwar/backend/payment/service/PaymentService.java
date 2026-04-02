@@ -98,6 +98,7 @@ public class PaymentService {
             payment.markCancelled("Hold expired before payment success");
             seatEventPublisher.publish(new SeatStatusEvent(
                     SeatEventType.SEAT_HOLD_EXPIRED,
+                    null,
                     reservation.getGame().getId(),
                     seat.getId(),
                     seat.getStatus().name(),
@@ -122,6 +123,7 @@ public class PaymentService {
                 paymentRequestId, reservation.getId(), seat.getId());
         seatEventPublisher.publish(new SeatStatusEvent(
                 SeatEventType.RESERVATION_CONFIRMED,
+                null,
                 reservation.getGame().getId(),
                 seat.getId(),
                 seat.getStatus().name(),
@@ -162,6 +164,7 @@ public class PaymentService {
                 paymentRequestId, reservation.getId(), seat.getId(), payment.getFailReason());
         seatEventPublisher.publish(new SeatStatusEvent(
                 SeatEventType.PAYMENT_FAILED,
+                null,
                 reservation.getGame().getId(),
                 seat.getId(),
                 seat.getStatus().name(),

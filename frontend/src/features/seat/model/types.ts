@@ -34,6 +34,7 @@ export type SeatEventType =
 
 export interface SeatStatusEvent {
   eventType: SeatEventType;
+  eventId: string;
   gameId: number;
   seatId: number;
   seatStatus: string;
