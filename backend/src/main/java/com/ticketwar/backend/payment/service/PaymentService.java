@@ -171,17 +171,6 @@ public class PaymentService {
                 reservation.getHoldExpiresAt(),
                 OffsetDateTime.now()
         ));
-        seatEventPublisher.publish(new SeatStatusEvent(
-                SeatEventType.SEAT_RELEASED,
-                reservation.getGame().getId(),
-                seat.getId(),
-                seat.getStatus().name(),
-                reservation.getStatus().name(),
-                payment.getStatus().name(),
-                reservation.getUserId(),
-                reservation.getHoldExpiresAt(),
-                OffsetDateTime.now()
-        ));
 
         return toResultResponse(payment);
     }
