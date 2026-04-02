@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { getSeatsApi, holdSeatApi } from "@/features/seat/api/seat-api";
 import { useSeatEvents } from "@/features/seat/model/use-seat-events";
 import type { SeatItem, SeatStatusEvent } from "@/features/seat/model/types";
-import { getApiErrorMessage } from "@/shared/api";
+import { ApiError, getApiErrorMessage } from "@/shared/api";
 import { Button, Card } from "@/shared/ui";
 
 const MAX_PROCESSED_EVENT_IDS = 500;
@@ -33,6 +33,27 @@ function toRemainingSeconds(holdExpiresAt: string | null): number {
     return 0;
   }
   return Math.ceil(diffMs / 1000);
+}
+
+function getHoldErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case "RESERVATION_SEAT_ALREADY_HELD":
+        return "이미 다른 사용자가 선점한 좌석입니다. 다른 좌석을 선택해 주세요.";
+      case "RESERVATION_SEAT_ALREADY_BOOKED":
+        return "이미 예약이 확정된 좌석입니다.";
+      case "RESERVATION_HOLD_LIMIT_EXCEEDED":
+        return "선점 가능한 좌석 수를 초과했습니다. 기존 Hold가 만료되면 다시 시도해 주세요.";
+      case "RESERVATION_SEAT_NOT_HOLDABLE":
+        return "현재 선점할 수 없는 좌석 상태입니다.";
+      case "COMMON_UNAUTHORIZED":
+        return "로그인이 필요합니다. 다시 로그인해 주세요.";
+      default:
+        return getApiErrorMessage(error, "좌석 Hold 처리 중 오류가 발생했습니다.");
+    }
+  }
+
+  return getApiErrorMessage(error, "좌석 Hold 처리 중 오류가 발생했습니다.");
 }
 
 export function SeatPage() {
@@ -98,6 +119,10 @@ export function SeatPage() {
         return;
       }
 
+      if (seat.seatId === myHeldSeatId) {
+        return;
+      }
+
       if (myHeldSeatId !== null && myHeldSeatId !== seat.seatId) {
         setHoldError("이미 Hold 중인 좌석이 있습니다. 만료 후 다시 시도해 주세요.");
         return;
@@ -125,7 +150,7 @@ export function SeatPage() {
           )
         );
       } catch (err) {
-        setHoldError(getApiErrorMessage(err, "좌석 Hold 처리 중 오류가 발생했습니다."));
+        setHoldError(getHoldErrorMessage(err));
       } finally {
         setHoldingSeatId(null);
       }
@@ -276,6 +301,9 @@ export function SeatPage() {
       </div>
 
       {error ? <p className="mb-2 text-sm text-red-600">{error}</p> : null}
+      {holdingSeatId ? (
+        <p className="mb-2 text-sm text-ink-700">좌석 {holdingSeatId}번 Hold 처리 중입니다...</p>
+      ) : null}
       {holdError ? <p className="mb-4 text-sm text-red-600">{holdError}</p> : null}
 
       <section className="grid gap-4">
@@ -284,7 +312,23 @@ export function SeatPage() {
             <div className="flex flex-wrap gap-2">
               {group.seats.map((seat) => {
                 const isMine = seat.seatId === myHeldSeatId;
-                const isDisabled = holdingSeatId !== null || (!isMine && seat.status !== "AVAILABLE");
+                const hasMyHold = myHeldSeatId !== null;
+                const canSelect =
+                  holdingSeatId === null &&
+                  !isMine &&
+                  !hasMyHold &&
+                  seat.status === "AVAILABLE";
+                const isDisabled = !canSelect;
+                const disabledReason =
+                  isMine
+                    ? "내가 Hold 중인 좌석"
+                    : holdingSeatId !== null
+                    ? "다른 Hold 요청 처리 중"
+                    : hasMyHold
+                    ? "이미 Hold 중인 좌석이 있음"
+                    : seat.status !== "AVAILABLE"
+                    ? "선택 불가 상태"
+                    : "";
 
                 return (
                   <button
@@ -293,7 +337,9 @@ export function SeatPage() {
                     className={`rounded-lg px-2 py-1 text-xs font-semibold transition-opacity ${seatColor(seat.status, isMine)} ${
                       isDisabled ? "cursor-not-allowed opacity-70" : "hover:opacity-90"
                     }`}
-                    title={`grade=${seat.grade}, price=${seat.price}`}
+                    title={`grade=${seat.grade}, price=${seat.price}${
+                      disabledReason ? `, reason=${disabledReason}` : ""
+                    }`}
                     onClick={() => void handleSeatHold(seat)}
                     disabled={isDisabled}
                   >
