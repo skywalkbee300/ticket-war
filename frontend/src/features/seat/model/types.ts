@@ -25,6 +25,19 @@ export interface SeatListResponse {
   seats: SeatItem[];
 }
 
+export interface HoldSeatRequest {
+  gameId: number;
+  seatId: number;
+}
+
+export interface HoldSeatResponse {
+  reservationId: number;
+  gameId: number;
+  seatId: number;
+  seatStatus: string;
+  holdExpiresAt: string;
+}
+
 export type SeatEventType =
   | "SEAT_HELD"
   | "SEAT_RELEASED"
