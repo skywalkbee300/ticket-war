@@ -74,3 +74,4 @@ temp/
 # Tool caches
 .cache/
 .gradle/
+.gradle-cache/
