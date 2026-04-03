@@ -8,16 +8,16 @@ COMPOSE_BASE_LOCAL = docker compose --env-file $(ENV_LOCAL) -f docker-compose.ym
 COMPOSE_ECR = docker compose --env-file $(ENV_ECR) -f docker-compose.yml
 
 help:
-	@echo "make up         - 로컬 소스로 frontend/backend 빌드 포함 전체 실행"
-	@echo "make down       - 로컬 전체 중지/정리"
-	@echo "make ps         - 로컬 컨테이너 상태 확인"
-	@echo "make logs       - 로컬 전체 로그 확인"
-	@echo "make infra-up   - postgres, redis만 실행"
-	@echo "make infra-down - postgres, redis만 중지"
-	@echo "make infra-logs - postgres, redis 로그 확인"
-	@echo "make ecr-up     - 원격 이미지 실행 (compose.ecr.env 필요)"
-	@echo "make ecr-down   - 원격 이미지 중지/정리"
-	@echo "make ecr-logs   - 원격 이미지 로그 확인"
+	@echo "make up         - Run full local stack (frontend/backend build + up)"
+	@echo "make down       - Stop and remove full local stack"
+	@echo "make ps         - Show local container status"
+	@echo "make logs       - Follow logs for full local stack"
+	@echo "make infra-up   - Start postgres and redis only"
+	@echo "make infra-down - Stop postgres and redis only"
+	@echo "make infra-logs - Follow postgres and redis logs"
+	@echo "make ecr-up     - Run using remote images (requires compose.ecr.env)"
+	@echo "make ecr-down   - Stop and remove ecr mode stack"
+	@echo "make ecr-logs   - Follow logs for ecr mode stack"
 
 up:
 	$(COMPOSE_LOCAL) up -d --build
