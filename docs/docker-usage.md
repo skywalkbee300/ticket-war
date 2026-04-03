@@ -1,82 +1,163 @@
 # Docker 실행 가이드
 
-`ticket-war`를 Docker로 실행하는 방법입니다.
+`ticket-war`를 Docker 중심으로 실행하는 방법을 정리한 문서입니다.
 
-## 구성 서비스
+## 개요
 
+기본 서비스:
 - `frontend` (Nginx 정적 서빙): `http://localhost:5173`
 - `backend` (Spring Boot): `http://localhost:8080`
-- `postgres` (DB): `localhost:5432`
-- `redis` (캐시/토큰 저장소): `localhost:6379`
+- `postgres`: `localhost:5432`
+- `redis`: `localhost:6379`
 
-## 1) 전체 실행
+Compose 파일 역할:
+- `docker-compose.yml`: 공통 실행 정의(이미지 실행/인프라 포함)
+- `docker-compose.local.yml`: 로컬 소스 빌드 오버레이(frontend/backend에 `build` 추가)
 
-### 로컬 빌드 실행(개발 권장)
+## 환경변수 파일 역할
+
+- `compose.local.env`: Docker 로컬 실행용 실제 파일
+- `compose.local.env.example`: Docker 로컬 실행용 템플릿
+- `compose.ecr.env`: 원격 이미지(ECR) 실행용 실제 파일(로컬 생성, gitignore)
+- `compose.ecr.env.example`: 원격 이미지(ECR) 실행용 템플릿
+- `backend/.env`: 백엔드 로컬 직접 실행용
+- `frontend/.env`: 프론트 로컬 직접 실행용
+
+주의:
+- Docker 모드에서는 `DB_HOST=postgres`, `REDIS_HOST=redis` 사용
+- 로컬 직접 실행에서는 `DB_HOST=localhost`, `REDIS_HOST=localhost` 사용
+
+## 사전 준비
+
+1. Docker Desktop 실행
+2. 프로젝트 루트에서 명령 실행
+3. 필요 시 `.example` 파일을 복사해 실제 env 파일 생성
 
 ```bash
-docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml up -d --build
-```
-
-`compose.local.env`에 로컬 환경변수를 정의해두면 매번 PowerShell 환경변수를 입력할 필요가 없습니다.
-
-```bash
-# 파일 편집 후 실행
-docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml up -d --build
-```
-
-여러 Origin 허용이 필요하면 `compose.local.env`의 `CORS_ALLOWED_ORIGINS`를 쉼표(`,`)로 구분해 수정합니다.
-
-```bash
-docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml up -d --build
-```
-
-### 이미지 실행(ECR/원격 이미지)
-
-```bash
-# 템플릿 복사
+# Linux/macOS
+cp compose.local.env.example compose.local.env
 cp compose.ecr.env.example compose.ecr.env
 
-# compose.ecr.env 값 수정 후 실행
-docker compose --env-file compose.ecr.env -f docker-compose.yml up -d
+# Windows PowerShell
+Copy-Item compose.local.env.example compose.local.env
+Copy-Item compose.ecr.env.example compose.ecr.env
 ```
 
-## 2) 상태/로그 확인
+## 실행 모드
+
+### 1) 로컬 소스로 전체 실행 (개발 기본)
+
+frontend/backend를 현재 소스로 빌드해서 컨테이너 실행합니다.
+
+```bash
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml up -d --build
+```
+
+상태/로그:
 
 ```bash
 docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml ps
 docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml logs -f
-
-# ECR 모드에서 확인할 때
-docker compose --env-file compose.ecr.env -f docker-compose.yml ps
-docker compose --env-file compose.ecr.env -f docker-compose.yml logs -f
 ```
 
-## 3) 접속 확인
-
-- 프론트: `http://localhost:5173`
-- 백엔드 Swagger: `http://localhost:8080/swagger-ui/index.html`
-
-## 4) 중지/재시작
-
-중지(컨테이너 유지):
-
-```bash
-docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml stop
-```
-
-재시작:
-
-```bash
-docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml start
-```
-
-정리(컨테이너/네트워크 삭제):
+중지/정리:
 
 ```bash
 docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml down
 ```
 
-완전 초기화(볼륨 포함):
+### 2) 인프라만 Docker 실행 (postgres, redis)
+
+백엔드/프론트는 IDE/터미널에서 직접 띄우고, DB/Redis만 컨테이너로 사용하는 모드입니다.
+
+```bash
+docker compose --env-file compose.local.env -f docker-compose.yml up -d postgres redis
+```
+
+인프라 로그:
+
+```bash
+docker compose --env-file compose.local.env -f docker-compose.yml logs -f postgres redis
+```
+
+인프라 중지:
+
+```bash
+docker compose --env-file compose.local.env -f docker-compose.yml stop postgres redis
+```
+
+### 3) 원격 이미지(ECR) 실행
+
+`compose.ecr.env.example`을 복사해 실제 값을 넣고 실행합니다.
+
+```bash
+# Linux/macOS
+cp compose.ecr.env.example compose.ecr.env
+
+# Windows PowerShell
+Copy-Item compose.ecr.env.example compose.ecr.env
+```
+
+```bash
+docker compose --env-file compose.ecr.env -f docker-compose.yml up -d
+```
+
+상태/로그:
+
+```bash
+docker compose --env-file compose.ecr.env -f docker-compose.yml ps
+docker compose --env-file compose.ecr.env -f docker-compose.yml logs -f
+```
+
+중지:
+
+```bash
+docker compose --env-file compose.ecr.env -f docker-compose.yml down
+```
+
+## Makefile 사용 (선택)
+
+긴 명령어 대신 `Makefile` 타겟을 사용할 수 있습니다.
+
+```bash
+make up
+make ps
+make logs
+make down
+```
+
+인프라만:
+
+```bash
+make infra-up
+make infra-logs
+make infra-down
+```
+
+ECR:
+
+```bash
+make ecr-up
+make ecr-logs
+make ecr-down
+```
+
+Windows에서 `make` 명령이 없다면 위의 `docker compose ...` 명령을 그대로 사용하세요.
+
+## 접속 확인
+
+- 프론트: `http://localhost:5173`
+- 백엔드 Swagger: `http://localhost:8080/swagger-ui/index.html`
+
+## 볼륨/데이터 초기화
+
+컨테이너만 정리:
+
+```bash
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml down
+```
+
+볼륨까지 삭제(데이터 초기화):
 
 ```bash
 docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml down -v
@@ -84,34 +165,41 @@ docker compose --env-file compose.local.env -f docker-compose.yml -f docker-comp
 
 ## 자주 만나는 이슈
 
-### 8080 포트 충돌
+### 1) 포트 충돌 (8080, 5173, 5432, 6379)
 
-에러 예시:
+증상:
+- `bind: Only one usage of each socket address ...`
 
-`bind: Only one usage of each socket address ...`
+해결:
+1. 해당 포트 사용 중인 프로세스 종료
+2. 또는 `docker-compose.yml` 포트 매핑 변경
+
+### 2) Docker 데몬 미실행
+
+증상:
+- `failed to connect to the docker API ... dockerDesktopLinuxEngine`
+
+해결:
+1. Docker Desktop 실행
+2. 잠시 후 명령 재시도
+
+### 3) CORS 오류
 
 원인:
-- 로컬에서 이미 8080 포트를 사용 중인 프로세스가 있음
+1. `CORS_ALLOWED_ORIGINS` 값과 실제 프론트 Origin 불일치
+2. 프론트 URL/백엔드 URL 설정 불일치
 
 해결:
-- 로컬 백엔드(또는 8080 사용 프로세스) 종료 후 재실행
-- 또는 `docker-compose.yml`에서 backend 포트를 변경
+1. `compose.local.env` 또는 `compose.ecr.env`의 `CORS_ALLOWED_ORIGINS` 수정
+2. 프론트 `VITE_API_BASE_URL`, `VITE_WS_BASE_URL` 재확인
+3. 컨테이너 재기동
 
-### Docker 데몬 미실행
-
-에러 예시:
-
-`failed to connect to the docker API ... dockerDesktopLinuxEngine`
-
-해결:
-- Docker Desktop 실행 후 다시 시도
-
-### 프론트에서 API 호출 실패(CORS)
+### 4) DB 접속 실패
 
 원인:
-- 백엔드 CORS 미설정
-- 허용 Origin과 실제 프론트 Origin 불일치
+1. Docker 모드인데 `DB_HOST=localhost`로 설정
+2. 로컬 직접 실행인데 `DB_HOST=postgres`로 설정
 
 해결:
-- 백엔드에서 `allowCredentials(true)` + 명시 Origin 설정
-- 필요 시 `CORS_ALLOWED_ORIGINS` 환경변수 재설정 후 컨테이너 재기동
+1. Docker 모드: `DB_HOST=postgres`
+2. 로컬 직접 실행: `DB_HOST=localhost`

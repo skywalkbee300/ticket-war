@@ -6,14 +6,61 @@
 
 - [도메인/API 초안](docs/domain-contract-v1.md)
 - [Docker 실행 가이드](docs/docker-usage.md)
+- [프론트 런타임 최소 계약](docs/frontend-runtime-minimum.md)
 - [기여 가이드](CONTRIBUTING.md)
 
 ## 환경 변수 파일
 
-- 백엔드: `backend/.env`, `backend/.env.example`
-- 프론트엔드: `frontend/.env`, `frontend/.env.example`
+- Docker Compose 로컬 실행용: `compose.local.env`, `compose.local.env.example`
+- 백엔드 로컬 실행용: `backend/.env`, `backend/.env.example`
+- 프론트엔드 로컬 실행용: `frontend/.env`, `frontend/.env.example`
+- 원격 이미지(ECR) 실행용: `compose.ecr.env`(로컬 생성), `compose.ecr.env.example`
+
+### 파일 역할
+
+1. `compose.local.env`
+- `docker compose`로 컨테이너를 띄울 때 사용하는 기준 파일입니다.
+- 이 모드에서는 `DB_HOST=postgres`, `REDIS_HOST=redis`처럼 컨테이너 서비스명을 사용합니다.
+- 최초 생성 시 `compose.local.env.example`을 복사해 사용합니다.
+
+2. `backend/.env`
+- IntelliJ/터미널에서 백엔드를 직접 실행할 때 사용합니다.
+- 이 모드에서는 `DB_HOST=localhost`, `REDIS_HOST=localhost`를 사용합니다.
+- `backend/src/main/resources/application.yml`에서 `optional:file:.env[.properties]`를 import하도록 설정되어 있습니다.
+
+3. `frontend/.env`
+- Vite 개발 서버(`npm run dev`) 실행 시 사용합니다.
 
 ## 로컬 실행
+
+### Makefile 사용 (선택)
+
+긴 명령어 대신 `make` 타겟으로 실행할 수 있습니다.
+
+```bash
+make up
+make ps
+make logs
+make down
+```
+
+인프라(DB/Redis)만 실행:
+
+```bash
+make infra-up
+make infra-logs
+make infra-down
+```
+
+원격 이미지(ECR) 실행:
+
+```bash
+make ecr-up
+make ecr-logs
+make ecr-down
+```
+
+Windows에서 `make` 명령이 없다면 기존 `docker compose ...` 명령을 그대로 사용하면 됩니다.
 
 ### 1) Docker로 전체 실행 (권장)
 
@@ -34,6 +81,18 @@ docker compose --env-file compose.local.env -f docker-compose.yml -f docker-comp
 docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml down
 ```
 
+### 4) 인프라(DB/Redis)만 Docker로 실행
+
+```bash
+docker compose --env-file compose.local.env -f docker-compose.yml up -d postgres redis
+```
+
+중지:
+
+```bash
+docker compose --env-file compose.local.env -f docker-compose.yml stop postgres redis
+```
+
 ## 백엔드 직접 실행 (선택)
 
 ```bash
@@ -47,4 +106,12 @@ cd backend
 cd frontend
 npm install
 npm run dev
+```
+
+## 원격 이미지(ECR) 실행
+
+`compose.ecr.env.example`을 `compose.ecr.env`로 복사해 실제 값을 입력한 뒤 실행합니다.
+
+```bash
+docker compose --env-file compose.ecr.env -f docker-compose.yml up -d
 ```
