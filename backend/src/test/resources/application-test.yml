@@ -1,0 +1,18 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:ticketwar;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  flyway:
+    enabled: false
+
+jwt:
+  secret: change-this-to-at-least-32-bytes-secret-key
+  access-token-expiration-seconds: 3600
+  refresh-token-expiration-seconds: 1209600
+  refresh-token-cookie-name: refresh_token
+  refresh-token-cookie-secure: false
+  refresh-token-cookie-same-site: Lax

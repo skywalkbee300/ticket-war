@@ -7,7 +7,7 @@ on:
 
 jobs:
   backend-check:
-    name: Backend Format, Static Analysis & Test
+    name: Backend Format, Static Analysis, Test & Coverage
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -48,6 +48,8 @@ jobs:
       JWT_REFRESH_TOKEN_COOKIE_NAME: refresh_token
       JWT_REFRESH_TOKEN_COOKIE_SECURE: false
       JWT_REFRESH_TOKEN_COOKIE_SAME_SITE: Lax
+      BACKEND_MIN_LINE_COVERAGE_PERCENT: "22"
+      BACKEND_FINAL_LINE_COVERAGE_PERCENT: "60"
     defaults:
       run:
         working-directory: backend
@@ -73,11 +75,89 @@ jobs:
       - name: Run backend static analysis
         run: ./gradlew spotbugsMain --no-daemon
 
-      - name: Run backend tests
-        run: ./gradlew test --no-daemon
+      - name: Run backend tests & coverage gate
+        run: ./gradlew test jacocoTestCoverageVerification -PjacocoMinLineCoverage=0.22 --no-daemon
+
+      - name: Capture backend line coverage
+        id: backend-current-coverage
+        run: |
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          tree = ET.parse("build/reports/jacoco/test/jacocoTestReport.xml")
+          counters = tree.getroot().findall("counter")
+          line = next(counter for counter in counters if counter.attrib["type"] == "LINE")
+          covered = float(line.attrib["covered"])
+          missed = float(line.attrib["missed"])
+          ratio = (covered / (covered + missed)) * 100 if (covered + missed) else 0.0
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+            fh.write(f"line_percent={ratio:.2f}\n")
+          PY
+
+      - name: Upload backend coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-jacoco-report
+          path: backend/build/reports/jacoco/test/html
+          if-no-files-found: warn
+
+      - name: Block backend coverage regression against base branch
+        if: github.event_name == 'pull_request'
+        env:
+          CURRENT_BACKEND_LINE_COVERAGE: ${{ steps.backend-current-coverage.outputs.line_percent }}
+        run: |
+          set -euo pipefail
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          git checkout --detach "$BASE_SHA"
+
+          set +e
+          ./gradlew test jacocoTestReport --no-daemon
+          BASE_RUN_STATUS=$?
+          set -e
+
+          if [ "$BASE_RUN_STATUS" -ne 0 ] || [ ! -f build/reports/jacoco/test/jacocoTestReport.xml ]; then
+            echo "Base branch coverage report unavailable; skip backend regression check for this run."
+            exit 0
+          fi
+
+          BASE_BACKEND_LINE_COVERAGE=$(
+            python - <<'PY'
+            import xml.etree.ElementTree as ET
+
+            tree = ET.parse("build/reports/jacoco/test/jacocoTestReport.xml")
+            counters = tree.getroot().findall("counter")
+            line = next(counter for counter in counters if counter.attrib["type"] == "LINE")
+            covered = float(line.attrib["covered"])
+            missed = float(line.attrib["missed"])
+            ratio = (covered / (covered + missed)) * 100 if (covered + missed) else 0.0
+            print(f"{ratio:.2f}")
+            PY
+          )
+          export BASE_BACKEND_LINE_COVERAGE
+
+          echo "Current backend line coverage: ${CURRENT_BACKEND_LINE_COVERAGE}%"
+          echo "Base backend line coverage: ${BASE_BACKEND_LINE_COVERAGE}%"
+          echo "Staged minimum: ${BACKEND_MIN_LINE_COVERAGE_PERCENT}% (final target: ${BACKEND_FINAL_LINE_COVERAGE_PERCENT}%)"
+
+          python - <<'PY'
+          import os
+          import sys
+
+          current = float(os.environ["CURRENT_BACKEND_LINE_COVERAGE"])
+          base = float(os.environ["BASE_BACKEND_LINE_COVERAGE"])
+          if current + 1e-9 < base:
+            print(
+              f"Backend line coverage regressed: current={current:.2f}% < base={base:.2f}%",
+              file=sys.stderr,
+            )
+            sys.exit(1)
+          PY
 
   frontend-check:
-    name: Frontend Lint, Typecheck & Build
+    name: Frontend Lint, Typecheck, Test & Build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -86,6 +166,8 @@ jobs:
       VITE_API_BASE_URL: http://localhost:8080
       VITE_API_TIMEOUT_MS: 10000
       VITE_WS_BASE_URL: ws://localhost:8080/ws
+      FRONTEND_MIN_LINE_COVERAGE: "8"
+      FRONTEND_FINAL_LINE_COVERAGE_PERCENT: "60"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -108,8 +190,85 @@ jobs:
       - name: Run typecheck
         run: npm run typecheck
 
+      - name: Run frontend tests with coverage gate
+        run: npm run test:coverage
+
+      - name: Capture frontend line coverage
+        id: frontend-current-coverage
+        run: |
+          python - <<'PY'
+          import json
+          import os
+
+          with open("coverage/coverage-summary.json", "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+          line_pct = float(data["total"]["lines"]["pct"])
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+            fh.write(f"line_percent={line_pct:.2f}\n")
+          PY
+
       - name: Build frontend
         run: npm run build
+
+      - name: Upload frontend coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage-report
+          path: frontend/coverage
+          if-no-files-found: warn
+
+      - name: Block frontend coverage regression against base branch
+        if: github.event_name == 'pull_request'
+        env:
+          CURRENT_FRONTEND_LINE_COVERAGE: ${{ steps.frontend-current-coverage.outputs.line_percent }}
+        run: |
+          set -euo pipefail
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          git checkout --detach "$BASE_SHA"
+
+          if ! node -e "const pkg=require('./package.json'); process.exit(pkg.scripts && pkg.scripts['test:coverage'] ? 0 : 1)"; then
+            echo "Base branch has no frontend test:coverage script; skip frontend regression check for this run."
+            exit 0
+          fi
+
+          npm ci
+          npm run test:coverage
+
+          if [ ! -f coverage/coverage-summary.json ]; then
+            echo "Base frontend coverage summary missing; skip frontend regression check for this run."
+            exit 0
+          fi
+
+          BASE_FRONTEND_LINE_COVERAGE=$(
+            python - <<'PY'
+            import json
+
+            with open("coverage/coverage-summary.json", "r", encoding="utf-8") as fh:
+              data = json.load(fh)
+            print(f"{float(data['total']['lines']['pct']):.2f}")
+            PY
+          )
+          export BASE_FRONTEND_LINE_COVERAGE
+
+          echo "Current frontend line coverage: ${CURRENT_FRONTEND_LINE_COVERAGE}%"
+          echo "Base frontend line coverage: ${BASE_FRONTEND_LINE_COVERAGE}%"
+          echo "Staged minimum: ${FRONTEND_MIN_LINE_COVERAGE}% (final target: ${FRONTEND_FINAL_LINE_COVERAGE_PERCENT}%)"
+
+          python - <<'PY'
+          import os
+          import sys
+
+          current = float(os.environ["CURRENT_FRONTEND_LINE_COVERAGE"])
+          base = float(os.environ["BASE_FRONTEND_LINE_COVERAGE"])
+          if current + 1e-9 < base:
+            print(
+              f"Frontend line coverage regressed: current={current:.2f}% < base={base:.2f}%",
+              file=sys.stderr,
+            )
+            sys.exit(1)
+          PY
 
   secret-scan:
     name: Secret Scan (gitleaks)
