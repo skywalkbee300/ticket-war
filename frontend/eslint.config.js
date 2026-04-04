@@ -15,7 +15,7 @@ const fsdImportRule = (disallowedGroups, message) => ({
 })
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  globalIgnores(['dist', 'coverage']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

@@ -9,6 +9,15 @@
 - [프론트 런타임 최소 계약](docs/frontend-runtime-minimum.md)
 - [기여 가이드](CONTRIBUTING.md)
 
+## CI 품질 게이트
+
+- 백엔드: `spotlessCheck`, `spotbugsMain`, `test`, `jacocoTestCoverageVerification`
+- 프론트엔드: `lint`, `typecheck`, `test:coverage`, `build`
+- 보안: `gitleaks` 시크릿 스캔
+- 커버리지 단계 상향: 최종 목표는 전체 60%이며 현재 게이트는 백엔드 라인 22%, 프론트 라인/구문 8%(함수 30%, 분기 40%)입니다.
+- 커버리지 감소 금지: PR 기준 브랜치 대비 라인 커버리지가 낮아지면 머지를 차단합니다.
+- 제외 경로: `config`, `migrations` 계층은 커버리지 계산에서 제외합니다.
+
 ## 환경 변수 파일
 
 - Docker Compose 로컬 실행용: `compose.local.env`, `compose.local.env.example`
