@@ -1,7 +1,7 @@
 import path from "node:path";
 import { defineConfig } from "vitest/config";
 
-const frontendMinLineCoverage = Number(process.env.FRONTEND_MIN_LINE_COVERAGE ?? 8);
+const frontendMinLineCoverage = Number(process.env.FRONTEND_MIN_LINE_COVERAGE ?? 60);
 
 export default defineConfig({
   resolve: {
@@ -10,7 +10,8 @@ export default defineConfig({
     },
   },
   test: {
-    environment: "node",
+    environment: "jsdom",
+    setupFiles: ["src/test/setup.ts"],
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     coverage: {
       provider: "v8",
@@ -21,6 +22,8 @@ export default defineConfig({
         "src/**/*.test.{ts,tsx}",
         "src/main.tsx",
         "src/App.tsx",
+        "src/pages/**",
+        "src/app/router/**",
         "src/**/config/**",
         "src/**/migrations/**",
       ],
