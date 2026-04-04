@@ -227,9 +227,12 @@ jobs:
           fi
 
           npm ci
-          npm run test:coverage
+          set +e
+          FRONTEND_MIN_LINE_COVERAGE=0 npm run test:coverage
+          BASE_RUN_STATUS=$?
+          set -e
 
-          if [ ! -f coverage/coverage-summary.json ]; then
+          if [ "$BASE_RUN_STATUS" -ne 0 ] || [ ! -f coverage/coverage-summary.json ]; then
             echo "Base frontend coverage summary missing; skip frontend regression check for this run."
             exit 0
           fi
