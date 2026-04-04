@@ -124,17 +124,7 @@ jobs:
           fi
 
           BASE_BACKEND_LINE_COVERAGE=$(
-            python - <<'PY'
-            import xml.etree.ElementTree as ET
-
-            tree = ET.parse("build/reports/jacoco/test/jacocoTestReport.xml")
-            counters = tree.getroot().findall("counter")
-            line = next(counter for counter in counters if counter.attrib["type"] == "LINE")
-            covered = float(line.attrib["covered"])
-            missed = float(line.attrib["missed"])
-            ratio = (covered / (covered + missed)) * 100 if (covered + missed) else 0.0
-            print(f"{ratio:.2f}")
-            PY
+            python -c "import xml.etree.ElementTree as ET; t=ET.parse('build/reports/jacoco/test/jacocoTestReport.xml'); c=next(x for x in t.getroot().findall('counter') if x.attrib['type']=='LINE'); covered=float(c.attrib['covered']); missed=float(c.attrib['missed']); ratio=(covered/(covered+missed))*100 if (covered+missed) else 0.0; print(f'{ratio:.2f}')"
           )
           export BASE_BACKEND_LINE_COVERAGE
 
@@ -242,13 +232,7 @@ jobs:
           fi
 
           BASE_FRONTEND_LINE_COVERAGE=$(
-            python - <<'PY'
-            import json
-
-            with open("coverage/coverage-summary.json", "r", encoding="utf-8") as fh:
-              data = json.load(fh)
-            print(f"{float(data['total']['lines']['pct']):.2f}")
-            PY
+            python -c "import json; d=json.load(open('coverage/coverage-summary.json', encoding='utf-8')); print(f\"{float(d['total']['lines']['pct']):.2f}\")"
           )
           export BASE_FRONTEND_LINE_COVERAGE
 

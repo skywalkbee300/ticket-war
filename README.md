@@ -7,6 +7,7 @@
 - [도메인/API 초안](docs/domain-contract-v1.md)
 - [Docker 실행 가이드](docs/docker-usage.md)
 - [프론트 런타임 최소 계약](docs/frontend-runtime-minimum.md)
+- [커버리지 상향 로드맵](docs/coverage-roadmap.md)
 - [기여 가이드](CONTRIBUTING.md)
 
 ## CI 품질 게이트

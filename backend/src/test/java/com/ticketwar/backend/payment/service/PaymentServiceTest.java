@@ -1,0 +1,235 @@
+package com.ticketwar.backend.payment.service;
+
+import static com.ticketwar.backend.support.DomainFixtures.game;
+import static com.ticketwar.backend.support.DomainFixtures.payment;
+import static com.ticketwar.backend.support.DomainFixtures.reservation;
+import static com.ticketwar.backend.support.DomainFixtures.seat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.ticketwar.backend.game.entity.Game;
+import com.ticketwar.backend.game.entity.Seat;
+import com.ticketwar.backend.game.entity.SeatStatus;
+import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.payment.dto.PaymentEntryRequestDto;
+import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
+import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
+import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.payment.entity.PaymentStatus;
+import com.ticketwar.backend.payment.exception.PaymentErrorCode;
+import com.ticketwar.backend.payment.repository.PaymentRepository;
+import com.ticketwar.backend.realtime.dto.SeatEventType;
+import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
+import com.ticketwar.backend.realtime.service.SeatEventPublisher;
+import com.ticketwar.backend.reservation.entity.Reservation;
+import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import com.ticketwar.backend.reservation.service.ReservationService;
+import java.time.OffsetDateTime;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class PaymentServiceTest {
+
+  @Mock private PaymentRepository paymentRepository;
+  @Mock private ReservationService reservationService;
+  @Mock private SeatEventPublisher seatEventPublisher;
+
+  private PaymentService paymentService;
+
+  @BeforeEach
+  void setUp() {
+    paymentService = new PaymentService(paymentRepository, reservationService, seatEventPublisher);
+  }
+
+  @Test
+  void entry_shouldReturnExistingPayment_whenIdempotencyKeyExists() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            500L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment existingPayment =
+        payment(700L, reservation, "pay_existing", "idem-key", 120000, PaymentStatus.READY);
+
+    when(paymentRepository.findByIdempotencyKey("idem-key"))
+        .thenReturn(Optional.of(existingPayment));
+
+    PaymentEntryResponseDto response =
+        paymentService.entry(userId, new PaymentEntryRequestDto(1L, 101L, 120000, "idem-key"));
+
+    assertEquals("pay_existing", response.paymentRequestId());
+    assertEquals("READY", response.paymentStatus());
+    verify(reservationService, never()).holdForPayment(any(), any(), any());
+    verify(paymentRepository, never()).save(any(Payment.class));
+  }
+
+  @Test
+  void entry_shouldCreatePayment_whenIdempotencyKeyNotExists() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            501L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(5));
+
+    when(paymentRepository.findByIdempotencyKey("idem-new")).thenReturn(Optional.empty());
+    when(reservationService.holdForPayment(userId, 1L, 101L)).thenReturn(reservation);
+    when(paymentRepository.save(any(Payment.class)))
+        .thenAnswer(
+            invocation -> {
+              Payment saved = invocation.getArgument(0);
+              org.springframework.test.util.ReflectionTestUtils.setField(saved, "id", 900L);
+              return saved;
+            });
+
+    PaymentEntryResponseDto response =
+        paymentService.entry(userId, new PaymentEntryRequestDto(1L, 101L, 130000, "idem-new"));
+
+    assertNotNull(response.paymentRequestId());
+    assertEquals("READY", response.paymentStatus());
+    assertEquals("PAYMENT_PENDING", response.reservationStatus());
+    assertEquals("HELD", response.seatStatus());
+    verify(paymentRepository).save(any(Payment.class));
+  }
+
+  @Test
+  void success_shouldConfirmReservation_whenPaymentIsReady() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            502L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(701L, reservation, "pay_success", "idem-success", 140000, PaymentStatus.READY);
+
+    when(paymentRepository.findByPaymentRequestIdForUpdate("pay_success"))
+        .thenReturn(Optional.of(payment));
+
+    PaymentResultResponseDto response = paymentService.success(userId, "pay_success");
+
+    assertEquals("SUCCESS", response.paymentStatus());
+    assertEquals("CONFIRMED", response.reservationStatus());
+    assertEquals("BOOKED", response.seatStatus());
+    assertEquals(PaymentStatus.SUCCESS, payment.getStatus());
+    assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
+    assertEquals(SeatStatus.BOOKED, seat.getStatus());
+    ArgumentCaptor<SeatStatusEvent> eventCaptor = ArgumentCaptor.forClass(SeatStatusEvent.class);
+    verify(seatEventPublisher).publish(eventCaptor.capture());
+    assertEquals(SeatEventType.RESERVATION_CONFIRMED, eventCaptor.getValue().eventType());
+  }
+
+  @Test
+  void success_shouldThrowWhenHoldExpired_andMarkCancelled() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            503L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().minusMinutes(1));
+    Payment payment =
+        payment(702L, reservation, "pay_expired", "idem-expired", 140000, PaymentStatus.READY);
+
+    when(paymentRepository.findByPaymentRequestIdForUpdate("pay_expired"))
+        .thenReturn(Optional.of(payment));
+
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> paymentService.success(userId, "pay_expired"));
+    assertEquals(PaymentErrorCode.PAYMENT_HOLD_EXPIRED, exception.getErrorCode());
+    assertEquals(PaymentStatus.CANCELLED, payment.getStatus());
+    assertEquals(ReservationStatus.EXPIRED, reservation.getStatus());
+    assertEquals(SeatStatus.AVAILABLE, seat.getStatus());
+    verify(seatEventPublisher).publish(any(SeatStatusEvent.class));
+  }
+
+  @Test
+  void fail_shouldMarkFailed_andReleaseSeat() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            504L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(703L, reservation, "pay_fail", "idem-fail", 140000, PaymentStatus.READY);
+
+    when(paymentRepository.findByPaymentRequestIdForUpdate("pay_fail"))
+        .thenReturn(Optional.of(payment));
+
+    PaymentResultResponseDto response = paymentService.fail(userId, "pay_fail", "pg timeout");
+
+    assertEquals("FAILED", response.paymentStatus());
+    assertEquals("FAILED", response.reservationStatus());
+    assertEquals("AVAILABLE", response.seatStatus());
+    assertEquals("pg timeout", payment.getFailReason());
+    assertEquals(SeatStatus.AVAILABLE, seat.getStatus());
+    ArgumentCaptor<SeatStatusEvent> eventCaptor = ArgumentCaptor.forClass(SeatStatusEvent.class);
+    verify(seatEventPublisher).publish(eventCaptor.capture());
+    assertEquals(SeatEventType.PAYMENT_FAILED, eventCaptor.getValue().eventType());
+  }
+
+  @Test
+  void fail_shouldReturnExistingResult_whenPaymentAlreadyFailed() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.AVAILABLE);
+    Reservation reservation =
+        reservation(
+            505L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.FAILED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(
+            704L, reservation, "pay_already_failed", "idem-failed", 140000, PaymentStatus.FAILED);
+
+    when(paymentRepository.findByPaymentRequestIdForUpdate(anyString()))
+        .thenReturn(Optional.of(payment));
+
+    PaymentResultResponseDto response =
+        paymentService.fail(userId, "pay_already_failed", "ignored");
+
+    assertEquals("FAILED", response.paymentStatus());
+    verify(seatEventPublisher, never()).publish(any(SeatStatusEvent.class));
+  }
+}
