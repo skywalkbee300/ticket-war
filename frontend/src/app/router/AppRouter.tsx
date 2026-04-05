@@ -7,6 +7,7 @@ import { AdminOpsPage } from "@/pages/admin/AdminOpsPage";
 import { AdminPolicyPage } from "@/pages/admin/AdminPolicyPage";
 import { LoginPage } from "@/pages/auth/LoginPage";
 import { SignupPage } from "@/pages/auth/SignupPage";
+import { PaymentCheckoutPage } from "@/pages/payment/PaymentCheckoutPage";
 import { SeatPage } from "@/pages/seat/SeatPage";
 
 export function AppRouter() {
@@ -21,6 +22,7 @@ export function AppRouter() {
         <Route element={<ProtectedRoute />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/games/:gameId/seats" element={<SeatPage />} />
+          <Route path="/payments/checkout" element={<PaymentCheckoutPage />} />
           <Route element={<AdminRoute />}>
             <Route path="/admin/policies" element={<AdminPolicyPage />} />
             <Route path="/admin/ops" element={<AdminOpsPage />} />

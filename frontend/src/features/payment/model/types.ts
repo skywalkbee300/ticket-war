@@ -30,6 +30,42 @@ export interface PaymentBatchEntryResponse {
   payments: PaymentEntryResponse[];
 }
 
+export interface PaymentCheckoutPrepareRequest {
+  gameId: number;
+  paymentRequestIds: string[];
+}
+
+export interface PaymentCheckoutPrepareResponse {
+  checkoutToken: string;
+  expiresAt: string;
+}
+
+export type PaymentCheckoutOutcome = "SUCCESS" | "FAIL" | "CANCEL";
+
+export interface PaymentCheckoutCompleteRequest {
+  checkoutToken: string;
+  outcome: PaymentCheckoutOutcome;
+  reason?: string;
+}
+
+export interface PaymentCheckoutResultItem {
+  paymentRequestId: string;
+  seatId: number | null;
+  paymentStatus: string | null;
+  reservationStatus: string | null;
+  seatStatus: string | null;
+  applied: boolean;
+  ignoredReason: string | null;
+}
+
+export interface PaymentCheckoutCompleteResponse {
+  gameId: number;
+  checkoutResult: PaymentCheckoutOutcome;
+  allApplied: boolean;
+  appliedCount: number;
+  payments: PaymentCheckoutResultItem[];
+}
+
 export interface PaymentFailRequest {
   reason?: string;
 }

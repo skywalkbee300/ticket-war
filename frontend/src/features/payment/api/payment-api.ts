@@ -4,6 +4,10 @@ import type {
   PaymentBatchEntryRequest,
   PaymentBatchEntryResponse,
   PaymentBatchResultResponse,
+  PaymentCheckoutCompleteRequest,
+  PaymentCheckoutCompleteResponse,
+  PaymentCheckoutPrepareRequest,
+  PaymentCheckoutPrepareResponse,
   PaymentEntryRequest,
   PaymentEntryResponse,
   PaymentFailRequest,
@@ -42,6 +46,26 @@ export function paymentBatchEntryApi(
     method: "POST",
     body: payload,
     ...(headers ? { headers } : {}),
+    auth: true,
+  });
+}
+
+export function paymentCheckoutPrepareApi(
+  payload: PaymentCheckoutPrepareRequest
+): Promise<PaymentCheckoutPrepareResponse> {
+  return request<PaymentCheckoutPrepareResponse>("/api/v1/payments/checkout/prepare", {
+    method: "POST",
+    body: payload,
+    auth: true,
+  });
+}
+
+export function paymentCheckoutCompleteApi(
+  payload: PaymentCheckoutCompleteRequest
+): Promise<PaymentCheckoutCompleteResponse> {
+  return request<PaymentCheckoutCompleteResponse>("/api/v1/payments/checkout/complete", {
+    method: "POST",
+    body: payload,
     auth: true,
   });
 }
