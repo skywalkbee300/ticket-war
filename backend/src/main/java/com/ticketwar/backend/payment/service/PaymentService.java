@@ -23,6 +23,7 @@ import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
 import com.ticketwar.backend.reservation.service.ReservationService;
+import com.ticketwar.backend.ticket.service.TicketService;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -51,16 +52,19 @@ public class PaymentService {
   private final ReservationService reservationService;
   private final ReservationPolicyService reservationPolicyService;
   private final SeatEventPublisher seatEventPublisher;
+  private final TicketService ticketService;
 
   public PaymentService(
       PaymentRepository paymentRepository,
       ReservationService reservationService,
       ReservationPolicyService reservationPolicyService,
-      SeatEventPublisher seatEventPublisher) {
+      SeatEventPublisher seatEventPublisher,
+      TicketService ticketService) {
     this.paymentRepository = paymentRepository;
     this.reservationService = reservationService;
     this.reservationPolicyService = reservationPolicyService;
     this.seatEventPublisher = seatEventPublisher;
+    this.ticketService = ticketService;
   }
 
   @Transactional
@@ -313,6 +317,7 @@ public class PaymentService {
     payment.markSuccess();
     reservation.confirm();
     seat.markBooked();
+    ticketService.issueForPaymentSuccess(payment);
     log.info(
         "Reservation confirmed: paymentRequestId={}, reservationId={}, seatId={}, traceId={}",
         payment.getPaymentRequestId(),
@@ -512,10 +517,14 @@ public class PaymentService {
     }
 
     String normalizedReason = normalizeCancelReason(reason, defaultReason);
+    PaymentStatus previousStatus = payment.getStatus();
     payment.markCancelled(normalizedReason);
     reservation.cancel();
     if (seat.getStatus() == SeatStatus.HELD || seat.getStatus() == SeatStatus.BOOKED) {
       seat.markAvailable();
+    }
+    if (previousStatus == PaymentStatus.SUCCESS) {
+      ticketService.cancelIssuedTicketByPayment(payment, normalizedReason, actorType, actorId);
     }
 
     seatEventPublisher.publish(
