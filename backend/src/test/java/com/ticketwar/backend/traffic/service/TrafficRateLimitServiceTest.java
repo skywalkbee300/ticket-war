@@ -90,4 +90,16 @@ class TrafficRateLimitServiceTest {
 
     assertEquals(TrafficErrorCode.RATE_LIMITED, exception.getErrorCode());
   }
+
+  @Test
+  void verifyRequest_shouldApplyCustomLimits_whenProvided() {
+    when(valueOperations.increment(anyString())).thenReturn(2L);
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () -> service.verifyRequest(1L, "1.1.1.1", ":custom:path", 1, 1));
+
+    assertEquals(TrafficErrorCode.RATE_LIMITED, exception.getErrorCode());
+  }
 }

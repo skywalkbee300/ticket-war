@@ -3,6 +3,7 @@ package com.ticketwar.backend.traffic.filter;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -44,6 +45,10 @@ class TrafficGuardFilterTest {
     properties = new TrafficGuardProperties();
     properties.setEnabled(true);
     properties.setQueueTokenHeader("X-Queue-Token");
+    properties.setRateLimitPerMinuteByIp(120);
+    properties.setRateLimitPerMinuteByUser(60);
+    properties.setQueueTokenIssueRateLimitPerMinuteByIp(40);
+    properties.setQueueTokenIssueRateLimitPerMinuteByUser(20);
 
     filter =
         new TrafficGuardFilter(
@@ -80,6 +85,13 @@ class TrafficGuardFilterTest {
   }
 
   @Test
+  void shouldNotFilter_shouldReturnFalse_whenQueueTokenIssuePath() {
+    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/queue/token");
+
+    assertFalse(filter.shouldNotFilter(request));
+  }
+
+  @Test
   void doFilterInternal_shouldProceed_whenTokenIsValid() throws Exception {
     SecurityContextHolder.getContext()
         .setAuthentication(new UsernamePasswordAuthenticationToken(10L, "n/a"));
@@ -95,7 +107,8 @@ class TrafficGuardFilterTest {
 
     filter.doFilterInternal(request, response, filterChain);
 
-    verify(trafficRateLimitService).verifyRequest(10L, "127.0.0.1", ":api:v1:reservations:hold");
+    verify(trafficRateLimitService)
+        .verifyRequest(10L, "127.0.0.1", ":api:v1:reservations:hold", 120, 60);
     verify(queueTokenService).consumeToken(10L, "queue-token");
     verify(filterChain).doFilter(request, response);
     verify(handlerExceptionResolver, never()).resolveException(any(), any(), any(), any());
@@ -113,7 +126,8 @@ class TrafficGuardFilterTest {
 
     filter.doFilterInternal(request, response, filterChain);
 
-    verify(trafficRateLimitService).verifyRequest(12L, "8.8.8.8", ":api:v1:payments:entry");
+    verify(trafficRateLimitService)
+        .verifyRequest(12L, "8.8.8.8", ":api:v1:payments:entry", 120, 60);
     verify(queueTokenService, never()).consumeToken(any(), any());
     verify(handlerExceptionResolver)
         .resolveException(any(), any(), isNull(), any(BusinessException.class));
@@ -136,7 +150,8 @@ class TrafficGuardFilterTest {
 
     filter.doFilterInternal(request, response, filterChain);
 
-    verify(trafficRateLimitService).verifyRequest(null, "10.0.0.1", ":api:v1:payments:entry:batch");
+    verify(trafficRateLimitService)
+        .verifyRequest(null, "10.0.0.1", ":api:v1:payments:entry:batch", 120, 60);
     verify(queueTokenService).consumeToken(null, "queue-token");
     verify(handlerExceptionResolver)
         .resolveException(any(), any(), isNull(), any(BusinessException.class));
@@ -181,6 +196,25 @@ class TrafficGuardFilterTest {
 
     filter.doFilterInternal(request, response, filterChain);
 
-    verify(trafficRateLimitService).verifyRequest(10L, "127.0.0.9", ":api:v1:reservations:hold");
+    verify(trafficRateLimitService)
+        .verifyRequest(10L, "127.0.0.9", ":api:v1:reservations:hold", 120, 60);
+  }
+
+  @Test
+  void doFilterInternal_shouldSkipQueueTokenValidation_whenIssuingQueueToken() throws Exception {
+    SecurityContextHolder.getContext()
+        .setAuthentication(new UsernamePasswordAuthenticationToken(11L, "n/a"));
+
+    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/queue/token");
+    request.setRemoteAddr("172.31.0.1");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    filter.doFilterInternal(request, response, filterChain);
+
+    verify(trafficRateLimitService)
+        .verifyRequest(eq(11L), eq("172.31.0.1"), eq(":api:v1:queue:token"), eq(40), eq(20));
+    verify(queueTokenService, never()).consumeToken(any(), any());
+    verify(filterChain).doFilter(request, response);
+    verify(handlerExceptionResolver, never()).resolveException(any(), any(), any(), any());
   }
 }

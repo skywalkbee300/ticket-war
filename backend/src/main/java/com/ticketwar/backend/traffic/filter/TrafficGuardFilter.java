@@ -10,6 +10,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.Set;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -20,8 +21,10 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 @Component
 public class TrafficGuardFilter extends OncePerRequestFilter {
 
-  private static final Set<String> GUARDED_PATHS =
+  private static final Set<String> QUEUE_TOKEN_REQUIRED_PATHS =
       Set.of("/api/v1/reservations/hold", "/api/v1/payments/entry", "/api/v1/payments/entry/batch");
+  private static final Set<String> RATE_LIMIT_ONLY_PATHS = Set.of("/api/v1/queue/token");
+  private static final Set<String> GUARDED_POST_PATHS = buildGuardedPostPaths();
 
   private final TrafficGuardProperties properties;
   private final QueueTokenService queueTokenService;
@@ -45,7 +48,7 @@ public class TrafficGuardFilter extends OncePerRequestFilter {
       return true;
     }
     return !"POST".equalsIgnoreCase(request.getMethod())
-        || !GUARDED_PATHS.contains(request.getRequestURI());
+        || !isGuardedPostPath(request.getRequestURI());
   }
 
   @Override
@@ -53,15 +56,24 @@ public class TrafficGuardFilter extends OncePerRequestFilter {
       HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
       throws ServletException, IOException {
     try {
+      String requestPath = request.getRequestURI();
       Long userId = resolveUserId();
-      String pathKey = request.getRequestURI().replace('/', ':');
-      trafficRateLimitService.verifyRequest(userId, resolveClientIp(request), pathKey);
+      String pathKey = requestPath.replace('/', ':');
+      RateLimitProfile rateLimitProfile = resolveRateLimitProfile(requestPath);
+      trafficRateLimitService.verifyRequest(
+          userId,
+          resolveClientIp(request),
+          pathKey,
+          rateLimitProfile.ipLimitPerMinute(),
+          rateLimitProfile.userLimitPerMinute());
 
-      String queueToken = request.getHeader(properties.getQueueTokenHeader());
-      if (queueToken == null || queueToken.isBlank()) {
-        throw new BusinessException(TrafficErrorCode.QUEUE_REQUIRED);
+      if (requiresQueueToken(requestPath)) {
+        String queueToken = request.getHeader(properties.getQueueTokenHeader());
+        if (queueToken == null || queueToken.isBlank()) {
+          throw new BusinessException(TrafficErrorCode.QUEUE_REQUIRED);
+        }
+        queueTokenService.consumeToken(userId, queueToken);
       }
-      queueTokenService.consumeToken(userId, queueToken);
 
       filterChain.doFilter(request, response);
     } catch (Exception exception) {
@@ -97,4 +109,30 @@ public class TrafficGuardFilter extends OncePerRequestFilter {
     }
     return request.getRemoteAddr();
   }
+
+  private boolean isGuardedPostPath(String requestPath) {
+    return GUARDED_POST_PATHS.contains(requestPath);
+  }
+
+  private boolean requiresQueueToken(String requestPath) {
+    return QUEUE_TOKEN_REQUIRED_PATHS.contains(requestPath);
+  }
+
+  private RateLimitProfile resolveRateLimitProfile(String requestPath) {
+    if (RATE_LIMIT_ONLY_PATHS.contains(requestPath)) {
+      return new RateLimitProfile(
+          properties.getQueueTokenIssueRateLimitPerMinuteByIp(),
+          properties.getQueueTokenIssueRateLimitPerMinuteByUser());
+    }
+    return new RateLimitProfile(
+        properties.getRateLimitPerMinuteByIp(), properties.getRateLimitPerMinuteByUser());
+  }
+
+  private static Set<String> buildGuardedPostPaths() {
+    Set<String> paths = new HashSet<>(QUEUE_TOKEN_REQUIRED_PATHS);
+    paths.addAll(RATE_LIMIT_ONLY_PATHS);
+    return Set.copyOf(paths);
+  }
+
+  private record RateLimitProfile(int ipLimitPerMinute, int userLimitPerMinute) {}
 }
