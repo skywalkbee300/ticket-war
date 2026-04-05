@@ -44,6 +44,12 @@ app:
     rate-limit-per-minute-by-user: ${TRAFFIC_RATE_LIMIT_PER_MINUTE_BY_USER:60}
     queue-token-issue-rate-limit-per-minute-by-ip: ${TRAFFIC_QUEUE_TOKEN_ISSUE_RATE_LIMIT_PER_MINUTE_BY_IP:60}
     queue-token-issue-rate-limit-per-minute-by-user: ${TRAFFIC_QUEUE_TOKEN_ISSUE_RATE_LIMIT_PER_MINUTE_BY_USER:30}
+    bot-protection-enabled: ${TRAFFIC_BOT_PROTECTION_ENABLED:true}
+    blocked-user-agent-keywords: ${TRAFFIC_BLOCKED_USER_AGENT_KEYWORDS:curl,wget,python-requests,postmanruntime,insomnia,headless,selenium,playwright,puppeteer,scrapy,aiohttp}
+    captcha-enabled: ${TRAFFIC_CAPTCHA_ENABLED:true}
+    captcha-token-header: ${TRAFFIC_CAPTCHA_TOKEN_HEADER:X-Captcha-Token}
+    captcha-verify-url: ${TRAFFIC_CAPTCHA_VERIFY_URL:https://hcaptcha.com/siteverify}
+    captcha-secret: ${TRAFFIC_CAPTCHA_SECRET}
     queue-token-secret: ${TRAFFIC_QUEUE_TOKEN_SECRET}
   payment:
     webhook:

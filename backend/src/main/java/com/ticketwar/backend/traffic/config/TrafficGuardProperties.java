@@ -1,5 +1,6 @@
 package com.ticketwar.backend.traffic.config;
 
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "app.traffic")
@@ -13,6 +14,24 @@ public class TrafficGuardProperties {
   private int rateLimitPerMinuteByUser = 60;
   private int queueTokenIssueRateLimitPerMinuteByIp = 60;
   private int queueTokenIssueRateLimitPerMinuteByUser = 30;
+  private boolean botProtectionEnabled = true;
+  private List<String> blockedUserAgentKeywords =
+      List.of(
+          "curl",
+          "wget",
+          "python-requests",
+          "postmanruntime",
+          "insomnia",
+          "headless",
+          "selenium",
+          "playwright",
+          "puppeteer",
+          "scrapy",
+          "aiohttp");
+  private boolean captchaEnabled = false;
+  private String captchaTokenHeader = "X-Captcha-Token";
+  private String captchaVerifyUrl = "https://hcaptcha.com/siteverify";
+  private String captchaSecret = "change-this-captcha-secret";
   private String queueTokenSecret = "change-this-queue-secret";
 
   public boolean isEnabled() {
@@ -86,5 +105,53 @@ public class TrafficGuardProperties {
 
   public void setQueueTokenSecret(String queueTokenSecret) {
     this.queueTokenSecret = queueTokenSecret;
+  }
+
+  public boolean isBotProtectionEnabled() {
+    return botProtectionEnabled;
+  }
+
+  public void setBotProtectionEnabled(boolean botProtectionEnabled) {
+    this.botProtectionEnabled = botProtectionEnabled;
+  }
+
+  public List<String> getBlockedUserAgentKeywords() {
+    return blockedUserAgentKeywords;
+  }
+
+  public void setBlockedUserAgentKeywords(List<String> blockedUserAgentKeywords) {
+    this.blockedUserAgentKeywords = blockedUserAgentKeywords;
+  }
+
+  public boolean isCaptchaEnabled() {
+    return captchaEnabled;
+  }
+
+  public void setCaptchaEnabled(boolean captchaEnabled) {
+    this.captchaEnabled = captchaEnabled;
+  }
+
+  public String getCaptchaTokenHeader() {
+    return captchaTokenHeader;
+  }
+
+  public void setCaptchaTokenHeader(String captchaTokenHeader) {
+    this.captchaTokenHeader = captchaTokenHeader;
+  }
+
+  public String getCaptchaVerifyUrl() {
+    return captchaVerifyUrl;
+  }
+
+  public void setCaptchaVerifyUrl(String captchaVerifyUrl) {
+    this.captchaVerifyUrl = captchaVerifyUrl;
+  }
+
+  public String getCaptchaSecret() {
+    return captchaSecret;
+  }
+
+  public void setCaptchaSecret(String captchaSecret) {
+    this.captchaSecret = captchaSecret;
   }
 }
