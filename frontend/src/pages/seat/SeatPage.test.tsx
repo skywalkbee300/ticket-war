@@ -77,6 +77,7 @@ describe("SeatPage", () => {
   it("shows fixed refund deadline notice", async () => {
     getSeatsApiMock.mockResolvedValueOnce({
       gameId: 1,
+      cancellationDeadlineMinutesBeforeGame: 30,
       seats: [],
     });
 
@@ -94,10 +95,12 @@ describe("SeatPage", () => {
     getSeatsApiMock
       .mockResolvedValueOnce({
         gameId: 1,
+        cancellationDeadlineMinutesBeforeGame: 30,
         seats: [createHeldSeat()],
       })
       .mockResolvedValueOnce({
         gameId: 1,
+        cancellationDeadlineMinutesBeforeGame: 30,
         seats: [],
       });
 
@@ -165,6 +168,7 @@ describe("SeatPage", () => {
   it("shows deadline-passed message when cancel is rejected", async () => {
     getSeatsApiMock.mockResolvedValue({
       gameId: 1,
+      cancellationDeadlineMinutesBeforeGame: 30,
       seats: [createHeldSeat()],
     });
 

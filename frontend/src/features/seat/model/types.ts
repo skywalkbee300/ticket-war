@@ -25,6 +25,7 @@ export interface SeatItem {
 
 export interface SeatListResponse {
   gameId: number;
+  cancellationDeadlineMinutesBeforeGame?: number | null;
   seats: SeatItem[];
 }
 

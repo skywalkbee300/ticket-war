@@ -13,6 +13,8 @@ import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
+import com.ticketwar.backend.reservation.service.ReservationPolicyService;
+import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,15 +35,18 @@ public class GameQueryService {
     private final GameRepository gameRepository;
     private final SeatRepository seatRepository;
     private final ReservationRepository reservationRepository;
+    private final ReservationPolicyService reservationPolicyService;
 
     public GameQueryService(
             GameRepository gameRepository,
             SeatRepository seatRepository,
-            ReservationRepository reservationRepository
+            ReservationRepository reservationRepository,
+            ReservationPolicyService reservationPolicyService
     ) {
         this.gameRepository = gameRepository;
         this.seatRepository = seatRepository;
         this.reservationRepository = reservationRepository;
+        this.reservationPolicyService = reservationPolicyService;
     }
 
     public GameListResponseDto getGames() {
@@ -53,9 +58,9 @@ public class GameQueryService {
     }
 
     public SeatListResponseDto getSeats(Long gameId, Long userId) {
-        if (!gameRepository.existsById(gameId)) {
-            throw new BusinessException(GameErrorCode.GAME_NOT_FOUND);
-        }
+        Game game = gameRepository.findById(gameId)
+                .orElseThrow(() -> new BusinessException(GameErrorCode.GAME_NOT_FOUND));
+        ReservationPolicySnapshot policy = reservationPolicyService.resolveForGame(game);
 
         OffsetDateTime now = OffsetDateTime.now();
         Map<Long, Reservation> activeHoldBySeatId = reservationRepository.findActiveGameHolds(
@@ -74,7 +79,11 @@ public class GameQueryService {
                 .map(seat -> toSeatResponse(seat, userId, activeHoldBySeatId.get(seat.getId())))
                 .toList();
 
-        return new SeatListResponseDto(gameId, seats);
+        return new SeatListResponseDto(
+                gameId,
+                policy.cancellationDeadlineMinutesBeforeGame(),
+                seats
+        );
     }
 
     private GameSummaryResponseDto toGameSummary(Game game) {

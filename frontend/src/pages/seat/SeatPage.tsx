@@ -15,7 +15,6 @@ import { Button, Card } from "@/shared/ui";
 
 const MAX_PROCESSED_EVENT_IDS = 500;
 const MAX_HOLD_COUNT = 2;
-const REFUND_DEADLINE_MINUTES = 30;
 
 type PaymentAction = "ENTRY" | "SUCCESS" | "FAIL" | "CANCEL" | "REFUND" | null;
 type ConfirmAction = "PAYMENT_CANCEL" | "PAYMENT_REFUND";
@@ -154,6 +153,7 @@ export function SeatPage() {
   const [error, setError] = useState<string | null>(null);
   const [holdError, setHoldError] = useState<string | null>(null);
   const [holdNotice, setHoldNotice] = useState<string | null>(null);
+  const [refundDeadlineMinutes, setRefundDeadlineMinutes] = useState<number | null>(null);
   const [lastEvent, setLastEvent] = useState("없음");
 
   const [activeHoldSeatId, setActiveHoldSeatId] = useState<number | null>(null);
@@ -181,6 +181,7 @@ export function SeatPage() {
     try {
       const response = await getSeatsApi(parsedGameId);
       setSeats(response.seats);
+      setRefundDeadlineMinutes(response.cancellationDeadlineMinutesBeforeGame ?? null);
       setError(null);
     } catch (err) {
       setError(getApiErrorMessage(err, "좌석 목록 조회 중 오류가 발생했습니다."));
@@ -600,6 +601,7 @@ export function SeatPage() {
     setLastEvent("없음");
     setHoldError(null);
     setHoldNotice(null);
+    setRefundDeadlineMinutes(null);
     setHoldingSeatId(null);
     setCancellingHoldSeatId(null);
     setActiveHoldSeatId(null);
@@ -714,7 +716,9 @@ export function SeatPage() {
         <p className="mt-2 text-sm text-ink-700">연결 상태: {connected ? "실시간 연결됨" : "연결 대기 중"}</p>
         <p className="mt-1 text-xs text-ink-600">최근 이벤트: {lastEvent}</p>
         <p className="mt-1 text-xs text-ink-700">
-          취소/환불 정책: 경기 시작 {REFUND_DEADLINE_MINUTES}분 전까지 취소/환불 가능합니다.
+          {refundDeadlineMinutes === null
+            ? "취소/환불 정책: 서버 정책을 불러오는 중입니다."
+            : `취소/환불 정책: 경기 시작 ${refundDeadlineMinutes}분 전까지 취소/환불 가능합니다.`}
         </p>
 
         {myHeldSeats.length > 0 ? (
