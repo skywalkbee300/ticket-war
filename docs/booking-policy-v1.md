@@ -25,6 +25,16 @@
 - `RESERVATION_CLOSE_MINUTES_BEFORE_GAME` (기본: `10`)
 - `RESERVATION_CANCELLATION_DEADLINE_MINUTES_BEFORE_GAME` (기본: `30`)
 
+## 경기장별 운영 override
+
+- 기본 정책은 yml(`app.reservation.*`)에서 로드됩니다.
+- 관리자 API에서 경기장별 override를 등록하면 해당 경기장에는 override가 우선 적용됩니다.
+- 정책 우선순위:
+  - `경기장 override` -> `yml 기본값`
+- 관리자 API:
+  - `GET /api/v1/admin/reservation-policies/stadium?stadiumName={name}`
+  - `PUT /api/v1/admin/reservation-policies/stadium`
+
 ## 정책 위반 에러 코드
 
 - `RESERVATION_BOOKING_NOT_OPEN`

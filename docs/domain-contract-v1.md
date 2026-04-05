@@ -133,3 +133,5 @@
 - 마감 시각: 경기 시작 `close-minutes-before-game` 분 전 이후 예매 차단
 - 1인 최대 매수: 경기당 `max-tickets-per-user-per-game` 석
 - 취소 가능 시각: 경기 시작 `cancellation-deadline-minutes-before-game` 분 전까지
+- 정책 적용 우선순위:
+  - `경기장 override 정책` -> `yml 기본 정책`
