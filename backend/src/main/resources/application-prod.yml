@@ -51,3 +51,6 @@ app:
       timestamp-tolerance-seconds: ${PAYMENT_WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS:300}
       dedupe-ttl-seconds: ${PAYMENT_WEBHOOK_DEDUPE_TTL_SECONDS:86400}
       secret: ${PAYMENT_WEBHOOK_SECRET}
+  ticket:
+    qr:
+      secret: ${TICKET_QR_SECRET}
