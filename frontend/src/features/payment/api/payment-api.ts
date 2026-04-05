@@ -81,3 +81,24 @@ export function paymentBatchFailApi(payload: PaymentBatchActionRequest): Promise
     auth: true,
   });
 }
+
+export function paymentCancelApi(
+  paymentRequestId: string,
+  payload: PaymentFailRequest = {}
+): Promise<PaymentResultResponse> {
+  return request<PaymentResultResponse>(`/api/v1/payments/${paymentRequestId}/cancel`, {
+    method: "POST",
+    body: payload,
+    auth: true,
+  });
+}
+
+export function paymentBatchCancelApi(
+  payload: PaymentBatchActionRequest
+): Promise<PaymentBatchResultResponse> {
+  return request<PaymentBatchResultResponse>("/api/v1/payments/cancel/batch", {
+    method: "POST",
+    body: payload,
+    auth: true,
+  });
+}

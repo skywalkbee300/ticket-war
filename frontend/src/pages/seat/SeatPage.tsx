@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
+  paymentBatchCancelApi,
   paymentBatchEntryApi,
   paymentBatchFailApi,
   paymentBatchSuccessApi,
@@ -15,12 +16,25 @@ import { Button, Card } from "@/shared/ui";
 const MAX_PROCESSED_EVENT_IDS = 500;
 const MAX_HOLD_COUNT = 2;
 
-type PaymentAction = "ENTRY" | "SUCCESS" | "FAIL" | null;
+type PaymentAction = "ENTRY" | "SUCCESS" | "FAIL" | "CANCEL" | "REFUND" | null;
 type PaymentRequestEntry = {
   seatId: number;
   reservationId: number;
   paymentRequestId: string;
 };
+
+function mergePaymentEntries(
+  current: PaymentRequestEntry[],
+  next: PaymentRequestEntry[]
+): PaymentRequestEntry[] {
+  const byPaymentRequestId = new Map(
+    current.map((entry) => [entry.paymentRequestId, entry])
+  );
+  next.forEach((entry) => {
+    byPaymentRequestId.set(entry.paymentRequestId, entry);
+  });
+  return Array.from(byPaymentRequestId.values());
+}
 
 function seatColor(status: string, isMine: boolean): string {
   if (isMine) {
@@ -107,6 +121,16 @@ function getPaymentErrorMessage(error: unknown): string {
         return "결제 진입 토큰이 유효하지 않습니다. 다시 시도해 주세요.";
       case "RATE_LIMITED":
         return "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.";
+      case "PAYMENT_REFUND_DEADLINE_PASSED":
+        return "환불 가능 시간을 지나 취소할 수 없습니다.";
+      case "PAYMENT_NOT_FOUND":
+        return "결제 요청을 찾을 수 없습니다.";
+      case "PAYMENT_NOT_OWNED":
+        return "본인 결제 요청만 취소할 수 있습니다.";
+      case "PAYMENT_ALREADY_FINALIZED":
+        return "이미 종료된 결제라 추가 처리할 수 없습니다.";
+      case "PAYMENT_INVALID_STATE":
+        return "현재 결제 상태에서는 해당 요청을 처리할 수 없습니다.";
       default:
         return getApiErrorMessage(error, "결제 처리 중 오류가 발생했습니다.");
     }
@@ -130,6 +154,9 @@ export function SeatPage() {
   const [, setClockTick] = useState(0);
 
   const [paymentRequests, setPaymentRequests] = useState<PaymentRequestEntry[]>([]);
+  const [refundablePaymentRequests, setRefundablePaymentRequests] = useState<PaymentRequestEntry[]>(
+    []
+  );
   const [paymentAction, setPaymentAction] = useState<PaymentAction>(null);
 
   const myHeldSeatIdsRef = useRef<Set<number>>(new Set());
@@ -408,10 +435,14 @@ export function SeatPage() {
     setHoldError(null);
     setPaymentAction("SUCCESS");
     try {
+      const currentPaymentRequests = [...paymentRequests];
       const result = await paymentBatchSuccessApi({
-        paymentRequestIds: paymentRequests.map((entry) => entry.paymentRequestId),
+        paymentRequestIds: currentPaymentRequests.map((entry) => entry.paymentRequestId),
       });
       setHoldNotice(`결제 성공 처리 완료 (${result.payments.length}석)`);
+      setRefundablePaymentRequests((prev) =>
+        mergePaymentEntries(prev, currentPaymentRequests)
+      );
       setPaymentRequests([]);
       void loadSeats();
     } catch (err) {
@@ -430,7 +461,7 @@ export function SeatPage() {
     try {
       const result = await paymentBatchFailApi({
         paymentRequestIds: paymentRequests.map((entry) => entry.paymentRequestId),
-        reason: "사용자 결제 취소",
+        reason: "결제 실패(테스트)",
       });
       setHoldNotice(`결제 실패 처리 완료 (${result.payments.length}석)`);
       setPaymentRequests([]);
@@ -441,6 +472,54 @@ export function SeatPage() {
       setPaymentAction(null);
     }
   }, [hasPaymentEntry, loadSeats, paymentAction, paymentRequests]);
+
+  const handlePaymentCancel = useCallback(async () => {
+    if (!hasPaymentEntry || paymentAction !== null) {
+      return;
+    }
+    setHoldError(null);
+    setPaymentAction("CANCEL");
+    try {
+      const result = await paymentBatchCancelApi({
+        paymentRequestIds: paymentRequests.map((entry) => entry.paymentRequestId),
+        reason: "사용자 결제 취소",
+      });
+      setHoldNotice(`결제 취소 처리 완료 (${result.payments.length}석)`);
+      setPaymentRequests([]);
+      void loadSeats();
+    } catch (err) {
+      setHoldError(getPaymentErrorMessage(err));
+    } finally {
+      setPaymentAction(null);
+    }
+  }, [hasPaymentEntry, loadSeats, paymentAction, paymentRequests]);
+
+  const handlePaymentRefund = useCallback(async () => {
+    if (
+      hasPaymentEntry ||
+      paymentAction !== null ||
+      refundablePaymentRequests.length === 0
+    ) {
+      return;
+    }
+    setHoldError(null);
+    setPaymentAction("REFUND");
+    try {
+      const result = await paymentBatchCancelApi({
+        paymentRequestIds: refundablePaymentRequests.map(
+          (entry) => entry.paymentRequestId
+        ),
+        reason: "사용자 환불 요청",
+      });
+      setHoldNotice(`환불 처리 완료 (${result.payments.length}석)`);
+      setRefundablePaymentRequests([]);
+      void loadSeats();
+    } catch (err) {
+      setHoldError(getPaymentErrorMessage(err));
+    } finally {
+      setPaymentAction(null);
+    }
+  }, [hasPaymentEntry, loadSeats, paymentAction, refundablePaymentRequests]);
 
   const handleReconnect = useCallback(() => {
     void loadSeats();
@@ -462,6 +541,7 @@ export function SeatPage() {
     setCancellingHoldSeatId(null);
     setActiveHoldSeatId(null);
     setPaymentRequests([]);
+    setRefundablePaymentRequests([]);
     setPaymentAction(null);
   }, [parsedGameId]);
 
@@ -622,24 +702,65 @@ export function SeatPage() {
                 <Button
                   type="button"
                   variant="ghost"
+                  onClick={() => void handlePaymentCancel()}
+                  disabled={paymentAction !== null}
+                >
+                  {paymentAction === "CANCEL" ? "취소 처리 중..." : "결제 취소"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
                   onClick={() => void handlePaymentFail()}
                   disabled={paymentAction !== null}
                 >
-                  {paymentAction === "FAIL" ? "실패 처리 중..." : "결제 실패"}
+                  {paymentAction === "FAIL" ? "실패 처리 중..." : "결제 실패(테스트)"}
                 </Button>
               </>
             )}
           </div>
         ) : null}
 
-        {hasPaymentEntry ? (
-          <p className="mt-2 text-xs text-ink-600">
-            결제 요청 ID:{" "}
-            {paymentRequests
+        {refundablePaymentRequests.length > 0 ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <p className="text-sm font-medium text-ink-900">
+              최근 결제 완료 좌석 ({refundablePaymentRequests.length}석):{" "}
+              {refundablePaymentRequests
+                .map((entry) => `${entry.seatId}번`)
+                .join(", ")}
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => void handlePaymentRefund()}
+              disabled={hasPaymentEntry || paymentAction !== null}
+            >
+              {paymentAction === "REFUND"
+                ? "환불 처리 중..."
+                : "최근 결제 취소/환불"}
+            </Button>
+            <p className="text-xs text-ink-700">
+              환불 마감 시간이 지나면 취소가 거절될 수 있습니다.
+            </p>
+          </div>
+        ) : null}
+
+      {hasPaymentEntry ? (
+        <p className="mt-2 text-xs text-ink-600">
+          결제 요청 ID:{" "}
+          {paymentRequests
               .map((entry) => `${entry.seatId}번(${entry.paymentRequestId.slice(0, 12)}...)`)
               .join(", ")}
-          </p>
-        ) : null}
+        </p>
+      ) : null}
+
+      {refundablePaymentRequests.length > 0 ? (
+        <p className="mt-1 text-xs text-ink-600">
+          환불 가능 요청 ID:{" "}
+          {refundablePaymentRequests
+            .map((entry) => `${entry.seatId}번(${entry.paymentRequestId.slice(0, 12)}...)`)
+            .join(", ")}
+        </p>
+      ) : null}
       </header>
 
       <div className="mb-4 flex gap-3">
