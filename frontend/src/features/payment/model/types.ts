@@ -38,6 +38,11 @@ export interface PaymentCheckoutPrepareRequest {
 export interface PaymentCheckoutPrepareResponse {
   checkoutToken: string;
   expiresAt: string;
+  provider: string;
+  checkoutUrl: string;
+  callbackUrl: string;
+  paymentRequestCount: number;
+  totalAmount: number;
 }
 
 export type PaymentCheckoutOutcome = "SUCCESS" | "FAIL" | "CANCEL";

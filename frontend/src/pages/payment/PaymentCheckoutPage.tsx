@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { paymentCheckoutCompleteApi } from "@/features/payment/api/payment-api";
 import { storeCheckoutResult } from "@/features/payment/model/checkout-result-storage";
@@ -21,21 +21,34 @@ function getCheckoutErrorMessage(error: unknown): string {
       case "PAYMENT_ALREADY_FINALIZED":
         return "현재 결제 상태에서는 해당 요청을 처리할 수 없습니다.";
       default:
-        return getApiErrorMessage(error, "결제창 처리 중 오류가 발생했습니다.");
+        return getApiErrorMessage(error, "결제 콜백 처리 중 오류가 발생했습니다.");
     }
   }
 
-  return getApiErrorMessage(error, "결제창 처리 중 오류가 발생했습니다.");
+  return getApiErrorMessage(error, "결제 콜백 처리 중 오류가 발생했습니다.");
 }
 
-function outcomeLabel(outcome: PaymentCheckoutOutcome | null): string {
+function parseOutcome(value: string | null): PaymentCheckoutOutcome | null {
+  switch ((value ?? "").trim().toUpperCase()) {
+    case "SUCCESS":
+      return "SUCCESS";
+    case "FAIL":
+      return "FAIL";
+    case "CANCEL":
+      return "CANCEL";
+    default:
+      return null;
+  }
+}
+
+function processingLabel(outcome: PaymentCheckoutOutcome | null): string {
   switch (outcome) {
     case "SUCCESS":
-      return "결제 승인 처리 중...";
+      return "결제 승인 결과를 반영하고 있습니다...";
     case "FAIL":
-      return "결제 실패 처리 중...";
+      return "결제 실패 결과를 반영하고 있습니다...";
     case "CANCEL":
-      return "결제 취소 처리 중...";
+      return "결제 취소 결과를 반영하고 있습니다...";
     default:
       return "";
   }
@@ -44,48 +57,78 @@ function outcomeLabel(outcome: PaymentCheckoutOutcome | null): string {
 export function PaymentCheckoutPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const [processingOutcome, setProcessingOutcome] = useState<PaymentCheckoutOutcome | null>(null);
+  const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const hasSubmittedRef = useRef(false);
 
   const checkoutToken = searchParams.get("token")?.trim() ?? "";
   const gameId = Number(searchParams.get("gameId") ?? "0");
+  const outcome = parseOutcome(searchParams.get("outcome"));
+  const provider = searchParams.get("provider")?.trim() || "TICKET_WAR_SANDBOX";
+  const providerTransactionId = searchParams.get("txId")?.trim() ?? "";
+
   const fallbackSeatPath =
     Number.isFinite(gameId) && gameId > 0 ? `/games/${gameId}/seats` : "/";
+  const fallbackSandboxPath =
+    Number.isFinite(gameId) && gameId > 0 && checkoutToken.length > 0
+      ? `/payments/checkout/sandbox?token=${encodeURIComponent(checkoutToken)}&gameId=${gameId}&provider=${encodeURIComponent(provider)}`
+      : fallbackSeatPath;
 
   const isTokenValid = checkoutToken.length > 0;
+  const isOutcomeValid = outcome !== null;
+  const shouldSubmit = isTokenValid && isOutcomeValid;
 
-  const processingLabel = useMemo(() => outcomeLabel(processingOutcome), [processingOutcome]);
-
-  const completeCheckout = async (outcome: PaymentCheckoutOutcome) => {
-    if (!isTokenValid || processingOutcome !== null) {
+  const submitCheckout = useCallback(async () => {
+    if (!outcome || !isTokenValid) {
       return;
     }
+    setProcessing(true);
     setError(null);
-    setProcessingOutcome(outcome);
+
+    const reason =
+      outcome === "SUCCESS"
+        ? undefined
+        : providerTransactionId
+          ? `${provider} callback tx=${providerTransactionId}`
+          : `${provider} callback`;
 
     try {
       const response = await paymentCheckoutCompleteApi({
         checkoutToken,
         outcome,
+        ...(reason ? { reason } : {}),
       });
       storeCheckoutResult(response);
       await navigate(`/games/${response.gameId}/seats?checkout=done`, { replace: true });
     } catch (exception) {
       setError(getCheckoutErrorMessage(exception));
+      hasSubmittedRef.current = false;
     } finally {
-      setProcessingOutcome(null);
+      setProcessing(false);
     }
-  };
+  }, [checkoutToken, isTokenValid, navigate, outcome, provider, providerTransactionId]);
+
+  useEffect(() => {
+    if (!shouldSubmit || hasSubmittedRef.current) {
+      return;
+    }
+    hasSubmittedRef.current = true;
+    void submitCheckout();
+  }, [shouldSubmit, submitCheckout]);
+
+  const label = useMemo(() => processingLabel(outcome), [outcome]);
 
   return (
     <main className="app-shell">
       <header className="mb-6 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">payment checkout</p>
-        <h1 className="section-title mt-3">결제창</h1>
-        <p className="section-desc">실결제 연동 v1 결제 흐름(모의 PG) 화면입니다.</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">payment callback</p>
+        <h1 className="section-title mt-3">결제 콜백 처리</h1>
+        <p className="section-desc">
+          PG 샌드박스 콜백 파라미터를 받아 결제 상태를 서버에 반영합니다.
+        </p>
       </header>
 
-      <Card title="결제 진행">
+      <Card title="결제 결과 반영">
         {!isTokenValid ? (
           <div className="space-y-3">
             <p className="text-sm text-red-600">
@@ -95,43 +138,49 @@ export function PaymentCheckoutPage() {
               <Button type="button">좌석 화면으로 이동</Button>
             </Link>
           </div>
+        ) : !isOutcomeValid ? (
+          <div className="space-y-3">
+            <p className="text-sm text-red-600">
+              결제 콜백 결과(outcome)가 없어 처리할 수 없습니다. PG 샌드박스 화면에서 다시 시도해 주세요.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Link to={fallbackSandboxPath}>
+                <Button type="button">샌드박스로 돌아가기</Button>
+              </Link>
+              <Link to={fallbackSeatPath}>
+                <Button type="button" variant="ghost">좌석 화면으로 이동</Button>
+              </Link>
+            </div>
+          </div>
         ) : (
           <div className="space-y-3">
             <p className="text-sm text-ink-700">
-              결제 결과를 선택하면 서버가 결제 상태를 반영하고 좌석 화면으로 돌아갑니다.
+              {label || "결제 결과를 반영 중입니다..."}
             </p>
+            <p className="text-xs text-ink-600">
+              provider: {provider}
+              {providerTransactionId ? ` · txId: ${providerTransactionId}` : ""}
+            </p>
+            {error ? <p className="text-sm text-red-600">{error}</p> : null}
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
-                onClick={() => void completeCheckout("SUCCESS")}
-                disabled={processingOutcome !== null}
+                onClick={() => void submitCheckout()}
+                disabled={processing}
               >
-                {processingOutcome === "SUCCESS" ? "결제 승인 처리 중..." : "결제 승인"}
+                {processing ? "재처리 중..." : "다시 반영 시도"}
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => void completeCheckout("FAIL")}
-                disabled={processingOutcome !== null}
-              >
-                {processingOutcome === "FAIL" ? "결제 실패 처리 중..." : "결제 실패"}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => void completeCheckout("CANCEL")}
-                disabled={processingOutcome !== null}
-              >
-                {processingOutcome === "CANCEL" ? "결제 취소 처리 중..." : "결제 취소"}
-              </Button>
+              <Link to={fallbackSandboxPath}>
+                <Button type="button" variant="ghost" disabled={processing}>
+                  샌드박스로 돌아가기
+                </Button>
+              </Link>
+              <Link to={fallbackSeatPath}>
+                <Button type="button" variant="ghost" disabled={processing}>
+                  좌석 화면으로 이동
+                </Button>
+              </Link>
             </div>
-            {processingLabel ? <p className="text-xs text-ink-600">{processingLabel}</p> : null}
-            {error ? <p className="text-sm text-red-600">{error}</p> : null}
-            <Link to={fallbackSeatPath}>
-              <Button type="button" variant="ghost" disabled={processingOutcome !== null}>
-                좌석 화면으로 돌아가기
-              </Button>
-            </Link>
           </div>
         )}
       </Card>
