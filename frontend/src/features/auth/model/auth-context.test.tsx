@@ -149,4 +149,49 @@ describe("AuthProvider", () => {
     expect(setRefreshHandlerMock).toHaveBeenLastCalledWith(null);
     expect(setAuthFailureHandlerMock).toHaveBeenLastCalledWith(null);
   });
+
+  it("keeps unauthenticated state when initial refresh fails", async () => {
+    refreshApiMock.mockRejectedValueOnce(new Error("refresh failed"));
+
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("initializing").textContent).toBe("false");
+    });
+    expect(screen.getByTestId("token").textContent).toBe("null");
+    expect(screen.getByTestId("is-auth").textContent).toBe("false");
+  });
+
+  it("returns null and clears token when registered refresh handler fails", async () => {
+    refreshApiMock
+      .mockResolvedValueOnce({
+        accessToken: "init-token",
+        tokenType: "Bearer",
+        expiresIn: 3600,
+      })
+      .mockRejectedValueOnce(new Error("refresh handler failed"));
+
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("initializing").textContent).toBe("false");
+    });
+
+    await act(async () => {
+      const refreshed = await registeredRefreshHandler?.();
+      expect(refreshed).toBeNull();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("token").textContent).toBe("null");
+    });
+  });
 });
