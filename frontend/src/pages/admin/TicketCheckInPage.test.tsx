@@ -12,7 +12,10 @@ vi.mock("@/features/ticket/api/ticket-api", () => ({
 
 function renderPage() {
   render(
-    <MemoryRouter initialEntries={["/admin/tickets/check-in"]}>
+    <MemoryRouter
+      initialEntries={["/admin/tickets/check-in"]}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <Routes>
         <Route path="/admin/tickets/check-in" element={<TicketCheckInPage />} />
       </Routes>
