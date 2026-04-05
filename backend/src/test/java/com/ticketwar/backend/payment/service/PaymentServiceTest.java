@@ -23,6 +23,7 @@ import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
+import com.ticketwar.backend.payment.dto.PaymentWebhookEventType;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentServiceTest {
@@ -367,5 +369,136 @@ class PaymentServiceTest {
     assertEquals(ReservationStatus.FAILED, reservation102.getStatus());
     assertEquals(SeatStatus.AVAILABLE, seat101.getStatus());
     assertEquals(SeatStatus.AVAILABLE, seat102.getStatus());
+  }
+
+  @Test
+  void applyWebhookEvent_shouldConfirmPayment_whenReadyAndSucceededEvent() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            901L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(
+            1001L, reservation, "pay-webhook-success", "idem-wh-1", 120000, PaymentStatus.READY);
+
+    when(paymentRepository.findByPaymentRequestIdForUpdate("pay-webhook-success"))
+        .thenReturn(Optional.of(payment));
+
+    PaymentService.WebhookApplyResult result =
+        paymentService.applyWebhookEvent(
+            "pay-webhook-success", PaymentWebhookEventType.PAYMENT_SUCCEEDED, null);
+
+    assertEquals(true, result.applied());
+    assertEquals("SUCCESS", result.paymentResult().paymentStatus());
+    assertEquals(PaymentStatus.SUCCESS, payment.getStatus());
+    assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
+    assertEquals(SeatStatus.BOOKED, seat.getStatus());
+  }
+
+  @Test
+  void applyWebhookEvent_shouldIgnoreWhenAlreadySuccess() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            902L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(
+            1002L,
+            reservation,
+            "pay-webhook-dup-success",
+            "idem-wh-2",
+            120000,
+            PaymentStatus.SUCCESS);
+    ReflectionTestUtils.setField(payment, "respondedAt", OffsetDateTime.now());
+
+    when(paymentRepository.findByPaymentRequestIdForUpdate("pay-webhook-dup-success"))
+        .thenReturn(Optional.of(payment));
+
+    PaymentService.WebhookApplyResult result =
+        paymentService.applyWebhookEvent(
+            "pay-webhook-dup-success", PaymentWebhookEventType.PAYMENT_SUCCEEDED, null);
+
+    assertEquals(false, result.applied());
+    assertEquals("ALREADY_SUCCESS", result.ignoredReason());
+    assertEquals("SUCCESS", result.paymentResult().paymentStatus());
+  }
+
+  @Test
+  void applyWebhookEvent_shouldIgnoreLateSuccess_whenPaymentAlreadyFailed() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.AVAILABLE);
+    Reservation reservation =
+        reservation(
+            903L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.FAILED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(
+            1003L,
+            reservation,
+            "pay-webhook-late-success",
+            "idem-wh-3",
+            120000,
+            PaymentStatus.FAILED);
+    ReflectionTestUtils.setField(payment, "respondedAt", OffsetDateTime.now());
+
+    when(paymentRepository.findByPaymentRequestIdForUpdate("pay-webhook-late-success"))
+        .thenReturn(Optional.of(payment));
+
+    PaymentService.WebhookApplyResult result =
+        paymentService.applyWebhookEvent(
+            "pay-webhook-late-success", PaymentWebhookEventType.PAYMENT_SUCCEEDED, null);
+
+    assertEquals(false, result.applied());
+    assertEquals("FINALIZED_FAILED", result.ignoredReason());
+    assertEquals("FAILED", result.paymentResult().paymentStatus());
+  }
+
+  @Test
+  void applyWebhookEvent_shouldFailAndReleaseSeat_whenReadyAndFailedEvent() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            904L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(1004L, reservation, "pay-webhook-failed", "idem-wh-4", 120000, PaymentStatus.READY);
+
+    when(paymentRepository.findByPaymentRequestIdForUpdate("pay-webhook-failed"))
+        .thenReturn(Optional.of(payment));
+
+    PaymentService.WebhookApplyResult result =
+        paymentService.applyWebhookEvent(
+            "pay-webhook-failed", PaymentWebhookEventType.PAYMENT_FAILED, "pg timeout");
+
+    assertEquals(true, result.applied());
+    assertEquals("FAILED", result.paymentResult().paymentStatus());
+    assertEquals(ReservationStatus.FAILED, reservation.getStatus());
+    assertEquals(SeatStatus.AVAILABLE, seat.getStatus());
+    assertEquals("pg timeout", payment.getFailReason());
   }
 }

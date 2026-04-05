@@ -49,3 +49,11 @@ app:
     rate-limit-per-minute-by-ip: ${TRAFFIC_RATE_LIMIT_PER_MINUTE_BY_IP:120}
     rate-limit-per-minute-by-user: ${TRAFFIC_RATE_LIMIT_PER_MINUTE_BY_USER:60}
     queue-token-secret: ${TRAFFIC_QUEUE_TOKEN_SECRET:change-this-queue-secret}
+  payment:
+    webhook:
+      enabled: ${PAYMENT_WEBHOOK_ENABLED:true}
+      signature-header: ${PAYMENT_WEBHOOK_SIGNATURE_HEADER:X-Payment-Webhook-Signature}
+      timestamp-header: ${PAYMENT_WEBHOOK_TIMESTAMP_HEADER:X-Payment-Webhook-Timestamp}
+      timestamp-tolerance-seconds: ${PAYMENT_WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS:300}
+      dedupe-ttl-seconds: ${PAYMENT_WEBHOOK_DEDUPE_TTL_SECONDS:86400}
+      secret: ${PAYMENT_WEBHOOK_SECRET:change-this-payment-webhook-secret}

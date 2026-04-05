@@ -133,4 +133,62 @@ public final class PaymentSwaggerExamples {
               "traceId": "6e82bf074bc4459ca7f4a2cc6e4018bb"
             }
             """;
+
+  public static final String PAYMENT_WEBHOOK_SUCCESS =
+      """
+            {
+              "eventId": "evt_20260405_001",
+              "paymentRequestId": "pay_8e6a5f594afc4f2f8af72a721c5f9dc9",
+              "eventType": "PAYMENT_SUCCEEDED",
+              "applied": true,
+              "duplicate": false,
+              "ignoredReason": null,
+              "paymentStatus": "SUCCESS",
+              "reservationStatus": "CONFIRMED",
+              "seatStatus": "BOOKED",
+              "respondedAt": "2026-04-05T12:35:00+09:00"
+            }
+            """;
+
+  public static final String PAYMENT_WEBHOOK_DUPLICATE =
+      """
+            {
+              "eventId": "evt_20260405_001",
+              "paymentRequestId": "pay_8e6a5f594afc4f2f8af72a721c5f9dc9",
+              "eventType": "PAYMENT_SUCCEEDED",
+              "applied": false,
+              "duplicate": true,
+              "ignoredReason": "DUPLICATE_EVENT",
+              "paymentStatus": "SUCCESS",
+              "reservationStatus": "CONFIRMED",
+              "seatStatus": "BOOKED",
+              "respondedAt": "2026-04-05T12:35:00+09:00"
+            }
+            """;
+
+  public static final String PAYMENT_WEBHOOK_INVALID_SIGNATURE =
+      """
+            {
+              "type": "urn:ticketwar:error:payment-webhook-invalid-signature",
+              "title": "Unauthorized",
+              "status": 401,
+              "detail": "웹훅 서명이 유효하지 않습니다.",
+              "instance": "/api/v1/payments/webhook",
+              "code": "PAYMENT_WEBHOOK_INVALID_SIGNATURE",
+              "traceId": "3f8ca5f3dd3745a7bc542ebaf9156fbe"
+            }
+            """;
+
+  public static final String PAYMENT_WEBHOOK_INVALID_EVENT =
+      """
+            {
+              "type": "urn:ticketwar:error:payment-webhook-invalid-event",
+              "title": "Bad Request",
+              "status": 400,
+              "detail": "유효하지 않은 웹훅 이벤트입니다.",
+              "instance": "/api/v1/payments/webhook",
+              "code": "PAYMENT_WEBHOOK_INVALID_EVENT",
+              "traceId": "f9b8336973854d44b64c019f15709fca"
+            }
+            """;
 }
