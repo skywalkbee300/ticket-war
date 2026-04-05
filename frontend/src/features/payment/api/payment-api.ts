@@ -11,17 +11,37 @@ import type {
 } from "@/features/payment/model/types";
 
 export function paymentEntryApi(payload: PaymentEntryRequest): Promise<PaymentEntryResponse> {
+  return paymentEntryApiWithOptions(payload);
+}
+
+function paymentEntryApiWithOptions(
+  payload: PaymentEntryRequest,
+  options: PaymentEntryOptions = {}
+): Promise<PaymentEntryResponse> {
+  const headers = options.queueToken ? { "X-Queue-Token": options.queueToken } : undefined;
+
   return request<PaymentEntryResponse>("/api/v1/payments/entry", {
     method: "POST",
     body: payload,
+    ...(headers ? { headers } : {}),
     auth: true,
   });
 }
 
-export function paymentBatchEntryApi(payload: PaymentBatchEntryRequest): Promise<PaymentBatchEntryResponse> {
+interface PaymentEntryOptions {
+  queueToken?: string;
+}
+
+export function paymentBatchEntryApi(
+  payload: PaymentBatchEntryRequest,
+  options: PaymentEntryOptions = {}
+): Promise<PaymentBatchEntryResponse> {
+  const headers = options.queueToken ? { "X-Queue-Token": options.queueToken } : undefined;
+
   return request<PaymentBatchEntryResponse>("/api/v1/payments/entry/batch", {
     method: "POST",
     body: payload,
+    ...(headers ? { headers } : {}),
     auth: true,
   });
 }

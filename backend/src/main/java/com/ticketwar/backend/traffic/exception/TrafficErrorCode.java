@@ -1,0 +1,41 @@
+package com.ticketwar.backend.traffic.exception;
+
+import com.ticketwar.backend.global.exception.ErrorCode;
+import org.springframework.http.HttpStatus;
+
+public enum TrafficErrorCode implements ErrorCode {
+  QUEUE_REQUIRED("QUEUE_REQUIRED", HttpStatus.TOO_MANY_REQUESTS, "입장 토큰이 필요합니다. 대기열 토큰을 먼저 발급하세요."),
+  QUEUE_CAPACITY_EXCEEDED(
+      "QUEUE_CAPACITY_EXCEEDED",
+      HttpStatus.TOO_MANY_REQUESTS,
+      "현재 동시 진입 상한에 도달했습니다. 잠시 후 다시 시도해 주세요."),
+  QUEUE_TOKEN_INVALID("QUEUE_TOKEN_INVALID", HttpStatus.FORBIDDEN, "유효하지 않은 대기열 토큰입니다."),
+  QUEUE_TOKEN_EXPIRED("QUEUE_TOKEN_EXPIRED", HttpStatus.CONFLICT, "대기열 토큰이 만료되었습니다."),
+  QUEUE_TOKEN_REUSED("QUEUE_TOKEN_REUSED", HttpStatus.CONFLICT, "이미 사용된 대기열 토큰입니다."),
+  RATE_LIMITED("RATE_LIMITED", HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.");
+
+  private final String code;
+  private final HttpStatus httpStatus;
+  private final String message;
+
+  TrafficErrorCode(String code, HttpStatus httpStatus, String message) {
+    this.code = code;
+    this.httpStatus = httpStatus;
+    this.message = message;
+  }
+
+  @Override
+  public String getCode() {
+    return code;
+  }
+
+  @Override
+  public HttpStatus getHttpStatus() {
+    return httpStatus;
+  }
+
+  @Override
+  public String getMessage() {
+    return message;
+  }
+}

@@ -16,10 +16,20 @@ export function getSeatsApi(gameId: number): Promise<SeatListResponse> {
   });
 }
 
-export function holdSeatApi(payload: HoldSeatRequest): Promise<HoldSeatResponse> {
+interface HoldSeatOptions {
+  queueToken?: string;
+}
+
+export function holdSeatApi(
+  payload: HoldSeatRequest,
+  options: HoldSeatOptions = {}
+): Promise<HoldSeatResponse> {
+  const headers = options.queueToken ? { "X-Queue-Token": options.queueToken } : undefined;
+
   return request<HoldSeatResponse>("/api/v1/reservations/hold", {
     method: "POST",
     body: payload,
+    ...(headers ? { headers } : {}),
     auth: true,
   });
 }

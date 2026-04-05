@@ -1,0 +1,186 @@
+package com.ticketwar.backend.traffic.filter;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.traffic.config.TrafficGuardProperties;
+import com.ticketwar.backend.traffic.exception.TrafficErrorCode;
+import com.ticketwar.backend.traffic.service.QueueTokenPayload;
+import com.ticketwar.backend.traffic.service.QueueTokenService;
+import com.ticketwar.backend.traffic.service.TrafficRateLimitService;
+import jakarta.servlet.FilterChain;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.servlet.HandlerExceptionResolver;
+
+@ExtendWith(MockitoExtension.class)
+class TrafficGuardFilterTest {
+
+  @Mock private QueueTokenService queueTokenService;
+  @Mock private TrafficRateLimitService trafficRateLimitService;
+  @Mock private HandlerExceptionResolver handlerExceptionResolver;
+  @Mock private FilterChain filterChain;
+
+  private TrafficGuardProperties properties;
+  private TrafficGuardFilter filter;
+
+  @BeforeEach
+  void setUp() {
+    properties = new TrafficGuardProperties();
+    properties.setEnabled(true);
+    properties.setQueueTokenHeader("X-Queue-Token");
+
+    filter =
+        new TrafficGuardFilter(
+            properties, queueTokenService, trafficRateLimitService, handlerExceptionResolver);
+  }
+
+  @AfterEach
+  void tearDown() {
+    SecurityContextHolder.clearContext();
+  }
+
+  @Test
+  void shouldNotFilter_shouldReturnTrue_whenGuardDisabled() {
+    properties.setEnabled(false);
+    MockHttpServletRequest request =
+        new MockHttpServletRequest("POST", "/api/v1/reservations/hold");
+
+    assertTrue(filter.shouldNotFilter(request));
+  }
+
+  @Test
+  void shouldNotFilter_shouldReturnTrue_whenMethodIsNotPost() {
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/reservations/hold");
+
+    assertTrue(filter.shouldNotFilter(request));
+  }
+
+  @Test
+  void shouldNotFilter_shouldReturnFalse_whenGuardedPostPath() {
+    MockHttpServletRequest request =
+        new MockHttpServletRequest("POST", "/api/v1/reservations/hold");
+
+    assertFalse(filter.shouldNotFilter(request));
+  }
+
+  @Test
+  void doFilterInternal_shouldProceed_whenTokenIsValid() throws Exception {
+    SecurityContextHolder.getContext()
+        .setAuthentication(new UsernamePasswordAuthenticationToken(10L, "n/a"));
+
+    MockHttpServletRequest request =
+        new MockHttpServletRequest("POST", "/api/v1/reservations/hold");
+    request.addHeader("X-Queue-Token", "queue-token");
+    request.setRemoteAddr("127.0.0.1");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    when(queueTokenService.consumeToken(10L, "queue-token"))
+        .thenReturn(new QueueTokenPayload("jti", 10L, 1L, 9999999999L, "v1"));
+
+    filter.doFilterInternal(request, response, filterChain);
+
+    verify(trafficRateLimitService).verifyRequest(10L, "127.0.0.1", ":api:v1:reservations:hold");
+    verify(queueTokenService).consumeToken(10L, "queue-token");
+    verify(filterChain).doFilter(request, response);
+    verify(handlerExceptionResolver, never()).resolveException(any(), any(), any(), any());
+  }
+
+  @Test
+  void doFilterInternal_shouldResolveException_whenQueueHeaderMissing() throws Exception {
+    SecurityContextHolder.getContext()
+        .setAuthentication(new UsernamePasswordAuthenticationToken("12", "n/a"));
+
+    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/payments/entry");
+    request.addHeader("X-Forwarded-For", "8.8.8.8, 1.1.1.1");
+    request.setRemoteAddr("127.0.0.1");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    filter.doFilterInternal(request, response, filterChain);
+
+    verify(trafficRateLimitService).verifyRequest(12L, "8.8.8.8", ":api:v1:payments:entry");
+    verify(queueTokenService, never()).consumeToken(any(), any());
+    verify(handlerExceptionResolver)
+        .resolveException(any(), any(), isNull(), any(BusinessException.class));
+    verify(filterChain, never()).doFilter(request, response);
+  }
+
+  @Test
+  void doFilterInternal_shouldPassNullUser_whenPrincipalIsNotNumeric() throws Exception {
+    SecurityContextHolder.getContext()
+        .setAuthentication(new UsernamePasswordAuthenticationToken("abc", "n/a"));
+
+    MockHttpServletRequest request =
+        new MockHttpServletRequest("POST", "/api/v1/payments/entry/batch");
+    request.addHeader("X-Queue-Token", "queue-token");
+    request.setRemoteAddr("10.0.0.1");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    when(queueTokenService.consumeToken(null, "queue-token"))
+        .thenThrow(new BusinessException(CommonErrorCode.UNAUTHORIZED));
+
+    filter.doFilterInternal(request, response, filterChain);
+
+    verify(trafficRateLimitService).verifyRequest(null, "10.0.0.1", ":api:v1:payments:entry:batch");
+    verify(queueTokenService).consumeToken(null, "queue-token");
+    verify(handlerExceptionResolver)
+        .resolveException(any(), any(), isNull(), any(BusinessException.class));
+    verify(filterChain, never()).doFilter(request, response);
+  }
+
+  @Test
+  void doFilterInternal_shouldResolveException_whenTokenConsumeFails() throws Exception {
+    SecurityContextHolder.getContext()
+        .setAuthentication(new UsernamePasswordAuthenticationToken(10L, "n/a"));
+
+    MockHttpServletRequest request =
+        new MockHttpServletRequest("POST", "/api/v1/reservations/hold");
+    request.addHeader("X-Queue-Token", "queue-token");
+    request.setRemoteAddr("127.0.0.1");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    when(queueTokenService.consumeToken(10L, "queue-token"))
+        .thenThrow(new BusinessException(TrafficErrorCode.QUEUE_TOKEN_REUSED));
+
+    filter.doFilterInternal(request, response, filterChain);
+
+    verify(handlerExceptionResolver)
+        .resolveException(any(), any(), isNull(), any(BusinessException.class));
+    verify(filterChain, never()).doFilter(request, response);
+  }
+
+  @Test
+  void resolveClientIp_shouldUseRemoteAddr_whenForwardedHeaderBlank() throws Exception {
+    SecurityContextHolder.getContext()
+        .setAuthentication(new UsernamePasswordAuthenticationToken(10L, "n/a"));
+
+    MockHttpServletRequest request =
+        new MockHttpServletRequest("POST", "/api/v1/reservations/hold");
+    request.addHeader("X-Forwarded-For", "   ");
+    request.addHeader("X-Queue-Token", "queue-token");
+    request.setRemoteAddr("127.0.0.9");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    when(queueTokenService.consumeToken(10L, "queue-token"))
+        .thenReturn(new QueueTokenPayload("jti", 10L, 1L, 9999999999L, "v1"));
+
+    filter.doFilterInternal(request, response, filterChain);
+
+    verify(trafficRateLimitService).verifyRequest(10L, "127.0.0.9", ":api:v1:reservations:hold");
+  }
+}

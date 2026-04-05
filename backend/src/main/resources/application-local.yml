@@ -41,3 +41,11 @@ app:
     hold-seconds: ${RESERVATION_HOLD_SECONDS:180}
     max-hold-per-user: ${RESERVATION_MAX_HOLD_PER_USER:2}
     expire-scan-ms: ${RESERVATION_EXPIRE_SCAN_MS:5000}
+  traffic:
+    enabled: ${TRAFFIC_GUARD_ENABLED:false}
+    queue-token-header: ${TRAFFIC_QUEUE_TOKEN_HEADER:X-Queue-Token}
+    queue-token-ttl-seconds: ${TRAFFIC_QUEUE_TOKEN_TTL_SECONDS:30}
+    max-concurrent-per-game: ${TRAFFIC_MAX_CONCURRENT_PER_GAME:300}
+    rate-limit-per-minute-by-ip: ${TRAFFIC_RATE_LIMIT_PER_MINUTE_BY_IP:120}
+    rate-limit-per-minute-by-user: ${TRAFFIC_RATE_LIMIT_PER_MINUTE_BY_USER:60}
+    queue-token-secret: ${TRAFFIC_QUEUE_TOKEN_SECRET:change-this-queue-secret}

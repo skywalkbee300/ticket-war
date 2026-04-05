@@ -5,6 +5,7 @@ import {
   paymentBatchFailApi,
   paymentBatchSuccessApi,
 } from "@/features/payment/api/payment-api";
+import { issueQueueTokenApi } from "@/features/queue/api/queue-api";
 import { getSeatsApi, holdSeatApi, releaseHoldApi } from "@/features/seat/api/seat-api";
 import { useSeatEvents } from "@/features/seat/model/use-seat-events";
 import type { SeatItem, SeatStatusEvent } from "@/features/seat/model/types";
@@ -50,6 +51,15 @@ function toRemainingSeconds(holdExpiresAt: string | null): number {
 function getHoldErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
+      case "QUEUE_CAPACITY_EXCEEDED":
+        return "현재 접속자가 많아 좌석 선점 대기 중입니다. 잠시 후 다시 시도해 주세요.";
+      case "QUEUE_TOKEN_INVALID":
+      case "QUEUE_TOKEN_EXPIRED":
+      case "QUEUE_TOKEN_REUSED":
+      case "QUEUE_REQUIRED":
+        return "입장 토큰이 유효하지 않습니다. 다시 시도해 주세요.";
+      case "RATE_LIMITED":
+        return "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.";
       case "RESERVATION_SEAT_ALREADY_HELD":
         return "이미 다른 사용자가 선점한 좌석입니다. 다른 좌석을 선택해 주세요.";
       case "RESERVATION_SEAT_ALREADY_BOOKED":
@@ -83,6 +93,25 @@ function getReleaseErrorMessage(error: unknown): string {
     }
   }
   return getApiErrorMessage(error, "Hold 해제 처리 중 오류가 발생했습니다.");
+}
+
+function getPaymentErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case "QUEUE_CAPACITY_EXCEEDED":
+        return "현재 결제 진입 대기 인원이 많습니다. 잠시 후 다시 시도해 주세요.";
+      case "QUEUE_TOKEN_INVALID":
+      case "QUEUE_TOKEN_EXPIRED":
+      case "QUEUE_TOKEN_REUSED":
+      case "QUEUE_REQUIRED":
+        return "결제 진입 토큰이 유효하지 않습니다. 다시 시도해 주세요.";
+      case "RATE_LIMITED":
+        return "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.";
+      default:
+        return getApiErrorMessage(error, "결제 처리 중 오류가 발생했습니다.");
+    }
+  }
+  return getApiErrorMessage(error, "결제 처리 중 오류가 발생했습니다.");
 }
 
 export function SeatPage() {
@@ -260,10 +289,11 @@ export function SeatPage() {
       setHoldingSeatId(seat.seatId);
 
       try {
+        const queue = await issueQueueTokenApi({ gameId: parsedGameId });
         const response = await holdSeatApi({
           gameId: parsedGameId,
           seatId: seat.seatId,
-        });
+        }, { queueToken: queue.queueToken });
 
         setActiveHoldSeatId(response.seatId);
         setPaymentRequests([]);
@@ -309,6 +339,10 @@ export function SeatPage() {
   }, [activeHoldSeat, releaseHoldBySeat]);
 
   const handlePaymentEntry = useCallback(async () => {
+    if (!Number.isFinite(parsedGameId) || parsedGameId <= 0) {
+      return;
+    }
+
     if (
       myHeldSeats.length === 0 ||
       cancellingHoldSeatId !== null ||
@@ -329,6 +363,7 @@ export function SeatPage() {
         throw new Error(`좌석 ${invalidHoldSeat.seatId}번의 Hold 정보가 없어 결제를 진행할 수 없습니다.`);
       }
 
+      const queue = await issueQueueTokenApi({ gameId: parsedGameId });
       const response = await paymentBatchEntryApi({
         gameId: parsedGameId,
         items: myHeldSeats.map((seat) => ({
@@ -336,7 +371,7 @@ export function SeatPage() {
           amount: seat.price,
           idempotencyKey: `checkout-${parsedGameId}-${seat.holdReservationId}-${seat.seatId}`,
         })),
-      });
+      }, { queueToken: queue.queueToken });
 
       const createdEntries = response.payments.map((entry) => ({
         seatId: entry.seatId,
@@ -351,7 +386,7 @@ export function SeatPage() {
       );
     } catch (err) {
       setPaymentRequests([]);
-      setHoldError(getApiErrorMessage(err, "결제 진입 중 오류가 발생했습니다."));
+      setHoldError(getPaymentErrorMessage(err));
       void loadSeats();
     } finally {
       setPaymentAction(null);
@@ -380,7 +415,7 @@ export function SeatPage() {
       setPaymentRequests([]);
       void loadSeats();
     } catch (err) {
-      setHoldError(getApiErrorMessage(err, "결제 성공 처리 중 오류가 발생했습니다."));
+      setHoldError(getPaymentErrorMessage(err));
     } finally {
       setPaymentAction(null);
     }
@@ -401,7 +436,7 @@ export function SeatPage() {
       setPaymentRequests([]);
       void loadSeats();
     } catch (err) {
-      setHoldError(getApiErrorMessage(err, "결제 실패 처리 중 오류가 발생했습니다."));
+      setHoldError(getPaymentErrorMessage(err));
     } finally {
       setPaymentAction(null);
     }
