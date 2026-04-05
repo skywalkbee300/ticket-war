@@ -75,3 +75,4 @@ temp/
 .cache/
 .gradle/
 .gradle-cache/
+.gradle-user/
