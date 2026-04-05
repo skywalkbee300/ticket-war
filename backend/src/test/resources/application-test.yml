@@ -16,3 +16,8 @@ jwt:
   refresh-token-cookie-name: refresh_token
   refresh-token-cookie-secure: false
   refresh-token-cookie-same-site: Lax
+
+app:
+  traffic:
+    enabled: false
+    queue-token-secret: change-this-queue-secret
