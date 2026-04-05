@@ -52,8 +52,9 @@ describe("TicketCheckInPage", () => {
         gate: "GATE-A",
       });
     });
-    expect(screen.getByText("티켓 번호:")).toBeTruthy();
-    expect(screen.getByText("tk_1")).toBeTruthy();
+    expect(
+      screen.getByText((_, element) => element?.textContent?.trim() === "티켓 번호: tk_1")
+    ).toBeTruthy();
   });
 
   it("maps invalid qr error code to user-friendly message", async () => {
