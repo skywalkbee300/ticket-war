@@ -22,5 +22,4 @@ public record TicketResponseDto(
     @Schema(description = "발권 시각", example = "2026-05-10T18:20:00+09:00") OffsetDateTime issuedAt,
     @Schema(description = "검표 시각", example = "2026-05-10T18:28:00+09:00")
         OffsetDateTime checkedInAt,
-    @Schema(description = "서명 QR 토큰", example = "eyJ2IjoxLCJ0biI6InRrX2FiYyIsIm4iOiJu...")
-        String qrToken) {}
+    @Schema(description = "서명 QR 토큰", example = "ticket-qr-token-example") String qrToken) {}

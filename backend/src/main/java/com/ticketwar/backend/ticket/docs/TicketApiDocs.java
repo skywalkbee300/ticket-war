@@ -60,7 +60,7 @@ public interface TicketApiDocs {
                                   "status": "ISSUED",
                                   "issuedAt": "2026-05-10T18:20:00+09:00",
                                   "checkedInAt": null,
-                                  "qrToken": "eyJ2IjoxLCJ0biI6InRrX2FiYyIsIm4iOiJu..."
+                                  "qrToken": "ticket-qr-token-example"
                                 }
                                 """))),
         @ApiResponse(

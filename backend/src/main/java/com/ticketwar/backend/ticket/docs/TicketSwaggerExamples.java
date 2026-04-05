@@ -22,7 +22,7 @@ public final class TicketSwaggerExamples {
                   "status": "ISSUED",
                   "issuedAt": "2026-05-10T18:20:00+09:00",
                   "checkedInAt": null,
-                  "qrToken": "eyJ2IjoxLCJ0biI6InRrXzBkMWY3NDU3MmY0ZjRkNWJhNmVhMGVjNjNhNmY4ZjMxIiwibiI6Ijk4NWRmMjM0NDY2NzQ2YjI4ODg4NmFlNmM2YzY0YmVlIn0.y6mJysR5uQ3HkUAsTd-9J7mQpG8S6Ld6uJ2SPKQF7q8"
+                  "qrToken": "ticket-qr-token-example"
                 }
               ]
             }
