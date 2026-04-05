@@ -41,7 +41,7 @@ function renderSeatPage() {
     >
       <Routes>
         <Route path="/games/:gameId/seats" element={<SeatPage />} />
-        <Route path="/payments/checkout" element={<div>결제창 화면</div>} />
+        <Route path="/payments/checkout/sandbox" element={<div>샌드박스 결제창 화면</div>} />
       </Routes>
     </MemoryRouter>
   );
@@ -115,6 +115,13 @@ describe("SeatPage", () => {
     paymentCheckoutPrepareApiMock.mockResolvedValueOnce({
       checkoutToken: "checkout-token-1",
       expiresAt: "2099-01-01T00:00:00.000Z",
+      provider: "TICKET_WAR_SANDBOX",
+      checkoutUrl:
+        "/payments/checkout/sandbox?token=checkout-token-1&gameId=1&provider=TICKET_WAR_SANDBOX",
+      callbackUrl:
+        "/payments/checkout?token=checkout-token-1&gameId=1&provider=TICKET_WAR_SANDBOX",
+      paymentRequestCount: 1,
+      totalAmount: 120000,
     });
 
     renderSeatPage();
@@ -133,7 +140,7 @@ describe("SeatPage", () => {
       paymentRequestIds: ["pay-1"],
     });
     await waitFor(() => {
-      expect(screen.getByText("결제창 화면")).toBeTruthy();
+      expect(screen.getByText("샌드박스 결제창 화면")).toBeTruthy();
     });
   });
 

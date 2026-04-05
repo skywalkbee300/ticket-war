@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { PaymentCheckoutPage } from "./PaymentCheckoutPage";
 
 const paymentCheckoutCompleteApiMock = vi.fn();
@@ -14,6 +14,11 @@ vi.mock("@/features/payment/model/checkout-result-storage", () => ({
   storeCheckoutResult: (...args: unknown[]) => storeCheckoutResultMock(...args),
 }));
 
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
+}
+
 function renderPage(path: string) {
   render(
     <MemoryRouter
@@ -22,7 +27,16 @@ function renderPage(path: string) {
     >
       <Routes>
         <Route path="/payments/checkout" element={<PaymentCheckoutPage />} />
-        <Route path="/games/:gameId/seats" element={<div>좌석 화면</div>} />
+        <Route path="/payments/checkout/sandbox" element={<div>샌드박스 화면</div>} />
+        <Route
+          path="/games/:gameId/seats"
+          element={
+            <>
+              <div>좌석 화면</div>
+              <LocationProbe />
+            </>
+          }
+        />
       </Routes>
     </MemoryRouter>
   );
@@ -42,7 +56,17 @@ describe("PaymentCheckoutPage", () => {
     ).toBeTruthy();
   });
 
-  it("submits success outcome and navigates to seat page", async () => {
+  it("shows invalid outcome message when callback outcome is missing", () => {
+    renderPage("/payments/checkout?token=checkout-token-1&gameId=1");
+
+    expect(
+      screen.getByText(
+        "결제 콜백 결과(outcome)가 없어 처리할 수 없습니다. PG 샌드박스 화면에서 다시 시도해 주세요."
+      )
+    ).toBeTruthy();
+  });
+
+  it("submits callback outcome and navigates to seat page", async () => {
     paymentCheckoutCompleteApiMock.mockResolvedValueOnce({
       gameId: 1,
       checkoutResult: "SUCCESS",
@@ -51,9 +75,9 @@ describe("PaymentCheckoutPage", () => {
       payments: [],
     });
 
-    renderPage("/payments/checkout?token=checkout-token-1&gameId=1");
-
-    fireEvent.click(screen.getByRole("button", { name: "결제 승인" }));
+    renderPage(
+      "/payments/checkout?token=checkout-token-1&gameId=1&outcome=SUCCESS&provider=TICKET_WAR_SANDBOX&txId=tx_1"
+    );
 
     await waitFor(() => {
       expect(paymentCheckoutCompleteApiMock).toHaveBeenCalledWith({
@@ -64,6 +88,7 @@ describe("PaymentCheckoutPage", () => {
     expect(storeCheckoutResultMock).toHaveBeenCalledTimes(1);
     await waitFor(() => {
       expect(screen.getByText("좌석 화면")).toBeTruthy();
+      expect(screen.getByTestId("location").textContent).toContain("/games/1/seats?checkout=done");
     });
   });
 });
