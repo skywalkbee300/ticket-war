@@ -10,6 +10,7 @@ import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
+import com.ticketwar.backend.payment.dto.PaymentWebhookEventType;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
@@ -151,6 +152,29 @@ public class PaymentService {
         payments.stream().map(this::toResultResponse).toList());
   }
 
+  @Transactional
+  public WebhookApplyResult applyWebhookEvent(
+      String paymentRequestId, PaymentWebhookEventType eventType, String reason) {
+    Payment payment =
+        paymentRepository
+            .findByPaymentRequestIdForUpdate(paymentRequestId)
+            .orElseThrow(() -> new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND));
+
+    return switch (eventType) {
+      case PAYMENT_SUCCEEDED -> applyWebhookSucceeded(payment);
+      case PAYMENT_FAILED -> applyWebhookFailed(payment, reason);
+    };
+  }
+
+  @Transactional(readOnly = true)
+  public WebhookApplyResult getWebhookSnapshot(String paymentRequestId, String ignoredReason) {
+    Payment payment =
+        paymentRepository
+            .findByPaymentRequestId(paymentRequestId)
+            .orElseThrow(() -> new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND));
+    return toWebhookResult(payment, false, ignoredReason);
+  }
+
   private EntryResult entryInternal(
       Long userId, Long gameId, Long seatId, Integer amount, String idempotencyKey) {
     if (userId == null) {
@@ -240,6 +264,31 @@ public class PaymentService {
     }
   }
 
+  private WebhookApplyResult applyWebhookSucceeded(Payment payment) {
+    if (payment.getStatus() == PaymentStatus.SUCCESS) {
+      return toWebhookResult(payment, false, "ALREADY_SUCCESS");
+    }
+    if (isFinalizedStatus(payment.getStatus())) {
+      return toWebhookResult(payment, false, "FINALIZED_" + payment.getStatus().name());
+    }
+    if (payment.getStatus() != PaymentStatus.READY) {
+      return toWebhookResult(payment, false, "UNSUPPORTED_FROM_" + payment.getStatus().name());
+    }
+
+    try {
+      validateSuccessable(payment);
+      confirmPayment(payment);
+      return toWebhookResult(payment, true, null);
+    } catch (BusinessException exception) {
+      if (exception.getErrorCode() == PaymentErrorCode.PAYMENT_HOLD_EXPIRED
+          || exception.getErrorCode() == PaymentErrorCode.PAYMENT_INVALID_STATE
+          || exception.getErrorCode() == PaymentErrorCode.PAYMENT_ALREADY_FINALIZED) {
+        return toWebhookResult(payment, false, exception.getErrorCode().getCode());
+      }
+      throw exception;
+    }
+  }
+
   private void failReadyPayment(Payment payment, String reason) {
     if (payment.getStatus() == PaymentStatus.SUCCESS) {
       throw new BusinessException(PaymentErrorCode.PAYMENT_ALREADY_FINALIZED);
@@ -277,6 +326,28 @@ public class PaymentService {
             reservation.getUserId(),
             reservation.getHoldExpiresAt(),
             OffsetDateTime.now()));
+  }
+
+  private WebhookApplyResult applyWebhookFailed(Payment payment, String reason) {
+    if (payment.getStatus() == PaymentStatus.SUCCESS) {
+      return toWebhookResult(payment, false, "ALREADY_SUCCESS");
+    }
+    if (isFinalizedStatus(payment.getStatus())) {
+      return toWebhookResult(payment, false, "FINALIZED_" + payment.getStatus().name());
+    }
+    if (payment.getStatus() != PaymentStatus.READY) {
+      return toWebhookResult(payment, false, "UNSUPPORTED_FROM_" + payment.getStatus().name());
+    }
+
+    failReadyPayment(
+        payment, reason == null || reason.isBlank() ? "Webhook payment failed" : reason);
+    return toWebhookResult(payment, true, null);
+  }
+
+  private boolean isFinalizedStatus(PaymentStatus status) {
+    return status == PaymentStatus.FAILED
+        || status == PaymentStatus.CANCELLED
+        || status == PaymentStatus.TIMEOUT;
   }
 
   private void compensateCreatedPayments(List<Payment> createdPayments, String reason) {
@@ -347,6 +418,26 @@ public class PaymentService {
         reservation.getSeat().getStatus().name(),
         payment.getRespondedAt());
   }
+
+  private WebhookApplyResult toWebhookResult(
+      Payment payment, boolean applied, String ignoredReason) {
+    Reservation reservation = payment.getReservation();
+    return new WebhookApplyResult(
+        toResultResponse(payment),
+        applied,
+        ignoredReason,
+        reservation.getUserId(),
+        reservation.getGame().getId(),
+        reservation.getSeat().getId());
+  }
+
+  public record WebhookApplyResult(
+      PaymentResultResponseDto paymentResult,
+      boolean applied,
+      String ignoredReason,
+      Long userId,
+      Long gameId,
+      Long seatId) {}
 
   private record EntryResult(Payment payment, boolean createdNew) {}
 }

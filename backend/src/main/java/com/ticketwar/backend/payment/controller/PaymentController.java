@@ -9,7 +9,10 @@ import com.ticketwar.backend.payment.dto.PaymentEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentFailRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
+import com.ticketwar.backend.payment.dto.PaymentWebhookResponseDto;
 import com.ticketwar.backend.payment.service.PaymentService;
+import com.ticketwar.backend.payment.service.PaymentWebhookService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -24,9 +27,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class PaymentController implements PaymentApiDocs {
 
   private final PaymentService paymentService;
+  private final PaymentWebhookService paymentWebhookService;
 
-  public PaymentController(PaymentService paymentService) {
+  public PaymentController(
+      PaymentService paymentService, PaymentWebhookService paymentWebhookService) {
     this.paymentService = paymentService;
+    this.paymentWebhookService = paymentWebhookService;
   }
 
   @PostMapping("/entry")
@@ -76,5 +82,12 @@ public class PaymentController implements PaymentApiDocs {
       @Valid @RequestBody PaymentBatchActionRequestDto request) {
     return ResponseEntity.ok(
         paymentService.failBatch(userId, request.paymentRequestIds(), request.reason()));
+  }
+
+  @PostMapping("/webhook")
+  @Override
+  public ResponseEntity<PaymentWebhookResponseDto> webhook(
+      HttpServletRequest request, @RequestBody String rawBody) {
+    return ResponseEntity.ok(paymentWebhookService.handle(request, rawBody));
   }
 }
