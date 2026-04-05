@@ -18,7 +18,15 @@ public enum PaymentErrorCode implements ErrorCode {
   PAYMENT_WEBHOOK_INVALID_TIMESTAMP(
       "PAYMENT_WEBHOOK_INVALID_TIMESTAMP", HttpStatus.UNAUTHORIZED, "웹훅 타임스탬프가 유효하지 않습니다."),
   PAYMENT_WEBHOOK_INVALID_EVENT(
-      "PAYMENT_WEBHOOK_INVALID_EVENT", HttpStatus.BAD_REQUEST, "유효하지 않은 웹훅 이벤트입니다.");
+      "PAYMENT_WEBHOOK_INVALID_EVENT", HttpStatus.BAD_REQUEST, "유효하지 않은 웹훅 이벤트입니다."),
+  PAYMENT_CHECKOUT_INVALID_REQUEST(
+      "PAYMENT_CHECKOUT_INVALID_REQUEST", HttpStatus.BAD_REQUEST, "유효하지 않은 결제창 요청입니다."),
+  PAYMENT_CHECKOUT_TOKEN_INVALID(
+      "PAYMENT_CHECKOUT_TOKEN_INVALID", HttpStatus.UNAUTHORIZED, "결제창 세션 토큰이 유효하지 않습니다."),
+  PAYMENT_CHECKOUT_TOKEN_EXPIRED(
+      "PAYMENT_CHECKOUT_TOKEN_EXPIRED", HttpStatus.UNAUTHORIZED, "결제창 세션 토큰이 만료되었습니다."),
+  PAYMENT_CHECKOUT_TOKEN_REUSED(
+      "PAYMENT_CHECKOUT_TOKEN_REUSED", HttpStatus.CONFLICT, "이미 사용된 결제창 세션입니다.");
 
   private final String code;
   private final HttpStatus httpStatus;

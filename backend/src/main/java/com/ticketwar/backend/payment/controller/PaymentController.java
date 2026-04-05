@@ -5,11 +5,16 @@ import com.ticketwar.backend.payment.dto.PaymentBatchActionRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
+import com.ticketwar.backend.payment.dto.PaymentCheckoutCompleteRequestDto;
+import com.ticketwar.backend.payment.dto.PaymentCheckoutCompleteResponseDto;
+import com.ticketwar.backend.payment.dto.PaymentCheckoutPrepareRequestDto;
+import com.ticketwar.backend.payment.dto.PaymentCheckoutPrepareResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentFailRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookResponseDto;
+import com.ticketwar.backend.payment.service.PaymentCheckoutService;
 import com.ticketwar.backend.payment.service.PaymentService;
 import com.ticketwar.backend.payment.service.PaymentWebhookService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,11 +32,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class PaymentController implements PaymentApiDocs {
 
   private final PaymentService paymentService;
+  private final PaymentCheckoutService paymentCheckoutService;
   private final PaymentWebhookService paymentWebhookService;
 
   public PaymentController(
-      PaymentService paymentService, PaymentWebhookService paymentWebhookService) {
+      PaymentService paymentService,
+      PaymentCheckoutService paymentCheckoutService,
+      PaymentWebhookService paymentWebhookService) {
     this.paymentService = paymentService;
+    this.paymentCheckoutService = paymentCheckoutService;
     this.paymentWebhookService = paymentWebhookService;
   }
 
@@ -48,6 +57,20 @@ public class PaymentController implements PaymentApiDocs {
       @AuthenticationPrincipal Long userId,
       @Valid @RequestBody PaymentBatchEntryRequestDto request) {
     return ResponseEntity.ok(paymentService.entryBatch(userId, request));
+  }
+
+  @PostMapping("/checkout/prepare")
+  public ResponseEntity<PaymentCheckoutPrepareResponseDto> prepareCheckout(
+      @AuthenticationPrincipal Long userId,
+      @Valid @RequestBody PaymentCheckoutPrepareRequestDto request) {
+    return ResponseEntity.ok(paymentCheckoutService.prepare(userId, request));
+  }
+
+  @PostMapping("/checkout/complete")
+  public ResponseEntity<PaymentCheckoutCompleteResponseDto> completeCheckout(
+      @AuthenticationPrincipal Long userId,
+      @Valid @RequestBody PaymentCheckoutCompleteRequestDto request) {
+    return ResponseEntity.ok(paymentCheckoutService.complete(userId, request));
   }
 
   @PostMapping("/{paymentRequestId}/success")

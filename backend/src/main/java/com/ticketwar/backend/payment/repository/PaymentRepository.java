@@ -24,6 +24,17 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             """)
   Optional<Payment> findByPaymentRequestId(@Param("paymentRequestId") String paymentRequestId);
 
+  @Query(
+      """
+            select p
+            from Payment p
+            join fetch p.reservation r
+            join fetch r.seat s
+            join fetch r.game g
+            where p.paymentRequestId in :paymentRequestIds
+            """)
+  List<Payment> findByPaymentRequestIds(@Param("paymentRequestIds") List<String> paymentRequestIds);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query(
       """
