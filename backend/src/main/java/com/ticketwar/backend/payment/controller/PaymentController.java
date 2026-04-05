@@ -1,6 +1,10 @@
 package com.ticketwar.backend.payment.controller;
 
 import com.ticketwar.backend.payment.docs.PaymentApiDocs;
+import com.ticketwar.backend.payment.dto.PaymentBatchActionRequestDto;
+import com.ticketwar.backend.payment.dto.PaymentBatchEntryRequestDto;
+import com.ticketwar.backend.payment.dto.PaymentBatchEntryResponseDto;
+import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentFailRequestDto;
@@ -19,38 +23,58 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/payments")
 public class PaymentController implements PaymentApiDocs {
 
-    private final PaymentService paymentService;
+  private final PaymentService paymentService;
 
-    public PaymentController(PaymentService paymentService) {
-        this.paymentService = paymentService;
-    }
+  public PaymentController(PaymentService paymentService) {
+    this.paymentService = paymentService;
+  }
 
-    @PostMapping("/entry")
-    @Override
-    public ResponseEntity<PaymentEntryResponseDto> entry(
-            @AuthenticationPrincipal Long userId,
-            @Valid @RequestBody PaymentEntryRequestDto request
-    ) {
-        return ResponseEntity.ok(paymentService.entry(userId, request));
-    }
+  @PostMapping("/entry")
+  @Override
+  public ResponseEntity<PaymentEntryResponseDto> entry(
+      @AuthenticationPrincipal Long userId, @Valid @RequestBody PaymentEntryRequestDto request) {
+    return ResponseEntity.ok(paymentService.entry(userId, request));
+  }
 
-    @PostMapping("/{paymentRequestId}/success")
-    @Override
-    public ResponseEntity<PaymentResultResponseDto> success(
-            @AuthenticationPrincipal Long userId,
-            @PathVariable String paymentRequestId
-    ) {
-        return ResponseEntity.ok(paymentService.success(userId, paymentRequestId));
-    }
+  @PostMapping("/entry/batch")
+  @Override
+  public ResponseEntity<PaymentBatchEntryResponseDto> entryBatch(
+      @AuthenticationPrincipal Long userId,
+      @Valid @RequestBody PaymentBatchEntryRequestDto request) {
+    return ResponseEntity.ok(paymentService.entryBatch(userId, request));
+  }
 
-    @PostMapping("/{paymentRequestId}/fail")
-    @Override
-    public ResponseEntity<PaymentResultResponseDto> fail(
-            @AuthenticationPrincipal Long userId,
-            @PathVariable String paymentRequestId,
-            @RequestBody(required = false) PaymentFailRequestDto request
-    ) {
-        String reason = request == null ? null : request.reason();
-        return ResponseEntity.ok(paymentService.fail(userId, paymentRequestId, reason));
-    }
+  @PostMapping("/{paymentRequestId}/success")
+  @Override
+  public ResponseEntity<PaymentResultResponseDto> success(
+      @AuthenticationPrincipal Long userId, @PathVariable String paymentRequestId) {
+    return ResponseEntity.ok(paymentService.success(userId, paymentRequestId));
+  }
+
+  @PostMapping("/success/batch")
+  @Override
+  public ResponseEntity<PaymentBatchResultResponseDto> successBatch(
+      @AuthenticationPrincipal Long userId,
+      @Valid @RequestBody PaymentBatchActionRequestDto request) {
+    return ResponseEntity.ok(paymentService.successBatch(userId, request.paymentRequestIds()));
+  }
+
+  @PostMapping("/{paymentRequestId}/fail")
+  @Override
+  public ResponseEntity<PaymentResultResponseDto> fail(
+      @AuthenticationPrincipal Long userId,
+      @PathVariable String paymentRequestId,
+      @RequestBody(required = false) PaymentFailRequestDto request) {
+    String reason = request == null ? null : request.reason();
+    return ResponseEntity.ok(paymentService.fail(userId, paymentRequestId, reason));
+  }
+
+  @PostMapping("/fail/batch")
+  @Override
+  public ResponseEntity<PaymentBatchResultResponseDto> failBatch(
+      @AuthenticationPrincipal Long userId,
+      @Valid @RequestBody PaymentBatchActionRequestDto request) {
+    return ResponseEntity.ok(
+        paymentService.failBatch(userId, request.paymentRequestIds(), request.reason()));
+  }
 }

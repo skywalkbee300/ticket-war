@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "@/shared/api/http-client";
-import { paymentEntryApi, paymentFailApi, paymentSuccessApi } from "./payment-api";
+import {
+  paymentBatchEntryApi,
+  paymentBatchFailApi,
+  paymentBatchSuccessApi,
+  paymentEntryApi,
+  paymentFailApi,
+  paymentSuccessApi,
+} from "./payment-api";
 
 vi.mock("@/shared/api/http-client", () => ({
   request: vi.fn(),
@@ -43,6 +50,48 @@ describe("payment api", () => {
     });
   });
 
+  it("calls payment batch entry endpoint", async () => {
+    requestMock.mockResolvedValueOnce({
+      payments: [
+        {
+          paymentRequestId: "p-1",
+          reservationId: 10,
+          seatId: 20,
+          paymentStatus: "READY",
+          reservationStatus: "PAYMENT_PENDING",
+          seatStatus: "HELD",
+          holdExpiresAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+
+    await paymentBatchEntryApi({
+      gameId: 1,
+      items: [
+        {
+          seatId: 20,
+          amount: 10000,
+          idempotencyKey: "idem-key-20",
+        },
+      ],
+    });
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/payments/entry/batch", {
+      method: "POST",
+      body: {
+        gameId: 1,
+        items: [
+          {
+            seatId: 20,
+            amount: 10000,
+            idempotencyKey: "idem-key-20",
+          },
+        ],
+      },
+      auth: true,
+    });
+  });
+
   it("calls payment success endpoint", async () => {
     requestMock.mockResolvedValueOnce({
       paymentRequestId: "p-1",
@@ -56,6 +105,32 @@ describe("payment api", () => {
 
     expect(requestMock).toHaveBeenCalledWith("/api/v1/payments/p-1/success", {
       method: "POST",
+      auth: true,
+    });
+  });
+
+  it("calls payment batch success endpoint", async () => {
+    requestMock.mockResolvedValueOnce({
+      payments: [
+        {
+          paymentRequestId: "p-1",
+          paymentStatus: "SUCCESS",
+          reservationStatus: "CONFIRMED",
+          seatStatus: "BOOKED",
+          respondedAt: null,
+        },
+      ],
+    });
+
+    await paymentBatchSuccessApi({
+      paymentRequestIds: ["p-1", "p-2"],
+    });
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/payments/success/batch", {
+      method: "POST",
+      body: {
+        paymentRequestIds: ["p-1", "p-2"],
+      },
       auth: true,
     });
   });
@@ -74,6 +149,34 @@ describe("payment api", () => {
     expect(requestMock).toHaveBeenCalledWith("/api/v1/payments/p-2/fail", {
       method: "POST",
       body: {},
+      auth: true,
+    });
+  });
+
+  it("calls payment batch fail endpoint", async () => {
+    requestMock.mockResolvedValueOnce({
+      payments: [
+        {
+          paymentRequestId: "p-1",
+          paymentStatus: "FAILED",
+          reservationStatus: "FAILED",
+          seatStatus: "AVAILABLE",
+          respondedAt: null,
+        },
+      ],
+    });
+
+    await paymentBatchFailApi({
+      paymentRequestIds: ["p-1", "p-2"],
+      reason: "사용자 결제 취소",
+    });
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/payments/fail/batch", {
+      method: "POST",
+      body: {
+        paymentRequestIds: ["p-1", "p-2"],
+        reason: "사용자 결제 취소",
+      },
       auth: true,
     });
   });
