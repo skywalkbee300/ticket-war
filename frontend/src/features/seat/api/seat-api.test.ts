@@ -49,6 +49,25 @@ describe("seat api", () => {
     });
   });
 
+  it("passes queue token header to hold endpoint when provided", async () => {
+    requestMock.mockResolvedValueOnce({
+      reservationId: 9,
+      gameId: 1,
+      seatId: 5,
+      seatStatus: "HELD",
+      holdExpiresAt: "2026-01-01T00:00:00.000Z",
+    });
+
+    await holdSeatApi({ gameId: 1, seatId: 5 }, { queueToken: "queue-token-1" });
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/reservations/hold", {
+      method: "POST",
+      body: { gameId: 1, seatId: 5 },
+      headers: { "X-Queue-Token": "queue-token-1" },
+      auth: true,
+    });
+  });
+
   it("calls release hold endpoint", async () => {
     requestMock.mockResolvedValueOnce(undefined);
 

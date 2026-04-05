@@ -65,16 +65,19 @@ describe("payment api", () => {
       ],
     });
 
-    await paymentBatchEntryApi({
-      gameId: 1,
-      items: [
-        {
-          seatId: 20,
-          amount: 10000,
-          idempotencyKey: "idem-key-20",
-        },
-      ],
-    });
+    await paymentBatchEntryApi(
+      {
+        gameId: 1,
+        items: [
+          {
+            seatId: 20,
+            amount: 10000,
+            idempotencyKey: "idem-key-20",
+          },
+        ],
+      },
+      { queueToken: "queue-token-1" }
+    );
 
     expect(requestMock).toHaveBeenCalledWith("/api/v1/payments/entry/batch", {
       method: "POST",
@@ -88,6 +91,7 @@ describe("payment api", () => {
           },
         ],
       },
+      headers: { "X-Queue-Token": "queue-token-1" },
       auth: true,
     });
   });
