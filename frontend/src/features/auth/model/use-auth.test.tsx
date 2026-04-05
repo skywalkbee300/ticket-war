@@ -7,6 +7,7 @@ import { useAuth } from "./use-auth";
 function createAuthValue(): AuthContextValue {
   return {
     accessToken: "token",
+    role: "USER",
     isAuthenticated: true,
     isInitializing: false,
     login: vi.fn(),
