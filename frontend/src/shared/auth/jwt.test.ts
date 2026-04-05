@@ -27,4 +27,16 @@ describe("jwt role parser", () => {
     expect(getRoleFromAccessToken("invalid-token")).toBeNull();
     expect(getRoleFromAccessToken(null)).toBeNull();
   });
+
+  it("returns null when payload base64 decoding fails", () => {
+    expect(getRoleFromAccessToken("header.@@@.signature")).toBeNull();
+  });
+
+  it("returns null when payload is not valid json", () => {
+    const header = btoa(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+    const nonJsonPayload = btoa("not-json");
+    const token = `${header}.${nonJsonPayload}.signature`;
+
+    expect(getRoleFromAccessToken(token)).toBeNull();
+  });
 });
