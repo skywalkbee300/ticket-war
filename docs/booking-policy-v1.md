@@ -6,7 +6,7 @@
 - 마감 시각: 경기 시작 `close-minutes-before-game` 분 전 이후 예매 불가
 - 1인 최대 매수: 경기당 `max-tickets-per-user-per-game` 석
 - 취소 가능 시각: 경기 시작 `cancellation-deadline-minutes-before-game` 분 전까지만 가능
-- 환불 정책(v1): 결제 정산 연동 전 단계로, 결제 취소/환불 자동화는 후속 이슈에서 처리
+- 환불 정책(v1): `PaymentStatus=SUCCESS` 상태 취소 시 취소 마감 시각을 동일하게 적용
 
 ## 서버 적용 범위
 
@@ -17,6 +17,12 @@
   - 내부적으로 `holdForPayment` 경로를 통해 동일 오픈/마감/매수 정책 적용
 - `DELETE /api/v1/reservations/{reservationId}/hold`
   - 취소 가능 시각 정책 적용
+- `POST /api/v1/payments/{paymentRequestId}/cancel`
+  - 사용자 취소/환불 처리
+  - `SUCCESS` 상태 결제는 취소 가능 시각 초과 시 `PAYMENT_REFUND_DEADLINE_PASSED` 반환
+- `POST /api/v1/admin/payments/{paymentRequestId}/cancel`
+  - 운영자 수동 보상 취소/환불 처리
+  - 운영 복구 목적 경로로 취소 가능 시각 제한 미적용(사유 필수)
 
 ## 설정 키
 
