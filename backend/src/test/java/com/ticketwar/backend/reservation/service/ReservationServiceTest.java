@@ -190,4 +190,91 @@ class ReservationServiceTest {
     verify(seatEventPublisher).publish(eventCaptor.capture());
     assertEquals(SeatEventType.SEAT_HOLD_EXPIRED, eventCaptor.getValue().eventType());
   }
+
+  @Test
+  void forceReleaseByAdmin_shouldCancelHoldingReservation_andReleaseSeat() {
+    Long adminId = 1L;
+    Long reservationId = 900L;
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            reservationId,
+            userId,
+            game,
+            seat,
+            ReservationStatus.HOLDING,
+            OffsetDateTime.now().plusMinutes(3));
+
+    when(reservationRepository.findByIdForUpdate(reservationId))
+        .thenReturn(Optional.of(reservation));
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
+
+    var response = reservationService.forceReleaseByAdmin(adminId, reservationId, "운영자 수동 해제");
+
+    assertEquals(adminId, response.adminId());
+    assertEquals("CANCELLED", response.reservationStatus());
+    assertEquals("AVAILABLE", response.seatStatus());
+    assertEquals(ReservationStatus.CANCELLED, reservation.getStatus());
+    assertEquals(SeatStatus.AVAILABLE, seat.getStatus());
+    verify(seatEventPublisher).publish(any(SeatStatusEvent.class));
+  }
+
+  @Test
+  void forceReleaseByAdmin_shouldFailPaymentPendingReservation_andReleaseSeat() {
+    Long adminId = 1L;
+    Long reservationId = 901L;
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            reservationId,
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(3));
+
+    when(reservationRepository.findByIdForUpdate(reservationId))
+        .thenReturn(Optional.of(reservation));
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
+
+    var response = reservationService.forceReleaseByAdmin(adminId, reservationId, "결제 타임아웃 강제 복구");
+
+    assertEquals("FAILED", response.reservationStatus());
+    assertEquals("AVAILABLE", response.seatStatus());
+    assertEquals(ReservationStatus.FAILED, reservation.getStatus());
+    assertEquals(SeatStatus.AVAILABLE, seat.getStatus());
+    assertEquals("ADMIN_FORCE_RELEASE: 결제 타임아웃 강제 복구", reservation.getFailureReason());
+  }
+
+  @Test
+  void forceReleaseByAdmin_shouldThrowWhenReservationAlreadyConfirmed() {
+    Long adminId = 1L;
+    Long reservationId = 902L;
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            reservationId,
+            userId,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(3));
+
+    when(reservationRepository.findByIdForUpdate(reservationId))
+        .thenReturn(Optional.of(reservation));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () -> reservationService.forceReleaseByAdmin(adminId, reservationId, "잘못된 요청"));
+
+    assertEquals(ReservationErrorCode.RESERVATION_NOT_CANCELLABLE, exception.getErrorCode());
+    verify(seatRepository, never()).findByIdForUpdate(anyLong());
+  }
 }

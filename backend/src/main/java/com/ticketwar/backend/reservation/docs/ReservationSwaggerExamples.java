@@ -1,10 +1,10 @@
 package com.ticketwar.backend.reservation.docs;
 
 public final class ReservationSwaggerExamples {
-    private ReservationSwaggerExamples() {
-    }
+  private ReservationSwaggerExamples() {}
 
-    public static final String HOLD_SUCCESS = """
+  public static final String HOLD_SUCCESS =
+      """
             {
               "reservationId": 1001,
               "gameId": 1,
@@ -14,7 +14,8 @@ public final class ReservationSwaggerExamples {
             }
             """;
 
-    public static final String HOLD_LIMIT_EXCEEDED = """
+  public static final String HOLD_LIMIT_EXCEEDED =
+      """
             {
               "type": "urn:ticketwar:error:reservation-hold-limit-exceeded",
               "title": "Conflict",
@@ -26,7 +27,8 @@ public final class ReservationSwaggerExamples {
             }
             """;
 
-    public static final String SEAT_ALREADY_HELD = """
+  public static final String SEAT_ALREADY_HELD =
+      """
             {
               "type": "urn:ticketwar:error:reservation-seat-already-held",
               "title": "Conflict",
@@ -38,7 +40,8 @@ public final class ReservationSwaggerExamples {
             }
             """;
 
-    public static final String SEAT_ALREADY_BOOKED = """
+  public static final String SEAT_ALREADY_BOOKED =
+      """
             {
               "type": "urn:ticketwar:error:reservation-seat-already-booked",
               "title": "Conflict",
@@ -50,7 +53,8 @@ public final class ReservationSwaggerExamples {
             }
             """;
 
-    public static final String SEAT_NOT_FOUND = """
+  public static final String SEAT_NOT_FOUND =
+      """
             {
               "type": "urn:ticketwar:error:reservation-seat-not-found",
               "title": "Not Found",
@@ -62,7 +66,8 @@ public final class ReservationSwaggerExamples {
             }
             """;
 
-    public static final String UNAUTHORIZED = """
+  public static final String UNAUTHORIZED =
+      """
             {
               "type": "urn:ticketwar:error:common-unauthorized",
               "title": "Unauthorized",
@@ -74,7 +79,8 @@ public final class ReservationSwaggerExamples {
             }
             """;
 
-    public static final String RELEASE_HOLD_NOT_OWNED = """
+  public static final String RELEASE_HOLD_NOT_OWNED =
+      """
             {
               "type": "urn:ticketwar:error:reservation-not-owned",
               "title": "Forbidden",
@@ -86,7 +92,8 @@ public final class ReservationSwaggerExamples {
             }
             """;
 
-    public static final String RELEASE_HOLD_NOT_FOUND = """
+  public static final String RELEASE_HOLD_NOT_FOUND =
+      """
             {
               "type": "urn:ticketwar:error:reservation-not-found",
               "title": "Not Found",
@@ -98,7 +105,8 @@ public final class ReservationSwaggerExamples {
             }
             """;
 
-    public static final String RELEASE_HOLD_NOT_CANCELLABLE = """
+  public static final String RELEASE_HOLD_NOT_CANCELLABLE =
+      """
             {
               "type": "urn:ticketwar:error:reservation-not-cancellable",
               "title": "Conflict",
@@ -107,6 +115,46 @@ public final class ReservationSwaggerExamples {
               "instance": "/api/v1/reservations/1001/hold",
               "code": "RESERVATION_NOT_CANCELLABLE",
               "traceId": "31f7ce5aa7dd4d0c8de3e2b41f61fd7b"
+            }
+            """;
+
+  public static final String ADMIN_FORCE_RELEASE_SUCCESS =
+      """
+            {
+              "adminId": 1,
+              "reservationId": 1001,
+              "gameId": 1,
+              "seatId": 101,
+              "reservationStatus": "FAILED",
+              "seatStatus": "AVAILABLE",
+              "reason": "결제 실패로 인한 좌석 복구",
+              "executedAt": "2026-04-05T12:40:00+09:00"
+            }
+            """;
+
+  public static final String ADMIN_FORCE_RELEASE_FORBIDDEN =
+      """
+            {
+              "type": "urn:ticketwar:error:common-forbidden",
+              "title": "Forbidden",
+              "status": 403,
+              "detail": "접근 권한이 없습니다.",
+              "instance": "/api/v1/admin/reservations/1001/force-release",
+              "code": "COMMON_FORBIDDEN",
+              "traceId": "ad8d0ef680764746a2a6c62ff761e393"
+            }
+            """;
+
+  public static final String ADMIN_FORCE_RELEASE_NOT_CANCELLABLE =
+      """
+            {
+              "type": "urn:ticketwar:error:reservation-not-cancellable",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "현재 해제할 수 없는 예약 상태입니다.",
+              "instance": "/api/v1/admin/reservations/1001/force-release",
+              "code": "RESERVATION_NOT_CANCELLABLE",
+              "traceId": "d59a20de31c64f5bb4eb17d4cf817676"
             }
             """;
 }
