@@ -40,6 +40,10 @@ app:
   reservation:
     hold-seconds: ${RESERVATION_HOLD_SECONDS:180}
     max-hold-per-user: ${RESERVATION_MAX_HOLD_PER_USER:2}
+    max-tickets-per-user-per-game: ${RESERVATION_MAX_TICKETS_PER_USER_PER_GAME:2}
+    open-minutes-before-game: ${RESERVATION_OPEN_MINUTES_BEFORE_GAME:10080}
+    close-minutes-before-game: ${RESERVATION_CLOSE_MINUTES_BEFORE_GAME:10}
+    cancellation-deadline-minutes-before-game: ${RESERVATION_CANCELLATION_DEADLINE_MINUTES_BEFORE_GAME:30}
     expire-scan-ms: ${RESERVATION_EXPIRE_SCAN_MS:5000}
   traffic:
     enabled: ${TRAFFIC_GUARD_ENABLED:false}
