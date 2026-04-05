@@ -75,6 +75,15 @@ class PaymentCheckoutServiceTest {
 
     assertEquals("checkout-token", response.checkoutToken());
     assertNotNull(response.expiresAt());
+    assertEquals("TICKET_WAR_SANDBOX", response.provider());
+    assertEquals(
+        "http://localhost:5173/payments/checkout/sandbox?token=checkout-token&gameId=10",
+        response.checkoutUrl());
+    assertEquals(
+        "http://localhost:5173/payments/checkout?token=checkout-token&gameId=10",
+        response.callbackUrl());
+    assertEquals(1, response.paymentRequestCount());
+    assertEquals(120000, response.totalAmount());
     verify(sessionStore).registerSession(any(PaymentCheckoutTokenPayload.class));
 
     ArgumentCaptor<PaymentCheckoutTokenPayload> payloadCaptor =
