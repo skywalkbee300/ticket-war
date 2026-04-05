@@ -300,6 +300,11 @@ export function AdminPolicyPage() {
             운영 수동조치 콘솔
           </Button>
         </Link>
+        <Link to="/admin/tickets/check-in">
+          <Button type="button" variant="ghost">
+            티켓 검표 콘솔
+          </Button>
+        </Link>
       </div>
 
       <section className="grid gap-4 lg:grid-cols-[minmax(0,420px)_1fr]">

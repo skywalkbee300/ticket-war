@@ -5,10 +5,13 @@ import { PublicOnlyRoute } from "@/app/router/PublicOnlyRoute";
 import { HomePage } from "@/pages/HomePage";
 import { AdminOpsPage } from "@/pages/admin/AdminOpsPage";
 import { AdminPolicyPage } from "@/pages/admin/AdminPolicyPage";
+import { TicketCheckInPage } from "@/pages/admin/TicketCheckInPage";
 import { LoginPage } from "@/pages/auth/LoginPage";
 import { SignupPage } from "@/pages/auth/SignupPage";
 import { PaymentCheckoutPage } from "@/pages/payment/PaymentCheckoutPage";
 import { SeatPage } from "@/pages/seat/SeatPage";
+import { MyTicketsPage } from "@/pages/ticket/MyTicketsPage";
+import { TicketDetailPage } from "@/pages/ticket/TicketDetailPage";
 
 export function AppRouter() {
   return (
@@ -23,9 +26,12 @@ export function AppRouter() {
           <Route path="/" element={<HomePage />} />
           <Route path="/games/:gameId/seats" element={<SeatPage />} />
           <Route path="/payments/checkout" element={<PaymentCheckoutPage />} />
+          <Route path="/tickets" element={<MyTicketsPage />} />
+          <Route path="/tickets/:ticketNumber" element={<TicketDetailPage />} />
           <Route element={<AdminRoute />}>
             <Route path="/admin/policies" element={<AdminPolicyPage />} />
             <Route path="/admin/ops" element={<AdminOpsPage />} />
+            <Route path="/admin/tickets/check-in" element={<TicketCheckInPage />} />
           </Route>
         </Route>
 

@@ -767,6 +767,11 @@ export function SeatPage() {
             홈으로
           </Button>
         </Link>
+        <Link to="/tickets">
+          <Button type="button" variant="ghost">
+            내 티켓
+          </Button>
+        </Link>
         <Button type="button" onClick={() => void loadSeats()}>
           좌석 새로고침
         </Button>

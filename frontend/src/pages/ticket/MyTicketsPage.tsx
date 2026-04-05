@@ -1,0 +1,129 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { getMyTicketsApi } from "@/features/ticket/api/ticket-api";
+import type { TicketSummary } from "@/features/ticket/model/types";
+import { getApiErrorMessage } from "@/shared/api";
+import { Button, Card } from "@/shared/ui";
+
+const TICKET_STATUS_LABEL: Record<string, string> = {
+  ISSUED: "발권 완료",
+  CHECKED_IN: "검표 완료",
+  CANCELLED: "취소됨",
+};
+
+function formatDateTime(value: string | null): string {
+  if (!value) {
+    return "-";
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+  return parsed.toLocaleString();
+}
+
+function toStatusLabel(status: string): string {
+  return TICKET_STATUS_LABEL[status] ?? status;
+}
+
+export function MyTicketsPage() {
+  const [tickets, setTickets] = useState<TicketSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+
+    void (async () => {
+      setLoading(true);
+      try {
+        const response = await getMyTicketsApi();
+        if (!mounted) {
+          return;
+        }
+        setTickets(response.tickets);
+        setErrorMessage(null);
+      } catch (error) {
+        if (!mounted) {
+          return;
+        }
+        setErrorMessage(getApiErrorMessage(error, "티켓 목록 조회 중 오류가 발생했습니다."));
+      } finally {
+        if (mounted) {
+          setLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  return (
+    <main className="app-shell">
+      <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">ticket</p>
+        <h1 className="section-title mt-3">내 티켓</h1>
+        <p className="section-desc">결제 완료 후 발권된 티켓과 검표 상태를 확인합니다.</p>
+      </header>
+
+      <div className="mb-4 flex flex-wrap gap-3">
+        <Link to="/">
+          <Button type="button" variant="ghost">
+            홈으로
+          </Button>
+        </Link>
+        <Link to="/admin/tickets/check-in">
+          <Button type="button" variant="ghost">
+            검표 콘솔(관리자)
+          </Button>
+        </Link>
+      </div>
+
+      <Card title="티켓 목록" description="티켓을 선택하면 상세 정보와 QR 토큰을 확인할 수 있습니다.">
+        {loading ? <p className="text-sm text-ink-700">티켓 목록을 불러오는 중입니다...</p> : null}
+        {errorMessage ? <p className="text-sm text-red-600">{errorMessage}</p> : null}
+
+        {!loading && !errorMessage && tickets.length === 0 ? (
+          <p className="text-sm text-ink-700">현재 발권된 티켓이 없습니다.</p>
+        ) : null}
+
+        {!loading && !errorMessage && tickets.length > 0 ? (
+          <ul className="space-y-3">
+            {tickets.map((ticket) => (
+              <li key={ticket.ticketNumber} className="rounded-xl border border-line-200 bg-slate-50 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-ink-900">
+                      {ticket.homeTeam} vs {ticket.awayTeam}
+                    </p>
+                    <p className="text-xs text-ink-700">
+                      {ticket.stadiumName} | {formatDateTime(ticket.startsAt)}
+                    </p>
+                    <p className="mt-1 text-xs text-ink-700">
+                      좌석: {ticket.section}-{ticket.rowLabel}-{ticket.seatNumber}
+                    </p>
+                  </div>
+                  <span className="rounded-full border border-line-200 bg-white px-2 py-1 text-xs font-medium text-ink-700">
+                    {toStatusLabel(ticket.status)}
+                  </span>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-ink-600">티켓 번호: {ticket.ticketNumber}</p>
+                  <Link
+                    to={`/tickets/${encodeURIComponent(ticket.ticketNumber)}`}
+                    className="text-sm font-semibold text-brand-700"
+                  >
+                    상세 보기
+                  </Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </Card>
+    </main>
+  );
+}

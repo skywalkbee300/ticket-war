@@ -200,6 +200,11 @@ export function AdminOpsPage() {
             관리자 정책 페이지
           </Button>
         </Link>
+        <Link to="/admin/tickets/check-in">
+          <Button type="button" variant="ghost">
+            티켓 검표 콘솔
+          </Button>
+        </Link>
       </div>
 
       <section className="grid gap-4">

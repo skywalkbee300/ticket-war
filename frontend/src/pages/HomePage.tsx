@@ -79,10 +79,21 @@ export function HomePage() {
             <Link to="/admin/ops" className="inline-block text-sm font-semibold text-brand-700">
               운영 수동조치 콘솔 이동
             </Link>
+            <Link to="/admin/tickets/check-in" className="inline-block text-sm font-semibold text-brand-700">
+              티켓 검표 콘솔 이동
+            </Link>
           </div>
           <p className="mt-2 text-xs text-ink-600">
             관리자 권한이 없으면 조회/저장이 거절될 수 있습니다.
           </p>
+        </Card>
+      </section>
+
+      <section className="mt-8">
+        <Card title="내 티켓" description="결제 완료 후 발권된 티켓 목록/상세와 QR 토큰을 확인합니다.">
+          <Link to="/tickets" className="inline-block text-sm font-semibold text-brand-700">
+            내 티켓 페이지 이동
+          </Link>
         </Card>
       </section>
 
