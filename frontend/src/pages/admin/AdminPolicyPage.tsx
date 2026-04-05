@@ -295,6 +295,11 @@ export function AdminPolicyPage() {
             홈으로
           </Button>
         </Link>
+        <Link to="/admin/ops">
+          <Button type="button" variant="ghost">
+            운영 수동조치 콘솔
+          </Button>
+        </Link>
       </div>
 
       <section className="grid gap-4 lg:grid-cols-[minmax(0,420px)_1fr]">

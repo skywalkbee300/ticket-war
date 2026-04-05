@@ -72,9 +72,14 @@ export function HomePage() {
 
       <section className="mt-8">
         <Card title="관리자 도구" description="경기장별 예매 정책 조회/수정 화면으로 이동합니다.">
-          <Link to="/admin/policies" className="inline-block text-sm font-semibold text-brand-700">
-            관리자 정책 페이지 이동
-          </Link>
+          <div className="flex flex-col gap-2">
+            <Link to="/admin/policies" className="inline-block text-sm font-semibold text-brand-700">
+              관리자 정책 페이지 이동
+            </Link>
+            <Link to="/admin/ops" className="inline-block text-sm font-semibold text-brand-700">
+              운영 수동조치 콘솔 이동
+            </Link>
+          </div>
           <p className="mt-2 text-xs text-ink-600">
             관리자 권한이 없으면 조회/저장이 거절될 수 있습니다.
           </p>
