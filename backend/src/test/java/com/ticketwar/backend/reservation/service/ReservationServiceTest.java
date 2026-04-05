@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -44,6 +45,7 @@ class ReservationServiceTest {
 
   @Mock private SeatRepository seatRepository;
   @Mock private ReservationRepository reservationRepository;
+  @Mock private ReservationPolicyService reservationPolicyService;
   @Mock private SeatEventPublisher seatEventPublisher;
 
   private ReservationService reservationService;
@@ -60,7 +62,15 @@ class ReservationServiceTest {
 
     reservationService =
         new ReservationService(
-            seatRepository, reservationRepository, reservationProperties, seatEventPublisher);
+            seatRepository,
+            reservationRepository,
+            reservationProperties,
+            reservationPolicyService,
+            seatEventPublisher);
+
+    lenient()
+        .when(reservationPolicyService.resolveForGame(any(Game.class)))
+        .thenReturn(new ReservationPolicySnapshot(2, 10080, 10, 30));
   }
 
   @Test
@@ -169,6 +179,34 @@ class ReservationServiceTest {
     when(reservationRepository.countTicketUsageByUserAndGame(
             anyLong(), anyLong(), anyList(), any(), any()))
         .thenReturn(2L);
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                reservationService.hold(
+                    userId, new HoldSeatRequestDto(game.getId(), seat.getId())));
+
+    assertEquals(
+        ReservationErrorCode.RESERVATION_PURCHASE_LIMIT_EXCEEDED, exception.getErrorCode());
+  }
+
+  @Test
+  void hold_shouldApplyStadiumOverridePolicy_whenPurchaseLimitIsStricterThanDefault() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.AVAILABLE);
+
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
+    when(reservationPolicyService.resolveForGame(game))
+        .thenReturn(new ReservationPolicySnapshot(1, 10080, 10, 30));
+    when(reservationRepository.findActiveSeatHolds(anyLong(), anyList(), any()))
+        .thenReturn(List.of());
+    when(reservationRepository.countActiveHoldsByUserId(anyLong(), anyList(), any()))
+        .thenReturn(0L);
+    when(reservationRepository.countTicketUsageByUserAndGame(
+            anyLong(), anyLong(), anyList(), any(), any()))
+        .thenReturn(1L);
 
     BusinessException exception =
         assertThrows(
