@@ -78,3 +78,5 @@ temp/
 .gradle/
 .gradle-cache/
 .gradle-user/
+.gradle-user-home/
+backend/.gradle-user-home/
