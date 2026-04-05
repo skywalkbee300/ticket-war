@@ -6,6 +6,11 @@
 
 - [도메인/API 초안](docs/domain-contract-v1.md)
 - [트래픽 방어 정책 v1](docs/traffic-defense-v1.md)
+- [예매 오픈 정책 v1](docs/booking-policy-v1.md)
+- [오픈 안정성 검증 v1](docs/open-stability-validation-v1.md)
+- [오픈 안정성 병목 분석 리포트 템플릿](docs/open-stability-bottleneck-report-template.md)
+- [운영 수동복구 Runbook v1](docs/ops-manual-recovery-v1.md)
+- [k6 오픈 안정성 검증 가이드](loadtest/k6/README.md)
 - [Docker 실행 가이드](docs/docker-usage.md)
 - [프론트 런타임 최소 계약](docs/frontend-runtime-minimum.md)
 - [커버리지 상향 로드맵](docs/coverage-roadmap.md)
