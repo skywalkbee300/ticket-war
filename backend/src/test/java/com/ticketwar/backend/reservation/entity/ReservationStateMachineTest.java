@@ -113,6 +113,17 @@ class ReservationStateMachineTest {
   }
 
   @Test
+  void cancel_shouldSucceed_whenStatusIsConfirmed() {
+    Reservation reservation = createReservation(ReservationStatus.CONFIRMED);
+
+    reservation.cancel();
+
+    assertEquals(ReservationStatus.CANCELLED, reservation.getStatus());
+    assertNotNull(reservation.getCancelledAt());
+    assertNull(reservation.getHoldExpiresAt());
+  }
+
+  @Test
   void cancel_shouldThrow_whenStatusIsFailed() {
     Reservation reservation = createReservation(ReservationStatus.FAILED);
 

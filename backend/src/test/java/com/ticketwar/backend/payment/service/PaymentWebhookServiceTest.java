@@ -99,6 +99,28 @@ class PaymentWebhookServiceTest {
     assertEquals(PaymentErrorCode.PAYMENT_WEBHOOK_DISABLED, exception.getErrorCode());
   }
 
+  @Test
+  void handle_shouldApplyCancelledWebhook_whenEventTypeIsPaymentCancelled() {
+    HttpServletRequest request = mockRequest();
+    String rawBody =
+        "{\"eventId\":\"evt_cancel_1\",\"paymentRequestId\":\"pay_1\",\"eventType\":\"PAYMENT_CANCELLED\",\"reason\":\"pg 취소\"}";
+    PaymentService.WebhookApplyResult applyResult = webhookResult(true, null, "CANCELLED");
+
+    when(eventStore.isProcessed("evt_cancel_1")).thenReturn(false);
+    when(paymentService.applyWebhookEvent(
+            "pay_1", PaymentWebhookEventType.PAYMENT_CANCELLED, "pg 취소"))
+        .thenReturn(applyResult);
+
+    PaymentWebhookResponseDto response = webhookService.handle(request, rawBody);
+
+    assertTrue(response.applied());
+    assertEquals("PAYMENT_CANCELLED", response.eventType());
+    assertEquals("CANCELLED", response.paymentStatus());
+    verify(paymentService)
+        .applyWebhookEvent("pay_1", PaymentWebhookEventType.PAYMENT_CANCELLED, "pg 취소");
+    verify(eventStore).markProcessed("evt_cancel_1");
+  }
+
   private HttpServletRequest mockRequest() {
     HttpServletRequest request = org.mockito.Mockito.mock(HttpServletRequest.class);
     when(request.getHeader(properties.getTimestampHeader())).thenReturn("1712289600");

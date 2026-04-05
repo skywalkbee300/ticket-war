@@ -17,6 +17,7 @@ import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryItemRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
@@ -34,6 +35,8 @@ import com.ticketwar.backend.realtime.service.SeatEventPublisher;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
+import com.ticketwar.backend.reservation.service.ReservationPolicyService;
+import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
 import com.ticketwar.backend.reservation.service.ReservationService;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -51,13 +54,16 @@ class PaymentServiceTest {
 
   @Mock private PaymentRepository paymentRepository;
   @Mock private ReservationService reservationService;
+  @Mock private ReservationPolicyService reservationPolicyService;
   @Mock private SeatEventPublisher seatEventPublisher;
 
   private PaymentService paymentService;
 
   @BeforeEach
   void setUp() {
-    paymentService = new PaymentService(paymentRepository, reservationService, seatEventPublisher);
+    paymentService =
+        new PaymentService(
+            paymentRepository, reservationService, reservationPolicyService, seatEventPublisher);
   }
 
   @Test
@@ -238,6 +244,130 @@ class PaymentServiceTest {
 
     assertEquals("FAILED", response.paymentStatus());
     verify(seatEventPublisher, never()).publish(any(SeatStatusEvent.class));
+  }
+
+  @Test
+  void cancel_shouldCancelReadyPayment_andReleaseSeat() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(201L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            901L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(
+            1201L,
+            reservation,
+            "pay-cancel-ready",
+            "idem-cancel-ready",
+            150000,
+            PaymentStatus.READY);
+
+    when(paymentRepository.findByPaymentRequestIdForUpdate("pay-cancel-ready"))
+        .thenReturn(Optional.of(payment));
+
+    PaymentResultResponseDto response = paymentService.cancel(userId, "pay-cancel-ready", null);
+
+    assertEquals("CANCELLED", response.paymentStatus());
+    assertEquals("CANCELLED", response.reservationStatus());
+    assertEquals("AVAILABLE", response.seatStatus());
+    assertEquals(PaymentStatus.CANCELLED, payment.getStatus());
+    assertEquals(ReservationStatus.CANCELLED, reservation.getStatus());
+    assertEquals(SeatStatus.AVAILABLE, seat.getStatus());
+    assertEquals("Payment cancelled by user", payment.getFailReason());
+    ArgumentCaptor<SeatStatusEvent> eventCaptor = ArgumentCaptor.forClass(SeatStatusEvent.class);
+    verify(seatEventPublisher).publish(eventCaptor.capture());
+    assertEquals(SeatEventType.SEAT_RELEASED, eventCaptor.getValue().eventType());
+  }
+
+  @Test
+  void cancel_shouldThrowWhenRefundDeadlinePassed_whenPaymentAlreadySuccess() {
+    Long userId = 10L;
+    Game game = game(1L);
+    ReflectionTestUtils.setField(game, "startsAt", OffsetDateTime.now().plusMinutes(20));
+    Seat seat = seat(202L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            902L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(
+            1202L,
+            reservation,
+            "pay-cancel-deadline",
+            "idem-cancel-deadline",
+            150000,
+            PaymentStatus.SUCCESS);
+    when(paymentRepository.findByPaymentRequestIdForUpdate("pay-cancel-deadline"))
+        .thenReturn(Optional.of(payment));
+    when(reservationPolicyService.resolveForGame(game))
+        .thenReturn(new ReservationPolicySnapshot(2, 10080, 10, 30));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () -> paymentService.cancel(userId, "pay-cancel-deadline", "사용자 환불"));
+
+    assertEquals(PaymentErrorCode.PAYMENT_REFUND_DEADLINE_PASSED, exception.getErrorCode());
+    assertEquals(PaymentStatus.SUCCESS, payment.getStatus());
+    assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
+    assertEquals(SeatStatus.BOOKED, seat.getStatus());
+    verify(seatEventPublisher, never()).publish(any(SeatStatusEvent.class));
+  }
+
+  @Test
+  void cancelByAdmin_shouldCancelSuccessPayment_whenRefundDeadlinePassed() {
+    Long adminId = 99L;
+    Game game = game(1L);
+    ReflectionTestUtils.setField(game, "startsAt", OffsetDateTime.now().plusMinutes(20));
+    Seat seat = seat(203L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            903L,
+            10L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(
+            1203L,
+            reservation,
+            "pay-admin-cancel",
+            "idem-admin-cancel",
+            150000,
+            PaymentStatus.SUCCESS);
+
+    when(paymentRepository.findByPaymentRequestIdForUpdate("pay-admin-cancel"))
+        .thenReturn(Optional.of(payment));
+
+    PaymentResultResponseDto response =
+        paymentService.cancelByAdmin(adminId, "pay-admin-cancel", "웹훅 장애 수동 보상");
+
+    assertEquals("CANCELLED", response.paymentStatus());
+    assertEquals("CANCELLED", response.reservationStatus());
+    assertEquals("AVAILABLE", response.seatStatus());
+    assertEquals("웹훅 장애 수동 보상", payment.getFailReason());
+    verify(reservationPolicyService, never()).resolveForGame(game);
+  }
+
+  @Test
+  void cancelByAdmin_shouldThrowInvalidRequest_whenReasonBlank() {
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () -> paymentService.cancelByAdmin(1L, "pay-admin-cancel", "   "));
+
+    assertEquals(CommonErrorCode.INVALID_REQUEST, exception.getErrorCode());
   }
 
   @Test
@@ -500,5 +630,44 @@ class PaymentServiceTest {
     assertEquals(ReservationStatus.FAILED, reservation.getStatus());
     assertEquals(SeatStatus.AVAILABLE, seat.getStatus());
     assertEquals("pg timeout", payment.getFailReason());
+  }
+
+  @Test
+  void applyWebhookEvent_shouldCancelAndReleaseSeat_whenCancelledEvent() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(204L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            904L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(
+            1204L,
+            reservation,
+            "pay-webhook-cancelled",
+            "idem-wh-cancelled",
+            120000,
+            PaymentStatus.READY);
+
+    when(paymentRepository.findByPaymentRequestIdForUpdate("pay-webhook-cancelled"))
+        .thenReturn(Optional.of(payment));
+
+    PaymentService.WebhookApplyResult result =
+        paymentService.applyWebhookEvent(
+            "pay-webhook-cancelled", PaymentWebhookEventType.PAYMENT_CANCELLED, null);
+
+    assertEquals(true, result.applied());
+    assertEquals("CANCELLED", result.paymentResult().paymentStatus());
+    assertEquals(ReservationStatus.CANCELLED, reservation.getStatus());
+    assertEquals(SeatStatus.AVAILABLE, seat.getStatus());
+    assertEquals("Webhook payment cancelled", payment.getFailReason());
+    ArgumentCaptor<SeatStatusEvent> eventCaptor = ArgumentCaptor.forClass(SeatStatusEvent.class);
+    verify(seatEventPublisher).publish(eventCaptor.capture());
+    assertEquals(SeatEventType.SEAT_RELEASED, eventCaptor.getValue().eventType());
   }
 }
