@@ -31,4 +31,24 @@ describe("queue api", () => {
       auth: true,
     });
   });
+
+  it("passes captcha header when provided", async () => {
+    requestMock.mockResolvedValueOnce({
+      queueToken: "token-value",
+      gameId: 1,
+      expiresAt: "2026-04-05T00:00:30.000Z",
+      activePermits: 10,
+      maxConcurrentPermits: 300,
+      tokenHeaderName: "X-Queue-Token",
+    });
+
+    await issueQueueTokenApi({ gameId: 1 }, { captchaToken: "captcha-token-1" });
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/queue/token", {
+      method: "POST",
+      body: { gameId: 1 },
+      headers: { "X-Captcha-Token": "captcha-token-1" },
+      auth: true,
+    });
+  });
 });
