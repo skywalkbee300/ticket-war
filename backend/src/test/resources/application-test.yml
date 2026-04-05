@@ -21,3 +21,11 @@ app:
   traffic:
     enabled: false
     queue-token-secret: change-this-queue-secret
+  payment:
+    webhook:
+      enabled: true
+      signature-header: X-Payment-Webhook-Signature
+      timestamp-header: X-Payment-Webhook-Timestamp
+      timestamp-tolerance-seconds: 300
+      dedupe-ttl-seconds: 86400
+      secret: test-payment-webhook-secret
