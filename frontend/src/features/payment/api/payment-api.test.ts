@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "@/shared/api/http-client";
 import {
   paymentBatchCancelApi,
+  paymentCheckoutCompleteApi,
+  paymentCheckoutPrepareApi,
   paymentBatchEntryApi,
   paymentBatchFailApi,
   paymentBatchSuccessApi,
@@ -94,6 +96,51 @@ describe("payment api", () => {
         ],
       },
       headers: { "X-Queue-Token": "queue-token-1" },
+      auth: true,
+    });
+  });
+
+  it("calls payment checkout prepare endpoint", async () => {
+    requestMock.mockResolvedValueOnce({
+      checkoutToken: "checkout-token-1",
+      expiresAt: "2026-04-05T00:00:00.000Z",
+    });
+
+    await paymentCheckoutPrepareApi({
+      gameId: 1,
+      paymentRequestIds: ["p-1", "p-2"],
+    });
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/payments/checkout/prepare", {
+      method: "POST",
+      body: {
+        gameId: 1,
+        paymentRequestIds: ["p-1", "p-2"],
+      },
+      auth: true,
+    });
+  });
+
+  it("calls payment checkout complete endpoint", async () => {
+    requestMock.mockResolvedValueOnce({
+      gameId: 1,
+      checkoutResult: "SUCCESS",
+      allApplied: true,
+      appliedCount: 2,
+      payments: [],
+    });
+
+    await paymentCheckoutCompleteApi({
+      checkoutToken: "checkout-token-1",
+      outcome: "SUCCESS",
+    });
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/payments/checkout/complete", {
+      method: "POST",
+      body: {
+        checkoutToken: "checkout-token-1",
+        outcome: "SUCCESS",
+      },
       auth: true,
     });
   });

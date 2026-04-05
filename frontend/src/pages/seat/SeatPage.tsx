@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   paymentBatchCancelApi,
   paymentBatchEntryApi,
-  paymentBatchFailApi,
-  paymentBatchSuccessApi,
+  paymentCheckoutPrepareApi,
 } from "@/features/payment/api/payment-api";
+import { consumeCheckoutResult } from "@/features/payment/model/checkout-result-storage";
 import { issueQueueTokenApi } from "@/features/queue/api/queue-api";
 import { getSeatsApi, holdSeatApi, releaseHoldApi } from "@/features/seat/api/seat-api";
 import { useSeatEvents } from "@/features/seat/model/use-seat-events";
@@ -16,15 +16,12 @@ import { Button, Card, Input } from "@/shared/ui";
 const MAX_PROCESSED_EVENT_IDS = 500;
 const MAX_HOLD_COUNT = 2;
 
-type PaymentAction = "ENTRY" | "SUCCESS" | "FAIL" | "CANCEL" | "REFUND" | null;
-type ConfirmAction = "PAYMENT_CANCEL" | "PAYMENT_REFUND";
+type PaymentAction = "ENTRY" | "REFUND" | null;
 type PaymentRequestEntry = {
   seatId: number;
-  reservationId: number;
   paymentRequestId: string;
 };
 type ConfirmDialogState = {
-  action: ConfirmAction;
   title: string;
   description: string;
   confirmLabel: string;
@@ -163,6 +160,7 @@ function getPaymentErrorMessage(error: unknown): string {
 
 export function SeatPage() {
   const { gameId } = useParams<{ gameId: string }>();
+  const navigate = useNavigate();
   const parsedGameId = Number(gameId ?? "0");
 
   const [seats, setSeats] = useState<SeatItem[]>([]);
@@ -178,7 +176,6 @@ export function SeatPage() {
   const [cancellingHoldSeatId, setCancellingHoldSeatId] = useState<number | null>(null);
   const [, setClockTick] = useState(0);
 
-  const [paymentRequests, setPaymentRequests] = useState<PaymentRequestEntry[]>([]);
   const [refundablePaymentRequests, setRefundablePaymentRequests] = useState<PaymentRequestEntry[]>(
     []
   );
@@ -223,7 +220,6 @@ export function SeatPage() {
     return myHeldSeats.find((seat) => seat.seatId === activeHoldSeatId) ?? myHeldSeats[0];
   }, [activeHoldSeatId, myHeldSeats]);
 
-  const hasPaymentEntry = paymentRequests.length > 0;
   const normalizedCaptchaToken = useMemo(() => {
     const token = captchaToken.trim();
     return token.length > 0 ? token : undefined;
@@ -235,7 +231,6 @@ export function SeatPage() {
 
     if (myHeldSeats.length === 0) {
       setActiveHoldSeatId(null);
-      setPaymentRequests([]);
       return;
     }
 
@@ -266,8 +261,7 @@ export function SeatPage() {
       if (
         cancellingHoldSeatId !== null ||
         holdingSeatId !== null ||
-        paymentAction !== null ||
-        hasPaymentEntry
+        paymentAction !== null
       ) {
         return;
       }
@@ -279,9 +273,6 @@ export function SeatPage() {
       try {
         await releaseHoldApi(targetSeat.holdReservationId);
 
-        if (activeHoldSeatId === targetSeat.seatId) {
-          setPaymentRequests([]);
-        }
         setSeats((prev) =>
           prev.map((seat) =>
             seat.seatId === targetSeat.seatId
@@ -304,9 +295,7 @@ export function SeatPage() {
       }
     },
     [
-      activeHoldSeatId,
       cancellingHoldSeatId,
-      hasPaymentEntry,
       holdingSeatId,
       loadSeats,
       paymentAction,
@@ -321,8 +310,7 @@ export function SeatPage() {
       if (
         holdingSeatId !== null ||
         cancellingHoldSeatId !== null ||
-        paymentAction !== null ||
-        hasPaymentEntry
+        paymentAction !== null
       ) {
         return;
       }
@@ -357,7 +345,6 @@ export function SeatPage() {
         }, { queueToken: queue.queueToken });
 
         setActiveHoldSeatId(response.seatId);
-        setPaymentRequests([]);
         setHoldNotice(
           `좌석 ${response.seatId}번 Hold 완료 (${Math.min(myHeldSeats.length + 1, MAX_HOLD_COUNT)}/${MAX_HOLD_COUNT})`
         );
@@ -383,7 +370,6 @@ export function SeatPage() {
     },
     [
       cancellingHoldSeatId,
-      hasPaymentEntry,
       holdingSeatId,
       myHeldSeats.length,
       normalizedCaptchaToken,
@@ -409,8 +395,7 @@ export function SeatPage() {
       myHeldSeats.length === 0 ||
       cancellingHoldSeatId !== null ||
       holdingSeatId !== null ||
-      paymentAction !== null ||
-      hasPaymentEntry
+      paymentAction !== null
     ) {
       return;
     }
@@ -437,20 +422,15 @@ export function SeatPage() {
           idempotencyKey: `checkout-${parsedGameId}-${seat.holdReservationId}-${seat.seatId}`,
         })),
       }, { queueToken: queue.queueToken });
+      const prepareResponse = await paymentCheckoutPrepareApi({
+        gameId: parsedGameId,
+        paymentRequestIds: response.payments.map((entry) => entry.paymentRequestId),
+      });
 
-      const createdEntries = response.payments.map((entry) => ({
-        seatId: entry.seatId,
-        reservationId: entry.reservationId,
-        paymentRequestId: entry.paymentRequestId,
-      }));
-      setPaymentRequests(createdEntries);
-      setHoldNotice(
-        `결제 진입 완료 (${createdEntries.length}석): ${createdEntries
-          .map((entry) => `${entry.seatId}번`)
-          .join(", ")}`
+      await navigate(
+        `/payments/checkout?token=${encodeURIComponent(prepareResponse.checkoutToken)}&gameId=${parsedGameId}`
       );
     } catch (err) {
-      setPaymentRequests([]);
       setHoldError(getPaymentErrorMessage(err));
       void loadSeats();
     } finally {
@@ -458,86 +438,17 @@ export function SeatPage() {
     }
   }, [
     cancellingHoldSeatId,
-    hasPaymentEntry,
     holdingSeatId,
     loadSeats,
     myHeldSeats,
+    navigate,
     normalizedCaptchaToken,
     parsedGameId,
     paymentAction,
   ]);
 
-  const handlePaymentSuccess = useCallback(async () => {
-    if (!hasPaymentEntry || paymentAction !== null) {
-      return;
-    }
-    setHoldError(null);
-    setPaymentAction("SUCCESS");
-    try {
-      const currentPaymentRequests = [...paymentRequests];
-      const result = await paymentBatchSuccessApi({
-        paymentRequestIds: currentPaymentRequests.map((entry) => entry.paymentRequestId),
-      });
-      setHoldNotice(`결제 성공 처리 완료 (${result.payments.length}석)`);
-      setRefundablePaymentRequests((prev) =>
-        mergePaymentEntries(prev, currentPaymentRequests)
-      );
-      setPaymentRequests([]);
-      await loadSeats();
-    } catch (err) {
-      setHoldError(getPaymentErrorMessage(err));
-    } finally {
-      setPaymentAction(null);
-    }
-  }, [hasPaymentEntry, loadSeats, paymentAction, paymentRequests]);
-
-  const handlePaymentFail = useCallback(async () => {
-    if (!hasPaymentEntry || paymentAction !== null) {
-      return;
-    }
-    setHoldError(null);
-    setPaymentAction("FAIL");
-    try {
-      const result = await paymentBatchFailApi({
-        paymentRequestIds: paymentRequests.map((entry) => entry.paymentRequestId),
-        reason: "결제 실패(테스트)",
-      });
-      setHoldNotice(`결제 실패 처리 완료 (${result.payments.length}석)`);
-      setPaymentRequests([]);
-      await loadSeats();
-    } catch (err) {
-      setHoldError(getPaymentErrorMessage(err));
-    } finally {
-      setPaymentAction(null);
-    }
-  }, [hasPaymentEntry, loadSeats, paymentAction, paymentRequests]);
-
-  const executePaymentCancel = useCallback(async () => {
-    if (!hasPaymentEntry || paymentAction !== null) {
-      return;
-    }
-    setHoldError(null);
-    setPaymentAction("CANCEL");
-    try {
-      const result = await paymentBatchCancelApi({
-        paymentRequestIds: paymentRequests.map((entry) => entry.paymentRequestId),
-        reason: "사용자 결제 취소",
-      });
-      setHoldNotice(
-        `결제 취소 처리 완료 (${result.payments.length}석) · 좌석/내 Hold/결제요청 상태를 동기화했습니다.`
-      );
-      setPaymentRequests([]);
-      await loadSeats();
-    } catch (err) {
-      setHoldError(getPaymentErrorMessage(err));
-    } finally {
-      setPaymentAction(null);
-    }
-  }, [hasPaymentEntry, loadSeats, paymentAction, paymentRequests]);
-
   const executePaymentRefund = useCallback(async () => {
     if (
-      hasPaymentEntry ||
       paymentAction !== null ||
       refundablePaymentRequests.length === 0
     ) {
@@ -562,37 +473,22 @@ export function SeatPage() {
     } finally {
       setPaymentAction(null);
     }
-  }, [hasPaymentEntry, loadSeats, paymentAction, refundablePaymentRequests]);
-
-  const openPaymentCancelConfirm = useCallback(() => {
-    if (!hasPaymentEntry || paymentAction !== null) {
-      return;
-    }
-    setConfirmDialog({
-      action: "PAYMENT_CANCEL",
-      title: "결제 취소 확인",
-      description:
-        "진행 중인 결제를 취소하면 해당 좌석은 즉시 반환됩니다. 계속할까요?",
-      confirmLabel: "결제 취소 진행",
-    });
-  }, [hasPaymentEntry, paymentAction]);
+  }, [loadSeats, paymentAction, refundablePaymentRequests]);
 
   const openPaymentRefundConfirm = useCallback(() => {
     if (
-      hasPaymentEntry ||
       paymentAction !== null ||
       refundablePaymentRequests.length === 0
     ) {
       return;
     }
     setConfirmDialog({
-      action: "PAYMENT_REFUND",
       title: "결제 취소/환불 확인",
       description:
         "최근 결제 완료 좌석을 취소/환불 처리합니다. 경기 시작 직전에는 거절될 수 있습니다. 계속할까요?",
       confirmLabel: "취소/환불 진행",
     });
-  }, [hasPaymentEntry, paymentAction, refundablePaymentRequests.length]);
+  }, [paymentAction, refundablePaymentRequests.length]);
 
   const closeConfirmDialog = useCallback(() => {
     setConfirmDialog(null);
@@ -603,16 +499,9 @@ export function SeatPage() {
       return;
     }
 
-    const action = confirmDialog.action;
     setConfirmDialog(null);
-
-    if (action === "PAYMENT_CANCEL") {
-      await executePaymentCancel();
-      return;
-    }
-
     await executePaymentRefund();
-  }, [confirmDialog, executePaymentCancel, executePaymentRefund]);
+  }, [confirmDialog, executePaymentRefund]);
 
   const handleReconnect = useCallback(() => {
     void loadSeats();
@@ -634,11 +523,48 @@ export function SeatPage() {
     setHoldingSeatId(null);
     setCancellingHoldSeatId(null);
     setActiveHoldSeatId(null);
-    setPaymentRequests([]);
     setRefundablePaymentRequests([]);
     setPaymentAction(null);
     setConfirmDialog(null);
   }, [parsedGameId]);
+
+  useEffect(() => {
+    if (!Number.isFinite(parsedGameId) || parsedGameId <= 0) {
+      return;
+    }
+
+    const checkoutResult = consumeCheckoutResult(parsedGameId);
+    if (!checkoutResult) {
+      return;
+    }
+
+    const succeededEntries = checkoutResult.payments
+      .filter((item) => item.paymentStatus === "SUCCESS" && item.seatId !== null)
+      .map((item) => ({
+        seatId: item.seatId as number,
+        paymentRequestId: item.paymentRequestId,
+      }));
+
+    if (succeededEntries.length > 0) {
+      setRefundablePaymentRequests((prev) => mergePaymentEntries(prev, succeededEntries));
+    }
+
+    const baseMessage =
+      checkoutResult.checkoutResult === "SUCCESS"
+        ? "결제 승인 처리 완료"
+        : checkoutResult.checkoutResult === "FAIL"
+        ? "결제 실패 처리 완료"
+        : "결제 취소 처리 완료";
+
+    const partialSuffix = checkoutResult.allApplied
+      ? ""
+      : ` (일부 미반영: ${checkoutResult.payments.length - checkoutResult.appliedCount}건)`;
+
+    setHoldNotice(
+      `${baseMessage} (${checkoutResult.appliedCount}/${checkoutResult.payments.length}건)${partialSuffix} · 좌석/결제 상태를 동기화했습니다.`
+    );
+    void loadSeats();
+  }, [loadSeats, parsedGameId]);
 
   const handleSeatEvent = useCallback(
     (event: SeatStatusEvent) => {
@@ -707,7 +633,6 @@ export function SeatPage() {
           } else if (event.eventType === "PAYMENT_FAILED") {
             setHoldNotice("결제 실패로 Hold가 해제되었습니다.");
           }
-          setPaymentRequests((prev) => prev.filter((entry) => entry.seatId !== event.seatId));
         }
       }
 
@@ -780,55 +705,25 @@ export function SeatPage() {
                 activeHoldSeat === null ||
                 cancellingHoldSeatId !== null ||
                 holdingSeatId !== null ||
-                paymentAction !== null ||
-                hasPaymentEntry
+                paymentAction !== null
               }
             >
               {cancellingHoldSeatId !== null ? "해제 중..." : "선택 Hold 취소"}
             </Button>
-
-            {!hasPaymentEntry ? (
-              <Button
-                type="button"
-                onClick={() => void handlePaymentEntry()}
-                disabled={
-                  paymentAction !== null ||
-                  cancellingHoldSeatId !== null ||
-                  holdingSeatId !== null ||
-                  myHeldSeats.length === 0
-                }
-              >
-                {paymentAction === "ENTRY"
-                  ? "결제 진입 중..."
-                  : `결제 진입 (${myHeldSeats.length}석)`}
-              </Button>
-            ) : (
-              <>
-                <Button
-                  type="button"
-                  onClick={() => void handlePaymentSuccess()}
-                  disabled={paymentAction !== null}
-                >
-                  {paymentAction === "SUCCESS" ? "성공 처리 중..." : "결제 성공"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={openPaymentCancelConfirm}
-                  disabled={paymentAction !== null}
-                >
-                  {paymentAction === "CANCEL" ? "취소 처리 중..." : "결제 취소"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => void handlePaymentFail()}
-                  disabled={paymentAction !== null}
-                >
-                  {paymentAction === "FAIL" ? "실패 처리 중..." : "결제 실패(테스트)"}
-                </Button>
-              </>
-            )}
+            <Button
+              type="button"
+              onClick={() => void handlePaymentEntry()}
+              disabled={
+                paymentAction !== null ||
+                cancellingHoldSeatId !== null ||
+                holdingSeatId !== null ||
+                myHeldSeats.length === 0
+              }
+            >
+              {paymentAction === "ENTRY"
+                ? "결제창 이동 중..."
+                : `결제창 이동 (${myHeldSeats.length}석)`}
+            </Button>
           </div>
         ) : null}
 
@@ -844,7 +739,7 @@ export function SeatPage() {
               type="button"
               variant="ghost"
               onClick={openPaymentRefundConfirm}
-              disabled={hasPaymentEntry || paymentAction !== null}
+              disabled={paymentAction !== null}
             >
               {paymentAction === "REFUND"
                 ? "환불 처리 중..."
@@ -855,15 +750,6 @@ export function SeatPage() {
             </p>
           </div>
         ) : null}
-
-      {hasPaymentEntry ? (
-        <p className="mt-2 text-xs text-ink-600">
-          결제 요청 ID:{" "}
-          {paymentRequests
-              .map((entry) => `${entry.seatId}번(${entry.paymentRequestId.slice(0, 12)}...)`)
-              .join(", ")}
-        </p>
-      ) : null}
 
       {refundablePaymentRequests.length > 0 ? (
         <p className="mt-1 text-xs text-ink-600">
@@ -908,8 +794,7 @@ export function SeatPage() {
                   seat.holdReservationId !== null &&
                   holdingSeatId === null &&
                   cancellingHoldSeatId === null &&
-                  paymentAction === null &&
-                  !hasPaymentEntry;
+                  paymentAction === null;
 
                 const canHoldNewSeat =
                   !isMine &&
@@ -917,8 +802,7 @@ export function SeatPage() {
                   !holdLimitReached &&
                   holdingSeatId === null &&
                   cancellingHoldSeatId === null &&
-                  paymentAction === null &&
-                  !hasPaymentEntry;
+                  paymentAction === null;
 
                 const canSelect = canToggleMyHold || canHoldNewSeat;
                 const isDisabled = !canSelect;
@@ -928,8 +812,6 @@ export function SeatPage() {
                     ? "다른 Hold 요청 처리 중"
                     : cancellingHoldSeatId !== null
                     ? "Hold 해제 처리 중"
-                    : hasPaymentEntry
-                    ? "결제 승인 대기 중"
                     : paymentAction !== null
                     ? "결제 처리 중"
                     : !isMine && seat.status === "AVAILABLE" && holdLimitReached

@@ -6,11 +6,17 @@ import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.payment.dto.PaymentBatchActionRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
+import com.ticketwar.backend.payment.dto.PaymentCheckoutCompleteRequestDto;
+import com.ticketwar.backend.payment.dto.PaymentCheckoutCompleteResponseDto;
+import com.ticketwar.backend.payment.dto.PaymentCheckoutPrepareRequestDto;
+import com.ticketwar.backend.payment.dto.PaymentCheckoutPrepareResponseDto;
+import com.ticketwar.backend.payment.dto.PaymentCheckoutResultItemDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentFailRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookResponseDto;
+import com.ticketwar.backend.payment.service.PaymentCheckoutService;
 import com.ticketwar.backend.payment.service.PaymentService;
 import com.ticketwar.backend.payment.service.PaymentWebhookService;
 import java.time.OffsetDateTime;
@@ -26,13 +32,15 @@ import org.springframework.http.ResponseEntity;
 class PaymentControllerTest {
 
   @Mock private PaymentService paymentService;
+  @Mock private PaymentCheckoutService paymentCheckoutService;
   @Mock private PaymentWebhookService paymentWebhookService;
 
   private PaymentController controller;
 
   @BeforeEach
   void setUp() {
-    controller = new PaymentController(paymentService, paymentWebhookService);
+    controller =
+        new PaymentController(paymentService, paymentCheckoutService, paymentWebhookService);
   }
 
   @Test
@@ -148,6 +156,46 @@ class PaymentControllerTest {
     assertEquals(200, successResult.getStatusCode().value());
     assertEquals("SUCCESS", successResult.getBody().paymentStatus());
     verify(paymentService).success(userId, "pay_entry");
+  }
+
+  @Test
+  void checkoutPrepareAndComplete_shouldDelegateToService() {
+    Long userId = 10L;
+    PaymentCheckoutPrepareRequestDto prepareRequest =
+        new PaymentCheckoutPrepareRequestDto(1L, List.of("pay_1", "pay_2"));
+    PaymentCheckoutPrepareResponseDto prepareResponse =
+        new PaymentCheckoutPrepareResponseDto(
+            "checkout-token", OffsetDateTime.parse("2026-04-05T22:30:00+09:00"));
+    when(paymentCheckoutService.prepare(userId, prepareRequest)).thenReturn(prepareResponse);
+
+    ResponseEntity<PaymentCheckoutPrepareResponseDto> prepareResult =
+        controller.prepareCheckout(userId, prepareRequest);
+
+    assertEquals(200, prepareResult.getStatusCode().value());
+    assertEquals("checkout-token", prepareResult.getBody().checkoutToken());
+    verify(paymentCheckoutService).prepare(userId, prepareRequest);
+
+    PaymentCheckoutCompleteRequestDto completeRequest =
+        new PaymentCheckoutCompleteRequestDto("checkout-token", "SUCCESS", null);
+    PaymentCheckoutCompleteResponseDto completeResponse =
+        new PaymentCheckoutCompleteResponseDto(
+            1L,
+            "SUCCESS",
+            true,
+            2,
+            List.of(
+                new PaymentCheckoutResultItemDto(
+                    "pay_1", 101L, "SUCCESS", "CONFIRMED", "BOOKED", true, null),
+                new PaymentCheckoutResultItemDto(
+                    "pay_2", 102L, "SUCCESS", "CONFIRMED", "BOOKED", true, null)));
+    when(paymentCheckoutService.complete(userId, completeRequest)).thenReturn(completeResponse);
+
+    ResponseEntity<PaymentCheckoutCompleteResponseDto> completeResult =
+        controller.completeCheckout(userId, completeRequest);
+
+    assertEquals(200, completeResult.getStatusCode().value());
+    assertEquals("SUCCESS", completeResult.getBody().checkoutResult());
+    verify(paymentCheckoutService).complete(userId, completeRequest);
   }
 
   @Test

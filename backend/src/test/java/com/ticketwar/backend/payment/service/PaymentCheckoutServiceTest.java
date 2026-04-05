@@ -1,0 +1,219 @@
+package com.ticketwar.backend.payment.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.payment.config.PaymentCheckoutProperties;
+import com.ticketwar.backend.payment.dto.PaymentCheckoutCompleteRequestDto;
+import com.ticketwar.backend.payment.dto.PaymentCheckoutCompleteResponseDto;
+import com.ticketwar.backend.payment.dto.PaymentCheckoutPrepareRequestDto;
+import com.ticketwar.backend.payment.dto.PaymentCheckoutPrepareResponseDto;
+import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
+import com.ticketwar.backend.payment.dto.PaymentWebhookEventType;
+import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.payment.entity.PaymentStatus;
+import com.ticketwar.backend.payment.exception.PaymentErrorCode;
+import com.ticketwar.backend.payment.repository.PaymentRepository;
+import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import com.ticketwar.backend.support.DomainFixtures;
+import java.time.OffsetDateTime;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class PaymentCheckoutServiceTest {
+
+  @Mock private PaymentRepository paymentRepository;
+  @Mock private PaymentCheckoutTokenCodec tokenCodec;
+  @Mock private PaymentCheckoutSessionStore sessionStore;
+  @Mock private PaymentService paymentService;
+
+  private PaymentCheckoutService service;
+
+  @BeforeEach
+  void setUp() {
+    PaymentCheckoutProperties properties = new PaymentCheckoutProperties();
+    properties.setTtlSeconds(120);
+    service =
+        new PaymentCheckoutService(
+            properties, paymentRepository, tokenCodec, sessionStore, paymentService);
+  }
+
+  @Test
+  void prepare_shouldThrowUnauthorized_whenUserMissing() {
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                service.prepare(null, new PaymentCheckoutPrepareRequestDto(1L, List.of("pay_1"))));
+
+    assertEquals(CommonErrorCode.UNAUTHORIZED, exception.getErrorCode());
+  }
+
+  @Test
+  void prepare_shouldCreateCheckoutToken_whenRequestValid() {
+    Payment payment = readyPayment("pay_1", 1L, 10L, 101L);
+    PaymentCheckoutPrepareRequestDto request =
+        new PaymentCheckoutPrepareRequestDto(10L, List.of("pay_1"));
+
+    when(paymentRepository.findByPaymentRequestIds(List.of("pay_1"))).thenReturn(List.of(payment));
+    when(tokenCodec.encode(any(PaymentCheckoutTokenPayload.class))).thenReturn("checkout-token");
+
+    PaymentCheckoutPrepareResponseDto response = service.prepare(1L, request);
+
+    assertEquals("checkout-token", response.checkoutToken());
+    assertNotNull(response.expiresAt());
+    verify(sessionStore).registerSession(any(PaymentCheckoutTokenPayload.class));
+
+    ArgumentCaptor<PaymentCheckoutTokenPayload> payloadCaptor =
+        ArgumentCaptor.forClass(PaymentCheckoutTokenPayload.class);
+    verify(tokenCodec).encode(payloadCaptor.capture());
+    assertEquals(1L, payloadCaptor.getValue().userId());
+    assertEquals(10L, payloadCaptor.getValue().gameId());
+    assertEquals(List.of("pay_1"), payloadCaptor.getValue().paymentRequestIds());
+  }
+
+  @Test
+  void prepare_shouldThrowWhenPaymentAlreadyFinalized() {
+    Payment payment = readyPayment("pay_1", 1L, 10L, 101L);
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        payment, "status", PaymentStatus.SUCCESS);
+    PaymentCheckoutPrepareRequestDto request =
+        new PaymentCheckoutPrepareRequestDto(10L, List.of("pay_1"));
+
+    when(paymentRepository.findByPaymentRequestIds(List.of("pay_1"))).thenReturn(List.of(payment));
+
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> service.prepare(1L, request));
+
+    assertEquals(PaymentErrorCode.PAYMENT_ALREADY_FINALIZED, exception.getErrorCode());
+  }
+
+  @Test
+  void complete_shouldThrowUnauthorized_whenUserMissing() {
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                service.complete(
+                    null, new PaymentCheckoutCompleteRequestDto("token", "SUCCESS", null)));
+
+    assertEquals(CommonErrorCode.UNAUTHORIZED, exception.getErrorCode());
+  }
+
+  @Test
+  void complete_shouldApplyWebhookEvents_whenSessionValid() {
+    PaymentCheckoutTokenPayload payload =
+        new PaymentCheckoutTokenPayload(
+            "jti-1", 1L, 10L, List.of("pay_1", "pay_2"), 9999999999L, "v1");
+    when(tokenCodec.decodeAndValidate("token")).thenReturn(payload);
+
+    when(paymentService.applyWebhookEvent(
+            eq("pay_1"), eq(PaymentWebhookEventType.PAYMENT_SUCCEEDED), eq(null)))
+        .thenReturn(
+            new PaymentService.WebhookApplyResult(
+                new PaymentResultResponseDto(
+                    "pay_1",
+                    "SUCCESS",
+                    ReservationStatus.CONFIRMED.name(),
+                    "BOOKED",
+                    OffsetDateTime.parse("2026-04-05T22:31:00+09:00")),
+                true,
+                null,
+                1L,
+                10L,
+                101L));
+    when(paymentService.applyWebhookEvent(
+            eq("pay_2"), eq(PaymentWebhookEventType.PAYMENT_SUCCEEDED), eq(null)))
+        .thenReturn(
+            new PaymentService.WebhookApplyResult(
+                new PaymentResultResponseDto(
+                    "pay_2",
+                    "SUCCESS",
+                    ReservationStatus.CONFIRMED.name(),
+                    "BOOKED",
+                    OffsetDateTime.parse("2026-04-05T22:31:01+09:00")),
+                true,
+                null,
+                1L,
+                10L,
+                102L));
+
+    PaymentCheckoutCompleteResponseDto response =
+        service.complete(1L, new PaymentCheckoutCompleteRequestDto("token", "SUCCESS", null));
+
+    assertEquals("SUCCESS", response.checkoutResult());
+    assertEquals(true, response.allApplied());
+    assertEquals(2, response.appliedCount());
+    assertEquals(2, response.payments().size());
+    verify(sessionStore).consumeSession(payload);
+  }
+
+  @Test
+  void complete_shouldReturnPartialResult_whenSomePaymentsFail() {
+    PaymentCheckoutTokenPayload payload =
+        new PaymentCheckoutTokenPayload(
+            "jti-1", 1L, 10L, List.of("pay_1", "pay_2"), 9999999999L, "v1");
+    when(tokenCodec.decodeAndValidate("token")).thenReturn(payload);
+
+    when(paymentService.applyWebhookEvent(
+            eq("pay_1"), eq(PaymentWebhookEventType.PAYMENT_FAILED), eq("사용자 카드 한도 초과")))
+        .thenThrow(new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND));
+    when(paymentService.applyWebhookEvent(
+            eq("pay_2"), eq(PaymentWebhookEventType.PAYMENT_FAILED), eq("사용자 카드 한도 초과")))
+        .thenReturn(
+            new PaymentService.WebhookApplyResult(
+                new PaymentResultResponseDto(
+                    "pay_2",
+                    "FAILED",
+                    "FAILED",
+                    "AVAILABLE",
+                    OffsetDateTime.parse("2026-04-05T22:31:01+09:00")),
+                true,
+                null,
+                1L,
+                10L,
+                102L));
+
+    PaymentCheckoutCompleteResponseDto response =
+        service.complete(
+            1L, new PaymentCheckoutCompleteRequestDto("token", "FAIL", "사용자 카드 한도 초과"));
+
+    assertEquals("FAIL", response.checkoutResult());
+    assertEquals(false, response.allApplied());
+    assertEquals(1, response.appliedCount());
+    assertEquals("PAYMENT_NOT_FOUND", response.payments().getFirst().ignoredReason());
+  }
+
+  private Payment readyPayment(String paymentRequestId, Long userId, Long gameId, Long seatId) {
+    var game = DomainFixtures.game(gameId);
+    var seat = DomainFixtures.seat(seatId, game, com.ticketwar.backend.game.entity.SeatStatus.HELD);
+    var reservation =
+        DomainFixtures.reservation(
+            1000L + seatId,
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(3));
+    return DomainFixtures.payment(
+        2000L + seatId,
+        reservation,
+        paymentRequestId,
+        "idem-" + paymentRequestId,
+        120000,
+        PaymentStatus.READY);
+  }
+}

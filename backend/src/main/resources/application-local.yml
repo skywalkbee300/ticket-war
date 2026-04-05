@@ -62,6 +62,9 @@ app:
     captcha-secret: ${TRAFFIC_CAPTCHA_SECRET:change-this-captcha-secret}
     queue-token-secret: ${TRAFFIC_QUEUE_TOKEN_SECRET:change-this-queue-secret}
   payment:
+    checkout:
+      ttl-seconds: ${PAYMENT_CHECKOUT_TTL_SECONDS:600}
+      token-secret: ${PAYMENT_CHECKOUT_TOKEN_SECRET:change-this-payment-checkout-token-secret}
     webhook:
       enabled: ${PAYMENT_WEBHOOK_ENABLED:true}
       signature-header: ${PAYMENT_WEBHOOK_SIGNATURE_HEADER:X-Payment-Webhook-Signature}

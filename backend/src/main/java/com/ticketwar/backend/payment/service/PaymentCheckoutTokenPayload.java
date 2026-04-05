@@ -1,0 +1,68 @@
+package com.ticketwar.backend.payment.service;
+
+import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.payment.exception.PaymentErrorCode;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+public record PaymentCheckoutTokenPayload(
+    String jti,
+    Long userId,
+    Long gameId,
+    List<String> paymentRequestIds,
+    long expiresAtEpochSeconds,
+    String tokenVersion) {
+
+  public static PaymentCheckoutTokenPayload from(Map<String, Object> payloadMap) {
+    try {
+      String jti = (String) payloadMap.get("jti");
+      Long userId = Long.valueOf(String.valueOf(payloadMap.get("uid")));
+      Long gameId = Long.valueOf(String.valueOf(payloadMap.get("gid")));
+      long exp = Long.parseLong(String.valueOf(payloadMap.get("exp")));
+      String version = String.valueOf(payloadMap.get("ver"));
+      @SuppressWarnings("unchecked")
+      List<String> paymentRequestIds = (List<String>) payloadMap.get("pids");
+
+      if (jti == null
+          || jti.isBlank()
+          || userId <= 0
+          || gameId <= 0
+          || version == null
+          || version.isBlank()
+          || paymentRequestIds == null
+          || paymentRequestIds.isEmpty()) {
+        throw new BusinessException(PaymentErrorCode.PAYMENT_CHECKOUT_TOKEN_INVALID);
+      }
+
+      boolean hasInvalidPaymentId =
+          paymentRequestIds.stream().anyMatch(id -> id == null || id.isBlank());
+      if (hasInvalidPaymentId) {
+        throw new BusinessException(PaymentErrorCode.PAYMENT_CHECKOUT_TOKEN_INVALID);
+      }
+
+      return new PaymentCheckoutTokenPayload(jti, userId, gameId, paymentRequestIds, exp, version);
+    } catch (BusinessException exception) {
+      throw exception;
+    } catch (Exception exception) {
+      throw new BusinessException(PaymentErrorCode.PAYMENT_CHECKOUT_TOKEN_INVALID);
+    }
+  }
+
+  public Map<String, Object> toMap() {
+    Map<String, Object> map = new LinkedHashMap<>();
+    map.put("jti", jti);
+    map.put("uid", userId);
+    map.put("gid", gameId);
+    map.put("pids", paymentRequestIds);
+    map.put("exp", expiresAtEpochSeconds);
+    map.put("ver", tokenVersion);
+    return map;
+  }
+
+  @Override
+  public List<String> paymentRequestIds() {
+    return List.copyOf(Objects.requireNonNull(paymentRequestIds));
+  }
+}

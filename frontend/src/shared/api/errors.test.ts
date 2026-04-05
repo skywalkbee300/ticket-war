@@ -61,6 +61,18 @@ describe("api errors", () => {
     expect(getApiErrorMessage(error)).toBe("요청한 대상을 찾을 수 없습니다.");
   });
 
+  it("returns detail when there is no field error and detail exists", () => {
+    const error = new ApiError(400, "요청 실패", { detail: "상세 에러 메시지" });
+
+    expect(getApiErrorMessage(error)).toBe("상세 에러 메시지");
+  });
+
+  it("returns message when detail is blank but message exists", () => {
+    const error = new ApiError(400, "메시지 에러", { detail: " " });
+
+    expect(getApiErrorMessage(error)).toBe("메시지 에러");
+  });
+
   it("returns caller fallback for unknown error", () => {
     expect(getApiErrorMessage(new Error("boom"), "기본 오류")).toBe("기본 오류");
   });
