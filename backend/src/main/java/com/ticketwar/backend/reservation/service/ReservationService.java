@@ -78,6 +78,7 @@ public class ReservationService {
     if (!ACTIVE_HOLD_STATUSES.contains(reservation.getStatus())) {
       throw new BusinessException(ReservationErrorCode.RESERVATION_NOT_CANCELLABLE);
     }
+    validateCancellationWindow(reservation, OffsetDateTime.now());
 
     Seat seat =
         seatRepository
@@ -224,6 +225,7 @@ public class ReservationService {
     }
 
     OffsetDateTime now = OffsetDateTime.now();
+    validateBookingWindow(seat.getGame().getStartsAt(), now);
     Optional<Reservation> activeSeatHold =
         reservationRepository.findActiveSeatHolds(seat.getId(), ACTIVE_HOLD_STATUSES, now).stream()
             .findFirst();
@@ -243,6 +245,13 @@ public class ReservationService {
         reservationRepository.countActiveHoldsByUserId(userId, ACTIVE_HOLD_STATUSES, now);
     if (activeHoldCount >= reservationProperties.getMaxHoldPerUser()) {
       throw new BusinessException(ReservationErrorCode.HOLD_LIMIT_EXCEEDED);
+    }
+
+    long ticketUsageCount =
+        reservationRepository.countTicketUsageByUserAndGame(
+            userId, gameId, ACTIVE_HOLD_STATUSES, ReservationStatus.CONFIRMED, now);
+    if (ticketUsageCount >= reservationProperties.getMaxTicketsPerUserPerGame()) {
+      throw new BusinessException(ReservationErrorCode.RESERVATION_PURCHASE_LIMIT_EXCEEDED);
     }
 
     if (seat.getStatus() == SeatStatus.BOOKED) {
@@ -278,6 +287,31 @@ public class ReservationService {
             saved.getHoldExpiresAt(),
             OffsetDateTime.now()));
     return saved;
+  }
+
+  private void validateBookingWindow(OffsetDateTime gameStartsAt, OffsetDateTime now) {
+    OffsetDateTime openAt =
+        gameStartsAt.minusMinutes(reservationProperties.getOpenMinutesBeforeGame());
+    OffsetDateTime closeAt =
+        gameStartsAt.minusMinutes(reservationProperties.getCloseMinutesBeforeGame());
+
+    if (now.isBefore(openAt)) {
+      throw new BusinessException(ReservationErrorCode.RESERVATION_BOOKING_NOT_OPEN);
+    }
+    if (!now.isBefore(closeAt)) {
+      throw new BusinessException(ReservationErrorCode.RESERVATION_BOOKING_CLOSED);
+    }
+  }
+
+  private void validateCancellationWindow(Reservation reservation, OffsetDateTime now) {
+    OffsetDateTime cancellationDeadline =
+        reservation
+            .getGame()
+            .getStartsAt()
+            .minusMinutes(reservationProperties.getCancellationDeadlineMinutesBeforeGame());
+    if (!now.isBefore(cancellationDeadline)) {
+      throw new BusinessException(ReservationErrorCode.RESERVATION_CANCELLATION_DEADLINE_PASSED);
+    }
   }
 
   private HoldSeatResponseDto toResponse(Reservation reservation) {
