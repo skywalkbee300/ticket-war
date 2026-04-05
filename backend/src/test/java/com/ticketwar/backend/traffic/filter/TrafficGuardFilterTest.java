@@ -3,8 +3,10 @@ package com.ticketwar.backend.traffic.filter;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,6 +17,8 @@ import com.ticketwar.backend.traffic.config.TrafficGuardProperties;
 import com.ticketwar.backend.traffic.exception.TrafficErrorCode;
 import com.ticketwar.backend.traffic.service.QueueTokenPayload;
 import com.ticketwar.backend.traffic.service.QueueTokenService;
+import com.ticketwar.backend.traffic.service.TrafficBotProtectionService;
+import com.ticketwar.backend.traffic.service.TrafficCaptchaService;
 import com.ticketwar.backend.traffic.service.TrafficRateLimitService;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.AfterEach;
@@ -34,6 +38,8 @@ class TrafficGuardFilterTest {
 
   @Mock private QueueTokenService queueTokenService;
   @Mock private TrafficRateLimitService trafficRateLimitService;
+  @Mock private TrafficBotProtectionService trafficBotProtectionService;
+  @Mock private TrafficCaptchaService trafficCaptchaService;
   @Mock private HandlerExceptionResolver handlerExceptionResolver;
   @Mock private FilterChain filterChain;
 
@@ -52,7 +58,12 @@ class TrafficGuardFilterTest {
 
     filter =
         new TrafficGuardFilter(
-            properties, queueTokenService, trafficRateLimitService, handlerExceptionResolver);
+            properties,
+            queueTokenService,
+            trafficRateLimitService,
+            trafficBotProtectionService,
+            trafficCaptchaService,
+            handlerExceptionResolver);
   }
 
   @AfterEach
@@ -98,6 +109,7 @@ class TrafficGuardFilterTest {
 
     MockHttpServletRequest request =
         new MockHttpServletRequest("POST", "/api/v1/reservations/hold");
+    request.addHeader("User-Agent", "Mozilla/5.0");
     request.addHeader("X-Queue-Token", "queue-token");
     request.setRemoteAddr("127.0.0.1");
     MockHttpServletResponse response = new MockHttpServletResponse();
@@ -107,8 +119,10 @@ class TrafficGuardFilterTest {
 
     filter.doFilterInternal(request, response, filterChain);
 
+    verify(trafficBotProtectionService).verifyRequest(request);
     verify(trafficRateLimitService)
         .verifyRequest(10L, "127.0.0.1", ":api:v1:reservations:hold", 120, 60);
+    verify(trafficCaptchaService, never()).verifyToken(any(), any());
     verify(queueTokenService).consumeToken(10L, "queue-token");
     verify(filterChain).doFilter(request, response);
     verify(handlerExceptionResolver, never()).resolveException(any(), any(), any(), any());
@@ -120,14 +134,17 @@ class TrafficGuardFilterTest {
         .setAuthentication(new UsernamePasswordAuthenticationToken("12", "n/a"));
 
     MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/payments/entry");
+    request.addHeader("User-Agent", "Mozilla/5.0");
     request.addHeader("X-Forwarded-For", "8.8.8.8, 1.1.1.1");
     request.setRemoteAddr("127.0.0.1");
     MockHttpServletResponse response = new MockHttpServletResponse();
 
     filter.doFilterInternal(request, response, filterChain);
 
+    verify(trafficBotProtectionService).verifyRequest(request);
     verify(trafficRateLimitService)
         .verifyRequest(12L, "8.8.8.8", ":api:v1:payments:entry", 120, 60);
+    verify(trafficCaptchaService, never()).verifyToken(any(), any());
     verify(queueTokenService, never()).consumeToken(any(), any());
     verify(handlerExceptionResolver)
         .resolveException(any(), any(), isNull(), any(BusinessException.class));
@@ -141,6 +158,7 @@ class TrafficGuardFilterTest {
 
     MockHttpServletRequest request =
         new MockHttpServletRequest("POST", "/api/v1/payments/entry/batch");
+    request.addHeader("User-Agent", "Mozilla/5.0");
     request.addHeader("X-Queue-Token", "queue-token");
     request.setRemoteAddr("10.0.0.1");
     MockHttpServletResponse response = new MockHttpServletResponse();
@@ -150,8 +168,10 @@ class TrafficGuardFilterTest {
 
     filter.doFilterInternal(request, response, filterChain);
 
+    verify(trafficBotProtectionService).verifyRequest(request);
     verify(trafficRateLimitService)
         .verifyRequest(null, "10.0.0.1", ":api:v1:payments:entry:batch", 120, 60);
+    verify(trafficCaptchaService, never()).verifyToken(any(), any());
     verify(queueTokenService).consumeToken(null, "queue-token");
     verify(handlerExceptionResolver)
         .resolveException(any(), any(), isNull(), any(BusinessException.class));
@@ -165,6 +185,7 @@ class TrafficGuardFilterTest {
 
     MockHttpServletRequest request =
         new MockHttpServletRequest("POST", "/api/v1/reservations/hold");
+    request.addHeader("User-Agent", "Mozilla/5.0");
     request.addHeader("X-Queue-Token", "queue-token");
     request.setRemoteAddr("127.0.0.1");
     MockHttpServletResponse response = new MockHttpServletResponse();
@@ -174,6 +195,7 @@ class TrafficGuardFilterTest {
 
     filter.doFilterInternal(request, response, filterChain);
 
+    verify(trafficBotProtectionService).verifyRequest(request);
     verify(handlerExceptionResolver)
         .resolveException(any(), any(), isNull(), any(BusinessException.class));
     verify(filterChain, never()).doFilter(request, response);
@@ -186,6 +208,7 @@ class TrafficGuardFilterTest {
 
     MockHttpServletRequest request =
         new MockHttpServletRequest("POST", "/api/v1/reservations/hold");
+    request.addHeader("User-Agent", "Mozilla/5.0");
     request.addHeader("X-Forwarded-For", "   ");
     request.addHeader("X-Queue-Token", "queue-token");
     request.setRemoteAddr("127.0.0.9");
@@ -196,25 +219,57 @@ class TrafficGuardFilterTest {
 
     filter.doFilterInternal(request, response, filterChain);
 
+    verify(trafficBotProtectionService).verifyRequest(request);
     verify(trafficRateLimitService)
         .verifyRequest(10L, "127.0.0.9", ":api:v1:reservations:hold", 120, 60);
+    verify(trafficCaptchaService, never()).verifyToken(any(), any());
   }
 
   @Test
-  void doFilterInternal_shouldSkipQueueTokenValidation_whenIssuingQueueToken() throws Exception {
+  void doFilterInternal_shouldVerifyCaptcha_whenIssuingQueueToken() throws Exception {
     SecurityContextHolder.getContext()
         .setAuthentication(new UsernamePasswordAuthenticationToken(11L, "n/a"));
 
+    properties.setCaptchaEnabled(true);
+    properties.setCaptchaTokenHeader("X-Captcha-Token");
+
     MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/queue/token");
+    request.addHeader("User-Agent", "Mozilla/5.0");
+    request.addHeader("X-Captcha-Token", "captcha-token");
     request.setRemoteAddr("172.31.0.1");
     MockHttpServletResponse response = new MockHttpServletResponse();
 
     filter.doFilterInternal(request, response, filterChain);
 
+    verify(trafficBotProtectionService).verifyRequest(request);
     verify(trafficRateLimitService)
         .verifyRequest(eq(11L), eq("172.31.0.1"), eq(":api:v1:queue:token"), eq(40), eq(20));
+    verify(trafficCaptchaService).verifyToken("captcha-token", "172.31.0.1");
     verify(queueTokenService, never()).consumeToken(any(), any());
     verify(filterChain).doFilter(request, response);
     verify(handlerExceptionResolver, never()).resolveException(any(), any(), any(), any());
+  }
+
+  @Test
+  void doFilterInternal_shouldResolveException_whenBotPatternDetected() throws Exception {
+    SecurityContextHolder.getContext()
+        .setAuthentication(new UsernamePasswordAuthenticationToken(11L, "n/a"));
+
+    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/queue/token");
+    request.addHeader("User-Agent", "curl/8.0.0");
+    request.setRemoteAddr("10.0.0.2");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    doThrow(new BusinessException(TrafficErrorCode.BOT_PATTERN_DETECTED))
+        .when(trafficBotProtectionService)
+        .verifyRequest(request);
+
+    filter.doFilterInternal(request, response, filterChain);
+
+    verify(handlerExceptionResolver)
+        .resolveException(any(), any(), isNull(), any(BusinessException.class));
+    verify(trafficRateLimitService, never()).verifyRequest(any(), any(), any(), anyInt(), anyInt());
+    verify(queueTokenService, never()).consumeToken(any(), any());
+    verify(filterChain, never()).doFilter(request, response);
   }
 }
