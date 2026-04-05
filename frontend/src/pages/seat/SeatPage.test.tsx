@@ -1,0 +1,215 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { SeatPage } from "./SeatPage";
+import { ApiError } from "@/shared/api/errors";
+
+const getSeatsApiMock = vi.fn();
+const holdSeatApiMock = vi.fn();
+const releaseHoldApiMock = vi.fn();
+const issueQueueTokenApiMock = vi.fn();
+const paymentBatchEntryApiMock = vi.fn();
+const paymentBatchSuccessApiMock = vi.fn();
+const paymentBatchFailApiMock = vi.fn();
+const paymentBatchCancelApiMock = vi.fn();
+
+vi.mock("@/features/seat/api/seat-api", () => ({
+  getSeatsApi: (...args: unknown[]) => getSeatsApiMock(...args),
+  holdSeatApi: (...args: unknown[]) => holdSeatApiMock(...args),
+  releaseHoldApi: (...args: unknown[]) => releaseHoldApiMock(...args),
+}));
+
+vi.mock("@/features/queue/api/queue-api", () => ({
+  issueQueueTokenApi: (...args: unknown[]) => issueQueueTokenApiMock(...args),
+}));
+
+vi.mock("@/features/payment/api/payment-api", () => ({
+  paymentBatchEntryApi: (...args: unknown[]) => paymentBatchEntryApiMock(...args),
+  paymentBatchSuccessApi: (...args: unknown[]) => paymentBatchSuccessApiMock(...args),
+  paymentBatchFailApi: (...args: unknown[]) => paymentBatchFailApiMock(...args),
+  paymentBatchCancelApi: (...args: unknown[]) => paymentBatchCancelApiMock(...args),
+}));
+
+vi.mock("@/features/seat/model/use-seat-events", () => ({
+  useSeatEvents: () => ({ connected: true }),
+}));
+
+function renderSeatPage() {
+  render(
+    <MemoryRouter
+      initialEntries={["/games/1/seats"]}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <Routes>
+        <Route path="/games/:gameId/seats" element={<SeatPage />} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+function createHeldSeat() {
+  return {
+    seatId: 101,
+    section: "A",
+    rowLabel: "1",
+    seatNumber: 1,
+    grade: "VIP",
+    price: 120000,
+    status: "HELD",
+    heldByMe: true,
+    holdReservationId: 9001,
+    holdExpiresAt: "2099-01-01T00:00:00.000Z",
+  };
+}
+
+describe("SeatPage", () => {
+  beforeEach(() => {
+    getSeatsApiMock.mockReset();
+    holdSeatApiMock.mockReset();
+    releaseHoldApiMock.mockReset();
+    issueQueueTokenApiMock.mockReset();
+    paymentBatchEntryApiMock.mockReset();
+    paymentBatchSuccessApiMock.mockReset();
+    paymentBatchFailApiMock.mockReset();
+    paymentBatchCancelApiMock.mockReset();
+  });
+
+  it("shows fixed refund deadline notice", async () => {
+    getSeatsApiMock.mockResolvedValueOnce({
+      gameId: 1,
+      cancellationDeadlineMinutesBeforeGame: 30,
+      seats: [],
+    });
+
+    renderSeatPage();
+
+    await waitFor(() => {
+      expect(getSeatsApiMock).toHaveBeenCalledWith(1);
+    });
+    expect(
+      screen.getByText("취소/환불 정책: 경기 시작 30분 전까지 취소/환불 가능합니다.")
+    ).toBeTruthy();
+  });
+
+  it("opens cancel confirmation modal and syncs state after confirm", async () => {
+    getSeatsApiMock
+      .mockResolvedValueOnce({
+        gameId: 1,
+        cancellationDeadlineMinutesBeforeGame: 30,
+        seats: [createHeldSeat()],
+      })
+      .mockResolvedValueOnce({
+        gameId: 1,
+        cancellationDeadlineMinutesBeforeGame: 30,
+        seats: [],
+      });
+
+    issueQueueTokenApiMock.mockResolvedValueOnce({ queueToken: "queue-token-1" });
+    paymentBatchEntryApiMock.mockResolvedValueOnce({
+      payments: [
+        {
+          paymentRequestId: "pay-1",
+          reservationId: 9001,
+          seatId: 101,
+          paymentStatus: "READY",
+          reservationStatus: "PAYMENT_PENDING",
+          seatStatus: "HELD",
+          holdExpiresAt: "2099-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+    paymentBatchCancelApiMock.mockResolvedValueOnce({
+      payments: [
+        {
+          paymentRequestId: "pay-1",
+          paymentStatus: "CANCELLED",
+          reservationStatus: "CANCELLED",
+          seatStatus: "AVAILABLE",
+          respondedAt: "2026-04-05T00:00:00.000Z",
+        },
+      ],
+    });
+
+    renderSeatPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "결제 진입 (1석)" })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "결제 진입 (1석)" }));
+
+    await waitFor(() => {
+      expect(paymentBatchEntryApiMock).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByText(/결제 요청 ID:/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "결제 취소" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByText("결제 취소 확인")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "결제 취소 진행" }));
+
+    await waitFor(() => {
+      expect(paymentBatchCancelApiMock).toHaveBeenCalledWith({
+        paymentRequestIds: ["pay-1"],
+        reason: "사용자 결제 취소",
+      });
+    });
+    await waitFor(() => {
+      expect(getSeatsApiMock).toHaveBeenCalledTimes(2);
+    });
+    expect(
+      screen.getByText(
+        "결제 취소 처리 완료 (1석) · 좌석/내 Hold/결제요청 상태를 동기화했습니다."
+      )
+    ).toBeTruthy();
+  });
+
+  it("shows deadline-passed message when cancel is rejected", async () => {
+    getSeatsApiMock.mockResolvedValue({
+      gameId: 1,
+      cancellationDeadlineMinutesBeforeGame: 30,
+      seats: [createHeldSeat()],
+    });
+
+    issueQueueTokenApiMock.mockResolvedValueOnce({ queueToken: "queue-token-2" });
+    paymentBatchEntryApiMock.mockResolvedValueOnce({
+      payments: [
+        {
+          paymentRequestId: "pay-2",
+          reservationId: 9001,
+          seatId: 101,
+          paymentStatus: "READY",
+          reservationStatus: "PAYMENT_PENDING",
+          seatStatus: "HELD",
+          holdExpiresAt: "2099-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+    paymentBatchCancelApiMock.mockRejectedValueOnce(
+      new ApiError(409, "환불 가능 시간을 지나 취소할 수 없습니다.", {
+        code: "PAYMENT_REFUND_DEADLINE_PASSED",
+      })
+    );
+
+    renderSeatPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "결제 진입 (1석)" })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "결제 진입 (1석)" }));
+    await waitFor(() => {
+      expect(paymentBatchEntryApiMock).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "결제 취소" }));
+    fireEvent.click(screen.getByRole("button", { name: "결제 취소 진행" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("환불 가능 시간을 지나 취소할 수 없습니다.")
+      ).toBeTruthy();
+    });
+  });
+});

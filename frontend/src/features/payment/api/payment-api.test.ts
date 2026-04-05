@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "@/shared/api/http-client";
 import {
+  paymentBatchCancelApi,
   paymentBatchEntryApi,
   paymentBatchFailApi,
   paymentBatchSuccessApi,
+  paymentCancelApi,
   paymentEntryApi,
   paymentFailApi,
   paymentSuccessApi,
@@ -180,6 +182,56 @@ describe("payment api", () => {
       body: {
         paymentRequestIds: ["p-1", "p-2"],
         reason: "사용자 결제 취소",
+      },
+      auth: true,
+    });
+  });
+
+  it("calls payment cancel endpoint with reason payload", async () => {
+    requestMock.mockResolvedValueOnce({
+      paymentRequestId: "p-3",
+      paymentStatus: "CANCELLED",
+      reservationStatus: "CANCELLED",
+      seatStatus: "AVAILABLE",
+      respondedAt: null,
+    });
+
+    await paymentCancelApi("p-3", {
+      reason: "사용자 환불 요청",
+    });
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/payments/p-3/cancel", {
+      method: "POST",
+      body: {
+        reason: "사용자 환불 요청",
+      },
+      auth: true,
+    });
+  });
+
+  it("calls payment batch cancel endpoint", async () => {
+    requestMock.mockResolvedValueOnce({
+      payments: [
+        {
+          paymentRequestId: "p-1",
+          paymentStatus: "CANCELLED",
+          reservationStatus: "CANCELLED",
+          seatStatus: "AVAILABLE",
+          respondedAt: null,
+        },
+      ],
+    });
+
+    await paymentBatchCancelApi({
+      paymentRequestIds: ["p-1", "p-2"],
+      reason: "사용자 환불 요청",
+    });
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/payments/cancel/batch", {
+      method: "POST",
+      body: {
+        paymentRequestIds: ["p-1", "p-2"],
+        reason: "사용자 환불 요청",
       },
       auth: true,
     });
