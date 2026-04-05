@@ -18,6 +18,11 @@ jwt:
   refresh-token-cookie-same-site: Lax
 
 app:
+  reservation:
+    max-tickets-per-user-per-game: 2
+    open-minutes-before-game: 10080
+    close-minutes-before-game: 10
+    cancellation-deadline-minutes-before-game: 30
   traffic:
     enabled: false
     queue-token-secret: change-this-queue-secret

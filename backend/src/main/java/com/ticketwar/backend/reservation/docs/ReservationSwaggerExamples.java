@@ -27,6 +27,45 @@ public final class ReservationSwaggerExamples {
             }
             """;
 
+  public static final String BOOKING_NOT_OPEN =
+      """
+            {
+              "type": "urn:ticketwar:error:reservation-booking-not-open",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "아직 예매 오픈 시간이 아닙니다.",
+              "instance": "/api/v1/reservations/hold",
+              "code": "RESERVATION_BOOKING_NOT_OPEN",
+              "traceId": "be08903f9d8e41f6bd5c02a7d2360d81"
+            }
+            """;
+
+  public static final String BOOKING_CLOSED =
+      """
+            {
+              "type": "urn:ticketwar:error:reservation-booking-closed",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "예매 마감 시간이 지나 요청을 처리할 수 없습니다.",
+              "instance": "/api/v1/reservations/hold",
+              "code": "RESERVATION_BOOKING_CLOSED",
+              "traceId": "f6b273445ddc4e4d9cb63961bb96f1be"
+            }
+            """;
+
+  public static final String PURCHASE_LIMIT_EXCEEDED =
+      """
+            {
+              "type": "urn:ticketwar:error:reservation-purchase-limit-exceeded",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "해당 경기의 최대 예매 가능 수량을 초과했습니다.",
+              "instance": "/api/v1/reservations/hold",
+              "code": "RESERVATION_PURCHASE_LIMIT_EXCEEDED",
+              "traceId": "ea8e9a10f7c74f19a4ff198d48a8d691"
+            }
+            """;
+
   public static final String SEAT_ALREADY_HELD =
       """
             {
@@ -118,6 +157,19 @@ public final class ReservationSwaggerExamples {
             }
             """;
 
+  public static final String RELEASE_HOLD_DEADLINE_PASSED =
+      """
+            {
+              "type": "urn:ticketwar:error:reservation-cancellation-deadline-passed",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "취소 가능 시간을 지나 예약을 해제할 수 없습니다.",
+              "instance": "/api/v1/reservations/1001/hold",
+              "code": "RESERVATION_CANCELLATION_DEADLINE_PASSED",
+              "traceId": "b85b3feca8b94697af7cb810bf3b0c23"
+            }
+            """;
+
   public static final String ADMIN_FORCE_RELEASE_SUCCESS =
       """
             {
@@ -155,6 +207,60 @@ public final class ReservationSwaggerExamples {
               "instance": "/api/v1/admin/reservations/1001/force-release",
               "code": "RESERVATION_NOT_CANCELLABLE",
               "traceId": "d59a20de31c64f5bb4eb17d4cf817676"
+            }
+            """;
+
+  public static final String ADMIN_POLICY_GET_SUCCESS =
+      """
+            {
+              "stadiumName": "잠실 야구장",
+              "maxTicketsPerUserPerGame": 2,
+              "openMinutesBeforeGame": 10080,
+              "closeMinutesBeforeGame": 10,
+              "cancellationDeadlineMinutesBeforeGame": 30,
+              "policySource": "DEFAULT",
+              "updatedBy": null,
+              "updatedAt": null
+            }
+            """;
+
+  public static final String ADMIN_POLICY_UPSERT_SUCCESS =
+      """
+            {
+              "stadiumName": "잠실 야구장",
+              "maxTicketsPerUserPerGame": 3,
+              "openMinutesBeforeGame": 20160,
+              "closeMinutesBeforeGame": 20,
+              "cancellationDeadlineMinutesBeforeGame": 40,
+              "policySource": "STADIUM_OVERRIDE",
+              "updatedBy": 1,
+              "updatedAt": "2026-04-05T20:50:00+09:00"
+            }
+            """;
+
+  public static final String ADMIN_POLICY_INVALID_WINDOW =
+      """
+            {
+              "type": "urn:ticketwar:error:common-invalid-request",
+              "title": "Bad Request",
+              "status": 400,
+              "detail": "예매 오픈 시점은 예매 마감 시점보다 앞서야 합니다.",
+              "instance": "/api/v1/admin/reservation-policies/stadium",
+              "code": "COMMON_INVALID_REQUEST",
+              "traceId": "ecf40af3a20c4c709642c745bc362fbe"
+            }
+            """;
+
+  public static final String ADMIN_POLICY_STADIUM_NOT_FOUND =
+      """
+            {
+              "type": "urn:ticketwar:error:common-not-found",
+              "title": "Not Found",
+              "status": 404,
+              "detail": "등록된 경기장 정보를 찾을 수 없습니다.",
+              "instance": "/api/v1/admin/reservation-policies/stadium",
+              "code": "COMMON_NOT_FOUND",
+              "traceId": "513f43d49b2e4b4b811b13f327d24b6a"
             }
             """;
 }

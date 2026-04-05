@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,12 +38,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class ReservationServiceTest {
 
   @Mock private SeatRepository seatRepository;
   @Mock private ReservationRepository reservationRepository;
+  @Mock private ReservationPolicyService reservationPolicyService;
   @Mock private SeatEventPublisher seatEventPublisher;
 
   private ReservationService reservationService;
@@ -52,10 +55,22 @@ class ReservationServiceTest {
     ReservationProperties reservationProperties = new ReservationProperties();
     reservationProperties.setHoldSeconds(180);
     reservationProperties.setMaxHoldPerUser(2);
+    reservationProperties.setMaxTicketsPerUserPerGame(2);
+    reservationProperties.setOpenMinutesBeforeGame(10080);
+    reservationProperties.setCloseMinutesBeforeGame(10);
+    reservationProperties.setCancellationDeadlineMinutesBeforeGame(30);
 
     reservationService =
         new ReservationService(
-            seatRepository, reservationRepository, reservationProperties, seatEventPublisher);
+            seatRepository,
+            reservationRepository,
+            reservationProperties,
+            reservationPolicyService,
+            seatEventPublisher);
+
+    lenient()
+        .when(reservationPolicyService.resolveForGame(any(Game.class)))
+        .thenReturn(new ReservationPolicySnapshot(2, 10080, 10, 30));
   }
 
   @Test
@@ -69,6 +84,9 @@ class ReservationServiceTest {
     when(reservationRepository.findActiveSeatHolds(anyLong(), anyList(), any()))
         .thenReturn(List.of());
     when(reservationRepository.countActiveHoldsByUserId(anyLong(), anyList(), any()))
+        .thenReturn(0L);
+    when(reservationRepository.countTicketUsageByUserAndGame(
+            anyLong(), anyLong(), anyList(), any(), any()))
         .thenReturn(0L);
     when(reservationRepository.save(any(Reservation.class)))
         .thenAnswer(
@@ -107,6 +125,98 @@ class ReservationServiceTest {
                 reservationService.hold(
                     userId, new HoldSeatRequestDto(game.getId(), seat.getId())));
     assertEquals(ReservationErrorCode.SEAT_ALREADY_HELD, exception.getErrorCode());
+  }
+
+  @Test
+  void hold_shouldThrow_whenBookingNotOpenYet() {
+    Long userId = 10L;
+    Game game = game(1L);
+    ReflectionTestUtils.setField(game, "startsAt", OffsetDateTime.now().plusDays(20));
+    Seat seat = seat(101L, game, SeatStatus.AVAILABLE);
+
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                reservationService.hold(
+                    userId, new HoldSeatRequestDto(game.getId(), seat.getId())));
+
+    assertEquals(ReservationErrorCode.RESERVATION_BOOKING_NOT_OPEN, exception.getErrorCode());
+  }
+
+  @Test
+  void hold_shouldThrow_whenBookingClosed() {
+    Long userId = 10L;
+    Game game = game(1L);
+    ReflectionTestUtils.setField(game, "startsAt", OffsetDateTime.now().plusMinutes(5));
+    Seat seat = seat(101L, game, SeatStatus.AVAILABLE);
+
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                reservationService.hold(
+                    userId, new HoldSeatRequestDto(game.getId(), seat.getId())));
+
+    assertEquals(ReservationErrorCode.RESERVATION_BOOKING_CLOSED, exception.getErrorCode());
+  }
+
+  @Test
+  void hold_shouldThrow_whenPurchaseLimitExceeded() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.AVAILABLE);
+
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
+    when(reservationRepository.findActiveSeatHolds(anyLong(), anyList(), any()))
+        .thenReturn(List.of());
+    when(reservationRepository.countActiveHoldsByUserId(anyLong(), anyList(), any()))
+        .thenReturn(0L);
+    when(reservationRepository.countTicketUsageByUserAndGame(
+            anyLong(), anyLong(), anyList(), any(), any()))
+        .thenReturn(2L);
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                reservationService.hold(
+                    userId, new HoldSeatRequestDto(game.getId(), seat.getId())));
+
+    assertEquals(
+        ReservationErrorCode.RESERVATION_PURCHASE_LIMIT_EXCEEDED, exception.getErrorCode());
+  }
+
+  @Test
+  void hold_shouldApplyStadiumOverridePolicy_whenPurchaseLimitIsStricterThanDefault() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.AVAILABLE);
+
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
+    when(reservationPolicyService.resolveForGame(game))
+        .thenReturn(new ReservationPolicySnapshot(1, 10080, 10, 30));
+    when(reservationRepository.findActiveSeatHolds(anyLong(), anyList(), any()))
+        .thenReturn(List.of());
+    when(reservationRepository.countActiveHoldsByUserId(anyLong(), anyList(), any()))
+        .thenReturn(0L);
+    when(reservationRepository.countTicketUsageByUserAndGame(
+            anyLong(), anyLong(), anyList(), any(), any()))
+        .thenReturn(1L);
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                reservationService.hold(
+                    userId, new HoldSeatRequestDto(game.getId(), seat.getId())));
+
+    assertEquals(
+        ReservationErrorCode.RESERVATION_PURCHASE_LIMIT_EXCEEDED, exception.getErrorCode());
   }
 
   @Test
@@ -161,6 +271,34 @@ class ReservationServiceTest {
     ArgumentCaptor<SeatStatusEvent> eventCaptor = ArgumentCaptor.forClass(SeatStatusEvent.class);
     verify(seatEventPublisher).publish(eventCaptor.capture());
     assertEquals(SeatEventType.SEAT_RELEASED, eventCaptor.getValue().eventType());
+  }
+
+  @Test
+  void releaseHold_shouldThrow_whenCancellationDeadlinePassed() {
+    Long userId = 10L;
+    Long reservationId = 701L;
+    Game game = game(1L);
+    ReflectionTestUtils.setField(game, "startsAt", OffsetDateTime.now().plusMinutes(20));
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            reservationId,
+            userId,
+            game,
+            seat,
+            ReservationStatus.HOLDING,
+            OffsetDateTime.now().plusMinutes(2));
+
+    when(reservationRepository.findByIdForUpdate(reservationId))
+        .thenReturn(Optional.of(reservation));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class, () -> reservationService.releaseHold(userId, reservationId));
+
+    assertEquals(
+        ReservationErrorCode.RESERVATION_CANCELLATION_DEADLINE_PASSED, exception.getErrorCode());
+    verify(seatRepository, never()).findByIdForUpdate(anyLong());
   }
 
   @Test

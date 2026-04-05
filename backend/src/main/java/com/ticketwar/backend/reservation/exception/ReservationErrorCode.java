@@ -8,6 +8,16 @@ public enum ReservationErrorCode implements ErrorCode {
   RESERVATION_NOT_OWNED("RESERVATION_NOT_OWNED", HttpStatus.FORBIDDEN, "본인 예약만 해제할 수 있습니다."),
   RESERVATION_NOT_CANCELLABLE(
       "RESERVATION_NOT_CANCELLABLE", HttpStatus.CONFLICT, "현재 해제할 수 없는 예약 상태입니다."),
+  RESERVATION_BOOKING_NOT_OPEN(
+      "RESERVATION_BOOKING_NOT_OPEN", HttpStatus.CONFLICT, "아직 예매 오픈 시간이 아닙니다."),
+  RESERVATION_BOOKING_CLOSED(
+      "RESERVATION_BOOKING_CLOSED", HttpStatus.CONFLICT, "예매 마감 시간이 지나 요청을 처리할 수 없습니다."),
+  RESERVATION_PURCHASE_LIMIT_EXCEEDED(
+      "RESERVATION_PURCHASE_LIMIT_EXCEEDED", HttpStatus.CONFLICT, "해당 경기의 최대 예매 가능 수량을 초과했습니다."),
+  RESERVATION_CANCELLATION_DEADLINE_PASSED(
+      "RESERVATION_CANCELLATION_DEADLINE_PASSED",
+      HttpStatus.CONFLICT,
+      "취소 가능 시간을 지나 예약을 해제할 수 없습니다."),
   RESERVATION_INVALID_STATE_TRANSITION(
       "RESERVATION_INVALID_STATE_TRANSITION", HttpStatus.CONFLICT, "허용되지 않은 예약 상태 전이입니다."),
 
