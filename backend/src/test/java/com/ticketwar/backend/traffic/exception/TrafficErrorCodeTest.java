@@ -24,7 +24,21 @@ class TrafficErrorCodeTest {
   }
 
   @Test
-  void queueTokenInvalid_shouldBeForbidden() {
-    assertEquals(HttpStatus.FORBIDDEN, TrafficErrorCode.QUEUE_TOKEN_INVALID.getHttpStatus());
+  void queueTokenErrors_shouldBeTooManyRequests() {
+    assertEquals(
+        HttpStatus.TOO_MANY_REQUESTS, TrafficErrorCode.QUEUE_TOKEN_INVALID.getHttpStatus());
+    assertEquals(
+        HttpStatus.TOO_MANY_REQUESTS, TrafficErrorCode.QUEUE_TOKEN_EXPIRED.getHttpStatus());
+    assertEquals(HttpStatus.TOO_MANY_REQUESTS, TrafficErrorCode.QUEUE_TOKEN_REUSED.getHttpStatus());
+  }
+
+  @Test
+  void botAndCaptchaErrors_shouldBeTooManyRequests() {
+    assertEquals(
+        HttpStatus.TOO_MANY_REQUESTS, TrafficErrorCode.BOT_PATTERN_DETECTED.getHttpStatus());
+    assertEquals(HttpStatus.TOO_MANY_REQUESTS, TrafficErrorCode.CAPTCHA_REQUIRED.getHttpStatus());
+    assertEquals(HttpStatus.TOO_MANY_REQUESTS, TrafficErrorCode.CAPTCHA_INVALID.getHttpStatus());
+    assertEquals(
+        HttpStatus.TOO_MANY_REQUESTS, TrafficErrorCode.CAPTCHA_VERIFY_FAILED.getHttpStatus());
   }
 }

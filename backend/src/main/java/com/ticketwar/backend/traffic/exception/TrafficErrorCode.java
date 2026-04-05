@@ -9,10 +9,23 @@ public enum TrafficErrorCode implements ErrorCode {
       "QUEUE_CAPACITY_EXCEEDED",
       HttpStatus.TOO_MANY_REQUESTS,
       "현재 동시 진입 상한에 도달했습니다. 잠시 후 다시 시도해 주세요."),
-  QUEUE_TOKEN_INVALID("QUEUE_TOKEN_INVALID", HttpStatus.FORBIDDEN, "유효하지 않은 대기열 토큰입니다."),
-  QUEUE_TOKEN_EXPIRED("QUEUE_TOKEN_EXPIRED", HttpStatus.CONFLICT, "대기열 토큰이 만료되었습니다."),
-  QUEUE_TOKEN_REUSED("QUEUE_TOKEN_REUSED", HttpStatus.CONFLICT, "이미 사용된 대기열 토큰입니다."),
-  RATE_LIMITED("RATE_LIMITED", HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.");
+  QUEUE_TOKEN_INVALID(
+      "QUEUE_TOKEN_INVALID", HttpStatus.TOO_MANY_REQUESTS, "유효하지 않은 대기열 토큰입니다. 토큰을 다시 발급해 주세요."),
+  QUEUE_TOKEN_EXPIRED(
+      "QUEUE_TOKEN_EXPIRED", HttpStatus.TOO_MANY_REQUESTS, "대기열 토큰이 만료되었습니다. 토큰을 다시 발급해 주세요."),
+  QUEUE_TOKEN_REUSED(
+      "QUEUE_TOKEN_REUSED", HttpStatus.TOO_MANY_REQUESTS, "이미 사용된 대기열 토큰입니다. 토큰을 다시 발급해 주세요."),
+  RATE_LIMITED("RATE_LIMITED", HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."),
+  BOT_PATTERN_DETECTED(
+      "BOT_PATTERN_DETECTED", HttpStatus.TOO_MANY_REQUESTS, "비정상 요청 패턴이 감지되었습니다. 잠시 후 다시 시도해 주세요."),
+  CAPTCHA_REQUIRED(
+      "CAPTCHA_REQUIRED", HttpStatus.TOO_MANY_REQUESTS, "CAPTCHA 검증 토큰이 필요합니다. 검증 후 다시 시도해 주세요."),
+  CAPTCHA_INVALID(
+      "CAPTCHA_INVALID", HttpStatus.TOO_MANY_REQUESTS, "CAPTCHA 검증에 실패했습니다. 다시 시도해 주세요."),
+  CAPTCHA_VERIFY_FAILED(
+      "CAPTCHA_VERIFY_FAILED",
+      HttpStatus.TOO_MANY_REQUESTS,
+      "CAPTCHA 검증 서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.");
 
   private final String code;
   private final HttpStatus httpStatus;

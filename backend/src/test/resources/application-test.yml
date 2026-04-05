@@ -25,6 +25,8 @@ app:
     cancellation-deadline-minutes-before-game: 30
   traffic:
     enabled: false
+    bot-protection-enabled: false
+    captcha-enabled: false
     queue-token-secret: change-this-queue-secret
   payment:
     webhook:

@@ -24,19 +24,27 @@ public class TrafficRateLimitService {
   }
 
   public void verifyRequest(Long userId, String clientIp, String pathKey) {
+    verifyRequest(
+        userId,
+        clientIp,
+        pathKey,
+        properties.getRateLimitPerMinuteByIp(),
+        properties.getRateLimitPerMinuteByUser());
+  }
+
+  public void verifyRequest(
+      Long userId, String clientIp, String pathKey, int ipLimitPerMinute, int userLimitPerMinute) {
     if (clientIp == null || clientIp.isBlank()) {
       clientIp = "unknown";
     }
 
     long minuteBucket = Instant.now().getEpochSecond() / 60;
     verifySingle(
-        RATE_KEY_IP_PREFIX + pathKey + ":" + clientIp + ":" + minuteBucket,
-        properties.getRateLimitPerMinuteByIp());
+        RATE_KEY_IP_PREFIX + pathKey + ":" + clientIp + ":" + minuteBucket, ipLimitPerMinute);
 
     if (userId != null) {
       verifySingle(
-          RATE_KEY_USER_PREFIX + pathKey + ":" + userId + ":" + minuteBucket,
-          properties.getRateLimitPerMinuteByUser());
+          RATE_KEY_USER_PREFIX + pathKey + ":" + userId + ":" + minuteBucket, userLimitPerMinute);
     }
   }
 

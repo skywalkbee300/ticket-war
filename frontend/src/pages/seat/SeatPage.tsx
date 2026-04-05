@@ -11,7 +11,7 @@ import { getSeatsApi, holdSeatApi, releaseHoldApi } from "@/features/seat/api/se
 import { useSeatEvents } from "@/features/seat/model/use-seat-events";
 import type { SeatItem, SeatStatusEvent } from "@/features/seat/model/types";
 import { ApiError, getApiErrorMessage } from "@/shared/api";
-import { Button, Card } from "@/shared/ui";
+import { Button, Card, Input } from "@/shared/ui";
 
 const MAX_PROCESSED_EVENT_IDS = 500;
 const MAX_HOLD_COUNT = 2;
@@ -81,6 +81,14 @@ function getHoldErrorMessage(error: unknown): string {
         return "입장 토큰이 유효하지 않습니다. 다시 시도해 주세요.";
       case "RATE_LIMITED":
         return "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.";
+      case "BOT_PATTERN_DETECTED":
+        return "비정상 요청 패턴이 감지되어 요청이 차단되었습니다. 잠시 후 다시 시도해 주세요.";
+      case "CAPTCHA_REQUIRED":
+        return "CAPTCHA 검증이 필요합니다. CAPTCHA를 완료한 뒤 다시 시도해 주세요.";
+      case "CAPTCHA_INVALID":
+        return "CAPTCHA 검증에 실패했습니다. 다시 시도해 주세요.";
+      case "CAPTCHA_VERIFY_FAILED":
+        return "CAPTCHA 검증 서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.";
       case "RESERVATION_SEAT_ALREADY_HELD":
         return "이미 다른 사용자가 선점한 좌석입니다. 다른 좌석을 선택해 주세요.";
       case "RESERVATION_SEAT_ALREADY_BOOKED":
@@ -128,6 +136,14 @@ function getPaymentErrorMessage(error: unknown): string {
         return "결제 진입 토큰이 유효하지 않습니다. 다시 시도해 주세요.";
       case "RATE_LIMITED":
         return "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.";
+      case "BOT_PATTERN_DETECTED":
+        return "비정상 요청 패턴이 감지되어 요청이 차단되었습니다. 잠시 후 다시 시도해 주세요.";
+      case "CAPTCHA_REQUIRED":
+        return "CAPTCHA 검증이 필요합니다. CAPTCHA를 완료한 뒤 다시 시도해 주세요.";
+      case "CAPTCHA_INVALID":
+        return "CAPTCHA 검증에 실패했습니다. 다시 시도해 주세요.";
+      case "CAPTCHA_VERIFY_FAILED":
+        return "CAPTCHA 검증 서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.";
       case "PAYMENT_REFUND_DEADLINE_PASSED":
         return "환불 가능 시간을 지나 취소할 수 없습니다.";
       case "PAYMENT_NOT_FOUND":
@@ -155,6 +171,7 @@ export function SeatPage() {
   const [holdNotice, setHoldNotice] = useState<string | null>(null);
   const [refundDeadlineMinutes, setRefundDeadlineMinutes] = useState<number | null>(null);
   const [lastEvent, setLastEvent] = useState("없음");
+  const [captchaToken, setCaptchaToken] = useState<string>(import.meta.env.VITE_CAPTCHA_TOKEN ?? "");
 
   const [activeHoldSeatId, setActiveHoldSeatId] = useState<number | null>(null);
   const [holdingSeatId, setHoldingSeatId] = useState<number | null>(null);
@@ -207,6 +224,10 @@ export function SeatPage() {
   }, [activeHoldSeatId, myHeldSeats]);
 
   const hasPaymentEntry = paymentRequests.length > 0;
+  const normalizedCaptchaToken = useMemo(() => {
+    const token = captchaToken.trim();
+    return token.length > 0 ? token : undefined;
+  }, [captchaToken]);
 
   useEffect(() => {
     const nextHeldSeatIds = new Set(myHeldSeats.map((seat) => seat.seatId));
@@ -326,7 +347,10 @@ export function SeatPage() {
       setHoldingSeatId(seat.seatId);
 
       try {
-        const queue = await issueQueueTokenApi({ gameId: parsedGameId });
+        const queue = await issueQueueTokenApi(
+          { gameId: parsedGameId },
+          { captchaToken: normalizedCaptchaToken }
+        );
         const response = await holdSeatApi({
           gameId: parsedGameId,
           seatId: seat.seatId,
@@ -362,6 +386,7 @@ export function SeatPage() {
       hasPaymentEntry,
       holdingSeatId,
       myHeldSeats.length,
+      normalizedCaptchaToken,
       parsedGameId,
       paymentAction,
       releaseHoldBySeat,
@@ -400,7 +425,10 @@ export function SeatPage() {
         throw new Error(`좌석 ${invalidHoldSeat.seatId}번의 Hold 정보가 없어 결제를 진행할 수 없습니다.`);
       }
 
-      const queue = await issueQueueTokenApi({ gameId: parsedGameId });
+      const queue = await issueQueueTokenApi(
+        { gameId: parsedGameId },
+        { captchaToken: normalizedCaptchaToken }
+      );
       const response = await paymentBatchEntryApi({
         gameId: parsedGameId,
         items: myHeldSeats.map((seat) => ({
@@ -434,6 +462,7 @@ export function SeatPage() {
     holdingSeatId,
     loadSeats,
     myHeldSeats,
+    normalizedCaptchaToken,
     parsedGameId,
     paymentAction,
   ]);
@@ -720,6 +749,18 @@ export function SeatPage() {
             ? "취소/환불 정책: 서버 정책을 불러오는 중입니다."
             : `취소/환불 정책: 경기 시작 ${refundDeadlineMinutes}분 전까지 취소/환불 가능합니다.`}
         </p>
+        <div className="mt-2 max-w-lg">
+          <label htmlFor="captcha-token" className="mb-1 block text-xs font-medium text-ink-700">
+            CAPTCHA 토큰 (운영에서 CAPTCHA 활성화 시 필요)
+          </label>
+          <Input
+            id="captcha-token"
+            value={captchaToken}
+            onChange={(event) => setCaptchaToken(event.target.value)}
+            placeholder="캡차 토큰을 입력하세요"
+            autoComplete="off"
+          />
+        </div>
 
         {myHeldSeats.length > 0 ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">

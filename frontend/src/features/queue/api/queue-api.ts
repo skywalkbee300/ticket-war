@@ -1,10 +1,20 @@
 import { request } from "@/shared/api/http-client";
 import type { QueueTokenRequest, QueueTokenResponse } from "@/features/queue/model/types";
 
-export function issueQueueTokenApi(payload: QueueTokenRequest): Promise<QueueTokenResponse> {
+interface QueueTokenIssueOptions {
+  captchaToken?: string;
+}
+
+export function issueQueueTokenApi(
+  payload: QueueTokenRequest,
+  options: QueueTokenIssueOptions = {}
+): Promise<QueueTokenResponse> {
+  const headers = options.captchaToken ? { "X-Captcha-Token": options.captchaToken } : undefined;
+
   return request<QueueTokenResponse>("/api/v1/queue/token", {
     method: "POST",
     body: payload,
+    ...(headers ? { headers } : {}),
     auth: true,
   });
 }

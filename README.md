@@ -5,6 +5,7 @@
 ## 문서
 
 - [도메인/API 초안](docs/domain-contract-v1.md)
+- [트래픽 방어 정책 v1](docs/traffic-defense-v1.md)
 - [Docker 실행 가이드](docs/docker-usage.md)
 - [프론트 런타임 최소 계약](docs/frontend-runtime-minimum.md)
 - [커버리지 상향 로드맵](docs/coverage-roadmap.md)
