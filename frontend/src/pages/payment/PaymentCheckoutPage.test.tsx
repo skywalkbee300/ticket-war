@@ -16,7 +16,10 @@ vi.mock("@/features/payment/model/checkout-result-storage", () => ({
 
 function renderPage(path: string) {
   render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter
+      initialEntries={[path]}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <Routes>
         <Route path="/payments/checkout" element={<PaymentCheckoutPage />} />
         <Route path="/games/:gameId/seats" element={<div>좌석 화면</div>} />
