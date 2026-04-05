@@ -52,6 +52,8 @@ coverage/
 backend/**/build/reports/
 backend/**/build/test-results/
 frontend/coverage/
+loadtest/results/*
+!loadtest/results/.gitkeep
 
 # Docker local override
 docker-compose.override.yml
