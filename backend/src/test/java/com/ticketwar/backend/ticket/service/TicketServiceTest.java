@@ -1,0 +1,260 @@
+package com.ticketwar.backend.ticket.service;
+
+import static com.ticketwar.backend.support.DomainFixtures.game;
+import static com.ticketwar.backend.support.DomainFixtures.payment;
+import static com.ticketwar.backend.support.DomainFixtures.reservation;
+import static com.ticketwar.backend.support.DomainFixtures.seat;
+import static com.ticketwar.backend.support.DomainFixtures.ticket;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.ticketwar.backend.game.entity.Game;
+import com.ticketwar.backend.game.entity.Seat;
+import com.ticketwar.backend.game.entity.SeatStatus;
+import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.payment.entity.PaymentStatus;
+import com.ticketwar.backend.reservation.entity.Reservation;
+import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import com.ticketwar.backend.ticket.dto.TicketListResponseDto;
+import com.ticketwar.backend.ticket.dto.TicketVerifyResponseDto;
+import com.ticketwar.backend.ticket.entity.Ticket;
+import com.ticketwar.backend.ticket.entity.TicketStatus;
+import com.ticketwar.backend.ticket.exception.TicketErrorCode;
+import com.ticketwar.backend.ticket.repository.TicketRepository;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class TicketServiceTest {
+
+  @Mock private TicketRepository ticketRepository;
+  @Mock private TicketQrCodec ticketQrCodec;
+
+  private TicketService ticketService;
+
+  @BeforeEach
+  void setUp() {
+    ticketService = new TicketService(ticketRepository, ticketQrCodec);
+  }
+
+  @Test
+  void issueForPaymentSuccess_shouldCreateTicket_whenNotExists() {
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            501L,
+            10L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(701L, reservation, "pay_ticket_1", "idem-ticket-1", 120000, PaymentStatus.SUCCESS);
+
+    when(ticketRepository.findByPaymentId(701L)).thenReturn(Optional.empty());
+    when(ticketRepository.save(any(Ticket.class)))
+        .thenAnswer(
+            invocation -> {
+              Ticket saved = invocation.getArgument(0);
+              org.springframework.test.util.ReflectionTestUtils.setField(saved, "id", 900L);
+              return saved;
+            });
+
+    Ticket issued = ticketService.issueForPaymentSuccess(payment);
+
+    assertNotNull(issued.getId());
+    assertNotNull(issued.getTicketNumber());
+    assertEquals(TicketStatus.ISSUED, issued.getStatus());
+    verify(ticketRepository).save(any(Ticket.class));
+  }
+
+  @Test
+  void issueForPaymentSuccess_shouldReturnExistingTicket_whenAlreadyIssued() {
+    Game game = game(1L);
+    Seat seat = seat(102L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            502L,
+            10L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(702L, reservation, "pay_ticket_2", "idem-ticket-2", 120000, PaymentStatus.SUCCESS);
+    Ticket existing =
+        ticket(901L, reservation, payment, "tk_existing", "nonce-existing", TicketStatus.ISSUED);
+
+    when(ticketRepository.findByPaymentId(702L)).thenReturn(Optional.of(existing));
+
+    Ticket result = ticketService.issueForPaymentSuccess(payment);
+
+    assertEquals(901L, result.getId());
+    assertEquals("tk_existing", result.getTicketNumber());
+  }
+
+  @Test
+  void verifyAndCheckIn_shouldMarkCheckedIn_whenTokenValid() {
+    Game game = game(1L);
+    Seat seat = seat(103L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            503L,
+            20L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(703L, reservation, "pay_ticket_3", "idem-ticket-3", 120000, PaymentStatus.SUCCESS);
+    Ticket issued =
+        ticket(902L, reservation, payment, "tk_issue_1", "nonce-issue-1", TicketStatus.ISSUED);
+
+    when(ticketQrCodec.decodeAndValidate("qr-token"))
+        .thenReturn(new TicketQrCodec.TicketQrPayload(1, "tk_issue_1", "nonce-issue-1"));
+    when(ticketRepository.findByTicketNumberForUpdate("tk_issue_1"))
+        .thenReturn(Optional.of(issued));
+
+    TicketVerifyResponseDto response = ticketService.verifyAndCheckIn(99L, "qr-token", "GATE-A");
+
+    assertEquals(true, response.verified());
+    assertEquals("CHECKED_IN", response.status());
+    assertEquals("GATE-A", response.gate());
+    assertNotNull(response.checkedInAt());
+  }
+
+  @Test
+  void verifyAndCheckIn_shouldThrowWhenAlreadyCheckedIn() {
+    Game game = game(1L);
+    Seat seat = seat(104L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            504L,
+            20L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(704L, reservation, "pay_ticket_4", "idem-ticket-4", 120000, PaymentStatus.SUCCESS);
+    Ticket checkedIn =
+        ticket(
+            903L, reservation, payment, "tk_checked_in", "nonce-checked", TicketStatus.CHECKED_IN);
+
+    when(ticketQrCodec.decodeAndValidate("qr-token"))
+        .thenReturn(new TicketQrCodec.TicketQrPayload(1, "tk_checked_in", "nonce-checked"));
+    when(ticketRepository.findByTicketNumberForUpdate("tk_checked_in"))
+        .thenReturn(Optional.of(checkedIn));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () -> ticketService.verifyAndCheckIn(99L, "qr-token", "GATE-A"));
+
+    assertEquals(TicketErrorCode.TICKET_ALREADY_CHECKED_IN, exception.getErrorCode());
+  }
+
+  @Test
+  void cancelIssuedTicketByPayment_shouldMarkCancelled_whenTicketExists() {
+    Game game = game(1L);
+    Seat seat = seat(105L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            505L,
+            21L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(705L, reservation, "pay_ticket_5", "idem-ticket-5", 120000, PaymentStatus.SUCCESS);
+    Ticket issued =
+        ticket(904L, reservation, payment, "tk_cancel_1", "nonce-cancel-1", TicketStatus.ISSUED);
+
+    when(ticketRepository.findByPaymentId(705L)).thenReturn(Optional.of(issued));
+
+    ticketService.cancelIssuedTicketByPayment(payment, "user cancel", "USER", 21L);
+
+    assertEquals(TicketStatus.CANCELLED, issued.getStatus());
+    assertNotNull(issued.getCancelledAt());
+  }
+
+  @Test
+  void getMyTickets_shouldReturnSignedTokenOnlyForIssuedStatus() {
+    Game game = game(1L);
+    Seat issuedSeat = seat(106L, game, SeatStatus.BOOKED);
+    Reservation issuedReservation =
+        reservation(
+            506L,
+            30L,
+            game,
+            issuedSeat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment issuedPayment =
+        payment(
+            706L,
+            issuedReservation,
+            "pay_ticket_6",
+            "idem-ticket-6",
+            120000,
+            PaymentStatus.SUCCESS);
+    Ticket issued =
+        ticket(
+            905L,
+            issuedReservation,
+            issuedPayment,
+            "tk_list_1",
+            "nonce-list-1",
+            TicketStatus.ISSUED);
+
+    Seat checkedSeat = seat(107L, game, SeatStatus.BOOKED);
+    Reservation checkedReservation =
+        reservation(
+            507L,
+            30L,
+            game,
+            checkedSeat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment checkedPayment =
+        payment(
+            707L,
+            checkedReservation,
+            "pay_ticket_7",
+            "idem-ticket-7",
+            120000,
+            PaymentStatus.SUCCESS);
+    Ticket checked =
+        ticket(
+            906L,
+            checkedReservation,
+            checkedPayment,
+            "tk_list_2",
+            "nonce-list-2",
+            TicketStatus.CHECKED_IN);
+
+    when(ticketRepository.findByUserId(30L)).thenReturn(List.of(issued, checked));
+    when(ticketQrCodec.encode(any(TicketQrCodec.TicketQrPayload.class)))
+        .thenReturn("signed-qr-token");
+
+    TicketListResponseDto response = ticketService.getMyTickets(30L);
+
+    assertEquals(2, response.tickets().size());
+    assertEquals("signed-qr-token", response.tickets().get(0).qrToken());
+    assertNull(response.tickets().get(1).qrToken());
+  }
+}

@@ -9,6 +9,8 @@ import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import com.ticketwar.backend.ticket.entity.Ticket;
+import com.ticketwar.backend.ticket.entity.TicketStatus;
 import com.ticketwar.backend.user.entity.User;
 import java.lang.reflect.Constructor;
 import java.time.OffsetDateTime;
@@ -71,6 +73,19 @@ public final class DomainFixtures {
     User user = new User(email, password, role);
     ReflectionTestUtils.setField(user, "id", id);
     return user;
+  }
+
+  public static Ticket ticket(
+      Long id,
+      Reservation reservation,
+      Payment payment,
+      String ticketNumber,
+      String qrNonce,
+      TicketStatus status) {
+    Ticket ticket = new Ticket(reservation, payment, ticketNumber, qrNonce);
+    ReflectionTestUtils.setField(ticket, "id", id);
+    ReflectionTestUtils.setField(ticket, "status", status);
+    return ticket;
   }
 
   private static <T> T instantiate(Class<T> type) {

@@ -38,6 +38,7 @@ import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
 import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
 import com.ticketwar.backend.reservation.service.ReservationService;
+import com.ticketwar.backend.ticket.service.TicketService;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -56,6 +57,7 @@ class PaymentServiceTest {
   @Mock private ReservationService reservationService;
   @Mock private ReservationPolicyService reservationPolicyService;
   @Mock private SeatEventPublisher seatEventPublisher;
+  @Mock private TicketService ticketService;
 
   private PaymentService paymentService;
 
@@ -63,7 +65,11 @@ class PaymentServiceTest {
   void setUp() {
     paymentService =
         new PaymentService(
-            paymentRepository, reservationService, reservationPolicyService, seatEventPublisher);
+            paymentRepository,
+            reservationService,
+            reservationPolicyService,
+            seatEventPublisher,
+            ticketService);
   }
 
   @Test
@@ -155,6 +161,7 @@ class PaymentServiceTest {
     assertEquals(PaymentStatus.SUCCESS, payment.getStatus());
     assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
     assertEquals(SeatStatus.BOOKED, seat.getStatus());
+    verify(ticketService).issueForPaymentSuccess(payment);
     ArgumentCaptor<SeatStatusEvent> eventCaptor = ArgumentCaptor.forClass(SeatStatusEvent.class);
     verify(seatEventPublisher).publish(eventCaptor.capture());
     assertEquals(SeatEventType.RESERVATION_CONFIRMED, eventCaptor.getValue().eventType());
@@ -358,6 +365,7 @@ class PaymentServiceTest {
     assertEquals("AVAILABLE", response.seatStatus());
     assertEquals("웹훅 장애 수동 보상", payment.getFailReason());
     verify(reservationPolicyService, never()).resolveForGame(game);
+    verify(ticketService).cancelIssuedTicketByPayment(payment, "웹훅 장애 수동 보상", "ADMIN", adminId);
   }
 
   @Test
@@ -530,6 +538,7 @@ class PaymentServiceTest {
     assertEquals(PaymentStatus.SUCCESS, payment.getStatus());
     assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
     assertEquals(SeatStatus.BOOKED, seat.getStatus());
+    verify(ticketService).issueForPaymentSuccess(payment);
   }
 
   @Test
