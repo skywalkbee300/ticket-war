@@ -8,7 +8,6 @@ import { ApiError, getApiErrorMessage } from "@/shared/api";
 import { Button, Card } from "@/shared/ui";
 
 const MAX_PROCESSED_EVENT_IDS = 500;
-const MAX_HOLD_COUNT = 2;
 
 type PaymentAction = "ENTRY" | "SUCCESS" | "FAIL" | null;
 
@@ -86,18 +85,48 @@ export function SeatPage() {
   const [holdNotice, setHoldNotice] = useState<string | null>(null);
   const [lastEvent, setLastEvent] = useState("없음");
 
-  const [activeHoldSeatId, setActiveHoldSeatId] = useState<number | null>(null);
+  const [myHeldSeatId, setMyHeldSeatId] = useState<number | null>(null);
+  const [myHoldReservationId, setMyHoldReservationId] = useState<number | null>(null);
+  const [holdExpiresAt, setHoldExpiresAt] = useState<string | null>(null);
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [holdingSeatId, setHoldingSeatId] = useState<number | null>(null);
-  const [cancellingHoldSeatId, setCancellingHoldSeatId] = useState<number | null>(null);
-  const [, setClockTick] = useState(0);
+  const [cancellingHold, setCancellingHold] = useState(false);
 
   const [paymentRequestId, setPaymentRequestId] = useState<string | null>(null);
   const [paymentAction, setPaymentAction] = useState<PaymentAction>(null);
 
-  const myHeldSeatIdsRef = useRef<Set<number>>(new Set());
+  const myHeldSeatIdRef = useRef<number | null>(null);
   const processedEventIdsRef = useRef<Set<string>>(new Set());
   const processedEventQueueRef = useRef<string[]>([]);
   const seatLastEventMsRef = useRef<Map<number, number>>(new Map());
+
+  const clearMyHold = useCallback(() => {
+    setMyHeldSeatId(null);
+    setMyHoldReservationId(null);
+    setHoldExpiresAt(null);
+    setRemainingSeconds(0);
+    setPaymentRequestId(null);
+    setPaymentAction(null);
+  }, []);
+
+  const syncMyHoldFromSeats = useCallback(
+    (nextSeats: SeatItem[]) => {
+      const myHold = nextSeats.find((seat) => seat.heldByMe && seat.status === "HELD");
+      if (!myHold) {
+        clearMyHold();
+        return;
+      }
+      setMyHeldSeatId(myHold.seatId);
+      setMyHoldReservationId(myHold.holdReservationId);
+      setHoldExpiresAt(myHold.holdExpiresAt);
+      setRemainingSeconds(toRemainingSeconds(myHold.holdExpiresAt));
+    },
+    [clearMyHold]
+  );
+
+  useEffect(() => {
+    myHeldSeatIdRef.current = myHeldSeatId;
+  }, [myHeldSeatId]);
 
   const loadSeats = useCallback(async () => {
     if (!Number.isFinite(parsedGameId) || parsedGameId <= 0) {
@@ -107,121 +136,35 @@ export function SeatPage() {
     try {
       const response = await getSeatsApi(parsedGameId);
       setSeats(response.seats);
+      syncMyHoldFromSeats(response.seats);
       setError(null);
     } catch (err) {
       setError(getApiErrorMessage(err, "좌석 목록 조회 중 오류가 발생했습니다."));
     }
-  }, [parsedGameId]);
+  }, [parsedGameId, syncMyHoldFromSeats]);
 
-  const myHeldSeats = useMemo(
-    () =>
-      seats
-        .filter((seat) => seat.heldByMe && seat.status === "HELD")
-        .sort((a, b) => a.seatNumber - b.seatNumber),
-    [seats]
-  );
-
-  const activeHoldSeat = useMemo(() => {
-    if (myHeldSeats.length === 0) {
+  const myHeldSeat = useMemo(() => {
+    if (myHeldSeatId === null) {
       return null;
     }
-    if (activeHoldSeatId === null) {
-      return myHeldSeats[0];
-    }
-    return myHeldSeats.find((seat) => seat.seatId === activeHoldSeatId) ?? myHeldSeats[0];
-  }, [activeHoldSeatId, myHeldSeats]);
-
-  useEffect(() => {
-    const nextHeldSeatIds = new Set(myHeldSeats.map((seat) => seat.seatId));
-    myHeldSeatIdsRef.current = nextHeldSeatIds;
-
-    if (myHeldSeats.length === 0) {
-      setActiveHoldSeatId(null);
-      setPaymentRequestId(null);
-      return;
-    }
-
-    if (activeHoldSeatId === null || !nextHeldSeatIds.has(activeHoldSeatId)) {
-      setActiveHoldSeatId(myHeldSeats[0].seatId);
-    }
-  }, [activeHoldSeatId, myHeldSeats]);
-
-  useEffect(() => {
-    if (myHeldSeats.length === 0) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setClockTick((prev) => prev + 1);
-    }, 1000);
-
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, [myHeldSeats.length]);
-
-  const releaseHoldBySeat = useCallback(
-    async (targetSeat: SeatItem) => {
-      if (targetSeat.holdReservationId === null) {
-        setHoldError("해제할 예약 정보를 찾지 못했습니다. 좌석을 새로고침해 주세요.");
-        return;
-      }
-      if (cancellingHoldSeatId !== null || holdingSeatId !== null || paymentAction !== null) {
-        return;
-      }
-
-      setHoldError(null);
-      setHoldNotice(null);
-      setCancellingHoldSeatId(targetSeat.seatId);
-
-      try {
-        await releaseHoldApi(targetSeat.holdReservationId);
-
-        if (activeHoldSeatId === targetSeat.seatId) {
-          setPaymentRequestId(null);
-        }
-        setSeats((prev) =>
-          prev.map((seat) =>
-            seat.seatId === targetSeat.seatId
-              ? {
-                  ...seat,
-                  status: "AVAILABLE",
-                  heldByMe: false,
-                  holdReservationId: null,
-                  holdExpiresAt: null,
-                }
-              : seat
-          )
-        );
-        setHoldNotice(`좌석 ${targetSeat.seatId}번 Hold를 해제했습니다.`);
-        void loadSeats();
-      } catch (err) {
-        setHoldError(getReleaseErrorMessage(err));
-      } finally {
-        setCancellingHoldSeatId(null);
-      }
-    },
-    [activeHoldSeatId, cancellingHoldSeatId, holdingSeatId, loadSeats, paymentAction]
-  );
+    return seats.find((seat) => seat.seatId === myHeldSeatId) ?? null;
+  }, [myHeldSeatId, seats]);
 
   const handleSeatHold = useCallback(
     async (seat: SeatItem) => {
       if (!Number.isFinite(parsedGameId) || parsedGameId <= 0) {
         return;
       }
-      if (holdingSeatId !== null || cancellingHoldSeatId !== null || paymentAction !== null) {
+      if (holdingSeatId !== null || cancellingHold || paymentAction !== null) {
         return;
       }
-
-      if (seat.heldByMe && seat.status === "HELD") {
-        await releaseHoldBySeat(seat);
+      if (seat.seatId === myHeldSeatId) {
         return;
       }
-
-      if (myHeldSeats.length >= MAX_HOLD_COUNT) {
-        setHoldError(`최대 ${MAX_HOLD_COUNT}개 좌석까지만 Hold 가능합니다.`);
+      if (myHoldReservationId !== null) {
+        setHoldError("이미 Hold 중인 좌석이 있습니다. 기존 Hold를 해제한 후 시도해 주세요.");
         return;
       }
-
       if (seat.status !== "AVAILABLE") {
         setHoldError("선택할 수 없는 좌석입니다.");
         return;
@@ -237,11 +180,12 @@ export function SeatPage() {
           seatId: seat.seatId,
         });
 
-        setActiveHoldSeatId(response.seatId);
+        setMyHeldSeatId(response.seatId);
+        setMyHoldReservationId(response.reservationId);
+        setHoldExpiresAt(response.holdExpiresAt);
+        setRemainingSeconds(toRemainingSeconds(response.holdExpiresAt));
         setPaymentRequestId(null);
-        setHoldNotice(
-          `좌석 ${response.seatId}번 Hold 완료 (${Math.min(myHeldSeats.length + 1, MAX_HOLD_COUNT)}/${MAX_HOLD_COUNT})`
-        );
+        setHoldNotice(`좌석 ${response.seatId}번 Hold 완료`);
 
         setSeats((prev) =>
           prev.map((item) =>
@@ -253,7 +197,7 @@ export function SeatPage() {
                   holdReservationId: response.reservationId,
                   holdExpiresAt: response.holdExpiresAt,
                 }
-              : item
+              : { ...item, heldByMe: false }
           )
         );
       } catch (err) {
@@ -262,28 +206,55 @@ export function SeatPage() {
         setHoldingSeatId(null);
       }
     },
-    [
-      cancellingHoldSeatId,
-      holdingSeatId,
-      myHeldSeats.length,
-      parsedGameId,
-      paymentAction,
-      releaseHoldBySeat,
-    ]
+    [cancellingHold, holdingSeatId, myHeldSeatId, myHoldReservationId, parsedGameId, paymentAction]
   );
 
   const handleReleaseHold = useCallback(async () => {
-    if (!activeHoldSeat) {
+    if (myHoldReservationId === null || myHeldSeatId === null) {
       return;
     }
-    await releaseHoldBySeat(activeHoldSeat);
-  }, [activeHoldSeat, releaseHoldBySeat]);
+    if (cancellingHold || holdingSeatId !== null || paymentAction !== null) {
+      return;
+    }
+
+    setHoldError(null);
+    setHoldNotice(null);
+    setCancellingHold(true);
+
+    try {
+      const targetSeatId = myHeldSeatId;
+      await releaseHoldApi(myHoldReservationId);
+
+      clearMyHold();
+      setHoldNotice(`좌석 ${targetSeatId}번 Hold를 해제했습니다.`);
+
+      setSeats((prev) =>
+        prev.map((seat) =>
+          seat.seatId === targetSeatId
+            ? {
+                ...seat,
+                status: "AVAILABLE",
+                heldByMe: false,
+                holdReservationId: null,
+                holdExpiresAt: null,
+              }
+            : seat
+        )
+      );
+      void loadSeats();
+    } catch (err) {
+      setHoldError(getReleaseErrorMessage(err));
+    } finally {
+      setCancellingHold(false);
+    }
+  }, [cancellingHold, clearMyHold, holdingSeatId, loadSeats, myHeldSeatId, myHoldReservationId, paymentAction]);
 
   const handlePaymentEntry = useCallback(async () => {
     if (
-      activeHoldSeat === null ||
-      activeHoldSeat.holdReservationId === null ||
-      cancellingHoldSeatId !== null ||
+      myHeldSeatId === null ||
+      myHoldReservationId === null ||
+      myHeldSeat === null ||
+      cancellingHold ||
       holdingSeatId !== null ||
       paymentAction !== null
     ) {
@@ -295,24 +266,32 @@ export function SeatPage() {
     setPaymentAction("ENTRY");
 
     try {
-      const idempotencyKey = `checkout-${parsedGameId}-${activeHoldSeat.holdReservationId}-${activeHoldSeat.seatId}`;
+      const idempotencyKey = `checkout-${parsedGameId}-${myHoldReservationId}-${myHeldSeatId}`;
       const response = await paymentEntryApi({
         gameId: parsedGameId,
-        seatId: activeHoldSeat.seatId,
-        amount: activeHoldSeat.price,
+        seatId: myHeldSeatId,
+        amount: myHeldSeat.price,
         idempotencyKey,
       });
 
       setPaymentRequestId(response.paymentRequestId);
-      setHoldNotice(
-        `좌석 ${activeHoldSeat.seatId}번 결제 진입 완료 (요청 ID: ${response.paymentRequestId.slice(0, 12)}...)`
-      );
+      setHoldExpiresAt(response.holdExpiresAt);
+      setRemainingSeconds(toRemainingSeconds(response.holdExpiresAt));
+      setHoldNotice(`결제 진입 완료 (요청 ID: ${response.paymentRequestId.slice(0, 12)}...)`);
     } catch (err) {
       setHoldError(getApiErrorMessage(err, "결제 진입 중 오류가 발생했습니다."));
     } finally {
       setPaymentAction(null);
     }
-  }, [activeHoldSeat, cancellingHoldSeatId, holdingSeatId, parsedGameId, paymentAction]);
+  }, [
+    cancellingHold,
+    holdingSeatId,
+    myHeldSeat,
+    myHeldSeatId,
+    myHoldReservationId,
+    parsedGameId,
+    paymentAction,
+  ]);
 
   const handlePaymentSuccess = useCallback(async () => {
     if (!paymentRequestId || paymentAction !== null) {
@@ -362,16 +341,38 @@ export function SeatPage() {
     processedEventIdsRef.current.clear();
     processedEventQueueRef.current = [];
     seatLastEventMsRef.current.clear();
-    myHeldSeatIdsRef.current = new Set();
     setLastEvent("없음");
     setHoldError(null);
     setHoldNotice(null);
+    clearMyHold();
     setHoldingSeatId(null);
-    setCancellingHoldSeatId(null);
-    setActiveHoldSeatId(null);
-    setPaymentRequestId(null);
+    setCancellingHold(false);
     setPaymentAction(null);
-  }, [parsedGameId]);
+  }, [clearMyHold, parsedGameId]);
+
+  useEffect(() => {
+    if (!holdExpiresAt) {
+      setRemainingSeconds(0);
+      return;
+    }
+
+    setRemainingSeconds(toRemainingSeconds(holdExpiresAt));
+
+    const timer = window.setInterval(() => {
+      const next = toRemainingSeconds(holdExpiresAt);
+      setRemainingSeconds(next);
+      if (next <= 0) {
+        if (myHeldSeatIdRef.current !== null) {
+          setHoldNotice("Hold가 만료되었습니다.");
+        }
+        clearMyHold();
+      }
+    }, 1000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [clearMyHold, holdExpiresAt]);
 
   const handleSeatEvent = useCallback(
     (event: SeatStatusEvent) => {
@@ -401,7 +402,8 @@ export function SeatPage() {
       }
       seatLastEventMsRef.current.set(event.seatId, eventMs);
 
-      const isMySeatEvent = myHeldSeatIdsRef.current.has(event.seatId);
+      const currentMySeatId = myHeldSeatIdRef.current;
+      const isMySeatEvent = currentMySeatId !== null && currentMySeatId === event.seatId;
 
       setSeats((prev) =>
         prev.map((seat) => {
@@ -412,7 +414,7 @@ export function SeatPage() {
           return {
             ...seat,
             status: event.seatStatus,
-            heldByMe: stillMyHold ? true : event.seatStatus === "HELD" ? seat.heldByMe : false,
+            heldByMe: stillMyHold,
             holdExpiresAt: stillMyHold ? (event.holdExpiresAt ?? seat.holdExpiresAt) : null,
             holdReservationId: stillMyHold ? seat.holdReservationId : null,
           };
@@ -421,7 +423,7 @@ export function SeatPage() {
 
       if (isMySeatEvent) {
         if (event.eventType === "SEAT_HELD") {
-          setActiveHoldSeatId(event.seatId);
+          setHoldExpiresAt(event.holdExpiresAt);
         }
 
         if (
@@ -440,15 +442,13 @@ export function SeatPage() {
           } else if (event.eventType === "PAYMENT_FAILED") {
             setHoldNotice("결제 실패로 Hold가 해제되었습니다.");
           }
-          if (activeHoldSeatId === event.seatId) {
-            setPaymentRequestId(null);
-          }
+          clearMyHold();
         }
       }
 
       setLastEvent(`${event.eventType} (${event.eventId.slice(0, 8)})`);
     },
-    [activeHoldSeatId]
+    [clearMyHold]
   );
 
   const { connected } = useSeatEvents({
@@ -480,46 +480,28 @@ export function SeatPage() {
         <p className="mt-2 text-sm text-ink-700">연결 상태: {connected ? "실시간 연결됨" : "연결 대기 중"}</p>
         <p className="mt-1 text-xs text-ink-600">최근 이벤트: {lastEvent}</p>
 
-        {myHeldSeats.length > 0 ? (
+        {myHeldSeatId ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <p className="text-sm font-medium text-blue-900">
-              내 Hold 좌석 ({myHeldSeats.length}/{MAX_HOLD_COUNT}):{" "}
-              {myHeldSeats
-                .map((seat) => `${seat.seatId}번 (${toRemainingSeconds(seat.holdExpiresAt)}초)`)
-                .join(", ")}
+              내 Hold 좌석: {myHeldSeatId}번 · 만료까지 {remainingSeconds}초
             </p>
-            <p className="text-xs text-ink-700">내 Hold 좌석을 다시 클릭하면 해당 Hold를 해제합니다.</p>
 
             <Button
               type="button"
               variant="ghost"
               onClick={() => void handleReleaseHold()}
-              disabled={
-                activeHoldSeat === null ||
-                cancellingHoldSeatId !== null ||
-                holdingSeatId !== null ||
-                paymentAction !== null
-              }
+              disabled={cancellingHold || holdingSeatId !== null || paymentAction !== null}
             >
-              {cancellingHoldSeatId !== null ? "해제 중..." : "선택 Hold 취소"}
+              {cancellingHold ? "해제 중..." : "내 Hold 취소"}
             </Button>
 
             {!paymentRequestId ? (
               <Button
                 type="button"
                 onClick={() => void handlePaymentEntry()}
-                disabled={
-                  paymentAction !== null ||
-                  cancellingHoldSeatId !== null ||
-                  holdingSeatId !== null ||
-                  activeHoldSeat === null
-                }
+                disabled={paymentAction !== null || cancellingHold || holdingSeatId !== null}
               >
-                {paymentAction === "ENTRY"
-                  ? "결제 진입 중..."
-                  : activeHoldSeat
-                  ? `결제 진입 (${activeHoldSeat.seatId}번)`
-                  : "결제 진입"}
+                {paymentAction === "ENTRY" ? "결제 진입 중..." : "결제 진입"}
               </Button>
             ) : (
               <>
@@ -571,43 +553,30 @@ export function SeatPage() {
           <Card key={group.key} title={group.key}>
             <div className="flex flex-wrap gap-2">
               {group.seats.map((seat) => {
-                const isMine = seat.heldByMe;
-                const isActiveSeat = activeHoldSeat?.seatId === seat.seatId;
-                const holdLimitReached = myHeldSeats.length >= MAX_HOLD_COUNT;
-
-                const canToggleMyHold =
-                  isMine &&
-                  seat.status === "HELD" &&
-                  seat.holdReservationId !== null &&
-                  holdingSeatId === null &&
-                  cancellingHoldSeatId === null &&
-                  paymentAction === null;
-
-                const canHoldNewSeat =
+                const isMine = seat.heldByMe || seat.seatId === myHeldSeatId;
+                const hasMyHold = myHoldReservationId !== null;
+                const canSelect =
                   !isMine &&
+                  !hasMyHold &&
                   seat.status === "AVAILABLE" &&
-                  !holdLimitReached &&
                   holdingSeatId === null &&
-                  cancellingHoldSeatId === null &&
+                  !cancellingHold &&
                   paymentAction === null;
-
-                const canSelect = canToggleMyHold || canHoldNewSeat;
                 const isDisabled = !canSelect;
 
-                const disabledReason =
-                  holdingSeatId !== null
-                    ? "다른 Hold 요청 처리 중"
-                    : cancellingHoldSeatId !== null
-                    ? "Hold 해제 처리 중"
-                    : paymentAction !== null
-                    ? "결제 처리 중"
-                    : !isMine && seat.status === "AVAILABLE" && holdLimitReached
-                    ? `최대 ${MAX_HOLD_COUNT}개 Hold까지 가능`
-                    : isMine && seat.holdReservationId === null
-                    ? "해제 정보 없음"
-                    : seat.status !== "AVAILABLE" && !isMine
-                    ? "선택 불가 상태"
-                    : "";
+                const disabledReason = isMine
+                  ? "내 Hold 좌석"
+                  : holdingSeatId !== null
+                  ? "다른 Hold 요청 처리 중"
+                  : cancellingHold
+                  ? "Hold 해제 처리 중"
+                  : paymentAction !== null
+                  ? "결제 처리 중"
+                  : hasMyHold
+                  ? "이미 Hold 중인 좌석이 있음"
+                  : seat.status !== "AVAILABLE"
+                  ? "선택 불가 상태"
+                  : "";
 
                 return (
                   <button
@@ -616,9 +585,7 @@ export function SeatPage() {
                     className={`rounded-lg px-2 py-1 text-xs font-semibold transition-opacity ${seatColor(
                       seat.status,
                       isMine
-                    )} ${isActiveSeat ? "ring-2 ring-blue-600 ring-offset-2 ring-offset-white" : ""} ${
-                      isDisabled ? "cursor-not-allowed opacity-70" : "hover:opacity-90"
-                    }`}
+                    )} ${isDisabled ? "cursor-not-allowed opacity-70" : "hover:opacity-90"}`}
                     title={`grade=${seat.grade}, price=${seat.price}${
                       disabledReason ? `, reason=${disabledReason}` : ""
                     }`}
