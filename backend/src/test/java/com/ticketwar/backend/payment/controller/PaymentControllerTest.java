@@ -165,7 +165,13 @@ class PaymentControllerTest {
         new PaymentCheckoutPrepareRequestDto(1L, List.of("pay_1", "pay_2"));
     PaymentCheckoutPrepareResponseDto prepareResponse =
         new PaymentCheckoutPrepareResponseDto(
-            "checkout-token", OffsetDateTime.parse("2026-04-05T22:30:00+09:00"));
+            "checkout-token",
+            OffsetDateTime.parse("2026-04-05T22:30:00+09:00"),
+            "TICKET_WAR_SANDBOX",
+            "http://localhost:5173/payments/checkout/sandbox?token=checkout-token&gameId=1",
+            "http://localhost:5173/payments/checkout?token=checkout-token&gameId=1",
+            2,
+            240000);
     when(paymentCheckoutService.prepare(userId, prepareRequest)).thenReturn(prepareResponse);
 
     ResponseEntity<PaymentCheckoutPrepareResponseDto> prepareResult =
@@ -173,6 +179,7 @@ class PaymentControllerTest {
 
     assertEquals(200, prepareResult.getStatusCode().value());
     assertEquals("checkout-token", prepareResult.getBody().checkoutToken());
+    assertEquals("TICKET_WAR_SANDBOX", prepareResult.getBody().provider());
     verify(paymentCheckoutService).prepare(userId, prepareRequest);
 
     PaymentCheckoutCompleteRequestDto completeRequest =

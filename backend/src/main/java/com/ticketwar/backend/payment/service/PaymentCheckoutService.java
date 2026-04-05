@@ -27,6 +27,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Service
 public class PaymentCheckoutService {
@@ -59,8 +60,11 @@ public class PaymentCheckoutService {
       throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
     }
 
-    List<String> paymentRequestIds =
+    List<Payment> checkoutTargets =
         validateCheckoutTargets(userId, request.gameId(), request.paymentRequestIds());
+    List<String> paymentRequestIds =
+        checkoutTargets.stream().map(Payment::getPaymentRequestId).toList();
+    int totalAmount = checkoutTargets.stream().mapToInt(Payment::getAmount).sum();
     long expiresAtEpochSeconds =
         Instant.now().plusSeconds(properties.getTtlSeconds()).getEpochSecond();
     String jti = UUID.randomUUID().toString().replace("-", "");
@@ -79,7 +83,12 @@ public class PaymentCheckoutService {
 
     return new PaymentCheckoutPrepareResponseDto(
         checkoutToken,
-        OffsetDateTime.ofInstant(Instant.ofEpochSecond(expiresAtEpochSeconds), ZoneOffset.UTC));
+        OffsetDateTime.ofInstant(Instant.ofEpochSecond(expiresAtEpochSeconds), ZoneOffset.UTC),
+        properties.getProvider(),
+        buildCheckoutUrl(checkoutToken, request.gameId()),
+        buildCallbackUrl(checkoutToken, request.gameId()),
+        paymentRequestIds.size(),
+        totalAmount);
   }
 
   public PaymentCheckoutCompleteResponseDto complete(
@@ -134,7 +143,7 @@ public class PaymentCheckoutService {
         payload.gameId(), outcome.name(), allApplied, appliedCount, items);
   }
 
-  private List<String> validateCheckoutTargets(
+  private List<Payment> validateCheckoutTargets(
       Long userId, Long gameId, List<String> paymentRequestIds) {
     if (gameId == null || gameId <= 0 || paymentRequestIds == null || paymentRequestIds.isEmpty()) {
       throw new BusinessException(PaymentErrorCode.PAYMENT_CHECKOUT_INVALID_REQUEST);
@@ -155,7 +164,7 @@ public class PaymentCheckoutService {
         payments.stream()
             .collect(Collectors.toMap(Payment::getPaymentRequestId, Function.identity()));
 
-    List<String> orderedIds = new ArrayList<>();
+    List<Payment> orderedPayments = new ArrayList<>();
     for (String paymentRequestId : uniqueIds) {
       Payment payment = paymentByRequestId.get(paymentRequestId);
       if (payment == null) {
@@ -170,10 +179,10 @@ public class PaymentCheckoutService {
       if (payment.getStatus() != PaymentStatus.READY) {
         throw new BusinessException(PaymentErrorCode.PAYMENT_ALREADY_FINALIZED);
       }
-      orderedIds.add(paymentRequestId);
+      orderedPayments.add(payment);
     }
 
-    return orderedIds;
+    return orderedPayments;
   }
 
   private PaymentWebhookEventType mapEventType(PaymentCheckoutOutcome outcome) {
@@ -193,5 +202,21 @@ public class PaymentCheckoutService {
       case FAIL -> "Checkout payment failed";
       case CANCEL -> "Checkout payment cancelled";
     };
+  }
+
+  private String buildCheckoutUrl(String checkoutToken, Long gameId) {
+    return buildFrontendUrl(properties.getSandboxPath(), checkoutToken, gameId);
+  }
+
+  private String buildCallbackUrl(String checkoutToken, Long gameId) {
+    return buildFrontendUrl(properties.getCallbackPath(), checkoutToken, gameId);
+  }
+
+  private String buildFrontendUrl(String path, String checkoutToken, Long gameId) {
+    return UriComponentsBuilder.fromUriString(properties.getFrontendBaseUrl())
+        .path(path)
+        .queryParam("token", checkoutToken)
+        .queryParam("gameId", gameId)
+        .toUriString();
   }
 }

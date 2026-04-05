@@ -427,9 +427,12 @@ export function SeatPage() {
         paymentRequestIds: response.payments.map((entry) => entry.paymentRequestId),
       });
 
-      await navigate(
-        `/payments/checkout?token=${encodeURIComponent(prepareResponse.checkoutToken)}&gameId=${parsedGameId}`
-      );
+      if (/^https?:\/\//i.test(prepareResponse.checkoutUrl)) {
+        window.location.assign(prepareResponse.checkoutUrl);
+        return;
+      }
+
+      await navigate(prepareResponse.checkoutUrl);
     } catch (err) {
       setHoldError(getPaymentErrorMessage(err));
       void loadSeats();

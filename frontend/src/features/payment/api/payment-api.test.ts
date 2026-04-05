@@ -104,6 +104,13 @@ describe("payment api", () => {
     requestMock.mockResolvedValueOnce({
       checkoutToken: "checkout-token-1",
       expiresAt: "2026-04-05T00:00:00.000Z",
+      provider: "TICKET_WAR_SANDBOX",
+      checkoutUrl:
+        "/payments/checkout/sandbox?token=checkout-token-1&gameId=1&provider=TICKET_WAR_SANDBOX",
+      callbackUrl:
+        "/payments/checkout?token=checkout-token-1&gameId=1&provider=TICKET_WAR_SANDBOX",
+      paymentRequestCount: 2,
+      totalAmount: 240000,
     });
 
     await paymentCheckoutPrepareApi({

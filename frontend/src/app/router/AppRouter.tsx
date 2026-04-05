@@ -9,6 +9,7 @@ import { TicketCheckInPage } from "@/pages/admin/TicketCheckInPage";
 import { LoginPage } from "@/pages/auth/LoginPage";
 import { SignupPage } from "@/pages/auth/SignupPage";
 import { PaymentCheckoutPage } from "@/pages/payment/PaymentCheckoutPage";
+import { PaymentCheckoutSandboxPage } from "@/pages/payment/PaymentCheckoutSandboxPage";
 import { SeatPage } from "@/pages/seat/SeatPage";
 import { MyTicketsPage } from "@/pages/ticket/MyTicketsPage";
 import { TicketDetailPage } from "@/pages/ticket/TicketDetailPage";
@@ -25,6 +26,7 @@ export function AppRouter() {
         <Route element={<ProtectedRoute />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/games/:gameId/seats" element={<SeatPage />} />
+          <Route path="/payments/checkout/sandbox" element={<PaymentCheckoutSandboxPage />} />
           <Route path="/payments/checkout" element={<PaymentCheckoutPage />} />
           <Route path="/tickets" element={<MyTicketsPage />} />
           <Route path="/tickets/:ticketNumber" element={<TicketDetailPage />} />

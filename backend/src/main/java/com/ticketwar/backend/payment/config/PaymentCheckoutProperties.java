@@ -13,6 +13,10 @@ public class PaymentCheckoutProperties {
 
   @Positive private long ttlSeconds = 600;
   @NotBlank private String tokenSecret = "change-this-payment-checkout-token-secret";
+  @NotBlank private String provider = "TICKET_WAR_SANDBOX";
+  @NotBlank private String frontendBaseUrl = "http://localhost:5173";
+  @NotBlank private String sandboxPath = "/payments/checkout/sandbox";
+  @NotBlank private String callbackPath = "/payments/checkout";
 
   public long getTtlSeconds() {
     return ttlSeconds;
@@ -28,5 +32,37 @@ public class PaymentCheckoutProperties {
 
   public void setTokenSecret(String tokenSecret) {
     this.tokenSecret = tokenSecret;
+  }
+
+  public String getProvider() {
+    return provider;
+  }
+
+  public void setProvider(String provider) {
+    this.provider = provider;
+  }
+
+  public String getFrontendBaseUrl() {
+    return frontendBaseUrl;
+  }
+
+  public void setFrontendBaseUrl(String frontendBaseUrl) {
+    this.frontendBaseUrl = frontendBaseUrl;
+  }
+
+  public String getSandboxPath() {
+    return sandboxPath;
+  }
+
+  public void setSandboxPath(String sandboxPath) {
+    this.sandboxPath = sandboxPath;
+  }
+
+  public String getCallbackPath() {
+    return callbackPath;
+  }
+
+  public void setCallbackPath(String callbackPath) {
+    this.callbackPath = callbackPath;
   }
 }
