@@ -15,103 +15,90 @@ import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
 public class GameQueryService {
-    private static final List<ReservationStatus> ACTIVE_HOLD_STATUSES = List.of(
-            ReservationStatus.HOLDING,
-            ReservationStatus.PAYMENT_PENDING
-    );
+  private static final List<ReservationStatus> ACTIVE_HOLD_STATUSES =
+      List.of(ReservationStatus.HOLDING, ReservationStatus.PAYMENT_PENDING);
 
-    private final GameRepository gameRepository;
-    private final SeatRepository seatRepository;
-    private final ReservationRepository reservationRepository;
-    private final ReservationPolicyService reservationPolicyService;
+  private final GameRepository gameRepository;
+  private final SeatRepository seatRepository;
+  private final ReservationRepository reservationRepository;
+  private final ReservationPolicyService reservationPolicyService;
 
-    public GameQueryService(
-            GameRepository gameRepository,
-            SeatRepository seatRepository,
-            ReservationRepository reservationRepository,
-            ReservationPolicyService reservationPolicyService
-    ) {
-        this.gameRepository = gameRepository;
-        this.seatRepository = seatRepository;
-        this.reservationRepository = reservationRepository;
-        this.reservationPolicyService = reservationPolicyService;
-    }
+  public GameQueryService(
+      GameRepository gameRepository,
+      SeatRepository seatRepository,
+      ReservationRepository reservationRepository,
+      ReservationPolicyService reservationPolicyService) {
+    this.gameRepository = gameRepository;
+    this.seatRepository = seatRepository;
+    this.reservationRepository = reservationRepository;
+    this.reservationPolicyService = reservationPolicyService;
+  }
 
-    public GameListResponseDto getGames() {
-        List<GameSummaryResponseDto> games = gameRepository.findAllByOrderByStartsAtAsc().stream()
-                .map(this::toGameSummary)
-                .toList();
+  public GameListResponseDto getGames() {
+    List<GameSummaryResponseDto> games =
+        gameRepository.findAllByOrderByStartsAtAsc().stream().map(this::toGameSummary).toList();
 
-        return new GameListResponseDto(games);
-    }
+    return new GameListResponseDto(games);
+  }
 
-    public SeatListResponseDto getSeats(Long gameId, Long userId) {
-        Game game = gameRepository.findById(gameId)
-                .orElseThrow(() -> new BusinessException(GameErrorCode.GAME_NOT_FOUND));
-        ReservationPolicySnapshot policy = reservationPolicyService.resolveForGame(game);
+  public SeatListResponseDto getSeats(Long gameId, Long userId) {
+    Game game =
+        gameRepository
+            .findById(gameId)
+            .orElseThrow(() -> new BusinessException(GameErrorCode.GAME_NOT_FOUND));
+    ReservationPolicySnapshot policy = reservationPolicyService.resolveForGame(game);
 
-        OffsetDateTime now = OffsetDateTime.now();
-        Map<Long, Reservation> activeHoldBySeatId = reservationRepository.findActiveGameHolds(
-                        gameId,
-                        ACTIVE_HOLD_STATUSES,
-                        now
-                ).stream()
-                .collect(Collectors.toMap(
-                        reservation -> reservation.getSeat().getId(),
-                        Function.identity(),
-                        (first, ignored) -> first
-                ));
+    OffsetDateTime now = OffsetDateTime.now();
+    Map<Long, Reservation> activeHoldBySeatId =
+        reservationRepository.findActiveGameHolds(gameId, ACTIVE_HOLD_STATUSES, now).stream()
+            .collect(
+                Collectors.toMap(
+                    reservation -> reservation.getSeat().getId(),
+                    Function.identity(),
+                    (first, ignored) -> first));
 
-        List<SeatResponseDto> seats = seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(gameId)
-                .stream()
-                .map(seat -> toSeatResponse(seat, userId, activeHoldBySeatId.get(seat.getId())))
-                .toList();
+    List<SeatResponseDto> seats =
+        seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(gameId).stream()
+            .map(seat -> toSeatResponse(seat, userId, activeHoldBySeatId.get(seat.getId())))
+            .toList();
 
-        return new SeatListResponseDto(
-                gameId,
-                policy.cancellationDeadlineMinutesBeforeGame(),
-                seats
-        );
-    }
+    return new SeatListResponseDto(gameId, policy.cancellationDeadlineMinutesBeforeGame(), seats);
+  }
 
-    private GameSummaryResponseDto toGameSummary(Game game) {
-        return new GameSummaryResponseDto(
-                game.getId(),
-                game.getHomeTeam(),
-                game.getAwayTeam(),
-                game.getStartsAt(),
-                game.getStadiumName()
-        );
-    }
+  private GameSummaryResponseDto toGameSummary(Game game) {
+    return new GameSummaryResponseDto(
+        game.getId(),
+        game.getHomeTeam(),
+        game.getAwayTeam(),
+        game.getStartsAt(),
+        game.getStadiumName());
+  }
 
-    private SeatResponseDto toSeatResponse(Seat seat, Long userId, Reservation activeHold) {
-        boolean heldByMe = activeHold != null
-                && userId != null
-                && activeHold.getUserId().equals(userId);
+  private SeatResponseDto toSeatResponse(Seat seat, Long userId, Reservation activeHold) {
+    boolean heldByMe =
+        activeHold != null && userId != null && activeHold.getUserId().equals(userId);
 
-        return new SeatResponseDto(
-                seat.getId(),
-                seat.getSection(),
-                seat.getRowLabel(),
-                seat.getSeatNumber(),
-                seat.getGrade().name(),
-                seat.getPrice(),
-                seat.getStatus().name(),
-                heldByMe,
-                activeHold == null ? null : activeHold.getId(),
-                activeHold == null ? null : activeHold.getHoldExpiresAt()
-        );
-    }
+    return new SeatResponseDto(
+        seat.getId(),
+        seat.getSection(),
+        seat.getRowLabel(),
+        seat.getSeatNumber(),
+        seat.getGrade().name(),
+        seat.getPrice(),
+        seat.getStatus().name(),
+        heldByMe,
+        activeHold == null ? null : activeHold.getId(),
+        activeHold == null ? null : activeHold.getHoldExpiresAt());
+  }
 }
