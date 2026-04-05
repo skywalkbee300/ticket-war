@@ -27,6 +27,45 @@ public final class ReservationSwaggerExamples {
             }
             """;
 
+  public static final String BOOKING_NOT_OPEN =
+      """
+            {
+              "type": "urn:ticketwar:error:reservation-booking-not-open",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "아직 예매 오픈 시간이 아닙니다.",
+              "instance": "/api/v1/reservations/hold",
+              "code": "RESERVATION_BOOKING_NOT_OPEN",
+              "traceId": "be08903f9d8e41f6bd5c02a7d2360d81"
+            }
+            """;
+
+  public static final String BOOKING_CLOSED =
+      """
+            {
+              "type": "urn:ticketwar:error:reservation-booking-closed",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "예매 마감 시간이 지나 요청을 처리할 수 없습니다.",
+              "instance": "/api/v1/reservations/hold",
+              "code": "RESERVATION_BOOKING_CLOSED",
+              "traceId": "f6b273445ddc4e4d9cb63961bb96f1be"
+            }
+            """;
+
+  public static final String PURCHASE_LIMIT_EXCEEDED =
+      """
+            {
+              "type": "urn:ticketwar:error:reservation-purchase-limit-exceeded",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "해당 경기의 최대 예매 가능 수량을 초과했습니다.",
+              "instance": "/api/v1/reservations/hold",
+              "code": "RESERVATION_PURCHASE_LIMIT_EXCEEDED",
+              "traceId": "ea8e9a10f7c74f19a4ff198d48a8d691"
+            }
+            """;
+
   public static final String SEAT_ALREADY_HELD =
       """
             {
@@ -115,6 +154,19 @@ public final class ReservationSwaggerExamples {
               "instance": "/api/v1/reservations/1001/hold",
               "code": "RESERVATION_NOT_CANCELLABLE",
               "traceId": "31f7ce5aa7dd4d0c8de3e2b41f61fd7b"
+            }
+            """;
+
+  public static final String RELEASE_HOLD_DEADLINE_PASSED =
+      """
+            {
+              "type": "urn:ticketwar:error:reservation-cancellation-deadline-passed",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "취소 가능 시간을 지나 예약을 해제할 수 없습니다.",
+              "instance": "/api/v1/reservations/1001/hold",
+              "code": "RESERVATION_CANCELLATION_DEADLINE_PASSED",
+              "traceId": "b85b3feca8b94697af7cb810bf3b0c23"
             }
             """;
 
