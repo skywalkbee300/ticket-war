@@ -1,3 +1,5 @@
+export type AuthRole = "USER" | "ADMIN";
+
 export interface LoginRequest {
   email: string;
   password: string;

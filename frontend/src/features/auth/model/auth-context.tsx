@@ -8,6 +8,7 @@ import {
 import { loginApi, logoutApi, refreshApi } from "@/features/auth/api/auth-api";
 import type { LoginRequest } from "@/features/auth/model/types";
 import { AuthContext, type AuthContextValue } from "@/features/auth/model/auth-context-store";
+import { getRoleFromAccessToken } from "@/shared/auth/jwt";
 import {
   setAccessToken as setSessionAccessToken,
   setAuthFailureHandler,
@@ -89,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextValue>(
     () => ({
       accessToken,
+      role: getRoleFromAccessToken(accessToken),
       isAuthenticated: Boolean(accessToken),
       isInitializing,
       login,
