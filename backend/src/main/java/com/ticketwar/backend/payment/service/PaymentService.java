@@ -19,6 +19,9 @@ import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
 import com.ticketwar.backend.reservation.entity.Reservation;
+import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import com.ticketwar.backend.reservation.service.ReservationPolicyService;
+import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
 import com.ticketwar.backend.reservation.service.ReservationService;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -31,6 +34,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,17 +42,24 @@ import org.springframework.transaction.annotation.Transactional;
 public class PaymentService {
 
   private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
+  private static final String DEFAULT_FAIL_REASON = "Payment failed";
+  private static final String DEFAULT_USER_CANCEL_REASON = "Payment cancelled by user";
+  private static final String DEFAULT_ADMIN_CANCEL_REASON = "Payment cancelled by admin";
+  private static final String DEFAULT_WEBHOOK_CANCEL_REASON = "Webhook payment cancelled";
 
   private final PaymentRepository paymentRepository;
   private final ReservationService reservationService;
+  private final ReservationPolicyService reservationPolicyService;
   private final SeatEventPublisher seatEventPublisher;
 
   public PaymentService(
       PaymentRepository paymentRepository,
       ReservationService reservationService,
+      ReservationPolicyService reservationPolicyService,
       SeatEventPublisher seatEventPublisher) {
     this.paymentRepository = paymentRepository;
     this.reservationService = reservationService;
+    this.reservationPolicyService = reservationPolicyService;
     this.seatEventPublisher = seatEventPublisher;
   }
 
@@ -153,6 +164,97 @@ public class PaymentService {
   }
 
   @Transactional
+  public PaymentResultResponseDto cancel(Long userId, String paymentRequestId, String reason) {
+    Payment payment =
+        paymentRepository
+            .findByPaymentRequestIdForUpdate(paymentRequestId)
+            .orElseThrow(() -> new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND));
+    validateOwner(userId, payment);
+    cancelPaymentWithCompensation(
+        payment,
+        reason,
+        true,
+        userId,
+        "USER",
+        DEFAULT_USER_CANCEL_REASON,
+        payment.getStatus() == PaymentStatus.SUCCESS
+            ? "USER_REFUND_REQUESTED"
+            : "USER_PAYMENT_CANCELLED");
+    return toResultResponse(payment);
+  }
+
+  @Transactional
+  public PaymentBatchResultResponseDto cancelBatch(
+      Long userId, List<String> paymentRequestIds, String reason) {
+    List<Payment> payments = findPaymentsForUpdate(paymentRequestIds);
+    for (Payment payment : payments) {
+      validateOwner(userId, payment);
+    }
+    for (Payment payment : payments) {
+      cancelPaymentWithCompensation(
+          payment,
+          reason,
+          true,
+          userId,
+          "USER",
+          DEFAULT_USER_CANCEL_REASON,
+          payment.getStatus() == PaymentStatus.SUCCESS
+              ? "USER_REFUND_REQUESTED"
+              : "USER_PAYMENT_CANCELLED");
+    }
+    return new PaymentBatchResultResponseDto(
+        payments.stream().map(this::toResultResponse).toList());
+  }
+
+  @Transactional
+  public PaymentResultResponseDto cancelByAdmin(
+      Long adminId, String paymentRequestId, String reason) {
+    if (adminId == null) {
+      throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+    }
+    String adminReason = validateAndNormalizeAdminReason(reason);
+    Payment payment =
+        paymentRepository
+            .findByPaymentRequestIdForUpdate(paymentRequestId)
+            .orElseThrow(() -> new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND));
+    cancelPaymentWithCompensation(
+        payment,
+        adminReason,
+        false,
+        adminId,
+        "ADMIN",
+        DEFAULT_ADMIN_CANCEL_REASON,
+        payment.getStatus() == PaymentStatus.SUCCESS
+            ? "ADMIN_REFUND_COMPENSATION"
+            : "ADMIN_PAYMENT_CANCELLED");
+    return toResultResponse(payment);
+  }
+
+  @Transactional
+  public PaymentBatchResultResponseDto cancelBatchByAdmin(
+      Long adminId, List<String> paymentRequestIds, String reason) {
+    if (adminId == null) {
+      throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+    }
+    String adminReason = validateAndNormalizeAdminReason(reason);
+    List<Payment> payments = findPaymentsForUpdate(paymentRequestIds);
+    for (Payment payment : payments) {
+      cancelPaymentWithCompensation(
+          payment,
+          adminReason,
+          false,
+          adminId,
+          "ADMIN",
+          DEFAULT_ADMIN_CANCEL_REASON,
+          payment.getStatus() == PaymentStatus.SUCCESS
+              ? "ADMIN_REFUND_COMPENSATION"
+              : "ADMIN_PAYMENT_CANCELLED");
+    }
+    return new PaymentBatchResultResponseDto(
+        payments.stream().map(this::toResultResponse).toList());
+  }
+
+  @Transactional
   public WebhookApplyResult applyWebhookEvent(
       String paymentRequestId, PaymentWebhookEventType eventType, String reason) {
     Payment payment =
@@ -163,6 +265,7 @@ public class PaymentService {
     return switch (eventType) {
       case PAYMENT_SUCCEEDED -> applyWebhookSucceeded(payment);
       case PAYMENT_FAILED -> applyWebhookFailed(payment, reason);
+      case PAYMENT_CANCELLED -> applyWebhookCancelled(payment, reason);
     };
   }
 
@@ -194,11 +297,12 @@ public class PaymentService {
 
     Payment saved = paymentRepository.save(payment);
     log.info(
-        "Payment entry created: userId={}, paymentRequestId={}, reservationId={}, seatId={}",
+        "Payment entry created: userId={}, paymentRequestId={}, reservationId={}, seatId={}, traceId={}",
         userId,
         saved.getPaymentRequestId(),
         reservation.getId(),
-        reservation.getSeat().getId());
+        reservation.getSeat().getId(),
+        MDC.get("traceId"));
     return new EntryResult(saved, true);
   }
 
@@ -210,10 +314,11 @@ public class PaymentService {
     reservation.confirm();
     seat.markBooked();
     log.info(
-        "Reservation confirmed: paymentRequestId={}, reservationId={}, seatId={}",
+        "Reservation confirmed: paymentRequestId={}, reservationId={}, seatId={}, traceId={}",
         payment.getPaymentRequestId(),
         reservation.getId(),
-        seat.getId());
+        seat.getId(),
+        MDC.get("traceId"));
     seatEventPublisher.publish(
         new SeatStatusEvent(
             SeatEventType.RESERVATION_CONFIRMED,
@@ -302,18 +407,19 @@ public class PaymentService {
     Reservation reservation = payment.getReservation();
     Seat seat = reservation.getSeat();
 
-    payment.markFailed(reason == null || reason.isBlank() ? "Payment failed" : reason);
+    payment.markFailed(reason == null || reason.isBlank() ? DEFAULT_FAIL_REASON : reason);
     reservation.fail(payment.getFailReason());
     if (seat.getStatus() == SeatStatus.HELD) {
       seat.markAvailable();
     }
 
     log.info(
-        "Reservation released by payment failure: paymentRequestId={}, reservationId={}, seatId={}, reason={}",
+        "Reservation released by payment failure: paymentRequestId={}, reservationId={}, seatId={}, reason={}, traceId={}",
         payment.getPaymentRequestId(),
         reservation.getId(),
         seat.getId(),
-        payment.getFailReason());
+        payment.getFailReason(),
+        MDC.get("traceId"));
     seatEventPublisher.publish(
         new SeatStatusEvent(
             SeatEventType.PAYMENT_FAILED,
@@ -344,6 +450,30 @@ public class PaymentService {
     return toWebhookResult(payment, true, null);
   }
 
+  private WebhookApplyResult applyWebhookCancelled(Payment payment, String reason) {
+    if (payment.getStatus() == PaymentStatus.CANCELLED) {
+      return toWebhookResult(payment, false, "ALREADY_CANCELLED");
+    }
+    if (payment.getStatus() == PaymentStatus.FAILED
+        || payment.getStatus() == PaymentStatus.TIMEOUT) {
+      return toWebhookResult(payment, false, "FINALIZED_" + payment.getStatus().name());
+    }
+    if (payment.getStatus() != PaymentStatus.READY
+        && payment.getStatus() != PaymentStatus.SUCCESS) {
+      return toWebhookResult(payment, false, "UNSUPPORTED_FROM_" + payment.getStatus().name());
+    }
+
+    cancelPaymentWithCompensation(
+        payment,
+        reason,
+        false,
+        null,
+        "WEBHOOK",
+        DEFAULT_WEBHOOK_CANCEL_REASON,
+        "WEBHOOK_CANCELLED");
+    return toWebhookResult(payment, true, null);
+  }
+
   private boolean isFinalizedStatus(PaymentStatus status) {
     return status == PaymentStatus.FAILED
         || status == PaymentStatus.CANCELLED
@@ -353,6 +483,96 @@ public class PaymentService {
   private void compensateCreatedPayments(List<Payment> createdPayments, String reason) {
     for (Payment payment : createdPayments) {
       failReadyPayment(payment, reason);
+    }
+  }
+
+  private void cancelPaymentWithCompensation(
+      Payment payment,
+      String reason,
+      boolean enforceRefundDeadline,
+      Long actorId,
+      String actorType,
+      String defaultReason,
+      String action) {
+    if (payment.getStatus() == PaymentStatus.CANCELLED
+        || payment.getStatus() == PaymentStatus.FAILED
+        || payment.getStatus() == PaymentStatus.TIMEOUT) {
+      return;
+    }
+    if (payment.getStatus() != PaymentStatus.READY
+        && payment.getStatus() != PaymentStatus.SUCCESS) {
+      throw new BusinessException(PaymentErrorCode.PAYMENT_INVALID_STATE);
+    }
+
+    Reservation reservation = payment.getReservation();
+    Seat seat = reservation.getSeat();
+
+    if (enforceRefundDeadline && payment.getStatus() == PaymentStatus.SUCCESS) {
+      validateRefundDeadline(reservation);
+    }
+
+    String normalizedReason = normalizeCancelReason(reason, defaultReason);
+    payment.markCancelled(normalizedReason);
+    reservation.cancel();
+    if (seat.getStatus() == SeatStatus.HELD || seat.getStatus() == SeatStatus.BOOKED) {
+      seat.markAvailable();
+    }
+
+    seatEventPublisher.publish(
+        new SeatStatusEvent(
+            SeatEventType.SEAT_RELEASED,
+            null,
+            reservation.getGame().getId(),
+            seat.getId(),
+            seat.getStatus().name(),
+            reservation.getStatus().name(),
+            payment.getStatus().name(),
+            reservation.getUserId(),
+            reservation.getHoldExpiresAt(),
+            OffsetDateTime.now()));
+
+    log.info(
+        "Payment audit: action={}, actorType={}, actorId={}, paymentRequestId={}, paymentStatus={}, reservationStatus={}, userId={}, gameId={}, seatId={}, reason={}, traceId={}",
+        action,
+        actorType,
+        actorId,
+        payment.getPaymentRequestId(),
+        payment.getStatus().name(),
+        reservation.getStatus().name(),
+        reservation.getUserId(),
+        reservation.getGame().getId(),
+        seat.getId(),
+        normalizedReason,
+        MDC.get("traceId"));
+  }
+
+  private String normalizeCancelReason(String reason, String fallback) {
+    if (reason == null || reason.isBlank()) {
+      return fallback;
+    }
+    return reason.trim();
+  }
+
+  private String validateAndNormalizeAdminReason(String reason) {
+    if (reason == null || reason.isBlank()) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
+    return reason.trim();
+  }
+
+  private void validateRefundDeadline(Reservation reservation) {
+    if (reservation.getStatus() != ReservationStatus.CONFIRMED) {
+      return;
+    }
+    ReservationPolicySnapshot policy =
+        reservationPolicyService.resolveForGame(reservation.getGame());
+    OffsetDateTime deadline =
+        reservation
+            .getGame()
+            .getStartsAt()
+            .minusMinutes(policy.cancellationDeadlineMinutesBeforeGame());
+    if (!OffsetDateTime.now().isBefore(deadline)) {
+      throw new BusinessException(PaymentErrorCode.PAYMENT_REFUND_DEADLINE_PASSED);
     }
   }
 

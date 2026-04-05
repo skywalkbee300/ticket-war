@@ -133,6 +133,56 @@ public interface PaymentApiDocs {
       @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
       @Valid PaymentBatchActionRequestDto request);
 
+  @Operation(summary = "결제 취소/환불", description = "사용자 결제 요청을 취소하고 좌석을 반환합니다.")
+  @ApiResponses(
+      value = {
+        @ApiResponse(
+            responseCode = "200",
+            description = "결제 취소/환불 반영",
+            content =
+                @Content(
+                    schema = @Schema(implementation = PaymentResultResponseDto.class),
+                    examples = @ExampleObject(value = PaymentSwaggerExamples.PAYMENT_CANCELLED))),
+        @ApiResponse(
+            responseCode = "409",
+            description = "취소 가능 시각 초과",
+            content =
+                @Content(
+                    schema = @Schema(implementation = ProblemDetail.class),
+                    examples =
+                        @ExampleObject(
+                            value = PaymentSwaggerExamples.PAYMENT_REFUND_DEADLINE_PASSED)))
+      })
+  ResponseEntity<PaymentResultResponseDto> cancel(
+      @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+      @PathVariable String paymentRequestId,
+      @Valid PaymentFailRequestDto request);
+
+  @Operation(summary = "배치 결제 취소/환불", description = "여러 결제 요청을 한 번에 취소하고 좌석을 반환합니다.")
+  @ApiResponses(
+      value = {
+        @ApiResponse(
+            responseCode = "200",
+            description = "배치 결제 취소/환불 반영",
+            content =
+                @Content(
+                    schema = @Schema(implementation = PaymentBatchResultResponseDto.class),
+                    examples =
+                        @ExampleObject(value = PaymentSwaggerExamples.PAYMENT_CANCELLED_BATCH))),
+        @ApiResponse(
+            responseCode = "409",
+            description = "취소 가능 시각 초과",
+            content =
+                @Content(
+                    schema = @Schema(implementation = ProblemDetail.class),
+                    examples =
+                        @ExampleObject(
+                            value = PaymentSwaggerExamples.PAYMENT_REFUND_DEADLINE_PASSED)))
+      })
+  ResponseEntity<PaymentBatchResultResponseDto> cancelBatch(
+      @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+      @Valid PaymentBatchActionRequestDto request);
+
   @Operation(summary = "결제 웹훅 처리", description = "PG 웹훅 서명을 검증하고 결제 상태를 멱등하게 반영합니다.")
   @ApiResponses(
       value = {

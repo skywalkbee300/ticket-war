@@ -132,7 +132,8 @@ public class Reservation extends BaseTimeEntity {
   public void cancel() {
     assertTransitionAllowed(
         this.status == ReservationStatus.HOLDING
-            || this.status == ReservationStatus.PAYMENT_PENDING);
+            || this.status == ReservationStatus.PAYMENT_PENDING
+            || this.status == ReservationStatus.CONFIRMED);
     this.status = ReservationStatus.CANCELLED;
     this.cancelledAt = OffsetDateTime.now();
     this.holdExpiresAt = null;

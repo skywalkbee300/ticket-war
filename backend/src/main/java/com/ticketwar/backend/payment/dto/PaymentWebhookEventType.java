@@ -6,7 +6,8 @@ import java.util.Locale;
 
 public enum PaymentWebhookEventType {
   PAYMENT_SUCCEEDED,
-  PAYMENT_FAILED;
+  PAYMENT_FAILED,
+  PAYMENT_CANCELLED;
 
   public static PaymentWebhookEventType from(String raw) {
     if (raw == null || raw.isBlank()) {

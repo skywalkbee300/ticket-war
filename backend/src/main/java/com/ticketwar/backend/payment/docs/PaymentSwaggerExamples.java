@@ -108,6 +108,39 @@ public final class PaymentSwaggerExamples {
             }
             """;
 
+  public static final String PAYMENT_CANCELLED =
+      """
+            {
+              "paymentRequestId": "pay_8e6a5f594afc4f2f8af72a721c5f9dc9",
+              "paymentStatus": "CANCELLED",
+              "reservationStatus": "CANCELLED",
+              "seatStatus": "AVAILABLE",
+              "respondedAt": "2026-04-05T19:40:00+09:00"
+            }
+            """;
+
+  public static final String PAYMENT_CANCELLED_BATCH =
+      """
+            {
+              "payments": [
+                {
+                  "paymentRequestId": "pay_8e6a5f594afc4f2f8af72a721c5f9dc9",
+                  "paymentStatus": "CANCELLED",
+                  "reservationStatus": "CANCELLED",
+                  "seatStatus": "AVAILABLE",
+                  "respondedAt": "2026-04-05T19:40:00+09:00"
+                },
+                {
+                  "paymentRequestId": "pay_1f6f4e2c5b8040a1b3b52aa1f80d9d5f",
+                  "paymentStatus": "CANCELLED",
+                  "reservationStatus": "CANCELLED",
+                  "seatStatus": "AVAILABLE",
+                  "respondedAt": "2026-04-05T19:40:01+09:00"
+                }
+              ]
+            }
+            """;
+
   public static final String HOLD_EXPIRED =
       """
             {
@@ -118,6 +151,19 @@ public final class PaymentSwaggerExamples {
               "instance": "/api/v1/payments/pay_123/success",
               "code": "PAYMENT_HOLD_EXPIRED",
               "traceId": "9b9a8f0a9d1648f0a2bb1d6b5f0db7a3"
+            }
+            """;
+
+  public static final String PAYMENT_REFUND_DEADLINE_PASSED =
+      """
+            {
+              "type": "urn:ticketwar:error:payment-refund-deadline-passed",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "환불 가능 시간을 지나 취소할 수 없습니다.",
+              "instance": "/api/v1/payments/pay_123/cancel",
+              "code": "PAYMENT_REFUND_DEADLINE_PASSED",
+              "traceId": "30224f7ca78b4f9e81a7c6413cbb656f"
             }
             """;
 
