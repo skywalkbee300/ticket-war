@@ -3,6 +3,8 @@ package com.ticketwar.backend.reservation.entity;
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.global.entity.BaseTimeEntity;
+import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -14,117 +16,132 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-
 import java.time.OffsetDateTime;
 
 @Entity
 @Table(name = "reservations")
 public class Reservation extends BaseTimeEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
 
-    @Column(nullable = false)
-    private Long userId;
+  @Column(nullable = false)
+  private Long userId;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "game_id", nullable = false)
-    private Game game;
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "game_id", nullable = false)
+  private Game game;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "seat_id", nullable = false)
-    private Seat seat;
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "seat_id", nullable = false)
+  private Seat seat;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
-    private ReservationStatus status;
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 30)
+  private ReservationStatus status;
 
-    @Column
-    private OffsetDateTime holdExpiresAt;
+  @Column private OffsetDateTime holdExpiresAt;
 
-    @Column
-    private OffsetDateTime confirmedAt;
+  @Column private OffsetDateTime confirmedAt;
 
-    @Column
-    private OffsetDateTime cancelledAt;
+  @Column private OffsetDateTime cancelledAt;
 
-    @Column
-    private String failureReason;
+  @Column private String failureReason;
 
-    protected Reservation() {
+  protected Reservation() {}
+
+  public Reservation(
+      Long userId, Game game, Seat seat, ReservationStatus status, OffsetDateTime holdExpiresAt) {
+    this.userId = userId;
+    this.game = game;
+    this.seat = seat;
+    this.status = status;
+    this.holdExpiresAt = holdExpiresAt;
+  }
+
+  public Long getId() {
+    return id;
+  }
+
+  public Long getUserId() {
+    return userId;
+  }
+
+  public Game getGame() {
+    return game;
+  }
+
+  public Seat getSeat() {
+    return seat;
+  }
+
+  public ReservationStatus getStatus() {
+    return status;
+  }
+
+  public OffsetDateTime getHoldExpiresAt() {
+    return holdExpiresAt;
+  }
+
+  public OffsetDateTime getConfirmedAt() {
+    return confirmedAt;
+  }
+
+  public OffsetDateTime getCancelledAt() {
+    return cancelledAt;
+  }
+
+  public String getFailureReason() {
+    return failureReason;
+  }
+
+  public void markPaymentPending() {
+    assertTransitionAllowed(this.status == ReservationStatus.HOLDING);
+    this.status = ReservationStatus.PAYMENT_PENDING;
+  }
+
+  public void confirm() {
+    assertTransitionAllowed(this.status == ReservationStatus.PAYMENT_PENDING);
+    this.status = ReservationStatus.CONFIRMED;
+    this.confirmedAt = OffsetDateTime.now();
+    this.holdExpiresAt = null;
+    this.cancelledAt = null;
+    this.failureReason = null;
+  }
+
+  public void fail(String reason) {
+    assertTransitionAllowed(this.status == ReservationStatus.PAYMENT_PENDING);
+    this.status = ReservationStatus.FAILED;
+    this.holdExpiresAt = null;
+    this.failureReason = reason;
+  }
+
+  public boolean isExpired(OffsetDateTime now) {
+    return holdExpiresAt != null && holdExpiresAt.isBefore(now);
+  }
+
+  public void expire() {
+    assertTransitionAllowed(
+        this.status == ReservationStatus.HOLDING
+            || this.status == ReservationStatus.PAYMENT_PENDING);
+    this.status = ReservationStatus.EXPIRED;
+    this.holdExpiresAt = null;
+  }
+
+  public void cancel() {
+    assertTransitionAllowed(
+        this.status == ReservationStatus.HOLDING
+            || this.status == ReservationStatus.PAYMENT_PENDING);
+    this.status = ReservationStatus.CANCELLED;
+    this.cancelledAt = OffsetDateTime.now();
+    this.holdExpiresAt = null;
+    this.failureReason = null;
+  }
+
+  private void assertTransitionAllowed(boolean allowed) {
+    if (!allowed) {
+      throw new BusinessException(ReservationErrorCode.RESERVATION_INVALID_STATE_TRANSITION);
     }
-
-    public Reservation(Long userId, Game game, Seat seat, ReservationStatus status, OffsetDateTime holdExpiresAt) {
-        this.userId = userId;
-        this.game = game;
-        this.seat = seat;
-        this.status = status;
-        this.holdExpiresAt = holdExpiresAt;
-    }
-
-    public Long getId() {
-        return id;
-    }
-
-    public Long getUserId() {
-        return userId;
-    }
-
-    public Game getGame() {
-        return game;
-    }
-
-    public Seat getSeat() {
-        return seat;
-    }
-
-    public ReservationStatus getStatus() {
-        return status;
-    }
-
-    public OffsetDateTime getHoldExpiresAt() {
-        return holdExpiresAt;
-    }
-
-    public OffsetDateTime getConfirmedAt() {
-        return confirmedAt;
-    }
-
-    public OffsetDateTime getCancelledAt() {
-        return cancelledAt;
-    }
-
-    public String getFailureReason() {
-        return failureReason;
-    }
-
-    public void markPaymentPending() {
-        this.status = ReservationStatus.PAYMENT_PENDING;
-    }
-
-    public void confirm() {
-        this.status = ReservationStatus.CONFIRMED;
-        this.confirmedAt = OffsetDateTime.now();
-        this.failureReason = null;
-    }
-
-    public void fail(String reason) {
-        this.status = ReservationStatus.FAILED;
-        this.failureReason = reason;
-    }
-
-    public boolean isExpired(OffsetDateTime now) {
-        return holdExpiresAt != null && holdExpiresAt.isBefore(now);
-    }
-
-    public void expire() {
-        this.status = ReservationStatus.EXPIRED;
-    }
-
-    public void cancel() {
-        this.status = ReservationStatus.CANCELLED;
-        this.cancelledAt = OffsetDateTime.now();
-        this.failureReason = null;
-    }
+  }
 }
