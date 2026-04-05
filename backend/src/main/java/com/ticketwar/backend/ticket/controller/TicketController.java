@@ -1,0 +1,36 @@
+package com.ticketwar.backend.ticket.controller;
+
+import com.ticketwar.backend.ticket.docs.TicketApiDocs;
+import com.ticketwar.backend.ticket.dto.TicketListResponseDto;
+import com.ticketwar.backend.ticket.dto.TicketResponseDto;
+import com.ticketwar.backend.ticket.service.TicketService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/tickets")
+public class TicketController implements TicketApiDocs {
+
+  private final TicketService ticketService;
+
+  public TicketController(TicketService ticketService) {
+    this.ticketService = ticketService;
+  }
+
+  @GetMapping
+  @Override
+  public ResponseEntity<TicketListResponseDto> getMyTickets(@AuthenticationPrincipal Long userId) {
+    return ResponseEntity.ok(ticketService.getMyTickets(userId));
+  }
+
+  @GetMapping("/{ticketNumber}")
+  @Override
+  public ResponseEntity<TicketResponseDto> getMyTicket(
+      @AuthenticationPrincipal Long userId, @PathVariable String ticketNumber) {
+    return ResponseEntity.ok(ticketService.getMyTicket(userId, ticketNumber));
+  }
+}
