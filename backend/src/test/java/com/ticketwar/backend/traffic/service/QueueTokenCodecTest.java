@@ -69,7 +69,14 @@ class QueueTokenCodecTest {
         new QueueTokenPayload(
             "jti-2", 1L, 2L, Instant.now().plusSeconds(60).getEpochSecond(), "v1");
     String token = codec.encode(payload);
-    String tampered = token.substring(0, token.length() - 1) + (token.endsWith("A") ? "B" : "A");
+    String[] parts = token.split("\\.");
+    String signature = parts[1];
+    int mutateIndex = Math.max(0, signature.length() / 2);
+    String tamperedSignature =
+        signature.substring(0, mutateIndex)
+            + (signature.charAt(mutateIndex) == 'A' ? 'B' : 'A')
+            + signature.substring(mutateIndex + 1);
+    String tampered = parts[0] + "." + tamperedSignature;
 
     BusinessException exception =
         assertThrows(BusinessException.class, () -> codec.decodeAndValidate(tampered));
