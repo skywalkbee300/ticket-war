@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { paymentEntryApi, paymentFailApi, paymentSuccessApi } from "@/features/payment/api/payment-api";
+import {
+  paymentBatchEntryApi,
+  paymentBatchFailApi,
+  paymentBatchSuccessApi,
+} from "@/features/payment/api/payment-api";
 import { getSeatsApi, holdSeatApi, releaseHoldApi } from "@/features/seat/api/seat-api";
 import { useSeatEvents } from "@/features/seat/model/use-seat-events";
 import type { SeatItem, SeatStatusEvent } from "@/features/seat/model/types";
@@ -319,27 +323,26 @@ export function SeatPage() {
     setHoldNotice(null);
     setPaymentAction("ENTRY");
 
-    const createdEntries: PaymentRequestEntry[] = [];
-
     try {
-      for (const seat of myHeldSeats) {
-        if (seat.holdReservationId === null) {
-          throw new Error("결제할 Hold 예약 정보가 없습니다.");
-        }
-        const idempotencyKey = `checkout-${parsedGameId}-${seat.holdReservationId}-${seat.seatId}`;
-        const response = await paymentEntryApi({
-          gameId: parsedGameId,
-          seatId: seat.seatId,
-          amount: seat.price,
-          idempotencyKey,
-        });
-        createdEntries.push({
-          seatId: response.seatId,
-          reservationId: response.reservationId,
-          paymentRequestId: response.paymentRequestId,
-        });
+      const invalidHoldSeat = myHeldSeats.find((seat) => seat.holdReservationId === null);
+      if (invalidHoldSeat) {
+        throw new Error(`좌석 ${invalidHoldSeat.seatId}번의 Hold 정보가 없어 결제를 진행할 수 없습니다.`);
       }
 
+      const response = await paymentBatchEntryApi({
+        gameId: parsedGameId,
+        items: myHeldSeats.map((seat) => ({
+          seatId: seat.seatId,
+          amount: seat.price,
+          idempotencyKey: `checkout-${parsedGameId}-${seat.holdReservationId}-${seat.seatId}`,
+        })),
+      });
+
+      const createdEntries = response.payments.map((entry) => ({
+        seatId: entry.seatId,
+        reservationId: entry.reservationId,
+        paymentRequestId: entry.paymentRequestId,
+      }));
       setPaymentRequests(createdEntries);
       setHoldNotice(
         `결제 진입 완료 (${createdEntries.length}석): ${createdEntries
@@ -347,15 +350,6 @@ export function SeatPage() {
           .join(", ")}`
       );
     } catch (err) {
-      if (createdEntries.length > 0) {
-        await Promise.allSettled(
-          createdEntries.map((entry) =>
-            paymentFailApi(entry.paymentRequestId, {
-              reason: "결제 진입 실패 롤백",
-            })
-          )
-        );
-      }
       setPaymentRequests([]);
       setHoldError(getApiErrorMessage(err, "결제 진입 중 오류가 발생했습니다."));
       void loadSeats();
@@ -379,24 +373,10 @@ export function SeatPage() {
     setHoldError(null);
     setPaymentAction("SUCCESS");
     try {
-      const results = await Promise.allSettled(
-        paymentRequests.map((entry) => paymentSuccessApi(entry.paymentRequestId))
-      );
-      const failedSeatIds = results
-        .map((result, index) =>
-          result.status === "rejected" ? paymentRequests[index].seatId : null
-        )
-        .filter((seatId): seatId is number => seatId !== null);
-
-      if (failedSeatIds.length === 0) {
-        setHoldNotice(`결제 성공 처리 완료 (${paymentRequests.length}석)`);
-      } else {
-        setHoldError(
-          `일부 좌석 결제 성공 처리에 실패했습니다: ${failedSeatIds.join(
-            ", "
-          )}번. 좌석 상태를 새로고침해 주세요.`
-        );
-      }
+      const result = await paymentBatchSuccessApi({
+        paymentRequestIds: paymentRequests.map((entry) => entry.paymentRequestId),
+      });
+      setHoldNotice(`결제 성공 처리 완료 (${result.payments.length}석)`);
       setPaymentRequests([]);
       void loadSeats();
     } catch (err) {
@@ -413,26 +393,11 @@ export function SeatPage() {
     setHoldError(null);
     setPaymentAction("FAIL");
     try {
-      const results = await Promise.allSettled(
-        paymentRequests.map((entry) =>
-          paymentFailApi(entry.paymentRequestId, { reason: "사용자 결제 취소" })
-        )
-      );
-      const failedSeatIds = results
-        .map((result, index) =>
-          result.status === "rejected" ? paymentRequests[index].seatId : null
-        )
-        .filter((seatId): seatId is number => seatId !== null);
-
-      if (failedSeatIds.length === 0) {
-        setHoldNotice(`결제 실패 처리 완료 (${paymentRequests.length}석)`);
-      } else {
-        setHoldError(
-          `일부 좌석 결제 실패 처리에 실패했습니다: ${failedSeatIds.join(
-            ", "
-          )}번. 좌석 상태를 새로고침해 주세요.`
-        );
-      }
+      const result = await paymentBatchFailApi({
+        paymentRequestIds: paymentRequests.map((entry) => entry.paymentRequestId),
+        reason: "사용자 결제 취소",
+      });
+      setHoldNotice(`결제 실패 처리 완료 (${result.payments.length}석)`);
       setPaymentRequests([]);
       void loadSeats();
     } catch (err) {

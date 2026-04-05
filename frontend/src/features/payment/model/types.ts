@@ -5,6 +5,17 @@ export interface PaymentEntryRequest {
   idempotencyKey: string;
 }
 
+export interface PaymentBatchEntryItemRequest {
+  seatId: number;
+  amount: number;
+  idempotencyKey: string;
+}
+
+export interface PaymentBatchEntryRequest {
+  gameId: number;
+  items: PaymentBatchEntryItemRequest[];
+}
+
 export interface PaymentEntryResponse {
   paymentRequestId: string;
   reservationId: number;
@@ -15,7 +26,16 @@ export interface PaymentEntryResponse {
   holdExpiresAt: string | null;
 }
 
+export interface PaymentBatchEntryResponse {
+  payments: PaymentEntryResponse[];
+}
+
 export interface PaymentFailRequest {
+  reason?: string;
+}
+
+export interface PaymentBatchActionRequest {
+  paymentRequestIds: string[];
   reason?: string;
 }
 
@@ -25,4 +45,8 @@ export interface PaymentResultResponse {
   reservationStatus: string;
   seatStatus: string;
   respondedAt: string | null;
+}
+
+export interface PaymentBatchResultResponse {
+  payments: PaymentResultResponse[];
 }

@@ -17,6 +17,9 @@ import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.payment.dto.PaymentBatchEntryItemRequestDto;
+import com.ticketwar.backend.payment.dto.PaymentBatchEntryRequestDto;
+import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
@@ -29,8 +32,10 @@ import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
 import com.ticketwar.backend.reservation.service.ReservationService;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -231,5 +236,136 @@ class PaymentServiceTest {
 
     assertEquals("FAILED", response.paymentStatus());
     verify(seatEventPublisher, never()).publish(any(SeatStatusEvent.class));
+  }
+
+  @Test
+  void entryBatch_shouldCompensateCreatedPayments_whenSecondSeatFails() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat firstSeat = seat(101L, game, SeatStatus.HELD);
+    Reservation firstReservation =
+        reservation(
+            601L,
+            userId,
+            game,
+            firstSeat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(5));
+
+    when(paymentRepository.findByIdempotencyKey("idem-101")).thenReturn(Optional.empty());
+    when(paymentRepository.findByIdempotencyKey("idem-102")).thenReturn(Optional.empty());
+    when(reservationService.holdForPayment(userId, 1L, 101L)).thenReturn(firstReservation);
+    when(reservationService.holdForPayment(userId, 1L, 102L))
+        .thenThrow(new BusinessException(ReservationErrorCode.SEAT_ALREADY_HELD));
+    final Payment[] createdPayment = new Payment[1];
+    when(paymentRepository.save(any(Payment.class)))
+        .thenAnswer(
+            invocation -> {
+              Payment saved = invocation.getArgument(0);
+              createdPayment[0] = saved;
+              org.springframework.test.util.ReflectionTestUtils.setField(saved, "id", 999L);
+              return saved;
+            });
+
+    PaymentBatchEntryRequestDto request =
+        new PaymentBatchEntryRequestDto(
+            1L,
+            List.of(
+                new PaymentBatchEntryItemRequestDto(101L, 120000, "idem-101"),
+                new PaymentBatchEntryItemRequestDto(102L, 120000, "idem-102")));
+
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> paymentService.entryBatch(userId, request));
+
+    assertEquals(ReservationErrorCode.SEAT_ALREADY_HELD, exception.getErrorCode());
+    assertEquals(PaymentStatus.FAILED, createdPayment[0].getStatus());
+    assertEquals(ReservationStatus.FAILED, firstReservation.getStatus());
+    assertEquals(SeatStatus.AVAILABLE, firstSeat.getStatus());
+    verify(seatEventPublisher).publish(any(SeatStatusEvent.class));
+  }
+
+  @Test
+  void successBatch_shouldConfirmAllReadyPayments() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat101 = seat(101L, game, SeatStatus.HELD);
+    Seat seat102 = seat(102L, game, SeatStatus.HELD);
+    Reservation reservation101 =
+        reservation(
+            701L,
+            userId,
+            game,
+            seat101,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(5));
+    Reservation reservation102 =
+        reservation(
+            702L,
+            userId,
+            game,
+            seat102,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment101 =
+        payment(801L, reservation101, "pay-101", "idem-101", 120000, PaymentStatus.READY);
+    Payment payment102 =
+        payment(802L, reservation102, "pay-102", "idem-102", 120000, PaymentStatus.READY);
+
+    when(paymentRepository.findByPaymentRequestIdsForUpdate(List.of("pay-101", "pay-102")))
+        .thenReturn(List.of(payment101, payment102));
+
+    PaymentBatchResultResponseDto response =
+        paymentService.successBatch(userId, List.of("pay-101", "pay-102"));
+
+    assertEquals(2, response.payments().size());
+    assertEquals("SUCCESS", response.payments().get(0).paymentStatus());
+    assertEquals("SUCCESS", response.payments().get(1).paymentStatus());
+    assertEquals(ReservationStatus.CONFIRMED, reservation101.getStatus());
+    assertEquals(ReservationStatus.CONFIRMED, reservation102.getStatus());
+    assertEquals(SeatStatus.BOOKED, seat101.getStatus());
+    assertEquals(SeatStatus.BOOKED, seat102.getStatus());
+  }
+
+  @Test
+  void failBatch_shouldFailAllReadyPayments() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat101 = seat(101L, game, SeatStatus.HELD);
+    Seat seat102 = seat(102L, game, SeatStatus.HELD);
+    Reservation reservation101 =
+        reservation(
+            801L,
+            userId,
+            game,
+            seat101,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(5));
+    Reservation reservation102 =
+        reservation(
+            802L,
+            userId,
+            game,
+            seat102,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment101 =
+        payment(901L, reservation101, "pay-fail-101", "idem-f-101", 120000, PaymentStatus.READY);
+    Payment payment102 =
+        payment(902L, reservation102, "pay-fail-102", "idem-f-102", 120000, PaymentStatus.READY);
+
+    when(paymentRepository.findByPaymentRequestIdsForUpdate(
+            List.of("pay-fail-101", "pay-fail-102")))
+        .thenReturn(List.of(payment101, payment102));
+
+    PaymentBatchResultResponseDto response =
+        paymentService.failBatch(userId, List.of("pay-fail-101", "pay-fail-102"), "user cancel");
+
+    assertEquals(2, response.payments().size());
+    assertEquals("FAILED", response.payments().get(0).paymentStatus());
+    assertEquals("FAILED", response.payments().get(1).paymentStatus());
+    assertEquals(ReservationStatus.FAILED, reservation101.getStatus());
+    assertEquals(ReservationStatus.FAILED, reservation102.getStatus());
+    assertEquals(SeatStatus.AVAILABLE, seat101.getStatus());
+    assertEquals(SeatStatus.AVAILABLE, seat102.getStatus());
   }
 }
