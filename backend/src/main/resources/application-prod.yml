@@ -42,6 +42,8 @@ app:
     max-concurrent-per-game: ${TRAFFIC_MAX_CONCURRENT_PER_GAME:300}
     rate-limit-per-minute-by-ip: ${TRAFFIC_RATE_LIMIT_PER_MINUTE_BY_IP:120}
     rate-limit-per-minute-by-user: ${TRAFFIC_RATE_LIMIT_PER_MINUTE_BY_USER:60}
+    queue-token-issue-rate-limit-per-minute-by-ip: ${TRAFFIC_QUEUE_TOKEN_ISSUE_RATE_LIMIT_PER_MINUTE_BY_IP:60}
+    queue-token-issue-rate-limit-per-minute-by-user: ${TRAFFIC_QUEUE_TOKEN_ISSUE_RATE_LIMIT_PER_MINUTE_BY_USER:30}
     queue-token-secret: ${TRAFFIC_QUEUE_TOKEN_SECRET}
   payment:
     webhook:

@@ -11,6 +11,8 @@ public class TrafficGuardProperties {
   private int maxConcurrentPerGame = 300;
   private int rateLimitPerMinuteByIp = 120;
   private int rateLimitPerMinuteByUser = 60;
+  private int queueTokenIssueRateLimitPerMinuteByIp = 60;
+  private int queueTokenIssueRateLimitPerMinuteByUser = 30;
   private String queueTokenSecret = "change-this-queue-secret";
 
   public boolean isEnabled() {
@@ -59,6 +61,23 @@ public class TrafficGuardProperties {
 
   public void setRateLimitPerMinuteByUser(int rateLimitPerMinuteByUser) {
     this.rateLimitPerMinuteByUser = rateLimitPerMinuteByUser;
+  }
+
+  public int getQueueTokenIssueRateLimitPerMinuteByIp() {
+    return queueTokenIssueRateLimitPerMinuteByIp;
+  }
+
+  public void setQueueTokenIssueRateLimitPerMinuteByIp(int queueTokenIssueRateLimitPerMinuteByIp) {
+    this.queueTokenIssueRateLimitPerMinuteByIp = queueTokenIssueRateLimitPerMinuteByIp;
+  }
+
+  public int getQueueTokenIssueRateLimitPerMinuteByUser() {
+    return queueTokenIssueRateLimitPerMinuteByUser;
+  }
+
+  public void setQueueTokenIssueRateLimitPerMinuteByUser(
+      int queueTokenIssueRateLimitPerMinuteByUser) {
+    this.queueTokenIssueRateLimitPerMinuteByUser = queueTokenIssueRateLimitPerMinuteByUser;
   }
 
   public String getQueueTokenSecret() {
