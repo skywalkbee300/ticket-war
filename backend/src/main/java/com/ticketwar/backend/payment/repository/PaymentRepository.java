@@ -13,6 +13,17 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
   Optional<Payment> findByIdempotencyKey(String idempotencyKey);
 
+  @Query(
+      """
+            select p
+            from Payment p
+            join fetch p.reservation r
+            join fetch r.seat s
+            join fetch r.game g
+            where p.paymentRequestId = :paymentRequestId
+            """)
+  Optional<Payment> findByPaymentRequestId(@Param("paymentRequestId") String paymentRequestId);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query(
       """

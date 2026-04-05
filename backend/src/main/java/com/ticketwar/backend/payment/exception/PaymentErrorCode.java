@@ -4,34 +4,42 @@ import com.ticketwar.backend.global.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 public enum PaymentErrorCode implements ErrorCode {
-    PAYMENT_NOT_FOUND("PAYMENT_NOT_FOUND", HttpStatus.NOT_FOUND, "결제 요청을 찾을 수 없습니다."),
-    PAYMENT_NOT_OWNED("PAYMENT_NOT_OWNED", HttpStatus.FORBIDDEN, "본인의 결제 요청만 처리할 수 있습니다."),
-    PAYMENT_ALREADY_FINALIZED("PAYMENT_ALREADY_FINALIZED", HttpStatus.CONFLICT, "이미 완료된 결제 요청입니다."),
-    PAYMENT_HOLD_EXPIRED("PAYMENT_HOLD_EXPIRED", HttpStatus.CONFLICT, "Hold가 만료되어 결제를 진행할 수 없습니다."),
-    PAYMENT_INVALID_STATE("PAYMENT_INVALID_STATE", HttpStatus.CONFLICT, "현재 결제 상태에서는 처리할 수 없습니다.");
+  PAYMENT_NOT_FOUND("PAYMENT_NOT_FOUND", HttpStatus.NOT_FOUND, "결제 요청을 찾을 수 없습니다."),
+  PAYMENT_NOT_OWNED("PAYMENT_NOT_OWNED", HttpStatus.FORBIDDEN, "본인의 결제 요청만 처리할 수 있습니다."),
+  PAYMENT_ALREADY_FINALIZED("PAYMENT_ALREADY_FINALIZED", HttpStatus.CONFLICT, "이미 완료된 결제 요청입니다."),
+  PAYMENT_HOLD_EXPIRED("PAYMENT_HOLD_EXPIRED", HttpStatus.CONFLICT, "Hold가 만료되어 결제를 진행할 수 없습니다."),
+  PAYMENT_INVALID_STATE("PAYMENT_INVALID_STATE", HttpStatus.CONFLICT, "현재 결제 상태에서는 처리할 수 없습니다."),
+  PAYMENT_WEBHOOK_DISABLED(
+      "PAYMENT_WEBHOOK_DISABLED", HttpStatus.SERVICE_UNAVAILABLE, "결제 웹훅 처리가 비활성화되어 있습니다."),
+  PAYMENT_WEBHOOK_INVALID_SIGNATURE(
+      "PAYMENT_WEBHOOK_INVALID_SIGNATURE", HttpStatus.UNAUTHORIZED, "웹훅 서명이 유효하지 않습니다."),
+  PAYMENT_WEBHOOK_INVALID_TIMESTAMP(
+      "PAYMENT_WEBHOOK_INVALID_TIMESTAMP", HttpStatus.UNAUTHORIZED, "웹훅 타임스탬프가 유효하지 않습니다."),
+  PAYMENT_WEBHOOK_INVALID_EVENT(
+      "PAYMENT_WEBHOOK_INVALID_EVENT", HttpStatus.BAD_REQUEST, "유효하지 않은 웹훅 이벤트입니다.");
 
-    private final String code;
-    private final HttpStatus httpStatus;
-    private final String message;
+  private final String code;
+  private final HttpStatus httpStatus;
+  private final String message;
 
-    PaymentErrorCode(String code, HttpStatus httpStatus, String message) {
-        this.code = code;
-        this.httpStatus = httpStatus;
-        this.message = message;
-    }
+  PaymentErrorCode(String code, HttpStatus httpStatus, String message) {
+    this.code = code;
+    this.httpStatus = httpStatus;
+    this.message = message;
+  }
 
-    @Override
-    public String getCode() {
-        return code;
-    }
+  @Override
+  public String getCode() {
+    return code;
+  }
 
-    @Override
-    public HttpStatus getHttpStatus() {
-        return httpStatus;
-    }
+  @Override
+  public HttpStatus getHttpStatus() {
+    return httpStatus;
+  }
 
-    @Override
-    public String getMessage() {
-        return message;
-    }
+  @Override
+  public String getMessage() {
+    return message;
+  }
 }
