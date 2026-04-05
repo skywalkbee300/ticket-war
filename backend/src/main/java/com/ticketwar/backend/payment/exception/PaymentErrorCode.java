@@ -7,6 +7,8 @@ public enum PaymentErrorCode implements ErrorCode {
   PAYMENT_NOT_FOUND("PAYMENT_NOT_FOUND", HttpStatus.NOT_FOUND, "결제 요청을 찾을 수 없습니다."),
   PAYMENT_NOT_OWNED("PAYMENT_NOT_OWNED", HttpStatus.FORBIDDEN, "본인의 결제 요청만 처리할 수 있습니다."),
   PAYMENT_ALREADY_FINALIZED("PAYMENT_ALREADY_FINALIZED", HttpStatus.CONFLICT, "이미 완료된 결제 요청입니다."),
+  PAYMENT_REFUND_DEADLINE_PASSED(
+      "PAYMENT_REFUND_DEADLINE_PASSED", HttpStatus.CONFLICT, "환불 가능 시간을 지나 취소할 수 없습니다."),
   PAYMENT_HOLD_EXPIRED("PAYMENT_HOLD_EXPIRED", HttpStatus.CONFLICT, "Hold가 만료되어 결제를 진행할 수 없습니다."),
   PAYMENT_INVALID_STATE("PAYMENT_INVALID_STATE", HttpStatus.CONFLICT, "현재 결제 상태에서는 처리할 수 없습니다."),
   PAYMENT_WEBHOOK_DISABLED(

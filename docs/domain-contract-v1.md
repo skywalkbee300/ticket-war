@@ -96,6 +96,17 @@
   - 예약 `EXPIRED`
   - 좌석 `AVAILABLE`
 
+### 3.6 결제 취소/환불
+- 사용자 API: `POST /api/v1/payments/{paymentRequestId}/cancel`
+- 운영 API: `POST /api/v1/admin/payments/{paymentRequestId}/cancel`
+- 처리 결과:
+  - 결제 `CANCELLED`
+  - 예약 `CANCELLED`
+  - 좌석 `AVAILABLE`
+- 정책:
+  - 사용자 취소는 취소 마감 시각 이후 `PAYMENT_REFUND_DEADLINE_PASSED`
+  - 운영자 취소는 수동 복구 목적 경로로 사유 필수
+
 ## 4. DB 스키마 v1 기준
 
 기준 파일: `db/migration/V1__init.sql`

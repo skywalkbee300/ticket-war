@@ -56,3 +56,28 @@ curl -X POST "https://<api-host>/api/v1/admin/reservations/<reservationId>/force
 - `403`: 관리자 권한 없음 -> 올바른 운영자 계정으로 재시도
 - `409`: 이미 확정/취소된 예약 등 대상 불일치 -> 다른 예약 ID 확인
 - `404`: 예약 ID 없음 -> 입력값 재확인
+
+---
+
+## 5. 결제 취소/환불 수동 보상 (v1)
+
+결제는 성공했으나 상태 동기화 지연/웹훅 누락으로 좌석 복구가 필요한 경우 사용합니다.
+
+- API: `POST /api/v1/admin/payments/{paymentRequestId}/cancel`
+- 배치 API: `POST /api/v1/admin/payments/cancel/batch`
+- 사유(`reason`)는 필수입니다.
+
+```bash
+curl -X POST "https://<api-host>/api/v1/admin/payments/<paymentRequestId>/cancel" \
+  -H "Authorization: Bearer <admin-access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "reason": "웹훅 누락으로 인한 수동 환불 보상"
+  }'
+```
+
+검증 포인트:
+
+1. 응답 코드 `200`
+2. `paymentStatus=CANCELLED`, `reservationStatus=CANCELLED`, `seatStatus=AVAILABLE`
+3. 감사 로그(`Payment audit`)에 `action=ADMIN_REFUND_COMPENSATION` 또는 `ADMIN_PAYMENT_CANCELLED` 기록

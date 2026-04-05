@@ -84,6 +84,25 @@ public class PaymentController implements PaymentApiDocs {
         paymentService.failBatch(userId, request.paymentRequestIds(), request.reason()));
   }
 
+  @PostMapping("/{paymentRequestId}/cancel")
+  @Override
+  public ResponseEntity<PaymentResultResponseDto> cancel(
+      @AuthenticationPrincipal Long userId,
+      @PathVariable String paymentRequestId,
+      @RequestBody(required = false) PaymentFailRequestDto request) {
+    String reason = request == null ? null : request.reason();
+    return ResponseEntity.ok(paymentService.cancel(userId, paymentRequestId, reason));
+  }
+
+  @PostMapping("/cancel/batch")
+  @Override
+  public ResponseEntity<PaymentBatchResultResponseDto> cancelBatch(
+      @AuthenticationPrincipal Long userId,
+      @Valid @RequestBody PaymentBatchActionRequestDto request) {
+    return ResponseEntity.ok(
+        paymentService.cancelBatch(userId, request.paymentRequestIds(), request.reason()));
+  }
+
   @PostMapping("/webhook")
   @Override
   public ResponseEntity<PaymentWebhookResponseDto> webhook(
