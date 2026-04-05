@@ -55,6 +55,10 @@ app:
     checkout:
       ttl-seconds: ${PAYMENT_CHECKOUT_TTL_SECONDS:600}
       token-secret: ${PAYMENT_CHECKOUT_TOKEN_SECRET}
+      provider: ${PAYMENT_CHECKOUT_PROVIDER:TICKET_WAR_SANDBOX}
+      frontend-base-url: ${PAYMENT_CHECKOUT_FRONTEND_BASE_URL}
+      sandbox-path: ${PAYMENT_CHECKOUT_SANDBOX_PATH:/payments/checkout/sandbox}
+      callback-path: ${PAYMENT_CHECKOUT_CALLBACK_PATH:/payments/checkout}
     webhook:
       enabled: ${PAYMENT_WEBHOOK_ENABLED:true}
       signature-header: ${PAYMENT_WEBHOOK_SIGNATURE_HEADER:X-Payment-Webhook-Signature}
