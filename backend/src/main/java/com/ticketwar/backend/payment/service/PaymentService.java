@@ -11,6 +11,8 @@ import com.ticketwar.backend.payment.dto.PaymentEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookEventType;
+import com.ticketwar.backend.payment.dto.RefundablePaymentItemResponseDto;
+import com.ticketwar.backend.payment.dto.RefundablePaymentListResponseDto;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
@@ -26,6 +28,7 @@ import com.ticketwar.backend.reservation.service.ReservationService;
 import com.ticketwar.backend.ticket.service.TicketService;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -280,6 +283,47 @@ public class PaymentService {
             .findByPaymentRequestId(paymentRequestId)
             .orElseThrow(() -> new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND));
     return toWebhookResult(payment, false, ignoredReason);
+  }
+
+  @Transactional(readOnly = true)
+  public RefundablePaymentListResponseDto getRefundablePayments(Long userId, Long gameId) {
+    if (userId == null) {
+      throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+    }
+
+    List<Payment> candidates = paymentRepository.findRefundableCandidates(userId, gameId);
+    OffsetDateTime now = OffsetDateTime.now();
+    Map<Long, ReservationPolicySnapshot> policyByGameId = new HashMap<>();
+
+    List<RefundablePaymentItemResponseDto> refundablePayments =
+        candidates.stream()
+            .map(
+                payment -> {
+                  Reservation reservation = payment.getReservation();
+                  ReservationPolicySnapshot policy =
+                      policyByGameId.computeIfAbsent(
+                          reservation.getGame().getId(),
+                          ignored ->
+                              reservationPolicyService.resolveForGame(reservation.getGame()));
+                  OffsetDateTime deadline =
+                      reservation
+                          .getGame()
+                          .getStartsAt()
+                          .minusMinutes(policy.cancellationDeadlineMinutesBeforeGame());
+                  if (!now.isBefore(deadline)) {
+                    return null;
+                  }
+                  return new RefundablePaymentItemResponseDto(
+                      payment.getPaymentRequestId(),
+                      reservation.getGame().getId(),
+                      reservation.getSeat().getId(),
+                      deadline,
+                      payment.getRespondedAt());
+                })
+            .filter(item -> item != null)
+            .toList();
+
+    return new RefundablePaymentListResponseDto(refundablePayments);
   }
 
   private EntryResult entryInternal(

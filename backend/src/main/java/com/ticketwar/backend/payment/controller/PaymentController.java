@@ -14,17 +14,21 @@ import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentFailRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookResponseDto;
+import com.ticketwar.backend.payment.dto.RefundablePaymentListResponseDto;
 import com.ticketwar.backend.payment.service.PaymentCheckoutService;
 import com.ticketwar.backend.payment.service.PaymentService;
 import com.ticketwar.backend.payment.service.PaymentWebhookService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -71,6 +75,14 @@ public class PaymentController implements PaymentApiDocs {
       @AuthenticationPrincipal Long userId,
       @Valid @RequestBody PaymentCheckoutCompleteRequestDto request) {
     return ResponseEntity.ok(paymentCheckoutService.complete(userId, request));
+  }
+
+  @GetMapping("/refundable")
+  @Override
+  public ResponseEntity<RefundablePaymentListResponseDto> refundablePayments(
+      @AuthenticationPrincipal Long userId, @RequestParam(required = false) Long gameId) {
+    return ResponseEntity.status(HttpStatus.OK)
+        .body(paymentService.getRefundablePayments(userId, gameId));
   }
 
   @PostMapping("/{paymentRequestId}/success")

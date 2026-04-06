@@ -42,6 +42,21 @@ public final class PaymentSwaggerExamples {
             }
             """;
 
+  public static final String PAYMENT_REFUNDABLE_LIST =
+      """
+            {
+              "payments": [
+                {
+                  "paymentRequestId": "pay_8e6a5f594afc4f2f8af72a721c5f9dc9",
+                  "gameId": 1,
+                  "seatId": 101,
+                  "refundableUntil": "2026-06-10T17:30:00+09:00",
+                  "respondedAt": "2026-06-10T16:15:00+09:00"
+                }
+              ]
+            }
+            """;
+
   public static final String PAYMENT_SUCCESS =
       """
             {
