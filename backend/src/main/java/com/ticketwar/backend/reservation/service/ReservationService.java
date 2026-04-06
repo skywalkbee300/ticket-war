@@ -224,7 +224,7 @@ public class ReservationService {
         throw new BusinessException(ReservationErrorCode.SEAT_ALREADY_HELD);
       }
       if (paymentEntry && reservation.getStatus() == ReservationStatus.HOLDING) {
-        reservation.markPaymentPending();
+        reservation.markPaymentPending(resolveCheckoutExpiresAt(now));
       }
       return reservation;
     }
@@ -250,7 +250,10 @@ public class ReservationService {
       throw new BusinessException(ReservationErrorCode.SEAT_NOT_HOLDABLE);
     }
 
-    OffsetDateTime expiresAt = now.plusSeconds(reservationProperties.getHoldSeconds());
+    OffsetDateTime expiresAt =
+        paymentEntry
+            ? resolveCheckoutExpiresAt(now)
+            : now.plusSeconds(reservationProperties.getHoldSeconds());
     seat.markHeld();
 
     Reservation reservation =
@@ -283,6 +286,11 @@ public class ReservationService {
             saved.getHoldExpiresAt(),
             OffsetDateTime.now()));
     return saved;
+  }
+
+  private OffsetDateTime resolveCheckoutExpiresAt(OffsetDateTime now) {
+    long checkoutGraceSeconds = Math.max(1, reservationProperties.getCheckoutGraceSeconds());
+    return now.plusSeconds(checkoutGraceSeconds);
   }
 
   private boolean expireSingleHold(Long reservationId, OffsetDateTime now) {

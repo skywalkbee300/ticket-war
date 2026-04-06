@@ -44,6 +44,7 @@ app:
     open-minutes-before-game: ${RESERVATION_OPEN_MINUTES_BEFORE_GAME:10080}
     close-minutes-before-game: ${RESERVATION_CLOSE_MINUTES_BEFORE_GAME:10}
     cancellation-deadline-minutes-before-game: ${RESERVATION_CANCELLATION_DEADLINE_MINUTES_BEFORE_GAME:30}
+    checkout-grace-seconds: ${RESERVATION_CHECKOUT_GRACE_SECONDS:300}
     expire-scan-ms: ${RESERVATION_EXPIRE_SCAN_MS:5000}
     expire-batch-size: ${RESERVATION_EXPIRE_BATCH_SIZE:200}
   traffic:

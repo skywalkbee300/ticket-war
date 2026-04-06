@@ -7,6 +7,7 @@ import static com.ticketwar.backend.support.DomainFixtures.user;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -53,17 +54,19 @@ class ReservationServiceTest {
   @Mock private ReservationPolicyService reservationPolicyService;
   @Mock private SeatEventPublisher seatEventPublisher;
 
+  private ReservationProperties reservationProperties;
   private ReservationService reservationService;
 
   @BeforeEach
   void setUp() {
-    ReservationProperties reservationProperties = new ReservationProperties();
+    reservationProperties = new ReservationProperties();
     reservationProperties.setHoldSeconds(180);
     reservationProperties.setMaxHoldPerUser(2);
     reservationProperties.setMaxTicketsPerUserPerGame(2);
     reservationProperties.setOpenMinutesBeforeGame(10080);
     reservationProperties.setCloseMinutesBeforeGame(10);
     reservationProperties.setCancellationDeadlineMinutesBeforeGame(30);
+    reservationProperties.setCheckoutGraceSeconds(300);
 
     reservationService =
         new ReservationService(
@@ -236,14 +239,9 @@ class ReservationServiceTest {
     Long userId = 10L;
     Game game = game(1L);
     Seat seat = seat(101L, game, SeatStatus.HELD);
+    OffsetDateTime originalExpiry = OffsetDateTime.now().plusSeconds(30);
     Reservation existingReservation =
-        reservation(
-            501L,
-            userId,
-            game,
-            seat,
-            ReservationStatus.HOLDING,
-            OffsetDateTime.now().plusMinutes(3));
+        reservation(501L, userId, game, seat, ReservationStatus.HOLDING, originalExpiry);
 
     when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
     when(reservationRepository.findActiveSeatHolds(anyLong(), anyList(), any()))
@@ -253,7 +251,93 @@ class ReservationServiceTest {
 
     assertEquals(existingReservation, result);
     assertEquals(ReservationStatus.PAYMENT_PENDING, result.getStatus());
+    assertTrue(result.getHoldExpiresAt().isAfter(originalExpiry.plusSeconds(200)));
     verify(reservationRepository, never()).save(any(Reservation.class));
+  }
+
+  @Test
+  void holdForPayment_shouldNotExtend_whenAlreadyPaymentPending() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    OffsetDateTime originalExpiry = OffsetDateTime.now().plusSeconds(40);
+    Reservation existingReservation =
+        reservation(502L, userId, game, seat, ReservationStatus.PAYMENT_PENDING, originalExpiry);
+
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
+    when(reservationRepository.findActiveSeatHolds(anyLong(), anyList(), any()))
+        .thenReturn(List.of(existingReservation));
+
+    Reservation result = reservationService.holdForPayment(userId, game.getId(), seat.getId());
+
+    assertEquals(existingReservation, result);
+    assertEquals(ReservationStatus.PAYMENT_PENDING, result.getStatus());
+    assertEquals(originalExpiry, result.getHoldExpiresAt());
+    verify(reservationRepository, never()).save(any(Reservation.class));
+  }
+
+  @Test
+  void holdForPayment_shouldCreateReservation_withCheckoutGraceExpiry() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(102L, game, SeatStatus.AVAILABLE);
+    reservationProperties.setCheckoutGraceSeconds(45);
+
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
+    when(reservationRepository.findActiveSeatHolds(anyLong(), anyList(), any()))
+        .thenReturn(List.of());
+    when(reservationRepository.countActiveHoldsByUserId(anyLong(), anyList(), any()))
+        .thenReturn(0L);
+    when(reservationRepository.countTicketUsageByUserAndGame(
+            anyLong(), anyLong(), anyList(), any(), any()))
+        .thenReturn(0L);
+    when(reservationRepository.save(any(Reservation.class)))
+        .thenAnswer(
+            invocation -> {
+              Reservation saved = invocation.getArgument(0);
+              ReflectionTestUtils.setField(saved, "id", 1000L);
+              return saved;
+            });
+
+    OffsetDateTime before = OffsetDateTime.now();
+    Reservation result = reservationService.holdForPayment(userId, game.getId(), seat.getId());
+    OffsetDateTime after = OffsetDateTime.now();
+
+    assertEquals(ReservationStatus.PAYMENT_PENDING, result.getStatus());
+    assertTrue(result.getHoldExpiresAt().isAfter(before.plusSeconds(40)));
+    assertTrue(result.getHoldExpiresAt().isBefore(after.plusSeconds(50)));
+    assertEquals(SeatStatus.HELD, seat.getStatus());
+  }
+
+  @Test
+  void holdForPayment_shouldUseMinimumOneSecondGrace_whenConfiguredZero() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(103L, game, SeatStatus.AVAILABLE);
+    reservationProperties.setCheckoutGraceSeconds(0);
+
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
+    when(reservationRepository.findActiveSeatHolds(anyLong(), anyList(), any()))
+        .thenReturn(List.of());
+    when(reservationRepository.countActiveHoldsByUserId(anyLong(), anyList(), any()))
+        .thenReturn(0L);
+    when(reservationRepository.countTicketUsageByUserAndGame(
+            anyLong(), anyLong(), anyList(), any(), any()))
+        .thenReturn(0L);
+    when(reservationRepository.save(any(Reservation.class)))
+        .thenAnswer(
+            invocation -> {
+              Reservation saved = invocation.getArgument(0);
+              ReflectionTestUtils.setField(saved, "id", 1001L);
+              return saved;
+            });
+
+    OffsetDateTime before = OffsetDateTime.now();
+    Reservation result = reservationService.holdForPayment(userId, game.getId(), seat.getId());
+
+    assertEquals(ReservationStatus.PAYMENT_PENDING, result.getStatus());
+    assertTrue(result.getHoldExpiresAt().isAfter(before));
+    assertTrue(result.getHoldExpiresAt().isBefore(before.plusSeconds(5)));
   }
 
   @Test

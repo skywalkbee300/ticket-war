@@ -97,8 +97,16 @@ public class Reservation extends BaseTimeEntity {
   }
 
   public void markPaymentPending() {
+    markPaymentPending(null);
+  }
+
+  public void markPaymentPending(OffsetDateTime checkoutExpiresAt) {
     assertTransitionAllowed(this.status == ReservationStatus.HOLDING);
     this.status = ReservationStatus.PAYMENT_PENDING;
+    if (checkoutExpiresAt != null
+        && (this.holdExpiresAt == null || checkoutExpiresAt.isAfter(this.holdExpiresAt))) {
+      this.holdExpiresAt = checkoutExpiresAt;
+    }
   }
 
   public void confirm() {
