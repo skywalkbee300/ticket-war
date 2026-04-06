@@ -58,7 +58,8 @@ class PaymentCheckoutTokenCodecTest {
     String[] tokenParts = token.split("\\.");
     byte[] signatureBytes = Base64.getUrlDecoder().decode(tokenParts[1]);
     signatureBytes[0] ^= 0x01;
-    String tamperedSignature = Base64.getUrlEncoder().withoutPadding().encodeToString(signatureBytes);
+    String tamperedSignature =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(signatureBytes);
     String tamperedToken = tokenParts[0] + "." + tamperedSignature;
 
     BusinessException exception =
