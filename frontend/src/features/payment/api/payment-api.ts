@@ -11,6 +11,7 @@ import type {
   PaymentEntryRequest,
   PaymentEntryResponse,
   PaymentFailRequest,
+  RefundablePaymentListResponse,
   PaymentResultResponse,
 } from "@/features/payment/model/types";
 
@@ -123,6 +124,13 @@ export function paymentBatchCancelApi(
   return request<PaymentBatchResultResponse>("/api/v1/payments/cancel/batch", {
     method: "POST",
     body: payload,
+    auth: true,
+  });
+}
+
+export function getRefundablePaymentsApi(gameId?: number): Promise<RefundablePaymentListResponse> {
+  const query = typeof gameId === "number" ? `?gameId=${encodeURIComponent(gameId)}` : "";
+  return request<RefundablePaymentListResponse>(`/api/v1/payments/refundable${query}`, {
     auth: true,
   });
 }
