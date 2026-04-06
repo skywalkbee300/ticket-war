@@ -3,6 +3,7 @@ package com.ticketwar.backend.reservation.service;
 import static com.ticketwar.backend.support.DomainFixtures.game;
 import static com.ticketwar.backend.support.DomainFixtures.reservation;
 import static com.ticketwar.backend.support.DomainFixtures.seat;
+import static com.ticketwar.backend.support.DomainFixtures.user;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -19,6 +20,7 @@ import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.global.security.Role;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
@@ -29,6 +31,7 @@ import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
+import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -38,6 +41,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -45,6 +49,7 @@ class ReservationServiceTest {
 
   @Mock private SeatRepository seatRepository;
   @Mock private ReservationRepository reservationRepository;
+  @Mock private UserRepository userRepository;
   @Mock private ReservationPolicyService reservationPolicyService;
   @Mock private SeatEventPublisher seatEventPublisher;
 
@@ -64,9 +69,16 @@ class ReservationServiceTest {
         new ReservationService(
             seatRepository,
             reservationRepository,
+            userRepository,
             reservationProperties,
             reservationPolicyService,
             seatEventPublisher);
+
+    lenient()
+        .when(userRepository.findByIdForUpdate(anyLong()))
+        .thenReturn(
+            Optional.of(
+                user(10L, "fixture-user@example.com", "$2a$10$fixturefixturefixture", Role.USER)));
 
     lenient()
         .when(reservationPolicyService.resolveForGame(any(Game.class)))
@@ -261,6 +273,8 @@ class ReservationServiceTest {
 
     when(reservationRepository.findByIdForUpdate(reservationId))
         .thenReturn(Optional.of(ownedReservation));
+    when(reservationRepository.findSeatIdByReservationId(reservationId))
+        .thenReturn(Optional.of(seat.getId()));
     when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
 
     reservationService.releaseHold(userId, reservationId);
@@ -291,6 +305,9 @@ class ReservationServiceTest {
 
     when(reservationRepository.findByIdForUpdate(reservationId))
         .thenReturn(Optional.of(reservation));
+    when(reservationRepository.findSeatIdByReservationId(reservationId))
+        .thenReturn(Optional.of(seat.getId()));
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
 
     BusinessException exception =
         assertThrows(
@@ -298,7 +315,35 @@ class ReservationServiceTest {
 
     assertEquals(
         ReservationErrorCode.RESERVATION_CANCELLATION_DEADLINE_PASSED, exception.getErrorCode());
-    verify(seatRepository, never()).findByIdForUpdate(anyLong());
+  }
+
+  @Test
+  void hold_shouldThrowSeatAlreadyHeld_whenUniqueConstraintConflictsAtSaveTime() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.AVAILABLE);
+
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
+    when(reservationRepository.findActiveSeatHolds(anyLong(), anyList(), any()))
+        .thenReturn(List.of());
+    when(reservationRepository.countActiveHoldsByUserId(anyLong(), anyList(), any()))
+        .thenReturn(0L);
+    when(reservationRepository.countTicketUsageByUserAndGame(
+            anyLong(), anyLong(), anyList(), any(), any()))
+        .thenReturn(0L);
+    when(reservationRepository.save(any(Reservation.class)))
+        .thenThrow(
+            new DataIntegrityViolationException(
+                "duplicate key value violates unique constraint uq_reservations_active_or_confirmed_per_seat"));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                reservationService.hold(
+                    userId, new HoldSeatRequestDto(game.getId(), seat.getId())));
+
+    assertEquals(ReservationErrorCode.SEAT_ALREADY_HELD, exception.getErrorCode());
   }
 
   @Test
@@ -315,8 +360,12 @@ class ReservationServiceTest {
             ReservationStatus.HOLDING,
             OffsetDateTime.now().minusMinutes(1));
 
-    when(reservationRepository.findExpiredReservations(anyList(), any()))
-        .thenReturn(List.of(expiredReservation));
+    when(reservationRepository.findExpiredReservationIds(anyList(), any(), any()))
+        .thenReturn(List.of(expiredReservation.getId()));
+    when(reservationRepository.findSeatIdByReservationId(expiredReservation.getId()))
+        .thenReturn(Optional.of(seat.getId()));
+    when(reservationRepository.findByIdForUpdate(expiredReservation.getId()))
+        .thenReturn(Optional.of(expiredReservation));
     when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
 
     int expiredCount = reservationService.expireHolds();
@@ -347,6 +396,8 @@ class ReservationServiceTest {
 
     when(reservationRepository.findByIdForUpdate(reservationId))
         .thenReturn(Optional.of(reservation));
+    when(reservationRepository.findSeatIdByReservationId(reservationId))
+        .thenReturn(Optional.of(seat.getId()));
     when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
 
     var response = reservationService.forceReleaseByAdmin(adminId, reservationId, "운영자 수동 해제");
@@ -377,6 +428,8 @@ class ReservationServiceTest {
 
     when(reservationRepository.findByIdForUpdate(reservationId))
         .thenReturn(Optional.of(reservation));
+    when(reservationRepository.findSeatIdByReservationId(reservationId))
+        .thenReturn(Optional.of(seat.getId()));
     when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
 
     var response = reservationService.forceReleaseByAdmin(adminId, reservationId, "결제 타임아웃 강제 복구");
@@ -406,6 +459,9 @@ class ReservationServiceTest {
 
     when(reservationRepository.findByIdForUpdate(reservationId))
         .thenReturn(Optional.of(reservation));
+    when(reservationRepository.findSeatIdByReservationId(reservationId))
+        .thenReturn(Optional.of(seat.getId()));
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
 
     BusinessException exception =
         assertThrows(
@@ -413,6 +469,5 @@ class ReservationServiceTest {
             () -> reservationService.forceReleaseByAdmin(adminId, reservationId, "잘못된 요청"));
 
     assertEquals(ReservationErrorCode.RESERVATION_NOT_CANCELLABLE, exception.getErrorCode());
-    verify(seatRepository, never()).findByIdForUpdate(anyLong());
   }
 }
