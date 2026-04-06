@@ -35,6 +35,7 @@ app:
     close-minutes-before-game: ${RESERVATION_CLOSE_MINUTES_BEFORE_GAME:10}
     cancellation-deadline-minutes-before-game: ${RESERVATION_CANCELLATION_DEADLINE_MINUTES_BEFORE_GAME:30}
     expire-scan-ms: ${RESERVATION_EXPIRE_SCAN_MS:1000}
+    expire-batch-size: ${RESERVATION_EXPIRE_BATCH_SIZE:200}
   traffic:
     enabled: ${TRAFFIC_GUARD_ENABLED:true}
     queue-token-header: ${TRAFFIC_QUEUE_TOKEN_HEADER:X-Queue-Token}
