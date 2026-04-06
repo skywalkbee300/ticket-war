@@ -52,21 +52,26 @@ public class PaymentWebhookService {
     PaymentWebhookEventType eventType = PaymentWebhookEventType.from(webhookRequest.eventType());
 
     PaymentService.WebhookApplyResult result;
-    boolean duplicate = eventStore.isProcessed(webhookRequest.eventId());
-    if (duplicate) {
+    boolean processingAcquired = eventStore.markProcessingIfAbsent(webhookRequest.eventId());
+    if (!processingAcquired) {
       result =
           paymentService.getWebhookSnapshot(webhookRequest.paymentRequestId(), "DUPLICATE_EVENT");
       logWebhookResult(webhookRequest, eventType, result, true);
       return toResponse(webhookRequest, eventType, result, true);
     }
 
-    result =
-        paymentService.applyWebhookEvent(
-            webhookRequest.paymentRequestId(), eventType, webhookRequest.reason());
-    eventStore.markProcessed(webhookRequest.eventId());
+    try {
+      result =
+          paymentService.applyWebhookEvent(
+              webhookRequest.paymentRequestId(), eventType, webhookRequest.reason());
+      eventStore.markProcessed(webhookRequest.eventId());
 
-    logWebhookResult(webhookRequest, eventType, result, false);
-    return toResponse(webhookRequest, eventType, result, false);
+      logWebhookResult(webhookRequest, eventType, result, false);
+      return toResponse(webhookRequest, eventType, result, false);
+    } catch (RuntimeException exception) {
+      eventStore.clearProcessing(webhookRequest.eventId());
+      throw exception;
+    }
   }
 
   private PaymentWebhookRequestDto parseRequest(String rawBody) {
