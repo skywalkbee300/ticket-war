@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
+  getRefundablePaymentsApi,
   paymentBatchCancelApi,
   paymentBatchEntryApi,
   paymentCheckoutPrepareApi,
 } from "@/features/payment/api/payment-api";
 import { consumeCheckoutResult } from "@/features/payment/model/checkout-result-storage";
+import { getRefundErrorMessage } from "@/features/payment/model/refund-error-message";
 import { issueQueueTokenApi } from "@/features/queue/api/queue-api";
 import { getSeatsApi, holdSeatBatchApi, releaseHoldApi } from "@/features/seat/api/seat-api";
 import { useSeatEvents } from "@/features/seat/model/use-seat-events";
@@ -17,28 +19,11 @@ const MAX_PROCESSED_EVENT_IDS = 500;
 const MAX_HOLD_COUNT = 2;
 
 type PaymentAction = "ENTRY" | "REFUND" | null;
-type PaymentRequestEntry = {
-  seatId: number;
-  paymentRequestId: string;
-};
 type ConfirmDialogState = {
   title: string;
   description: string;
   confirmLabel: string;
 };
-
-function mergePaymentEntries(
-  current: PaymentRequestEntry[],
-  next: PaymentRequestEntry[]
-): PaymentRequestEntry[] {
-  const byPaymentRequestId = new Map(
-    current.map((entry) => [entry.paymentRequestId, entry])
-  );
-  next.forEach((entry) => {
-    byPaymentRequestId.set(entry.paymentRequestId, entry);
-  });
-  return Array.from(byPaymentRequestId.values());
-}
 
 function seatColor(status: string, isMine: boolean): string {
   if (isMine) {
@@ -177,9 +162,9 @@ export function SeatPage() {
   const [cancellingHoldSeatId, setCancellingHoldSeatId] = useState<number | null>(null);
   const [, setClockTick] = useState(0);
 
-  const [refundablePaymentRequests, setRefundablePaymentRequests] = useState<PaymentRequestEntry[]>(
-    []
-  );
+  const [refundablePaymentRequests, setRefundablePaymentRequests] = useState<
+    Array<{ seatId: number; paymentRequestId: string }>
+  >([]);
   const [paymentAction, setPaymentAction] = useState<PaymentAction>(null);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
 
@@ -194,9 +179,19 @@ export function SeatPage() {
       return;
     }
     try {
-      const response = await getSeatsApi(parsedGameId);
-      setSeats(response.seats);
-      setRefundDeadlineMinutes(response.cancellationDeadlineMinutesBeforeGame ?? null);
+      const [seatResponse, refundableResponse] = await Promise.all([
+        getSeatsApi(parsedGameId),
+        getRefundablePaymentsApi(parsedGameId),
+      ]);
+
+      setSeats(seatResponse.seats);
+      setRefundDeadlineMinutes(seatResponse.cancellationDeadlineMinutesBeforeGame ?? null);
+      setRefundablePaymentRequests(
+        refundableResponse.payments.map((payment) => ({
+          seatId: payment.seatId,
+          paymentRequestId: payment.paymentRequestId,
+        }))
+      );
       setError(null);
     } catch (err) {
       setError(getApiErrorMessage(err, "좌석 목록 조회 중 오류가 발생했습니다."));
@@ -522,10 +517,9 @@ export function SeatPage() {
       setHoldNotice(
         `환불 처리 완료 (${result.payments.length}석) · 좌석/내 Hold/결제요청 상태를 동기화했습니다.`
       );
-      setRefundablePaymentRequests([]);
       await loadSeats();
     } catch (err) {
-      setHoldError(getPaymentErrorMessage(err));
+      setHoldError(getRefundErrorMessage(err));
     } finally {
       setPaymentAction(null);
     }
@@ -593,17 +587,6 @@ export function SeatPage() {
     const checkoutResult = consumeCheckoutResult(parsedGameId);
     if (!checkoutResult) {
       return;
-    }
-
-    const succeededEntries = checkoutResult.payments
-      .filter((item) => item.paymentStatus === "SUCCESS" && item.seatId !== null)
-      .map((item) => ({
-        seatId: item.seatId as number,
-        paymentRequestId: item.paymentRequestId,
-      }));
-
-    if (succeededEntries.length > 0) {
-      setRefundablePaymentRequests((prev) => mergePaymentEntries(prev, succeededEntries));
     }
 
     const baseMessage =

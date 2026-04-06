@@ -4,9 +4,16 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { TicketDetailPage } from "./TicketDetailPage";
 
 const getMyTicketApiMock = vi.fn();
+const getRefundablePaymentsApiMock = vi.fn();
+const paymentCancelApiMock = vi.fn();
 
 vi.mock("@/features/ticket/api/ticket-api", () => ({
   getMyTicketApi: (...args: unknown[]) => getMyTicketApiMock(...args),
+}));
+
+vi.mock("@/features/payment/api/payment-api", () => ({
+  getRefundablePaymentsApi: (...args: unknown[]) => getRefundablePaymentsApiMock(...args),
+  paymentCancelApi: (...args: unknown[]) => paymentCancelApiMock(...args),
 }));
 
 function renderPage(path = "/tickets/tk_1") {
@@ -25,6 +32,9 @@ function renderPage(path = "/tickets/tk_1") {
 describe("TicketDetailPage", () => {
   beforeEach(() => {
     getMyTicketApiMock.mockReset();
+    getRefundablePaymentsApiMock.mockReset();
+    paymentCancelApiMock.mockReset();
+    getRefundablePaymentsApiMock.mockResolvedValue({ payments: [] });
   });
 
   it("renders ticket detail and qr token", async () => {
@@ -45,6 +55,7 @@ describe("TicketDetailPage", () => {
       checkedInAt: null,
       qrToken: "signed-qr-token",
     });
+    getRefundablePaymentsApiMock.mockResolvedValueOnce({ payments: [] });
 
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(window.navigator, "clipboard", {
@@ -86,11 +97,82 @@ describe("TicketDetailPage", () => {
       checkedInAt: "2026-05-10T18:28:00+09:00",
       qrToken: null,
     });
+    getRefundablePaymentsApiMock.mockResolvedValueOnce({ payments: [] });
 
     renderPage("/tickets/tk_2");
 
     await waitFor(() => {
       expect(screen.getByText("현재 상태에서는 QR 토큰이 없습니다. (취소/검표 완료 티켓일 수 있습니다.)")).toBeTruthy();
+    });
+  });
+
+  it("shows refund button when payment is refundable and submits cancel", async () => {
+    getMyTicketApiMock
+      .mockResolvedValueOnce({
+        ticketNumber: "tk_3",
+        paymentRequestId: "pay_3",
+        gameId: 1,
+        stadiumName: "잠실",
+        homeTeam: "두산",
+        awayTeam: "LG",
+        startsAt: "2026-05-10T18:30:00+09:00",
+        seatId: 103,
+        section: "R",
+        rowLabel: "A",
+        seatNumber: 14,
+        status: "ISSUED",
+        issuedAt: "2026-05-10T18:20:00+09:00",
+        checkedInAt: null,
+        qrToken: "signed-qr-token",
+      })
+      .mockResolvedValueOnce({
+        ticketNumber: "tk_3",
+        paymentRequestId: "pay_3",
+        gameId: 1,
+        stadiumName: "잠실",
+        homeTeam: "두산",
+        awayTeam: "LG",
+        startsAt: "2026-05-10T18:30:00+09:00",
+        seatId: 103,
+        section: "R",
+        rowLabel: "A",
+        seatNumber: 14,
+        status: "CANCELLED",
+        issuedAt: "2026-05-10T18:20:00+09:00",
+        checkedInAt: null,
+        qrToken: null,
+      });
+    getRefundablePaymentsApiMock
+      .mockResolvedValueOnce({
+        payments: [
+          {
+            paymentRequestId: "pay_3",
+            gameId: 1,
+            seatId: 103,
+            refundableUntil: "2099-01-01T00:00:00.000Z",
+            respondedAt: "2026-05-10T18:21:00+09:00",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ payments: [] });
+    paymentCancelApiMock.mockResolvedValueOnce({
+      paymentRequestId: "pay_3",
+      paymentStatus: "CANCELLED",
+      reservationStatus: "CANCELLED",
+      seatStatus: "AVAILABLE",
+      respondedAt: "2026-05-10T18:22:00+09:00",
+    });
+
+    renderPage("/tickets/tk_3");
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "취소/환불" })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "취소/환불" }));
+
+    await waitFor(() => {
+      expect(paymentCancelApiMock).toHaveBeenCalledWith("pay_3", { reason: "사용자 환불 요청" });
     });
   });
 });

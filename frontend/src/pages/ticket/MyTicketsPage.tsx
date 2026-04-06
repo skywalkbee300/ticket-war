@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { getRefundErrorMessage } from "@/features/payment/model/refund-error-message";
+import { getRefundablePaymentsApi, paymentCancelApi } from "@/features/payment/api/payment-api";
 import { getMyTicketsApi } from "@/features/ticket/api/ticket-api";
 import type { TicketSummary } from "@/features/ticket/model/types";
 import { getApiErrorMessage } from "@/shared/api";
@@ -30,6 +32,20 @@ export function MyTicketsPage() {
   const [tickets, setTickets] = useState<TicketSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  const [refundingPaymentRequestId, setRefundingPaymentRequestId] = useState<string | null>(null);
+  const [refundablePaymentRequestIds, setRefundablePaymentRequestIds] = useState<Set<string>>(
+    new Set()
+  );
+
+  const loadTickets = useCallback(async () => {
+    const [ticketResponse, refundableResponse] = await Promise.all([
+      getMyTicketsApi(),
+      getRefundablePaymentsApi(),
+    ]);
+    setTickets(ticketResponse.tickets);
+    setRefundablePaymentRequestIds(new Set(refundableResponse.payments.map((item) => item.paymentRequestId)));
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -37,11 +53,10 @@ export function MyTicketsPage() {
     void (async () => {
       setLoading(true);
       try {
-        const response = await getMyTicketsApi();
+        await loadTickets();
         if (!mounted) {
           return;
         }
-        setTickets(response.tickets);
         setErrorMessage(null);
       } catch (error) {
         if (!mounted) {
@@ -58,7 +73,29 @@ export function MyTicketsPage() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [loadTickets]);
+
+  const handleRefund = useCallback(
+    async (ticket: TicketSummary) => {
+      if (refundingPaymentRequestId !== null) {
+        return;
+      }
+      setRefundingPaymentRequestId(ticket.paymentRequestId);
+      setErrorMessage(null);
+      setNoticeMessage(null);
+
+      try {
+        await paymentCancelApi(ticket.paymentRequestId, { reason: "사용자 환불 요청" });
+        setNoticeMessage(`좌석 ${ticket.seatNumber}번 취소/환불을 완료했습니다.`);
+        await loadTickets();
+      } catch (error) {
+        setErrorMessage(getRefundErrorMessage(error));
+      } finally {
+        setRefundingPaymentRequestId(null);
+      }
+    },
+    [loadTickets, refundingPaymentRequestId]
+  );
 
   return (
     <main className="app-shell">
@@ -83,6 +120,7 @@ export function MyTicketsPage() {
 
       <Card title="티켓 목록" description="티켓을 선택하면 상세 정보와 QR 토큰을 확인할 수 있습니다.">
         {loading ? <p className="text-sm text-ink-700">티켓 목록을 불러오는 중입니다...</p> : null}
+        {noticeMessage ? <p className="text-sm text-blue-700">{noticeMessage}</p> : null}
         {errorMessage ? <p className="text-sm text-red-600">{errorMessage}</p> : null}
 
         {!loading && !errorMessage && tickets.length === 0 ? (
@@ -111,11 +149,22 @@ export function MyTicketsPage() {
                 </div>
 
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs text-ink-600">티켓 번호: {ticket.ticketNumber}</p>
-                  <Link
-                    to={`/tickets/${encodeURIComponent(ticket.ticketNumber)}`}
-                    className="text-sm font-semibold text-brand-700"
-                  >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xs text-ink-600">티켓 번호: {ticket.ticketNumber}</p>
+                    {refundablePaymentRequestIds.has(ticket.paymentRequestId) ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => void handleRefund(ticket)}
+                        disabled={refundingPaymentRequestId !== null}
+                      >
+                        {refundingPaymentRequestId === ticket.paymentRequestId
+                          ? "환불 처리 중..."
+                          : "취소/환불"}
+                      </Button>
+                    ) : null}
+                  </div>
+                  <Link to={`/tickets/${encodeURIComponent(ticket.ticketNumber)}`} className="text-sm font-semibold text-brand-700">
                     상세 보기
                   </Link>
                 </div>
