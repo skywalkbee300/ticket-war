@@ -6,7 +6,7 @@ import { ApiError } from "@/shared/api/errors";
 import { storeCheckoutResult } from "@/features/payment/model/checkout-result-storage";
 
 const getSeatsApiMock = vi.fn();
-const holdSeatApiMock = vi.fn();
+const holdSeatBatchApiMock = vi.fn();
 const releaseHoldApiMock = vi.fn();
 const issueQueueTokenApiMock = vi.fn();
 const paymentBatchEntryApiMock = vi.fn();
@@ -15,7 +15,7 @@ const paymentBatchCancelApiMock = vi.fn();
 
 vi.mock("@/features/seat/api/seat-api", () => ({
   getSeatsApi: (...args: unknown[]) => getSeatsApiMock(...args),
-  holdSeatApi: (...args: unknown[]) => holdSeatApiMock(...args),
+  holdSeatBatchApi: (...args: unknown[]) => holdSeatBatchApiMock(...args),
   releaseHoldApi: (...args: unknown[]) => releaseHoldApiMock(...args),
 }));
 
@@ -62,11 +62,26 @@ function createHeldSeat() {
   };
 }
 
+function createAvailableSeat(seatId: number, seatNumber: number) {
+  return {
+    seatId,
+    section: "A",
+    rowLabel: "1",
+    seatNumber,
+    grade: "VIP",
+    price: 120000,
+    status: "AVAILABLE",
+    heldByMe: false,
+    holdReservationId: null,
+    holdExpiresAt: null,
+  };
+}
+
 describe("SeatPage", () => {
   beforeEach(() => {
     window.sessionStorage.clear();
     getSeatsApiMock.mockReset();
-    holdSeatApiMock.mockReset();
+    holdSeatBatchApiMock.mockReset();
     releaseHoldApiMock.mockReset();
     issueQueueTokenApiMock.mockReset();
     paymentBatchEntryApiMock.mockReset();
@@ -89,6 +104,81 @@ describe("SeatPage", () => {
     expect(
       screen.getByText("취소/환불 정책: 경기 시작 30분 전까지 취소/환불 가능합니다.")
     ).toBeTruthy();
+  });
+
+  it("selects seats and requests batch hold once", async () => {
+    getSeatsApiMock.mockResolvedValueOnce({
+      gameId: 1,
+      cancellationDeadlineMinutesBeforeGame: 30,
+      seats: [createAvailableSeat(101, 11), createAvailableSeat(102, 12)],
+    });
+    issueQueueTokenApiMock.mockResolvedValueOnce({ queueToken: "queue-token-1" });
+    holdSeatBatchApiMock.mockResolvedValueOnce({
+      gameId: 1,
+      holds: [
+        {
+          reservationId: 9001,
+          gameId: 1,
+          seatId: 101,
+          seatStatus: "HELD",
+          holdExpiresAt: "2099-01-01T00:00:00.000Z",
+        },
+        {
+          reservationId: 9002,
+          gameId: 1,
+          seatId: 102,
+          seatStatus: "HELD",
+          holdExpiresAt: "2099-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+
+    renderSeatPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "11" })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "11" }));
+    fireEvent.click(screen.getByRole("button", { name: "12" }));
+    fireEvent.click(screen.getByRole("button", { name: "선택 좌석 Hold 확정 (2석)" }));
+
+    await waitFor(() => {
+      expect(holdSeatBatchApiMock).toHaveBeenCalledWith(
+        { gameId: 1, seatIds: [101, 102] },
+        { queueToken: "queue-token-1" }
+      );
+    });
+
+    expect(screen.getByText("선택 좌석 2석 Hold 완료 (2/2)")).toBeTruthy();
+  });
+
+  it("shows conflict message when batch hold fails", async () => {
+    getSeatsApiMock.mockResolvedValueOnce({
+      gameId: 1,
+      cancellationDeadlineMinutesBeforeGame: 30,
+      seats: [createAvailableSeat(201, 21), createAvailableSeat(202, 22)],
+    });
+    issueQueueTokenApiMock.mockResolvedValueOnce({ queueToken: "queue-token-2" });
+    holdSeatBatchApiMock.mockRejectedValueOnce(
+      new ApiError(409, "이미 다른 사용자가 선점한 좌석입니다.", {
+        code: "RESERVATION_SEAT_ALREADY_HELD",
+      })
+    );
+
+    renderSeatPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "21" })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "21" }));
+    fireEvent.click(screen.getByRole("button", { name: "22" }));
+    fireEvent.click(screen.getByRole("button", { name: "선택 좌석 Hold 확정 (2석)" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("이미 다른 사용자가 선점한 좌석입니다. 다른 좌석을 선택해 주세요.")).toBeTruthy();
+    });
   });
 
   it("moves to checkout page after payment entry", async () => {

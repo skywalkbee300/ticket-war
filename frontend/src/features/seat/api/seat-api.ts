@@ -1,6 +1,8 @@
 import { request } from "@/shared/api/http-client";
 import type {
   GameListResponse,
+  HoldSeatBatchRequest,
+  HoldSeatBatchResponse,
   HoldSeatRequest,
   HoldSeatResponse,
   SeatListResponse,
@@ -27,6 +29,20 @@ export function holdSeatApi(
   const headers = options.queueToken ? { "X-Queue-Token": options.queueToken } : undefined;
 
   return request<HoldSeatResponse>("/api/v1/reservations/hold", {
+    method: "POST",
+    body: payload,
+    ...(headers ? { headers } : {}),
+    auth: true,
+  });
+}
+
+export function holdSeatBatchApi(
+  payload: HoldSeatBatchRequest,
+  options: HoldSeatOptions = {}
+): Promise<HoldSeatBatchResponse> {
+  const headers = options.queueToken ? { "X-Queue-Token": options.queueToken } : undefined;
+
+  return request<HoldSeatBatchResponse>("/api/v1/reservations/hold/batch", {
     method: "POST",
     body: payload,
     ...(headers ? { headers } : {}),
