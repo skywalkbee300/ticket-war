@@ -14,6 +14,29 @@ public final class ReservationSwaggerExamples {
             }
             """;
 
+  public static final String HOLD_BATCH_SUCCESS =
+      """
+            {
+              "gameId": 1,
+              "holds": [
+                {
+                  "reservationId": 1001,
+                  "gameId": 1,
+                  "seatId": 101,
+                  "seatStatus": "HELD",
+                  "holdExpiresAt": "2026-04-02T10:30:00+09:00"
+                },
+                {
+                  "reservationId": 1002,
+                  "gameId": 1,
+                  "seatId": 102,
+                  "seatStatus": "HELD",
+                  "holdExpiresAt": "2026-04-02T10:30:00+09:00"
+                }
+              ]
+            }
+            """;
+
   public static final String HOLD_LIMIT_EXCEEDED =
       """
             {

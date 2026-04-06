@@ -24,7 +24,11 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 public class TrafficGuardFilter extends OncePerRequestFilter {
 
   private static final Set<String> QUEUE_TOKEN_REQUIRED_PATHS =
-      Set.of("/api/v1/reservations/hold", "/api/v1/payments/entry", "/api/v1/payments/entry/batch");
+      Set.of(
+          "/api/v1/reservations/hold",
+          "/api/v1/reservations/hold/batch",
+          "/api/v1/payments/entry",
+          "/api/v1/payments/entry/batch");
   private static final Set<String> RATE_LIMIT_ONLY_PATHS = Set.of("/api/v1/queue/token");
   private static final Set<String> GUARDED_POST_PATHS = buildGuardedPostPaths();
 
