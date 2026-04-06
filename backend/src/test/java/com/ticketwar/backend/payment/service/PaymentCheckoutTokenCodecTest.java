@@ -7,6 +7,7 @@ import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.payment.config.PaymentCheckoutProperties;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,7 +55,11 @@ class PaymentCheckoutTokenCodecTest {
             "v1");
 
     String token = codec.encode(payload);
-    String tamperedToken = token.substring(0, token.length() - 1) + "x";
+    String[] tokenParts = token.split("\\.");
+    byte[] signatureBytes = Base64.getUrlDecoder().decode(tokenParts[1]);
+    signatureBytes[0] ^= 0x01;
+    String tamperedSignature = Base64.getUrlEncoder().withoutPadding().encodeToString(signatureBytes);
+    String tamperedToken = tokenParts[0] + "." + tamperedSignature;
 
     BusinessException exception =
         assertThrows(BusinessException.class, () -> codec.decodeAndValidate(tamperedToken));
