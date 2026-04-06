@@ -28,7 +28,11 @@ public enum ReservationErrorCode implements ErrorCode {
   SEAT_ALREADY_BOOKED("RESERVATION_SEAT_ALREADY_BOOKED", HttpStatus.CONFLICT, "이미 예약 확정된 좌석입니다."),
   HOLD_LIMIT_EXCEEDED(
       "RESERVATION_HOLD_LIMIT_EXCEEDED", HttpStatus.CONFLICT, "선점 가능한 좌석 수를 초과했습니다."),
-  SEAT_NOT_HOLDABLE("RESERVATION_SEAT_NOT_HOLDABLE", HttpStatus.CONFLICT, "현재 선점할 수 없는 좌석 상태입니다.");
+  SEAT_NOT_HOLDABLE("RESERVATION_SEAT_NOT_HOLDABLE", HttpStatus.CONFLICT, "현재 선점할 수 없는 좌석 상태입니다."),
+  HOLD_CONCURRENCY_GUARD_UNAVAILABLE(
+      "RESERVATION_HOLD_CONCURRENCY_GUARD_UNAVAILABLE",
+      HttpStatus.SERVICE_UNAVAILABLE,
+      "좌석 선점 보호 시스템이 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.");
 
   private final String code;
   private final HttpStatus httpStatus;

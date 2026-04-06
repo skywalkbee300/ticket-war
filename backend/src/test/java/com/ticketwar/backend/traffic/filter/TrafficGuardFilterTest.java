@@ -96,6 +96,14 @@ class TrafficGuardFilterTest {
   }
 
   @Test
+  void shouldNotFilter_shouldReturnFalse_whenBatchHoldPath() {
+    MockHttpServletRequest request =
+        new MockHttpServletRequest("POST", "/api/v1/reservations/hold/batch");
+
+    assertFalse(filter.shouldNotFilter(request));
+  }
+
+  @Test
   void shouldNotFilter_shouldReturnFalse_whenQueueTokenIssuePath() {
     MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/queue/token");
 

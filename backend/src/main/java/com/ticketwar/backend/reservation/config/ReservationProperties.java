@@ -15,6 +15,7 @@ public class ReservationProperties {
   private long cancellationDeadlineMinutesBeforeGame = 30;
   private int expireBatchSize = 200;
   private long checkoutGraceSeconds = 300;
+  private long batchHoldLockSeconds = 5;
 
   public long getHoldSeconds() {
     return holdSeconds;
@@ -78,5 +79,13 @@ public class ReservationProperties {
 
   public void setCheckoutGraceSeconds(long checkoutGraceSeconds) {
     this.checkoutGraceSeconds = checkoutGraceSeconds;
+  }
+
+  public long getBatchHoldLockSeconds() {
+    return batchHoldLockSeconds;
+  }
+
+  public void setBatchHoldLockSeconds(long batchHoldLockSeconds) {
+    this.batchHoldLockSeconds = batchHoldLockSeconds;
   }
 }

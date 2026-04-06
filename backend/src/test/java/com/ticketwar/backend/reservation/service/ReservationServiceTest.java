@@ -11,8 +11,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +28,8 @@ import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
 import com.ticketwar.backend.reservation.config.ReservationProperties;
+import com.ticketwar.backend.reservation.dto.HoldSeatBatchRequestDto;
+import com.ticketwar.backend.reservation.dto.HoldSeatBatchResponseDto;
 import com.ticketwar.backend.reservation.dto.HoldSeatRequestDto;
 import com.ticketwar.backend.reservation.dto.HoldSeatResponseDto;
 import com.ticketwar.backend.reservation.entity.Reservation;
@@ -53,6 +57,7 @@ class ReservationServiceTest {
   @Mock private UserRepository userRepository;
   @Mock private ReservationPolicyService reservationPolicyService;
   @Mock private SeatEventPublisher seatEventPublisher;
+  @Mock private ReservationBatchHoldLockService reservationBatchHoldLockService;
 
   private ReservationProperties reservationProperties;
   private ReservationService reservationService;
@@ -75,7 +80,8 @@ class ReservationServiceTest {
             userRepository,
             reservationProperties,
             reservationPolicyService,
-            seatEventPublisher);
+            seatEventPublisher,
+            reservationBatchHoldLockService);
 
     lenient()
         .when(userRepository.findByIdForUpdate(anyLong()))
@@ -338,6 +344,121 @@ class ReservationServiceTest {
     assertEquals(ReservationStatus.PAYMENT_PENDING, result.getStatus());
     assertTrue(result.getHoldExpiresAt().isAfter(before));
     assertTrue(result.getHoldExpiresAt().isBefore(before.plusSeconds(5)));
+  }
+
+  @Test
+  void holdBatch_shouldCreateReservationsAtomically_whenSeatsAvailable() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat firstSeat = seat(101L, game, SeatStatus.AVAILABLE);
+    Seat secondSeat = seat(102L, game, SeatStatus.AVAILABLE);
+    HoldSeatBatchRequestDto request =
+        new HoldSeatBatchRequestDto(game.getId(), List.of(102L, 101L));
+    ReservationBatchHoldLockHandle lockHandle =
+        new ReservationBatchHoldLockHandle(
+            "token-1", List.of("reservation:hold:lock:1:101", "reservation:hold:lock:1:102"));
+
+    when(reservationBatchHoldLockService.acquireAllOrThrow(game.getId(), List.of(102L, 101L)))
+        .thenReturn(lockHandle);
+    when(seatRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(firstSeat));
+    when(seatRepository.findByIdForUpdate(102L)).thenReturn(Optional.of(secondSeat));
+    when(reservationRepository.findActiveSeatHolds(anyLong(), anyList(), any()))
+        .thenReturn(List.of());
+    when(reservationRepository.countActiveHoldsByUserId(anyLong(), anyList(), any()))
+        .thenReturn(0L);
+    when(reservationRepository.countTicketUsageByUserAndGame(
+            anyLong(), anyLong(), anyList(), any(), any()))
+        .thenReturn(0L);
+    when(reservationRepository.save(any(Reservation.class)))
+        .thenAnswer(
+            invocation -> {
+              Reservation saved = invocation.getArgument(0);
+              if (saved.getSeat().getId().equals(101L)) {
+                ReflectionTestUtils.setField(saved, "id", 9001L);
+              } else {
+                ReflectionTestUtils.setField(saved, "id", 9002L);
+              }
+              return saved;
+            });
+
+    HoldSeatBatchResponseDto response = reservationService.holdBatch(userId, request);
+
+    assertEquals(game.getId(), response.gameId());
+    assertEquals(2, response.holds().size());
+    assertEquals(
+        List.of(102L, 101L), response.holds().stream().map(HoldSeatResponseDto::seatId).toList());
+    assertEquals(SeatStatus.HELD, firstSeat.getStatus());
+    assertEquals(SeatStatus.HELD, secondSeat.getStatus());
+    verify(reservationBatchHoldLockService).release(lockHandle);
+    verify(seatEventPublisher, times(2)).publish(any(SeatStatusEvent.class));
+  }
+
+  @Test
+  void holdBatch_shouldFailAll_whenAnySeatAlreadyHeldByAnotherUser() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat firstSeat = seat(101L, game, SeatStatus.AVAILABLE);
+    Seat secondSeat = seat(102L, game, SeatStatus.HELD);
+    Reservation otherUsersReservation =
+        reservation(
+            500L,
+            77L,
+            game,
+            secondSeat,
+            ReservationStatus.HOLDING,
+            OffsetDateTime.now().plusMinutes(3));
+    HoldSeatBatchRequestDto request =
+        new HoldSeatBatchRequestDto(game.getId(), List.of(101L, 102L));
+    ReservationBatchHoldLockHandle lockHandle =
+        new ReservationBatchHoldLockHandle(
+            "token-2", List.of("reservation:hold:lock:1:101", "reservation:hold:lock:1:102"));
+
+    when(reservationBatchHoldLockService.acquireAllOrThrow(game.getId(), List.of(101L, 102L)))
+        .thenReturn(lockHandle);
+    when(seatRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(firstSeat));
+    when(seatRepository.findByIdForUpdate(102L)).thenReturn(Optional.of(secondSeat));
+    when(reservationRepository.findActiveSeatHolds(eq(101L), anyList(), any()))
+        .thenReturn(List.of());
+    when(reservationRepository.findActiveSeatHolds(eq(102L), anyList(), any()))
+        .thenReturn(List.of(otherUsersReservation));
+
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> reservationService.holdBatch(userId, request));
+
+    assertEquals(ReservationErrorCode.SEAT_ALREADY_HELD, exception.getErrorCode());
+    assertEquals(SeatStatus.AVAILABLE, firstSeat.getStatus());
+    assertEquals(SeatStatus.HELD, secondSeat.getStatus());
+    verify(reservationRepository, never()).save(any(Reservation.class));
+    verify(reservationBatchHoldLockService).release(lockHandle);
+  }
+
+  @Test
+  void holdBatch_shouldThrowHoldLimitExceeded_whenNewSeatsExceedLimit() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat firstSeat = seat(101L, game, SeatStatus.AVAILABLE);
+    Seat secondSeat = seat(102L, game, SeatStatus.AVAILABLE);
+    HoldSeatBatchRequestDto request =
+        new HoldSeatBatchRequestDto(game.getId(), List.of(101L, 102L));
+    ReservationBatchHoldLockHandle lockHandle =
+        new ReservationBatchHoldLockHandle(
+            "token-3", List.of("reservation:hold:lock:1:101", "reservation:hold:lock:1:102"));
+
+    when(reservationBatchHoldLockService.acquireAllOrThrow(game.getId(), List.of(101L, 102L)))
+        .thenReturn(lockHandle);
+    when(seatRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(firstSeat));
+    when(seatRepository.findByIdForUpdate(102L)).thenReturn(Optional.of(secondSeat));
+    when(reservationRepository.findActiveSeatHolds(anyLong(), anyList(), any()))
+        .thenReturn(List.of());
+    when(reservationRepository.countActiveHoldsByUserId(anyLong(), anyList(), any()))
+        .thenReturn(1L);
+
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> reservationService.holdBatch(userId, request));
+
+    assertEquals(ReservationErrorCode.HOLD_LIMIT_EXCEEDED, exception.getErrorCode());
+    verify(reservationRepository, never()).save(any(Reservation.class));
+    verify(reservationBatchHoldLockService).release(lockHandle);
   }
 
   @Test
