@@ -34,12 +34,22 @@ export interface HoldSeatRequest {
   seatId: number;
 }
 
+export interface HoldSeatBatchRequest {
+  gameId: number;
+  seatIds: number[];
+}
+
 export interface HoldSeatResponse {
   reservationId: number;
   gameId: number;
   seatId: number;
   seatStatus: string;
   holdExpiresAt: string;
+}
+
+export interface HoldSeatBatchResponse {
+  gameId: number;
+  holds: HoldSeatResponse[];
 }
 
 export interface ReleaseHoldResponse {

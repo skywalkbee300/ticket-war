@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "@/shared/api/http-client";
-import { getGamesApi, getSeatsApi, holdSeatApi, releaseHoldApi } from "./seat-api";
+import { getGamesApi, getSeatsApi, holdSeatApi, holdSeatBatchApi, releaseHoldApi } from "./seat-api";
 
 vi.mock("@/shared/api/http-client", () => ({
   request: vi.fn(),
@@ -64,6 +64,40 @@ describe("seat api", () => {
       method: "POST",
       body: { gameId: 1, seatId: 5 },
       headers: { "X-Queue-Token": "queue-token-1" },
+      auth: true,
+    });
+  });
+
+  it("calls batch hold endpoint with payload and queue token header", async () => {
+    requestMock.mockResolvedValueOnce({
+      gameId: 1,
+      holds: [
+        {
+          reservationId: 10,
+          gameId: 1,
+          seatId: 5,
+          seatStatus: "HELD",
+          holdExpiresAt: "2026-01-01T00:00:00.000Z",
+        },
+        {
+          reservationId: 11,
+          gameId: 1,
+          seatId: 6,
+          seatStatus: "HELD",
+          holdExpiresAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+
+    await holdSeatBatchApi(
+      { gameId: 1, seatIds: [5, 6] },
+      { queueToken: "queue-token-batch" }
+    );
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/reservations/hold/batch", {
+      method: "POST",
+      body: { gameId: 1, seatIds: [5, 6] },
+      headers: { "X-Queue-Token": "queue-token-batch" },
       auth: true,
     });
   });
