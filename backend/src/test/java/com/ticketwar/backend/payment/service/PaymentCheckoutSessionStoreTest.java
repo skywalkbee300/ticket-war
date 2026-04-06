@@ -45,6 +45,7 @@ class PaymentCheckoutSessionStoreTest {
             "jti-1",
             1L,
             10L,
+            "TICKET_WAR_SANDBOX",
             List.of("pay_1", "pay_2"),
             Instant.now().plusSeconds(60).getEpochSecond(),
             "v1");
@@ -52,7 +53,10 @@ class PaymentCheckoutSessionStoreTest {
     store.registerSession(payload);
 
     verify(valueOperations)
-        .set(eq("payment:checkout:session:jti-1"), eq("1:10:2"), eq(Duration.ofSeconds(90)));
+        .set(
+            eq("payment:checkout:session:jti-1"),
+            eq("1:10:2:TICKET_WAR_SANDBOX"),
+            eq(Duration.ofSeconds(90)));
   }
 
   @Test
@@ -62,6 +66,7 @@ class PaymentCheckoutSessionStoreTest {
             "jti-1",
             1L,
             10L,
+            "TICKET_WAR_SANDBOX",
             List.of("pay_1"),
             Instant.now().plusSeconds(60).getEpochSecond(),
             "v1");
@@ -80,10 +85,12 @@ class PaymentCheckoutSessionStoreTest {
             "jti-1",
             1L,
             10L,
+            "TICKET_WAR_SANDBOX",
             List.of("pay_1"),
             Instant.now().plusSeconds(60).getEpochSecond(),
             "v1");
-    when(valueOperations.get("payment:checkout:session:jti-1")).thenReturn("2:10:1");
+    when(valueOperations.get("payment:checkout:session:jti-1"))
+        .thenReturn("2:10:1:TICKET_WAR_SANDBOX");
 
     BusinessException exception =
         assertThrows(BusinessException.class, () -> store.consumeSession(payload));
@@ -98,10 +105,12 @@ class PaymentCheckoutSessionStoreTest {
             "jti-1",
             1L,
             10L,
+            "TICKET_WAR_SANDBOX",
             List.of("pay_1"),
             Instant.now().plusSeconds(60).getEpochSecond(),
             "v1");
-    when(valueOperations.get("payment:checkout:session:jti-1")).thenReturn("1:10:1");
+    when(valueOperations.get("payment:checkout:session:jti-1"))
+        .thenReturn("1:10:1:TICKET_WAR_SANDBOX");
     when(redisTemplate.delete("payment:checkout:session:jti-1")).thenReturn(false);
 
     BusinessException exception =
@@ -117,10 +126,12 @@ class PaymentCheckoutSessionStoreTest {
             "jti-1",
             1L,
             10L,
+            "TICKET_WAR_SANDBOX",
             List.of("pay_1"),
             Instant.now().plusSeconds(60).getEpochSecond(),
             "v1");
-    when(valueOperations.get("payment:checkout:session:jti-1")).thenReturn("1:10:1");
+    when(valueOperations.get("payment:checkout:session:jti-1"))
+        .thenReturn("1:10:1:TICKET_WAR_SANDBOX");
     when(redisTemplate.delete("payment:checkout:session:jti-1")).thenReturn(true);
 
     store.consumeSession(payload);
