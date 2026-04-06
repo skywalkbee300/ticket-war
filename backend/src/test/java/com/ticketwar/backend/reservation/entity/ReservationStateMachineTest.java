@@ -21,10 +21,24 @@ class ReservationStateMachineTest {
   @Test
   void markPaymentPending_shouldSucceed_whenStatusIsHolding() {
     Reservation reservation = createReservation(ReservationStatus.HOLDING);
+    OffsetDateTime extendedExpiry = reservation.getHoldExpiresAt().plusMinutes(2);
 
-    reservation.markPaymentPending();
+    reservation.markPaymentPending(extendedExpiry);
 
     assertEquals(ReservationStatus.PAYMENT_PENDING, reservation.getStatus());
+    assertEquals(extendedExpiry, reservation.getHoldExpiresAt());
+  }
+
+  @Test
+  void markPaymentPending_shouldNotShortenHoldExpiry_whenNewExpiryIsEarlier() {
+    Reservation reservation = createReservation(ReservationStatus.HOLDING);
+    OffsetDateTime originalExpiry = reservation.getHoldExpiresAt();
+    OffsetDateTime earlierExpiry = originalExpiry.minusMinutes(1);
+
+    reservation.markPaymentPending(earlierExpiry);
+
+    assertEquals(ReservationStatus.PAYMENT_PENDING, reservation.getStatus());
+    assertEquals(originalExpiry, reservation.getHoldExpiresAt());
   }
 
   @Test
