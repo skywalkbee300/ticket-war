@@ -46,4 +46,11 @@ describe("checkout result storage", () => {
     expect(consumeCheckoutResult(1)).toBeNull();
     expect(consumeCheckoutResult(2)?.checkoutResult).toBe("FAIL");
   });
+
+  it("clears and returns null when stored value is invalid json", () => {
+    window.sessionStorage.setItem("ticket-war:last-payment-checkout-result", "{invalid-json");
+
+    expect(consumeCheckoutResult(1)).toBeNull();
+    expect(window.sessionStorage.getItem("ticket-war:last-payment-checkout-result")).toBeNull();
+  });
 });
