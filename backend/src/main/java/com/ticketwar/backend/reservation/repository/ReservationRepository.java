@@ -6,6 +6,7 @@ import jakarta.persistence.LockModeType;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -81,6 +82,27 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             """)
   List<Reservation> findExpiredReservations(
       @Param("statuses") List<ReservationStatus> statuses, @Param("now") OffsetDateTime now);
+
+  @Query(
+      """
+            select r.id
+            from Reservation r
+            where r.status in :statuses
+              and r.holdExpiresAt <= :now
+            order by r.id
+            """)
+  List<Long> findExpiredReservationIds(
+      @Param("statuses") List<ReservationStatus> statuses,
+      @Param("now") OffsetDateTime now,
+      Pageable pageable);
+
+  @Query(
+      """
+            select r.seat.id
+            from Reservation r
+            where r.id = :reservationId
+            """)
+  Optional<Long> findSeatIdByReservationId(@Param("reservationId") Long reservationId);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query(

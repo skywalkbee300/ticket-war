@@ -13,6 +13,7 @@ public class ReservationProperties {
   private long openMinutesBeforeGame = 10080;
   private long closeMinutesBeforeGame = 10;
   private long cancellationDeadlineMinutesBeforeGame = 30;
+  private int expireBatchSize = 200;
 
   public long getHoldSeconds() {
     return holdSeconds;
@@ -60,5 +61,13 @@ public class ReservationProperties {
 
   public void setCancellationDeadlineMinutesBeforeGame(long cancellationDeadlineMinutesBeforeGame) {
     this.cancellationDeadlineMinutesBeforeGame = cancellationDeadlineMinutesBeforeGame;
+  }
+
+  public int getExpireBatchSize() {
+    return expireBatchSize;
+  }
+
+  public void setExpireBatchSize(int expireBatchSize) {
+    this.expireBatchSize = expireBatchSize;
   }
 }

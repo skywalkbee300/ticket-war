@@ -16,12 +16,15 @@ import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
+import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +38,7 @@ public class ReservationService {
 
   private final SeatRepository seatRepository;
   private final ReservationRepository reservationRepository;
+  private final UserRepository userRepository;
   private final ReservationProperties reservationProperties;
   private final ReservationPolicyService reservationPolicyService;
   private final SeatEventPublisher seatEventPublisher;
@@ -42,11 +46,13 @@ public class ReservationService {
   public ReservationService(
       SeatRepository seatRepository,
       ReservationRepository reservationRepository,
+      UserRepository userRepository,
       ReservationProperties reservationProperties,
       ReservationPolicyService reservationPolicyService,
       SeatEventPublisher seatEventPublisher) {
     this.seatRepository = seatRepository;
     this.reservationRepository = reservationRepository;
+    this.userRepository = userRepository;
     this.reservationProperties = reservationProperties;
     this.reservationPolicyService = reservationPolicyService;
     this.seatEventPublisher = seatEventPublisher;
@@ -69,10 +75,8 @@ public class ReservationService {
       throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
     }
 
-    Reservation reservation =
-        reservationRepository
-            .findByIdForUpdate(reservationId)
-            .orElseThrow(() -> new BusinessException(ReservationErrorCode.RESERVATION_NOT_FOUND));
+    Seat seat = lockSeatForReservation(reservationId);
+    Reservation reservation = lockReservationForUpdate(reservationId);
 
     if (!reservation.getUserId().equals(userId)) {
       throw new BusinessException(ReservationErrorCode.RESERVATION_NOT_OWNED);
@@ -85,10 +89,7 @@ public class ReservationService {
         reservationPolicyService.resolveForGame(reservation.getGame());
     validateCancellationWindow(reservation, OffsetDateTime.now(), policy);
 
-    Seat seat =
-        seatRepository
-            .findByIdForUpdate(reservation.getSeat().getId())
-            .orElseThrow(() -> new BusinessException(ReservationErrorCode.SEAT_NOT_FOUND));
+    OffsetDateTime holdExpiresAt = reservation.getHoldExpiresAt();
 
     if (seat.getStatus() == SeatStatus.HELD) {
       seat.markAvailable();
@@ -105,7 +106,7 @@ public class ReservationService {
             reservation.getStatus().name(),
             null,
             reservation.getUserId(),
-            reservation.getHoldExpiresAt(),
+            holdExpiresAt,
             OffsetDateTime.now()));
   }
 
@@ -119,22 +120,16 @@ public class ReservationService {
       throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
     }
 
-    Reservation reservation =
-        reservationRepository
-            .findByIdForUpdate(reservationId)
-            .orElseThrow(() -> new BusinessException(ReservationErrorCode.RESERVATION_NOT_FOUND));
+    Seat seat = lockSeatForReservation(reservationId);
+    Reservation reservation = lockReservationForUpdate(reservationId);
     if (!ACTIVE_HOLD_STATUSES.contains(reservation.getStatus())) {
       throw new BusinessException(ReservationErrorCode.RESERVATION_NOT_CANCELLABLE);
     }
-
-    Seat seat =
-        seatRepository
-            .findByIdForUpdate(reservation.getSeat().getId())
-            .orElseThrow(() -> new BusinessException(ReservationErrorCode.SEAT_NOT_FOUND));
     if (seat.getStatus() != SeatStatus.HELD) {
       throw new BusinessException(ReservationErrorCode.RESERVATION_NOT_CANCELLABLE);
     }
 
+    OffsetDateTime holdExpiresAt = reservation.getHoldExpiresAt();
     String normalizedReason = reason.trim();
     if (reservation.getStatus() == ReservationStatus.PAYMENT_PENDING) {
       reservation.fail("ADMIN_FORCE_RELEASE: " + normalizedReason);
@@ -154,7 +149,7 @@ public class ReservationService {
             reservation.getStatus().name(),
             null,
             reservation.getUserId(),
-            reservation.getHoldExpiresAt(),
+            holdExpiresAt,
             executedAt));
 
     log.info(
@@ -183,33 +178,16 @@ public class ReservationService {
   @Transactional
   public int expireHolds() {
     OffsetDateTime now = OffsetDateTime.now();
-    List<Reservation> expiredReservations =
-        reservationRepository.findExpiredReservations(ACTIVE_HOLD_STATUSES, now);
+    int batchSize = Math.max(1, reservationProperties.getExpireBatchSize());
+    List<Long> expiredReservationIds =
+        reservationRepository.findExpiredReservationIds(
+            ACTIVE_HOLD_STATUSES, now, PageRequest.of(0, batchSize));
 
     int expiredCount = 0;
-    for (Reservation reservation : expiredReservations) {
-      Seat seat =
-          seatRepository
-              .findByIdForUpdate(reservation.getSeat().getId())
-              .orElseThrow(() -> new BusinessException(ReservationErrorCode.SEAT_NOT_FOUND));
-
-      if (seat.getStatus() == SeatStatus.HELD) {
-        seat.markAvailable();
+    for (Long reservationId : expiredReservationIds) {
+      if (expireSingleHold(reservationId, now)) {
+        expiredCount++;
       }
-      reservation.expire();
-      seatEventPublisher.publish(
-          new SeatStatusEvent(
-              SeatEventType.SEAT_HOLD_EXPIRED,
-              null,
-              reservation.getGame().getId(),
-              seat.getId(),
-              seat.getStatus().name(),
-              reservation.getStatus().name(),
-              null,
-              reservation.getUserId(),
-              reservation.getHoldExpiresAt(),
-              OffsetDateTime.now()));
-      expiredCount++;
     }
 
     return expiredCount;
@@ -219,6 +197,10 @@ public class ReservationService {
     if (userId == null) {
       throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
     }
+
+    userRepository
+        .findByIdForUpdate(userId)
+        .orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHORIZED));
 
     Seat seat =
         seatRepository
@@ -279,7 +261,15 @@ public class ReservationService {
             paymentEntry ? ReservationStatus.PAYMENT_PENDING : ReservationStatus.HOLDING,
             expiresAt);
 
-    Reservation saved = reservationRepository.save(reservation);
+    Reservation saved;
+    try {
+      saved = reservationRepository.save(reservation);
+    } catch (DataIntegrityViolationException exception) {
+      if (isActiveSeatReservationConflict(exception)) {
+        throw new BusinessException(ReservationErrorCode.SEAT_ALREADY_HELD);
+      }
+      throw exception;
+    }
     seatEventPublisher.publish(
         new SeatStatusEvent(
             SeatEventType.SEAT_HELD,
@@ -293,6 +283,72 @@ public class ReservationService {
             saved.getHoldExpiresAt(),
             OffsetDateTime.now()));
     return saved;
+  }
+
+  private boolean expireSingleHold(Long reservationId, OffsetDateTime now) {
+    Seat seat = lockSeatForReservation(reservationId);
+    Reservation reservation = lockReservationForUpdate(reservationId);
+
+    if (!ACTIVE_HOLD_STATUSES.contains(reservation.getStatus())) {
+      return false;
+    }
+    if (reservation.getHoldExpiresAt() == null || reservation.getHoldExpiresAt().isAfter(now)) {
+      return false;
+    }
+
+    OffsetDateTime holdExpiresAt = reservation.getHoldExpiresAt();
+    if (seat.getStatus() == SeatStatus.HELD) {
+      seat.markAvailable();
+    }
+    reservation.expire();
+    seatEventPublisher.publish(
+        new SeatStatusEvent(
+            SeatEventType.SEAT_HOLD_EXPIRED,
+            null,
+            reservation.getGame().getId(),
+            seat.getId(),
+            seat.getStatus().name(),
+            reservation.getStatus().name(),
+            null,
+            reservation.getUserId(),
+            holdExpiresAt,
+            OffsetDateTime.now()));
+    return true;
+  }
+
+  private Seat lockSeatForReservation(Long reservationId) {
+    Long seatId =
+        reservationRepository
+            .findSeatIdByReservationId(reservationId)
+            .orElseThrow(() -> new BusinessException(ReservationErrorCode.RESERVATION_NOT_FOUND));
+
+    return seatRepository
+        .findByIdForUpdate(seatId)
+        .orElseThrow(() -> new BusinessException(ReservationErrorCode.SEAT_NOT_FOUND));
+  }
+
+  private Reservation lockReservationForUpdate(Long reservationId) {
+    return reservationRepository
+        .findByIdForUpdate(reservationId)
+        .orElseThrow(() -> new BusinessException(ReservationErrorCode.RESERVATION_NOT_FOUND));
+  }
+
+  private boolean isActiveSeatReservationConflict(Throwable throwable) {
+    Throwable current = throwable;
+    while (current != null) {
+      String message = current.getMessage();
+      if (message != null) {
+        String lower = message.toLowerCase();
+        if (lower.contains("uq_reservations_active_or_confirmed_per_seat")
+            || (lower.contains("reservations")
+                && lower.contains("seat")
+                && (lower.contains("duplicate key") || lower.contains("unique constraint")))) {
+          return true;
+        }
+      }
+      current = current.getCause();
+    }
+    return false;
   }
 
   private void validateBookingWindow(
