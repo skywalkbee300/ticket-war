@@ -30,6 +30,7 @@ class PaymentCheckoutTokenCodecTest {
             "jti-1",
             1L,
             10L,
+            "TICKET_WAR_SANDBOX",
             List.of("pay_1", "pay_2"),
             Instant.now().plusSeconds(60).getEpochSecond(),
             "v1");
@@ -40,6 +41,7 @@ class PaymentCheckoutTokenCodecTest {
     assertEquals(payload.jti(), decoded.jti());
     assertEquals(payload.userId(), decoded.userId());
     assertEquals(payload.gameId(), decoded.gameId());
+    assertEquals(payload.provider(), decoded.provider());
     assertEquals(payload.paymentRequestIds(), decoded.paymentRequestIds());
   }
 
@@ -50,6 +52,7 @@ class PaymentCheckoutTokenCodecTest {
             "jti-1",
             1L,
             10L,
+            "TICKET_WAR_SANDBOX",
             List.of("pay_1"),
             Instant.now().plusSeconds(60).getEpochSecond(),
             "v1");
@@ -75,6 +78,7 @@ class PaymentCheckoutTokenCodecTest {
             "jti-1",
             1L,
             10L,
+            "TICKET_WAR_SANDBOX",
             List.of("pay_1"),
             Instant.now().minusSeconds(1).getEpochSecond(),
             "v1");

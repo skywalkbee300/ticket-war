@@ -11,6 +11,8 @@ import org.springframework.stereotype.Component;
 public class PaymentWebhookEventStore {
 
   private static final String EVENT_KEY_PREFIX = "payment:webhook:event:";
+  private static final String STATE_PROCESSING = "PROCESSING";
+  private static final String STATE_DONE = "DONE";
 
   private final StringRedisTemplate redisTemplate;
   private final PaymentWebhookProperties properties;
@@ -21,16 +23,32 @@ public class PaymentWebhookEventStore {
     this.properties = properties;
   }
 
-  public boolean isProcessed(String eventId) {
+  public boolean markProcessingIfAbsent(String eventId) {
     validateEventId(eventId);
-    return Boolean.TRUE.equals(redisTemplate.hasKey(toEventKey(eventId)));
+    Boolean acquired =
+        redisTemplate
+            .opsForValue()
+            .setIfAbsent(
+                toEventKey(eventId),
+                STATE_PROCESSING,
+                Duration.ofSeconds(properties.getDedupeTtlSeconds()));
+    return Boolean.TRUE.equals(acquired);
   }
 
   public void markProcessed(String eventId) {
     validateEventId(eventId);
     redisTemplate
         .opsForValue()
-        .set(toEventKey(eventId), "DONE", Duration.ofSeconds(properties.getDedupeTtlSeconds()));
+        .set(toEventKey(eventId), STATE_DONE, Duration.ofSeconds(properties.getDedupeTtlSeconds()));
+  }
+
+  public void clearProcessing(String eventId) {
+    validateEventId(eventId);
+    String key = toEventKey(eventId);
+    String state = redisTemplate.opsForValue().get(key);
+    if (STATE_PROCESSING.equals(state)) {
+      redisTemplate.delete(key);
+    }
   }
 
   private void validateEventId(String eventId) {

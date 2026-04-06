@@ -41,6 +41,11 @@ function parseOutcome(value: string | null): PaymentCheckoutOutcome | null {
   }
 }
 
+function isSuccessStatus(providerStatus: string): boolean {
+  const normalized = providerStatus.trim().toUpperCase();
+  return normalized === "SUCCESS" || normalized === "SUCCEEDED" || normalized === "PAID" || normalized === "APPROVED";
+}
+
 function processingLabel(outcome: PaymentCheckoutOutcome | null): string {
   switch (outcome) {
     case "SUCCESS":
@@ -65,6 +70,7 @@ export function PaymentCheckoutPage() {
   const gameId = Number(searchParams.get("gameId") ?? "0");
   const outcome = parseOutcome(searchParams.get("outcome"));
   const provider = searchParams.get("provider")?.trim() || "TICKET_WAR_SANDBOX";
+  const providerStatus = searchParams.get("status")?.trim() ?? "";
   const providerTransactionId = searchParams.get("txId")?.trim() ?? "";
 
   const fallbackSeatPath =
@@ -76,7 +82,8 @@ export function PaymentCheckoutPage() {
 
   const isTokenValid = checkoutToken.length > 0;
   const isOutcomeValid = outcome !== null;
-  const shouldSubmit = isTokenValid && isOutcomeValid;
+  const hasProviderStatus = providerStatus.length > 0;
+  const shouldSubmit = isTokenValid && (isOutcomeValid || hasProviderStatus);
 
   const submitCheckout = useCallback(async () => {
     if (!outcome || !isTokenValid) {
@@ -86,16 +93,19 @@ export function PaymentCheckoutPage() {
     setError(null);
 
     const reason =
-      outcome === "SUCCESS"
-        ? undefined
-        : providerTransactionId
+      (outcome && outcome !== "SUCCESS") || (!outcome && !isSuccessStatus(providerStatus))
+        ? providerTransactionId
           ? `${provider} callback tx=${providerTransactionId}`
-          : `${provider} callback`;
+          : `${provider} callback`
+        : undefined;
 
     try {
       const response = await paymentCheckoutCompleteApi({
         checkoutToken,
-        outcome,
+        ...(outcome ? { outcome } : {}),
+        ...(provider ? { provider } : {}),
+        ...(providerStatus ? { providerStatus } : {}),
+        ...(providerTransactionId ? { providerTransactionId } : {}),
         ...(reason ? { reason } : {}),
       });
       storeCheckoutResult(response);
@@ -106,7 +116,7 @@ export function PaymentCheckoutPage() {
     } finally {
       setProcessing(false);
     }
-  }, [checkoutToken, isTokenValid, navigate, outcome, provider, providerTransactionId]);
+  }, [checkoutToken, isTokenValid, navigate, outcome, provider, providerStatus, providerTransactionId]);
 
   useEffect(() => {
     if (!shouldSubmit || hasSubmittedRef.current) {
@@ -138,10 +148,10 @@ export function PaymentCheckoutPage() {
               <Button type="button">좌석 화면으로 이동</Button>
             </Link>
           </div>
-        ) : !isOutcomeValid ? (
+        ) : !isOutcomeValid && !hasProviderStatus ? (
           <div className="space-y-3">
             <p className="text-sm text-red-600">
-              결제 콜백 결과(outcome)가 없어 처리할 수 없습니다. PG 샌드박스 화면에서 다시 시도해 주세요.
+              결제 콜백 결과(outcome/status)가 없어 처리할 수 없습니다. PG 화면에서 다시 시도해 주세요.
             </p>
             <div className="flex flex-wrap gap-2">
               <Link to={fallbackSandboxPath}>

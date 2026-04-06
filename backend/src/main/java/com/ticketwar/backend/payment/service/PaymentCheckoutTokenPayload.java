@@ -11,6 +11,7 @@ public record PaymentCheckoutTokenPayload(
     String jti,
     Long userId,
     Long gameId,
+    String provider,
     List<String> paymentRequestIds,
     long expiresAtEpochSeconds,
     String tokenVersion) {
@@ -20,6 +21,7 @@ public record PaymentCheckoutTokenPayload(
       String jti = (String) payloadMap.get("jti");
       Long userId = Long.valueOf(String.valueOf(payloadMap.get("uid")));
       Long gameId = Long.valueOf(String.valueOf(payloadMap.get("gid")));
+      String provider = (String) payloadMap.get("prv");
       long exp = Long.parseLong(String.valueOf(payloadMap.get("exp")));
       String version = String.valueOf(payloadMap.get("ver"));
       @SuppressWarnings("unchecked")
@@ -29,6 +31,8 @@ public record PaymentCheckoutTokenPayload(
           || jti.isBlank()
           || userId <= 0
           || gameId <= 0
+          || provider == null
+          || provider.isBlank()
           || version == null
           || version.isBlank()
           || paymentRequestIds == null
@@ -42,7 +46,8 @@ public record PaymentCheckoutTokenPayload(
         throw new BusinessException(PaymentErrorCode.PAYMENT_CHECKOUT_TOKEN_INVALID);
       }
 
-      return new PaymentCheckoutTokenPayload(jti, userId, gameId, paymentRequestIds, exp, version);
+      return new PaymentCheckoutTokenPayload(
+          jti, userId, gameId, provider, paymentRequestIds, exp, version);
     } catch (BusinessException exception) {
       throw exception;
     } catch (Exception exception) {
@@ -55,6 +60,7 @@ public record PaymentCheckoutTokenPayload(
     map.put("jti", jti);
     map.put("uid", userId);
     map.put("gid", gameId);
+    map.put("prv", provider);
     map.put("pids", paymentRequestIds);
     map.put("exp", expiresAtEpochSeconds);
     map.put("ver", tokenVersion);

@@ -49,7 +49,10 @@ export type PaymentCheckoutOutcome = "SUCCESS" | "FAIL" | "CANCEL";
 
 export interface PaymentCheckoutCompleteRequest {
   checkoutToken: string;
-  outcome: PaymentCheckoutOutcome;
+  outcome?: PaymentCheckoutOutcome;
+  provider?: string;
+  providerStatus?: string;
+  providerTransactionId?: string;
   reason?: string;
 }
 

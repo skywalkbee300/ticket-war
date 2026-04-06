@@ -48,7 +48,7 @@ class PaymentWebhookServiceTest {
         "{\"eventId\":\"evt_1\",\"paymentRequestId\":\"pay_1\",\"eventType\":\"PAYMENT_SUCCEEDED\"}";
     PaymentService.WebhookApplyResult applyResult = webhookResult(true, null, "SUCCESS");
 
-    when(eventStore.isProcessed("evt_1")).thenReturn(false);
+    when(eventStore.markProcessingIfAbsent("evt_1")).thenReturn(true);
     when(paymentService.applyWebhookEvent("pay_1", PaymentWebhookEventType.PAYMENT_SUCCEEDED, null))
         .thenReturn(applyResult);
 
@@ -70,7 +70,7 @@ class PaymentWebhookServiceTest {
         "{\"eventId\":\"evt_dup\",\"paymentRequestId\":\"pay_1\",\"eventType\":\"PAYMENT_SUCCEEDED\"}";
     PaymentService.WebhookApplyResult snapshot = webhookResult(false, "DUPLICATE_EVENT", "SUCCESS");
 
-    when(eventStore.isProcessed("evt_dup")).thenReturn(true);
+    when(eventStore.markProcessingIfAbsent("evt_dup")).thenReturn(false);
     when(paymentService.getWebhookSnapshot("pay_1", "DUPLICATE_EVENT")).thenReturn(snapshot);
 
     PaymentWebhookResponseDto response = webhookService.handle(request, rawBody);
@@ -79,6 +79,7 @@ class PaymentWebhookServiceTest {
     assertTrue(response.duplicate());
     assertEquals("DUPLICATE_EVENT", response.ignoredReason());
     verify(eventStore, never()).markProcessed("evt_dup");
+    verify(eventStore, never()).clearProcessing("evt_dup");
     verify(paymentService, never())
         .applyWebhookEvent("pay_1", PaymentWebhookEventType.PAYMENT_SUCCEEDED, null);
   }
@@ -106,7 +107,7 @@ class PaymentWebhookServiceTest {
         "{\"eventId\":\"evt_cancel_1\",\"paymentRequestId\":\"pay_1\",\"eventType\":\"PAYMENT_CANCELLED\",\"reason\":\"pg 취소\"}";
     PaymentService.WebhookApplyResult applyResult = webhookResult(true, null, "CANCELLED");
 
-    when(eventStore.isProcessed("evt_cancel_1")).thenReturn(false);
+    when(eventStore.markProcessingIfAbsent("evt_cancel_1")).thenReturn(true);
     when(paymentService.applyWebhookEvent(
             "pay_1", PaymentWebhookEventType.PAYMENT_CANCELLED, "pg 취소"))
         .thenReturn(applyResult);
@@ -119,6 +120,23 @@ class PaymentWebhookServiceTest {
     verify(paymentService)
         .applyWebhookEvent("pay_1", PaymentWebhookEventType.PAYMENT_CANCELLED, "pg 취소");
     verify(eventStore).markProcessed("evt_cancel_1");
+  }
+
+  @Test
+  void handle_shouldClearProcessing_whenApplyFails() {
+    HttpServletRequest request = mockRequest();
+    String rawBody =
+        "{\"eventId\":\"evt_fail_1\",\"paymentRequestId\":\"pay_1\",\"eventType\":\"PAYMENT_SUCCEEDED\"}";
+    when(eventStore.markProcessingIfAbsent("evt_fail_1")).thenReturn(true);
+    when(paymentService.applyWebhookEvent("pay_1", PaymentWebhookEventType.PAYMENT_SUCCEEDED, null))
+        .thenThrow(new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND));
+
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> webhookService.handle(request, rawBody));
+
+    assertEquals(PaymentErrorCode.PAYMENT_NOT_FOUND, exception.getErrorCode());
+    verify(eventStore).clearProcessing("evt_fail_1");
+    verify(eventStore, never()).markProcessed("evt_fail_1");
   }
 
   private HttpServletRequest mockRequest() {

@@ -9,6 +9,17 @@ function buildProviderTransactionId(provider: string, outcome: PaymentCheckoutOu
   return `${provider}-${outcome}-${timestamp}-${random}`.toLowerCase();
 }
 
+function mapProviderStatus(outcome: PaymentCheckoutOutcome): string {
+  switch (outcome) {
+    case "SUCCESS":
+      return "PAID";
+    case "FAIL":
+      return "FAILED";
+    case "CANCEL":
+      return "CANCELED";
+  }
+}
+
 export function PaymentCheckoutSandboxPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -30,7 +41,11 @@ export function PaymentCheckoutSandboxPage() {
       return;
     }
     const txId = buildProviderTransactionId(provider, outcome);
-    const callbackUrl = `${callbackBase}&outcome=${outcome}&txId=${encodeURIComponent(txId)}`;
+    const providerStatus = mapProviderStatus(outcome);
+    const callbackUrl =
+      `${callbackBase}&outcome=${outcome}` +
+      `&status=${encodeURIComponent(providerStatus)}` +
+      `&txId=${encodeURIComponent(txId)}`;
     await navigate(callbackUrl);
   };
 

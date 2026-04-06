@@ -208,7 +208,7 @@ class PaymentControllerTest {
     verify(paymentCheckoutService).prepare(userId, prepareRequest);
 
     PaymentCheckoutCompleteRequestDto completeRequest =
-        new PaymentCheckoutCompleteRequestDto("checkout-token", "SUCCESS", null);
+        new PaymentCheckoutCompleteRequestDto("checkout-token", "SUCCESS", null, null, null, null);
     PaymentCheckoutCompleteResponseDto completeResponse =
         new PaymentCheckoutCompleteResponseDto(
             1L,

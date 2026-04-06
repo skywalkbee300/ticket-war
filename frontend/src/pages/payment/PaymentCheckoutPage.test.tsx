@@ -61,7 +61,7 @@ describe("PaymentCheckoutPage", () => {
 
     expect(
       screen.getByText(
-        "결제 콜백 결과(outcome)가 없어 처리할 수 없습니다. PG 샌드박스 화면에서 다시 시도해 주세요."
+        "결제 콜백 결과(outcome/status)가 없어 처리할 수 없습니다. PG 화면에서 다시 시도해 주세요."
       )
     ).toBeTruthy();
   });
@@ -83,6 +83,8 @@ describe("PaymentCheckoutPage", () => {
       expect(paymentCheckoutCompleteApiMock).toHaveBeenCalledWith({
         checkoutToken: "checkout-token-1",
         outcome: "SUCCESS",
+        provider: "TICKET_WAR_SANDBOX",
+        providerTransactionId: "tx_1",
       });
     });
     expect(storeCheckoutResultMock).toHaveBeenCalledTimes(1);
