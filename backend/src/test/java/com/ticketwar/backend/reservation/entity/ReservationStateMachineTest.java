@@ -42,6 +42,17 @@ class ReservationStateMachineTest {
   }
 
   @Test
+  void markPaymentPending_shouldKeepHoldExpiry_whenDefaultMethodCalled() {
+    Reservation reservation = createReservation(ReservationStatus.HOLDING);
+    OffsetDateTime originalExpiry = reservation.getHoldExpiresAt();
+
+    reservation.markPaymentPending();
+
+    assertEquals(ReservationStatus.PAYMENT_PENDING, reservation.getStatus());
+    assertEquals(originalExpiry, reservation.getHoldExpiresAt());
+  }
+
+  @Test
   void markPaymentPending_shouldThrow_whenStatusIsNotHolding() {
     Reservation reservation = createReservation(ReservationStatus.CONFIRMED);
 
