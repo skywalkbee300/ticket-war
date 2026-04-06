@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { getRefundablePaymentsApi, paymentCancelApi } from "@/features/payment/api/payment-api";
+import { getRefundErrorMessage } from "@/features/payment/model/refund-error-message";
 import { getMyTicketApi } from "@/features/ticket/api/ticket-api";
 import type { TicketSummary } from "@/features/ticket/model/types";
 import { getApiErrorMessage } from "@/shared/api";
@@ -36,7 +38,10 @@ export function TicketDetailPage() {
   const [ticket, setTicket] = useState<TicketSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
+  const [isRefundable, setIsRefundable] = useState(false);
+  const [refundLoading, setRefundLoading] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -52,11 +57,19 @@ export function TicketDetailPage() {
     void (async () => {
       setLoading(true);
       try {
-        const response = await getMyTicketApi(ticketNumber);
+        const [ticketResponse, refundableResponse] = await Promise.all([
+          getMyTicketApi(ticketNumber),
+          getRefundablePaymentsApi(),
+        ]);
         if (!mounted) {
           return;
         }
-        setTicket(response);
+        setTicket(ticketResponse);
+        setIsRefundable(
+          refundableResponse.payments.some(
+            (item) => item.paymentRequestId === ticketResponse.paymentRequestId
+          )
+        );
         setErrorMessage(null);
       } catch (error) {
         if (!mounted) {
@@ -88,6 +101,30 @@ export function TicketDetailPage() {
     }
   }, [ticket?.qrToken]);
 
+  const handleRefund = useCallback(async () => {
+    if (!ticket || refundLoading) {
+      return;
+    }
+    setRefundLoading(true);
+    setErrorMessage(null);
+    setNoticeMessage(null);
+
+    try {
+      await paymentCancelApi(ticket.paymentRequestId, { reason: "사용자 환불 요청" });
+      const refreshed = await getMyTicketApi(ticket.ticketNumber);
+      const refundableResponse = await getRefundablePaymentsApi();
+      setTicket(refreshed);
+      setIsRefundable(
+        refundableResponse.payments.some((item) => item.paymentRequestId === refreshed.paymentRequestId)
+      );
+      setNoticeMessage(`좌석 ${refreshed.seatNumber}번 취소/환불을 완료했습니다.`);
+    } catch (error) {
+      setErrorMessage(getRefundErrorMessage(error));
+    } finally {
+      setRefundLoading(false);
+    }
+  }, [refundLoading, ticket]);
+
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
@@ -112,6 +149,7 @@ export function TicketDetailPage() {
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
         <Card title="티켓 정보" description="경기/좌석/검표 상태를 표시합니다.">
           {loading ? <p className="text-sm text-ink-700">티켓 정보를 불러오는 중입니다...</p> : null}
+          {noticeMessage ? <p className="text-sm text-blue-700">{noticeMessage}</p> : null}
           {errorMessage ? <p className="text-sm text-red-600">{errorMessage}</p> : null}
 
           {!loading && !errorMessage && ticket ? (
@@ -145,6 +183,14 @@ export function TicketDetailPage() {
                 <span className="font-medium text-ink-900">검표 시각:</span> {formatDateTime(ticket.checkedInAt)}
               </li>
             </ul>
+          ) : null}
+
+          {!loading && !errorMessage && ticket && isRefundable ? (
+            <div className="mt-4">
+              <Button type="button" variant="ghost" onClick={() => void handleRefund()} disabled={refundLoading}>
+                {refundLoading ? "환불 처리 중..." : "취소/환불"}
+              </Button>
+            </div>
           ) : null}
         </Card>
 

@@ -9,6 +9,7 @@ import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentFailRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookResponseDto;
+import com.ticketwar.backend.payment.dto.RefundablePaymentListResponseDto;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -23,6 +24,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @Tag(name = "결제 API", description = "결제 진입/성공/실패 처리 API")
 public interface PaymentApiDocs {
@@ -58,6 +60,22 @@ public interface PaymentApiDocs {
   ResponseEntity<PaymentBatchEntryResponseDto> entryBatch(
       @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
       @Valid PaymentBatchEntryRequestDto request);
+
+  @Operation(summary = "환불 가능 결제 목록 조회", description = "현재 시점 기준으로 사용자 환불 가능 결제 목록을 조회합니다.")
+  @ApiResponses(
+      value = {
+        @ApiResponse(
+            responseCode = "200",
+            description = "환불 가능 결제 목록 조회 성공",
+            content =
+                @Content(
+                    schema = @Schema(implementation = RefundablePaymentListResponseDto.class),
+                    examples =
+                        @ExampleObject(value = PaymentSwaggerExamples.PAYMENT_REFUNDABLE_LIST)))
+      })
+  ResponseEntity<RefundablePaymentListResponseDto> refundablePayments(
+      @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+      @RequestParam(required = false) Long gameId);
 
   @Operation(summary = "결제 성공", description = "결제 성공을 반영하고 예약을 확정합니다.")
   @ApiResponses(

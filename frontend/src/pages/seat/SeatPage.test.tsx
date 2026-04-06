@@ -12,6 +12,7 @@ const issueQueueTokenApiMock = vi.fn();
 const paymentBatchEntryApiMock = vi.fn();
 const paymentCheckoutPrepareApiMock = vi.fn();
 const paymentBatchCancelApiMock = vi.fn();
+const getRefundablePaymentsApiMock = vi.fn();
 
 vi.mock("@/features/seat/api/seat-api", () => ({
   getSeatsApi: (...args: unknown[]) => getSeatsApiMock(...args),
@@ -24,6 +25,7 @@ vi.mock("@/features/queue/api/queue-api", () => ({
 }));
 
 vi.mock("@/features/payment/api/payment-api", () => ({
+  getRefundablePaymentsApi: (...args: unknown[]) => getRefundablePaymentsApiMock(...args),
   paymentBatchEntryApi: (...args: unknown[]) => paymentBatchEntryApiMock(...args),
   paymentCheckoutPrepareApi: (...args: unknown[]) => paymentCheckoutPrepareApiMock(...args),
   paymentBatchCancelApi: (...args: unknown[]) => paymentBatchCancelApiMock(...args),
@@ -87,6 +89,8 @@ describe("SeatPage", () => {
     paymentBatchEntryApiMock.mockReset();
     paymentCheckoutPrepareApiMock.mockReset();
     paymentBatchCancelApiMock.mockReset();
+    getRefundablePaymentsApiMock.mockReset();
+    getRefundablePaymentsApiMock.mockResolvedValue({ payments: [] });
   });
 
   it("shows fixed refund deadline notice", async () => {
@@ -264,6 +268,17 @@ describe("SeatPage", () => {
         cancellationDeadlineMinutesBeforeGame: 30,
         seats: [],
       });
+    getRefundablePaymentsApiMock.mockResolvedValue({
+      payments: [
+        {
+          seatId: 101,
+          paymentRequestId: "pay-1",
+          gameId: 1,
+          refundableUntil: "2099-01-01T00:00:00.000Z",
+          respondedAt: "2026-04-05T00:00:00.000Z",
+        },
+      ],
+    });
 
     paymentBatchCancelApiMock.mockResolvedValueOnce({
       payments: [
@@ -323,6 +338,17 @@ describe("SeatPage", () => {
       gameId: 1,
       cancellationDeadlineMinutesBeforeGame: 30,
       seats: [],
+    });
+    getRefundablePaymentsApiMock.mockResolvedValue({
+      payments: [
+        {
+          seatId: 101,
+          paymentRequestId: "pay-2",
+          gameId: 1,
+          refundableUntil: "2099-01-01T00:00:00.000Z",
+          respondedAt: "2026-04-05T00:00:00.000Z",
+        },
+      ],
     });
 
     paymentBatchCancelApiMock.mockRejectedValueOnce(

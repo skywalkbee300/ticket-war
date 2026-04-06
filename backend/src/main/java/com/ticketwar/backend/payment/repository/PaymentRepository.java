@@ -60,4 +60,20 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             """)
   List<Payment> findByPaymentRequestIdsForUpdate(
       @Param("paymentRequestIds") List<String> paymentRequestIds);
+
+  @Query(
+      """
+            select p
+            from Payment p
+            join fetch p.reservation r
+            join fetch r.seat s
+            join fetch r.game g
+            where r.userId = :userId
+              and p.status = com.ticketwar.backend.payment.entity.PaymentStatus.SUCCESS
+              and r.status = com.ticketwar.backend.reservation.entity.ReservationStatus.CONFIRMED
+              and (:gameId is null or g.id = :gameId)
+            order by p.respondedAt desc, p.id desc
+            """)
+  List<Payment> findRefundableCandidates(
+      @Param("userId") Long userId, @Param("gameId") Long gameId);
 }

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "@/shared/api/http-client";
 import {
+  getRefundablePaymentsApi,
   paymentBatchCancelApi,
   paymentCheckoutCompleteApi,
   paymentCheckoutPrepareApi,
@@ -287,6 +288,16 @@ describe("payment api", () => {
         paymentRequestIds: ["p-1", "p-2"],
         reason: "사용자 환불 요청",
       },
+      auth: true,
+    });
+  });
+
+  it("calls refundable payments endpoint with game filter", async () => {
+    requestMock.mockResolvedValueOnce({ payments: [] });
+
+    await getRefundablePaymentsApi(1);
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/payments/refundable?gameId=1", {
       auth: true,
     });
   });

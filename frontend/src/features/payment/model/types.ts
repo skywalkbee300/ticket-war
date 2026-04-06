@@ -91,3 +91,15 @@ export interface PaymentResultResponse {
 export interface PaymentBatchResultResponse {
   payments: PaymentResultResponse[];
 }
+
+export interface RefundablePaymentItem {
+  paymentRequestId: string;
+  gameId: number;
+  seatId: number;
+  refundableUntil: string;
+  respondedAt: string | null;
+}
+
+export interface RefundablePaymentListResponse {
+  payments: RefundablePaymentItem[];
+}

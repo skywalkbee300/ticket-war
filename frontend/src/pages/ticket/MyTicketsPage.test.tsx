@@ -4,9 +4,16 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { MyTicketsPage } from "./MyTicketsPage";
 
 const getMyTicketsApiMock = vi.fn();
+const getRefundablePaymentsApiMock = vi.fn();
+const paymentCancelApiMock = vi.fn();
 
 vi.mock("@/features/ticket/api/ticket-api", () => ({
   getMyTicketsApi: (...args: unknown[]) => getMyTicketsApiMock(...args),
+}));
+
+vi.mock("@/features/payment/api/payment-api", () => ({
+  getRefundablePaymentsApi: (...args: unknown[]) => getRefundablePaymentsApiMock(...args),
+  paymentCancelApi: (...args: unknown[]) => paymentCancelApiMock(...args),
 }));
 
 function renderPage() {
@@ -26,6 +33,9 @@ function renderPage() {
 describe("MyTicketsPage", () => {
   beforeEach(() => {
     getMyTicketsApiMock.mockReset();
+    getRefundablePaymentsApiMock.mockReset();
+    paymentCancelApiMock.mockReset();
+    getRefundablePaymentsApiMock.mockResolvedValue({ payments: [] });
   });
 
   it("renders my ticket list from api response", async () => {
@@ -50,6 +60,7 @@ describe("MyTicketsPage", () => {
         },
       ],
     });
+    getRefundablePaymentsApiMock.mockResolvedValueOnce({ payments: [] });
 
     renderPage();
 
@@ -63,11 +74,72 @@ describe("MyTicketsPage", () => {
 
   it("shows empty message when no tickets exist", async () => {
     getMyTicketsApiMock.mockResolvedValueOnce({ tickets: [] });
+    getRefundablePaymentsApiMock.mockResolvedValueOnce({ payments: [] });
 
     renderPage();
 
     await waitFor(() => {
       expect(screen.getByText("현재 발권된 티켓이 없습니다.")).toBeTruthy();
+    });
+  });
+
+  it("shows refund button and calls cancel api", async () => {
+    getMyTicketsApiMock
+      .mockResolvedValueOnce({
+        tickets: [
+          {
+            ticketNumber: "tk_1",
+            paymentRequestId: "pay_1",
+            gameId: 1,
+            stadiumName: "잠실",
+            homeTeam: "두산",
+            awayTeam: "LG",
+            startsAt: "2026-05-10T18:30:00+09:00",
+            seatId: 101,
+            section: "R",
+            rowLabel: "A",
+            seatNumber: 12,
+            status: "ISSUED",
+            issuedAt: "2026-05-10T18:20:00+09:00",
+            checkedInAt: null,
+            qrToken: "token",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        tickets: [],
+      });
+    getRefundablePaymentsApiMock
+      .mockResolvedValueOnce({
+        payments: [
+          {
+            paymentRequestId: "pay_1",
+            gameId: 1,
+            seatId: 101,
+            refundableUntil: "2099-01-01T00:00:00.000Z",
+            respondedAt: "2026-05-10T18:20:00+09:00",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ payments: [] });
+    paymentCancelApiMock.mockResolvedValueOnce({
+      paymentRequestId: "pay_1",
+      paymentStatus: "CANCELLED",
+      reservationStatus: "CANCELLED",
+      seatStatus: "AVAILABLE",
+      respondedAt: "2026-05-10T18:21:00+09:00",
+    });
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "취소/환불" })).toBeTruthy();
+    });
+
+    screen.getByRole("button", { name: "취소/환불" }).click();
+
+    await waitFor(() => {
+      expect(paymentCancelApiMock).toHaveBeenCalledWith("pay_1", { reason: "사용자 환불 요청" });
     });
   });
 });

@@ -73,6 +73,76 @@ class PaymentServiceTest {
   }
 
   @Test
+  void getRefundablePayments_shouldReturnOnlyPaymentsBeforeDeadline() {
+    Long userId = 10L;
+    Game refundableGame = game(1L);
+    ReflectionTestUtils.setField(refundableGame, "startsAt", OffsetDateTime.now().plusHours(2));
+    Seat refundableSeat = seat(101L, refundableGame, SeatStatus.BOOKED);
+    Reservation refundableReservation =
+        reservation(
+            2001L,
+            userId,
+            refundableGame,
+            refundableSeat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment refundablePayment =
+        payment(
+            3001L,
+            refundableReservation,
+            "pay-refundable",
+            "idem-refundable",
+            120000,
+            PaymentStatus.SUCCESS);
+    ReflectionTestUtils.setField(
+        refundablePayment, "respondedAt", OffsetDateTime.parse("2026-06-10T16:15:00+09:00"));
+
+    Game expiredGame = game(2L);
+    ReflectionTestUtils.setField(expiredGame, "startsAt", OffsetDateTime.now().plusMinutes(20));
+    Seat expiredSeat = seat(102L, expiredGame, SeatStatus.BOOKED);
+    Reservation expiredReservation =
+        reservation(
+            2002L,
+            userId,
+            expiredGame,
+            expiredSeat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment expiredPayment =
+        payment(
+            3002L,
+            expiredReservation,
+            "pay-expired",
+            "idem-expired",
+            130000,
+            PaymentStatus.SUCCESS);
+    ReflectionTestUtils.setField(
+        expiredPayment, "respondedAt", OffsetDateTime.parse("2026-06-10T16:10:00+09:00"));
+
+    when(paymentRepository.findRefundableCandidates(userId, null))
+        .thenReturn(List.of(refundablePayment, expiredPayment));
+    when(reservationPolicyService.resolveForGame(refundableGame))
+        .thenReturn(new ReservationPolicySnapshot(2, 10080, 10, 30));
+    when(reservationPolicyService.resolveForGame(expiredGame))
+        .thenReturn(new ReservationPolicySnapshot(2, 10080, 10, 30));
+
+    var result = paymentService.getRefundablePayments(userId, null);
+
+    assertEquals(1, result.payments().size());
+    assertEquals("pay-refundable", result.payments().get(0).paymentRequestId());
+    assertEquals(101L, result.payments().get(0).seatId());
+  }
+
+  @Test
+  void getRefundablePayments_shouldThrowWhenUserIdMissing() {
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class, () -> paymentService.getRefundablePayments(null, null));
+
+    assertEquals(CommonErrorCode.UNAUTHORIZED, exception.getErrorCode());
+  }
+
+  @Test
   void entry_shouldReturnExistingPayment_whenIdempotencyKeyExists() {
     Long userId = 10L;
     Game game = game(1L);
