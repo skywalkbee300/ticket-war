@@ -52,6 +52,12 @@ public class PaymentCheckoutSessionStore {
   }
 
   private String toExpectedValue(PaymentCheckoutTokenPayload payload) {
-    return payload.userId() + ":" + payload.gameId() + ":" + payload.paymentRequestIds().size();
+    return payload.userId()
+        + ":"
+        + payload.gameId()
+        + ":"
+        + payload.paymentRequestIds().size()
+        + ":"
+        + payload.provider();
   }
 }

@@ -14,6 +14,8 @@ import com.ticketwar.backend.payment.dto.PaymentWebhookEventType;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
+import com.ticketwar.backend.payment.provider.PaymentProviderAdapter;
+import com.ticketwar.backend.payment.provider.PaymentProviderResolver;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -39,18 +41,21 @@ public class PaymentCheckoutService {
   private final PaymentCheckoutTokenCodec tokenCodec;
   private final PaymentCheckoutSessionStore sessionStore;
   private final PaymentService paymentService;
+  private final PaymentProviderResolver paymentProviderResolver;
 
   public PaymentCheckoutService(
       PaymentCheckoutProperties properties,
       PaymentRepository paymentRepository,
       PaymentCheckoutTokenCodec tokenCodec,
       PaymentCheckoutSessionStore sessionStore,
-      PaymentService paymentService) {
+      PaymentService paymentService,
+      PaymentProviderResolver paymentProviderResolver) {
     this.properties = properties;
     this.paymentRepository = paymentRepository;
     this.tokenCodec = tokenCodec;
     this.sessionStore = sessionStore;
     this.paymentService = paymentService;
+    this.paymentProviderResolver = paymentProviderResolver;
   }
 
   @Transactional(readOnly = true)
@@ -62,6 +67,10 @@ public class PaymentCheckoutService {
 
     List<Payment> checkoutTargets =
         validateCheckoutTargets(userId, request.gameId(), request.paymentRequestIds());
+    PaymentProviderAdapter providerAdapter =
+        paymentProviderResolver.resolve(properties.getProvider());
+    String provider = providerAdapter.providerCode();
+
     List<String> paymentRequestIds =
         checkoutTargets.stream().map(Payment::getPaymentRequestId).toList();
     int totalAmount = checkoutTargets.stream().mapToInt(Payment::getAmount).sum();
@@ -74,6 +83,7 @@ public class PaymentCheckoutService {
             jti,
             userId,
             request.gameId(),
+            provider,
             paymentRequestIds,
             expiresAtEpochSeconds,
             CHECKOUT_TOKEN_VERSION);
@@ -84,9 +94,9 @@ public class PaymentCheckoutService {
     return new PaymentCheckoutPrepareResponseDto(
         checkoutToken,
         OffsetDateTime.ofInstant(Instant.ofEpochSecond(expiresAtEpochSeconds), ZoneOffset.UTC),
-        properties.getProvider(),
-        buildCheckoutUrl(checkoutToken, request.gameId()),
-        buildCallbackUrl(checkoutToken, request.gameId()),
+        provider,
+        providerAdapter.buildCheckoutUrl(properties, checkoutToken, request.gameId(), provider),
+        buildCallbackUrl(checkoutToken, request.gameId(), provider),
         paymentRequestIds.size(),
         totalAmount);
   }
@@ -96,16 +106,29 @@ public class PaymentCheckoutService {
     if (userId == null) {
       throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
     }
+    if (request.checkoutToken() == null || request.checkoutToken().isBlank()) {
+      throw new BusinessException(PaymentErrorCode.PAYMENT_CHECKOUT_INVALID_REQUEST);
+    }
 
     PaymentCheckoutTokenPayload payload = tokenCodec.decodeAndValidate(request.checkoutToken());
     if (!payload.userId().equals(userId)) {
       throw new BusinessException(PaymentErrorCode.PAYMENT_NOT_OWNED);
     }
+    if (request.provider() != null
+        && !request.provider().isBlank()
+        && !payload.provider().equalsIgnoreCase(request.provider().trim())) {
+      throw new BusinessException(PaymentErrorCode.PAYMENT_CHECKOUT_INVALID_REQUEST);
+    }
+
+    PaymentProviderAdapter providerAdapter = paymentProviderResolver.resolve(payload.provider());
+    PaymentCheckoutOutcome outcome =
+        providerAdapter.resolveOutcome(request.outcome(), request.providerStatus());
+    String reason =
+        providerAdapter.normalizeReason(outcome, request.reason(), request.providerTransactionId());
+
     sessionStore.consumeSession(payload);
 
-    PaymentCheckoutOutcome outcome = PaymentCheckoutOutcome.from(request.outcome());
     PaymentWebhookEventType eventType = mapEventType(outcome);
-    String reason = normalizeReason(outcome, request.reason());
 
     List<PaymentCheckoutResultItemDto> items = new ArrayList<>();
 
@@ -193,30 +216,12 @@ public class PaymentCheckoutService {
     };
   }
 
-  private String normalizeReason(PaymentCheckoutOutcome outcome, String reason) {
-    if (reason != null && !reason.isBlank()) {
-      return reason.trim();
-    }
-    return switch (outcome) {
-      case SUCCESS -> null;
-      case FAIL -> "Checkout payment failed";
-      case CANCEL -> "Checkout payment cancelled";
-    };
-  }
-
-  private String buildCheckoutUrl(String checkoutToken, Long gameId) {
-    return buildFrontendUrl(properties.getSandboxPath(), checkoutToken, gameId);
-  }
-
-  private String buildCallbackUrl(String checkoutToken, Long gameId) {
-    return buildFrontendUrl(properties.getCallbackPath(), checkoutToken, gameId);
-  }
-
-  private String buildFrontendUrl(String path, String checkoutToken, Long gameId) {
+  private String buildCallbackUrl(String checkoutToken, Long gameId, String provider) {
     return UriComponentsBuilder.fromUriString(properties.getFrontendBaseUrl())
-        .path(path)
+        .path(properties.getCallbackPath())
         .queryParam("token", checkoutToken)
         .queryParam("gameId", gameId)
+        .queryParam("provider", provider)
         .toUriString();
   }
 }
