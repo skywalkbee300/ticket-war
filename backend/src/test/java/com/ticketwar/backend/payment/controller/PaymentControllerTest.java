@@ -16,6 +16,8 @@ import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentFailRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookResponseDto;
+import com.ticketwar.backend.payment.dto.RefundablePaymentItemResponseDto;
+import com.ticketwar.backend.payment.dto.RefundablePaymentListResponseDto;
 import com.ticketwar.backend.payment.service.PaymentCheckoutService;
 import com.ticketwar.backend.payment.service.PaymentService;
 import com.ticketwar.backend.payment.service.PaymentWebhookService;
@@ -156,6 +158,29 @@ class PaymentControllerTest {
     assertEquals(200, successResult.getStatusCode().value());
     assertEquals("SUCCESS", successResult.getBody().paymentStatus());
     verify(paymentService).success(userId, "pay_entry");
+  }
+
+  @Test
+  void refundablePayments_shouldDelegateToService() {
+    Long userId = 10L;
+    Long gameId = 1L;
+    RefundablePaymentListResponseDto serviceResponse =
+        new RefundablePaymentListResponseDto(
+            List.of(
+                new RefundablePaymentItemResponseDto(
+                    "pay_1",
+                    1L,
+                    101L,
+                    OffsetDateTime.parse("2026-06-10T17:30:00+09:00"),
+                    OffsetDateTime.parse("2026-06-10T16:15:00+09:00"))));
+    when(paymentService.getRefundablePayments(userId, gameId)).thenReturn(serviceResponse);
+
+    ResponseEntity<RefundablePaymentListResponseDto> response =
+        controller.refundablePayments(userId, gameId);
+
+    assertEquals(200, response.getStatusCode().value());
+    assertEquals(1, response.getBody().payments().size());
+    verify(paymentService).getRefundablePayments(userId, gameId);
   }
 
   @Test
