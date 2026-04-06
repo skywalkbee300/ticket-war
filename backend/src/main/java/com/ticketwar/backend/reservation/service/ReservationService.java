@@ -10,6 +10,8 @@ import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
 import com.ticketwar.backend.reservation.config.ReservationProperties;
 import com.ticketwar.backend.reservation.dto.AdminForceReleaseResponseDto;
+import com.ticketwar.backend.reservation.dto.HoldSeatBatchRequestDto;
+import com.ticketwar.backend.reservation.dto.HoldSeatBatchResponseDto;
 import com.ticketwar.backend.reservation.dto.HoldSeatRequestDto;
 import com.ticketwar.backend.reservation.dto.HoldSeatResponseDto;
 import com.ticketwar.backend.reservation.entity.Reservation;
@@ -18,7 +20,10 @@ import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,6 +32,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class ReservationService {
@@ -42,6 +49,7 @@ public class ReservationService {
   private final ReservationProperties reservationProperties;
   private final ReservationPolicyService reservationPolicyService;
   private final SeatEventPublisher seatEventPublisher;
+  private final ReservationBatchHoldLockService reservationBatchHoldLockService;
 
   public ReservationService(
       SeatRepository seatRepository,
@@ -49,13 +57,15 @@ public class ReservationService {
       UserRepository userRepository,
       ReservationProperties reservationProperties,
       ReservationPolicyService reservationPolicyService,
-      SeatEventPublisher seatEventPublisher) {
+      SeatEventPublisher seatEventPublisher,
+      ReservationBatchHoldLockService reservationBatchHoldLockService) {
     this.seatRepository = seatRepository;
     this.reservationRepository = reservationRepository;
     this.userRepository = userRepository;
     this.reservationProperties = reservationProperties;
     this.reservationPolicyService = reservationPolicyService;
     this.seatEventPublisher = seatEventPublisher;
+    this.reservationBatchHoldLockService = reservationBatchHoldLockService;
   }
 
   @Transactional
@@ -67,6 +77,91 @@ public class ReservationService {
   @Transactional
   public Reservation holdForPayment(Long userId, Long gameId, Long seatId) {
     return holdInternal(userId, gameId, seatId, true);
+  }
+
+  @Transactional
+  public HoldSeatBatchResponseDto holdBatch(Long userId, HoldSeatBatchRequestDto request) {
+    if (userId == null) {
+      throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+    }
+
+    List<Long> seatIds = normalizeBatchSeatIds(request.seatIds());
+    if (seatIds.size() > reservationProperties.getMaxHoldPerUser()) {
+      throw new BusinessException(ReservationErrorCode.HOLD_LIMIT_EXCEEDED);
+    }
+
+    ReservationBatchHoldLockHandle lockHandle =
+        reservationBatchHoldLockService.acquireAllOrThrow(request.gameId(), seatIds);
+    registerBatchHoldLockRelease(lockHandle);
+
+    userRepository
+        .findByIdForUpdate(userId)
+        .orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHORIZED));
+
+    List<Seat> lockedSeats = lockSeatsForBatchHold(seatIds);
+    validateBatchSeatGameMatch(request.gameId(), lockedSeats);
+
+    OffsetDateTime now = OffsetDateTime.now();
+    ReservationPolicySnapshot policy =
+        reservationPolicyService.resolveForGame(lockedSeats.getFirst().getGame());
+    validateBookingWindow(lockedSeats.getFirst().getGame().getStartsAt(), now, policy);
+
+    Map<Long, Reservation> reservationBySeatId = new HashMap<>();
+    List<Seat> seatsToCreateReservation = new ArrayList<>();
+
+    for (Seat seat : lockedSeats) {
+      Optional<Reservation> activeSeatHold =
+          reservationRepository
+              .findActiveSeatHolds(seat.getId(), ACTIVE_HOLD_STATUSES, now)
+              .stream()
+              .findFirst();
+      if (activeSeatHold.isPresent()) {
+        Reservation existingReservation = activeSeatHold.get();
+        if (!existingReservation.getUserId().equals(userId)) {
+          throw new BusinessException(ReservationErrorCode.SEAT_ALREADY_HELD);
+        }
+        reservationBySeatId.put(seat.getId(), existingReservation);
+        continue;
+      }
+
+      if (seat.getStatus() == SeatStatus.BOOKED) {
+        throw new BusinessException(ReservationErrorCode.SEAT_ALREADY_BOOKED);
+      }
+      if (seat.getStatus() != SeatStatus.AVAILABLE) {
+        throw new BusinessException(ReservationErrorCode.SEAT_NOT_HOLDABLE);
+      }
+
+      seatsToCreateReservation.add(seat);
+    }
+
+    long activeHoldCount =
+        reservationRepository.countActiveHoldsByUserId(userId, ACTIVE_HOLD_STATUSES, now);
+    if (activeHoldCount + seatsToCreateReservation.size()
+        > reservationProperties.getMaxHoldPerUser()) {
+      throw new BusinessException(ReservationErrorCode.HOLD_LIMIT_EXCEEDED);
+    }
+
+    long ticketUsageCount =
+        reservationRepository.countTicketUsageByUserAndGame(
+            userId, request.gameId(), ACTIVE_HOLD_STATUSES, ReservationStatus.CONFIRMED, now);
+    if (ticketUsageCount + seatsToCreateReservation.size() > policy.maxTicketsPerUserPerGame()) {
+      throw new BusinessException(ReservationErrorCode.RESERVATION_PURCHASE_LIMIT_EXCEEDED);
+    }
+
+    OffsetDateTime expiresAt = now.plusSeconds(reservationProperties.getHoldSeconds());
+    OffsetDateTime eventOccurredAt = OffsetDateTime.now();
+    for (Seat seat : seatsToCreateReservation) {
+      seat.markHeld();
+      Reservation reservation =
+          saveHoldReservation(
+              new Reservation(userId, seat.getGame(), seat, ReservationStatus.HOLDING, expiresAt));
+      reservationBySeatId.put(seat.getId(), reservation);
+      publishSeatHeldEvent(reservation, eventOccurredAt);
+    }
+
+    List<HoldSeatResponseDto> holds =
+        seatIds.stream().map(seatId -> toResponse(reservationBySeatId.get(seatId))).toList();
+    return new HoldSeatBatchResponseDto(request.gameId(), holds);
   }
 
   @Transactional
@@ -264,27 +359,8 @@ public class ReservationService {
             paymentEntry ? ReservationStatus.PAYMENT_PENDING : ReservationStatus.HOLDING,
             expiresAt);
 
-    Reservation saved;
-    try {
-      saved = reservationRepository.save(reservation);
-    } catch (DataIntegrityViolationException exception) {
-      if (isActiveSeatReservationConflict(exception)) {
-        throw new BusinessException(ReservationErrorCode.SEAT_ALREADY_HELD);
-      }
-      throw exception;
-    }
-    seatEventPublisher.publish(
-        new SeatStatusEvent(
-            SeatEventType.SEAT_HELD,
-            null,
-            saved.getGame().getId(),
-            saved.getSeat().getId(),
-            saved.getSeat().getStatus().name(),
-            saved.getStatus().name(),
-            null,
-            saved.getUserId(),
-            saved.getHoldExpiresAt(),
-            OffsetDateTime.now()));
+    Reservation saved = saveHoldReservation(reservation);
+    publishSeatHeldEvent(saved, OffsetDateTime.now());
     return saved;
   }
 
@@ -391,5 +467,81 @@ public class ReservationService {
         reservation.getSeat().getId(),
         reservation.getSeat().getStatus().name(),
         reservation.getHoldExpiresAt());
+  }
+
+  private List<Long> normalizeBatchSeatIds(List<Long> seatIds) {
+    if (seatIds == null || seatIds.isEmpty()) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
+    boolean hasInvalidSeatId = seatIds.stream().anyMatch(seatId -> seatId == null || seatId <= 0);
+    if (hasInvalidSeatId) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
+    long uniqueCount = seatIds.stream().distinct().count();
+    if (uniqueCount != seatIds.size()) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
+    return List.copyOf(seatIds);
+  }
+
+  private List<Seat> lockSeatsForBatchHold(List<Long> seatIds) {
+    List<Long> sortedSeatIds = seatIds.stream().sorted().toList();
+    List<Seat> seats = new ArrayList<>(sortedSeatIds.size());
+    for (Long seatId : sortedSeatIds) {
+      Seat seat =
+          seatRepository
+              .findByIdForUpdate(seatId)
+              .orElseThrow(() -> new BusinessException(ReservationErrorCode.SEAT_NOT_FOUND));
+      seats.add(seat);
+    }
+    return seats;
+  }
+
+  private void validateBatchSeatGameMatch(Long gameId, List<Seat> seats) {
+    boolean hasDifferentGame =
+        seats.stream().anyMatch(seat -> !seat.getGame().getId().equals(gameId));
+    if (hasDifferentGame) {
+      throw new BusinessException(ReservationErrorCode.SEAT_GAME_MISMATCH);
+    }
+  }
+
+  private Reservation saveHoldReservation(Reservation reservation) {
+    try {
+      return reservationRepository.save(reservation);
+    } catch (DataIntegrityViolationException exception) {
+      if (isActiveSeatReservationConflict(exception)) {
+        throw new BusinessException(ReservationErrorCode.SEAT_ALREADY_HELD);
+      }
+      throw exception;
+    }
+  }
+
+  private void publishSeatHeldEvent(Reservation reservation, OffsetDateTime occurredAt) {
+    seatEventPublisher.publish(
+        new SeatStatusEvent(
+            SeatEventType.SEAT_HELD,
+            null,
+            reservation.getGame().getId(),
+            reservation.getSeat().getId(),
+            reservation.getSeat().getStatus().name(),
+            reservation.getStatus().name(),
+            null,
+            reservation.getUserId(),
+            reservation.getHoldExpiresAt(),
+            occurredAt));
+  }
+
+  private void registerBatchHoldLockRelease(ReservationBatchHoldLockHandle lockHandle) {
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+              reservationBatchHoldLockService.release(lockHandle);
+            }
+          });
+      return;
+    }
+    reservationBatchHoldLockService.release(lockHandle);
   }
 }
