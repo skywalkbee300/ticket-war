@@ -45,6 +45,7 @@ describe("PaymentCheckoutSandboxPage", () => {
       expect(location).toContain("token=checkout-token-1");
       expect(location).toContain("gameId=1");
       expect(location).toContain("outcome=SUCCESS");
+      expect(location).toContain("status=PAID");
       expect(location).toContain("provider=TICKET_WAR_SANDBOX");
       expect(location).toContain("txId=");
     });
