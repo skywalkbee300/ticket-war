@@ -199,7 +199,7 @@ export function SeatPage() {
   const [selectedSeatIds, setSelectedSeatIds] = useState<number[]>([]);
   const [batchHolding, setBatchHolding] = useState(false);
   const [cancellingHoldSeatId, setCancellingHoldSeatId] = useState<number | null>(null);
-  const [clockTick, setClockTick] = useState(0);
+  const [, setClockTick] = useState(0);
 
   const [refundablePaymentRequests, setRefundablePaymentRequests] = useState<
     Array<{ seatId: number; paymentRequestId: string }>
@@ -345,12 +345,9 @@ export function SeatPage() {
     return myHeldSeats.find((seat) => seat.seatId === activeHoldSeatId) ?? myHeldSeats[0];
   }, [activeHoldSeatId, myHeldSeats]);
 
-  const queueTokenRemainingSeconds = useMemo(() => {
-    if (!queueTokenState) {
-      return 0;
-    }
-    return toRemainingSeconds(queueTokenState.expiresAt);
-  }, [clockTick, queueTokenState]);
+  const queueTokenRemainingSeconds = queueTokenState
+    ? toRemainingSeconds(queueTokenState.expiresAt)
+    : 0;
 
   useEffect(() => {
     const nextHeldSeatIds = new Set(myHeldSeats.map((seat) => seat.seatId));
