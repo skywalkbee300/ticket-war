@@ -9,6 +9,7 @@ const getSeatsApiMock = vi.fn();
 const holdSeatBatchApiMock = vi.fn();
 const releaseHoldApiMock = vi.fn();
 const issueQueueTokenApiMock = vi.fn();
+const getQueueStatusApiMock = vi.fn();
 const paymentBatchEntryApiMock = vi.fn();
 const paymentCheckoutPrepareApiMock = vi.fn();
 const paymentBatchCancelApiMock = vi.fn();
@@ -22,6 +23,7 @@ vi.mock("@/features/seat/api/seat-api", () => ({
 
 vi.mock("@/features/queue/api/queue-api", () => ({
   issueQueueTokenApi: (...args: unknown[]) => issueQueueTokenApiMock(...args),
+  getQueueStatusApi: (...args: unknown[]) => getQueueStatusApiMock(...args),
 }));
 
 vi.mock("@/features/payment/api/payment-api", () => ({
@@ -86,11 +88,21 @@ describe("SeatPage", () => {
     holdSeatBatchApiMock.mockReset();
     releaseHoldApiMock.mockReset();
     issueQueueTokenApiMock.mockReset();
+    getQueueStatusApiMock.mockReset();
     paymentBatchEntryApiMock.mockReset();
     paymentCheckoutPrepareApiMock.mockReset();
     paymentBatchCancelApiMock.mockReset();
     getRefundablePaymentsApiMock.mockReset();
     getRefundablePaymentsApiMock.mockResolvedValue({ payments: [] });
+    getQueueStatusApiMock.mockResolvedValue({
+      gameId: 1,
+      activePermits: 0,
+      maxConcurrentPermits: 300,
+      availablePermits: 300,
+      queuePosition: 0,
+      estimatedWaitSeconds: 0,
+      tokenHeaderName: "X-Queue-Token",
+    });
   });
 
   it("shows fixed refund deadline notice", async () => {
@@ -108,6 +120,41 @@ describe("SeatPage", () => {
     expect(
       screen.getByText("취소/환불 정책: 경기 시작 30분 전까지 취소/환불 가능합니다.")
     ).toBeTruthy();
+    expect(screen.getByText(/순번 0 · 예상 대기 0초/)).toBeTruthy();
+  });
+
+  it("issues queue token on re-entry and shows token countdown", async () => {
+    getSeatsApiMock.mockResolvedValueOnce({
+      gameId: 1,
+      cancellationDeadlineMinutesBeforeGame: 30,
+      seats: [],
+    });
+    issueQueueTokenApiMock.mockResolvedValueOnce({
+      queueToken: "queue-token-reentry",
+      gameId: 1,
+      expiresAt: "2099-01-01T00:00:00.000Z",
+      activePermits: 5,
+      maxConcurrentPermits: 300,
+      queuePosition: 0,
+      estimatedWaitSeconds: 0,
+      tokenHeaderName: "X-Queue-Token",
+    });
+
+    renderSeatPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "대기열 재진입" })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "대기열 재진입" }));
+
+    await waitFor(() => {
+      expect(issueQueueTokenApiMock).toHaveBeenCalledWith(
+        { gameId: 1 },
+        { captchaToken: undefined }
+      );
+    });
+    expect(screen.getByText(/현재 입장 토큰 만료까지/)).toBeTruthy();
   });
 
   it("selects seats and requests batch hold once", async () => {
