@@ -64,8 +64,10 @@ function getHoldErrorMessage(error: unknown): string {
       case "QUEUE_TOKEN_INVALID":
       case "QUEUE_TOKEN_EXPIRED":
       case "QUEUE_TOKEN_REUSED":
-      case "QUEUE_REQUIRED":
         return "입장 토큰이 유효하지 않습니다. 다시 시도해 주세요.";
+      case "QUEUE_REQUIRED":
+      case "QUEUE_NOT_READY":
+        return "아직 입장 순서가 아닙니다. 순번이 될 때까지 잠시 기다려 주세요.";
       case "RATE_LIMITED":
         return "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.";
       case "BOT_PATTERN_DETECTED":
@@ -119,8 +121,10 @@ function getPaymentErrorMessage(error: unknown): string {
       case "QUEUE_TOKEN_INVALID":
       case "QUEUE_TOKEN_EXPIRED":
       case "QUEUE_TOKEN_REUSED":
-      case "QUEUE_REQUIRED":
         return "결제 진입 토큰이 유효하지 않습니다. 다시 시도해 주세요.";
+      case "QUEUE_REQUIRED":
+      case "QUEUE_NOT_READY":
+        return "아직 결제 진입 순서가 아닙니다. 순번이 될 때까지 잠시 기다려 주세요.";
       case "RATE_LIMITED":
         return "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.";
       case "BOT_PATTERN_DETECTED":
@@ -155,9 +159,7 @@ function isQueueReentryRequiredError(error: unknown): boolean {
   return (
     error.code === "QUEUE_TOKEN_INVALID" ||
     error.code === "QUEUE_TOKEN_EXPIRED" ||
-    error.code === "QUEUE_TOKEN_REUSED" ||
-    error.code === "QUEUE_REQUIRED" ||
-    error.code === "QUEUE_CAPACITY_EXCEEDED"
+    error.code === "QUEUE_TOKEN_REUSED"
   );
 }
 
@@ -286,7 +288,7 @@ export function SeatPage() {
       }
 
       if (!forceReissue && queueTokenState && toRemainingSeconds(queueTokenState.expiresAt) > 0) {
-        return queueTokenState.value;
+        return { queueToken: queueTokenState.value, queuePosition: 0 };
       }
 
       const queue = await issueQueueTokenApi(
@@ -303,7 +305,7 @@ export function SeatPage() {
         queuePosition: queue.queuePosition,
         estimatedWaitSeconds: queue.estimatedWaitSeconds,
       });
-      return queue.queueToken;
+      return { queueToken: queue.queueToken, queuePosition: queue.queuePosition };
     },
     [applyQueueTokenSnapshot, normalizedCaptchaToken, parsedGameId, queueTokenState]
   );
@@ -523,10 +525,13 @@ export function SeatPage() {
     setBatchHolding(true);
 
     try {
-      const queueToken = await issueQueueToken();
+      const queueIssue = await issueQueueToken();
+      if (queueIssue.queuePosition > 0) {
+        throw new ApiError(429, "아직 입장 순서가 아닙니다.", { code: "QUEUE_NOT_READY" });
+      }
       const response = await holdSeatBatchApi(
         { gameId: parsedGameId, seatIds: selectedSeatIds },
-        { queueToken }
+        { queueToken: queueIssue.queueToken }
       );
 
       setSeats((prev) => {
@@ -614,7 +619,10 @@ export function SeatPage() {
         throw new Error(`좌석 ${invalidHoldSeat.seatId}번의 Hold 정보가 없어 결제를 진행할 수 없습니다.`);
       }
 
-      const queueToken = await issueQueueToken();
+      const queueIssue = await issueQueueToken();
+      if (queueIssue.queuePosition > 0) {
+        throw new ApiError(429, "아직 결제 진입 순서가 아닙니다.", { code: "QUEUE_NOT_READY" });
+      }
       const response = await paymentBatchEntryApi({
         gameId: parsedGameId,
         items: myHeldSeats.map((seat) => ({
@@ -622,7 +630,7 @@ export function SeatPage() {
           amount: seat.price,
           idempotencyKey: `checkout-${parsedGameId}-${seat.holdReservationId}-${seat.seatId}`,
         })),
-      }, { queueToken });
+      }, { queueToken: queueIssue.queueToken });
       const prepareResponse = await paymentCheckoutPrepareApi({
         gameId: parsedGameId,
         paymentRequestIds: response.payments.map((entry) => entry.paymentRequestId),
