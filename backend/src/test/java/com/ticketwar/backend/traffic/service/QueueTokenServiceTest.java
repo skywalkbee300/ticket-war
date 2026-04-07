@@ -101,6 +101,21 @@ class QueueTokenServiceTest {
   }
 
   @Test
+  void issueToken_shouldIssueNewToken_whenExistingTokenIsMalformed() {
+    when(valueOperations.get("traffic:queue:user:3:7")).thenReturn("malformed-token");
+    when(queueTokenCodec.decodeAndValidate("malformed-token"))
+        .thenThrow(new BusinessException(TrafficErrorCode.QUEUE_TOKEN_INVALID));
+    when(zSetOperations.zCard("traffic:queue:game:active:3")).thenReturn(0L, 1L);
+    when(zSetOperations.zCard("traffic:queue:game:waiting:3")).thenReturn(0L);
+    when(queueTokenCodec.encode(any(QueueTokenPayload.class))).thenReturn("fresh-token");
+
+    QueueTokenResponseDto response = service.issueToken(7L, 3L);
+
+    assertEquals("fresh-token", response.queueToken());
+    verify(redisTemplate).delete("traffic:queue:user:3:7");
+  }
+
+  @Test
   void issueToken_shouldCreateActiveToken_whenSlotsAvailable() {
     when(valueOperations.get("traffic:queue:user:3:7")).thenReturn(null);
     when(zSetOperations.zCard("traffic:queue:game:active:3")).thenReturn(10L, 11L);
@@ -195,6 +210,45 @@ class QueueTokenServiceTest {
         assertThrows(BusinessException.class, () -> service.consumeToken(7L, "token"));
 
     assertEquals(TrafficErrorCode.QUEUE_TOKEN_REUSED, exception.getErrorCode());
+  }
+
+  @Test
+  void consumeToken_shouldThrowInvalid_whenBindingMalformed() {
+    QueueTokenPayload payload =
+        new QueueTokenPayload(
+            "jti-1", 7L, 3L, Instant.now().plusSeconds(30).getEpochSecond(), "v2");
+    when(queueTokenCodec.decodeAndValidate("token")).thenReturn(payload);
+    when(valueOperations.get("traffic:queue:token:jti-1")).thenReturn("malformed-binding");
+
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> service.consumeToken(7L, "token"));
+
+    assertEquals(TrafficErrorCode.QUEUE_TOKEN_INVALID, exception.getErrorCode());
+  }
+
+  @Test
+  void consumeToken_shouldThrowReused_whenTokenDeleteFails() {
+    QueueTokenPayload payload =
+        new QueueTokenPayload(
+            "jti-1", 7L, 3L, Instant.now().plusSeconds(30).getEpochSecond(), "v2");
+    when(queueTokenCodec.decodeAndValidate("token")).thenReturn(payload);
+    when(valueOperations.get("traffic:queue:token:jti-1"))
+        .thenReturn("7:3:" + payload.expiresAtEpochSeconds());
+    when(zSetOperations.score("traffic:queue:game:active:3", "jti-1")).thenReturn(1D);
+    when(redisTemplate.delete("traffic:queue:token:jti-1")).thenReturn(false);
+
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> service.consumeToken(7L, "token"));
+
+    assertEquals(TrafficErrorCode.QUEUE_TOKEN_REUSED, exception.getErrorCode());
+  }
+
+  @Test
+  void getStatus_shouldThrowInvalidRequest_whenGameIdInvalid() {
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> service.getStatus(0L));
+
+    assertEquals(CommonErrorCode.INVALID_REQUEST, exception.getErrorCode());
   }
 
   @Test
