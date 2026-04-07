@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "@/shared/api/http-client";
-import { issueQueueTokenApi } from "./queue-api";
+import { getQueueStatusApi, issueQueueTokenApi } from "./queue-api";
 
 vi.mock("@/shared/api/http-client", () => ({
   request: vi.fn(),
@@ -20,6 +20,8 @@ describe("queue api", () => {
       expiresAt: "2026-04-05T00:00:30.000Z",
       activePermits: 10,
       maxConcurrentPermits: 300,
+      queuePosition: 0,
+      estimatedWaitSeconds: 0,
       tokenHeaderName: "X-Queue-Token",
     });
 
@@ -39,6 +41,8 @@ describe("queue api", () => {
       expiresAt: "2026-04-05T00:00:30.000Z",
       activePermits: 10,
       maxConcurrentPermits: 300,
+      queuePosition: 0,
+      estimatedWaitSeconds: 0,
       tokenHeaderName: "X-Queue-Token",
     });
 
@@ -48,6 +52,25 @@ describe("queue api", () => {
       method: "POST",
       body: { gameId: 1 },
       headers: { "X-Captcha-Token": "captcha-token-1" },
+      auth: true,
+    });
+  });
+
+  it("calls queue status endpoint", async () => {
+    requestMock.mockResolvedValueOnce({
+      gameId: 1,
+      activePermits: 10,
+      maxConcurrentPermits: 300,
+      availablePermits: 290,
+      queuePosition: 0,
+      estimatedWaitSeconds: 0,
+      tokenHeaderName: "X-Queue-Token",
+    });
+
+    await getQueueStatusApi(1);
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/queue/status?gameId=1", {
+      method: "GET",
       auth: true,
     });
   });
