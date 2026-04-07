@@ -300,6 +300,11 @@ export function AdminPolicyPage() {
             운영 수동조치 콘솔
           </Button>
         </Link>
+        <Link to="/admin/games">
+          <Button type="button" variant="ghost">
+            경기/좌석 운영 관리
+          </Button>
+        </Link>
         <Link to="/admin/tickets/check-in">
           <Button type="button" variant="ghost">
             티켓 검표 콘솔

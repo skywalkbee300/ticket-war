@@ -1,0 +1,636 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import {
+  createAdminGameApi,
+  getAdminGamesApi,
+  getAdminGameSeatsApi,
+  updateAdminGameApi,
+  updateAdminGameSeatPriceApi,
+  upsertAdminGameSeatsApi,
+} from "@/features/admin-game/api/admin-game-api";
+import type { AdminGameItem } from "@/features/admin-game/model/types";
+import { ApiError, getApiErrorMessage } from "@/shared/api";
+import { Button, Card, FormField, Input } from "@/shared/ui";
+
+const GRADES = ["VIP", "R", "S", "A", "B"] as const;
+
+interface GameFormState {
+  homeTeam: string;
+  awayTeam: string;
+  startsAt: string;
+  stadiumName: string;
+}
+
+const EMPTY_GAME_FORM: GameFormState = {
+  homeTeam: "",
+  awayTeam: "",
+  startsAt: "",
+  stadiumName: "",
+};
+
+function toLocalDateTimeInputValue(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
+}
+
+function toPayloadDateTime(value: string): string | null {
+  if (!value) {
+    return null;
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+
+  return parsed.toISOString();
+}
+
+function toFormState(game: AdminGameItem): GameFormState {
+  return {
+    homeTeam: game.homeTeam,
+    awayTeam: game.awayTeam,
+    startsAt: toLocalDateTimeInputValue(game.startsAt),
+    stadiumName: game.stadiumName,
+  };
+}
+
+function parseSeatRows(input: string) {
+  const lines = input
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const seats: Array<{
+    seatId?: number;
+    section: string;
+    rowLabel: string;
+    seatNumber: number;
+    grade: (typeof GRADES)[number];
+    price: number;
+  }> = [];
+
+  for (const line of lines) {
+    const columns = line.split(",").map((item) => item.trim());
+    if (columns.length !== 5 && columns.length !== 6) {
+      throw new Error(
+        "좌석 입력 형식이 올바르지 않습니다. section,row,seatNumber,grade,price 또는 seatId,section,row,seatNumber,grade,price 형식으로 입력해 주세요."
+      );
+    }
+
+    const withSeatId = columns.length === 6;
+    const seatIdRaw = withSeatId ? columns[0] : null;
+    const section = columns[withSeatId ? 1 : 0];
+    const rowLabel = columns[withSeatId ? 2 : 1];
+    const seatNumber = Number(columns[withSeatId ? 3 : 2]);
+    const grade = columns[withSeatId ? 4 : 3] as (typeof GRADES)[number];
+    const price = Number(columns[withSeatId ? 5 : 4]);
+
+    if (!section || !rowLabel) {
+      throw new Error("구역(section)과 열(rowLabel)은 비워둘 수 없습니다.");
+    }
+    if (!Number.isInteger(seatNumber) || seatNumber <= 0) {
+      throw new Error("seatNumber는 1 이상의 정수여야 합니다.");
+    }
+    if (!GRADES.includes(grade)) {
+      throw new Error("grade는 VIP, R, S, A, B 중 하나여야 합니다.");
+    }
+    if (!Number.isInteger(price) || price <= 0) {
+      throw new Error("price는 1 이상의 정수여야 합니다.");
+    }
+
+    const seat: {
+      seatId?: number;
+      section: string;
+      rowLabel: string;
+      seatNumber: number;
+      grade: (typeof GRADES)[number];
+      price: number;
+    } = {
+      section,
+      rowLabel,
+      seatNumber,
+      grade,
+      price,
+    };
+
+    if (withSeatId) {
+      const seatId = Number(seatIdRaw);
+      if (!Number.isInteger(seatId) || seatId <= 0) {
+        throw new Error("seatId를 입력할 때는 1 이상의 정수여야 합니다.");
+      }
+      seat.seatId = seatId;
+    }
+
+    seats.push(seat);
+  }
+
+  if (seats.length === 0) {
+    throw new Error("등록/수정할 좌석 데이터를 1건 이상 입력해 주세요.");
+  }
+
+  return seats;
+}
+
+function getAdminGameErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case "COMMON_FORBIDDEN":
+        return "관리자 권한이 필요합니다.";
+      case "GAME_NOT_FOUND":
+      case "SEAT_NOT_FOUND":
+        return "요청한 경기/좌석을 찾을 수 없습니다.";
+      default:
+        return getApiErrorMessage(error, fallback);
+    }
+  }
+
+  return getApiErrorMessage(error, fallback);
+}
+
+export function AdminGameSeatPage() {
+  const [games, setGames] = useState<AdminGameItem[]>([]);
+  const [selectedGameId, setSelectedGameId] = useState<number | null>(null);
+  const [gameForm, setGameForm] = useState<GameFormState>(EMPTY_GAME_FORM);
+
+  const [seatRowsInput, setSeatRowsInput] = useState("");
+  const [selectedGrade, setSelectedGrade] = useState<(typeof GRADES)[number]>("R");
+  const [gradePrice, setGradePrice] = useState("");
+
+  const [seats, setSeats] = useState<
+    Array<{
+      seatId: number;
+      section: string;
+      rowLabel: string;
+      seatNumber: number;
+      grade: string;
+      price: number;
+      status: string;
+    }>
+  >([]);
+
+  const [loadingGames, setLoadingGames] = useState(false);
+  const [loadingSeats, setLoadingSeats] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const selectedGame = useMemo(
+    () => games.find((game) => game.gameId === selectedGameId) ?? null,
+    [games, selectedGameId]
+  );
+
+  const syncGames = useCallback(async () => {
+    setLoadingGames(true);
+    setErrorMessage(null);
+
+    try {
+      const response = await getAdminGamesApi();
+      setGames(response.games);
+
+      if (response.games.length === 0) {
+        setSelectedGameId(null);
+        setGameForm(EMPTY_GAME_FORM);
+        setSeats([]);
+        return;
+      }
+
+      setSelectedGameId((prev) => (prev && response.games.some((g) => g.gameId === prev) ? prev : response.games[0].gameId));
+      const firstGame = response.games[0];
+      setGameForm((prev) =>
+        prev.homeTeam || prev.awayTeam || prev.startsAt || prev.stadiumName
+          ? prev
+          : toFormState(firstGame)
+      );
+    } catch (error) {
+      setErrorMessage(getAdminGameErrorMessage(error, "경기 목록 조회 중 오류가 발생했습니다."));
+    } finally {
+      setLoadingGames(false);
+    }
+  }, []);
+
+  const loadSeats = useCallback(async (gameId: number) => {
+    setLoadingSeats(true);
+    setErrorMessage(null);
+
+    try {
+      const response = await getAdminGameSeatsApi(gameId);
+      setSeats(response.seats);
+    } catch (error) {
+      setErrorMessage(getAdminGameErrorMessage(error, "좌석 목록 조회 중 오류가 발생했습니다."));
+      setSeats([]);
+    } finally {
+      setLoadingSeats(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void syncGames();
+  }, [syncGames]);
+
+  useEffect(() => {
+    if (!selectedGameId) {
+      setSeats([]);
+      return;
+    }
+    void loadSeats(selectedGameId);
+  }, [loadSeats, selectedGameId]);
+
+  const handleSelectGame = useCallback(
+    (gameId: number) => {
+      setSelectedGameId(gameId);
+      const game = games.find((item) => item.gameId === gameId);
+      if (game) {
+        setGameForm(toFormState(game));
+      }
+      setNotice(null);
+      setErrorMessage(null);
+    },
+    [games]
+  );
+
+  const handleCreateGame = useCallback(
+    async (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const startsAt = toPayloadDateTime(gameForm.startsAt);
+      if (!startsAt) {
+        setErrorMessage("시작 시각을 올바르게 입력해 주세요.");
+        return;
+      }
+
+      setSubmitting(true);
+      setErrorMessage(null);
+      setNotice(null);
+
+      try {
+        const created = await createAdminGameApi({
+          homeTeam: gameForm.homeTeam.trim(),
+          awayTeam: gameForm.awayTeam.trim(),
+          startsAt,
+          stadiumName: gameForm.stadiumName.trim(),
+        });
+
+        setNotice(`경기를 생성했습니다. (gameId=${created.gameId})`);
+        await syncGames();
+        handleSelectGame(created.gameId);
+      } catch (error) {
+        setErrorMessage(getAdminGameErrorMessage(error, "경기 생성 중 오류가 발생했습니다."));
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [gameForm, handleSelectGame, syncGames]
+  );
+
+  const handleUpdateGame = useCallback(async () => {
+    if (!selectedGameId) {
+      setErrorMessage("수정할 경기를 먼저 선택해 주세요.");
+      return;
+    }
+    const startsAt = toPayloadDateTime(gameForm.startsAt);
+    if (!startsAt) {
+      setErrorMessage("시작 시각을 올바르게 입력해 주세요.");
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMessage(null);
+    setNotice(null);
+
+    try {
+      const updated = await updateAdminGameApi(selectedGameId, {
+        homeTeam: gameForm.homeTeam.trim(),
+        awayTeam: gameForm.awayTeam.trim(),
+        startsAt,
+        stadiumName: gameForm.stadiumName.trim(),
+      });
+
+      setNotice(`경기 정보를 수정했습니다. (gameId=${updated.gameId})`);
+      await syncGames();
+      handleSelectGame(updated.gameId);
+    } catch (error) {
+      setErrorMessage(getAdminGameErrorMessage(error, "경기 수정 중 오류가 발생했습니다."));
+    } finally {
+      setSubmitting(false);
+    }
+  }, [gameForm, handleSelectGame, selectedGameId, syncGames]);
+
+  const handleUpsertSeats = useCallback(async () => {
+    if (!selectedGameId) {
+      setErrorMessage("좌석을 관리할 경기를 먼저 선택해 주세요.");
+      return;
+    }
+
+    let parsedSeats: ReturnType<typeof parseSeatRows>;
+    try {
+      parsedSeats = parseSeatRows(seatRowsInput);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "좌석 입력 형식이 올바르지 않습니다.");
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMessage(null);
+    setNotice(null);
+
+    try {
+      const response = await upsertAdminGameSeatsApi(selectedGameId, {
+        seats: parsedSeats,
+      });
+
+      setSeats(response.seats);
+      setNotice(`좌석 반영 완료: 생성 ${response.createdCount}건 / 수정 ${response.updatedCount}건`);
+      setSeatRowsInput("");
+    } catch (error) {
+      setErrorMessage(getAdminGameErrorMessage(error, "좌석 반영 중 오류가 발생했습니다."));
+    } finally {
+      setSubmitting(false);
+    }
+  }, [seatRowsInput, selectedGameId]);
+
+  const handleUpdateGradePrice = useCallback(async () => {
+    if (!selectedGameId) {
+      setErrorMessage("가격을 수정할 경기를 먼저 선택해 주세요.");
+      return;
+    }
+
+    const parsedPrice = Number(gradePrice);
+    if (!Number.isInteger(parsedPrice) || parsedPrice <= 0) {
+      setErrorMessage("가격은 1 이상의 정수여야 합니다.");
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMessage(null);
+    setNotice(null);
+
+    try {
+      const response = await updateAdminGameSeatPriceApi(selectedGameId, {
+        grade: selectedGrade,
+        price: parsedPrice,
+      });
+      setNotice(`${response.grade} 등급 가격을 ${response.price.toLocaleString()}원으로 반영했습니다.`);
+      await loadSeats(selectedGameId);
+    } catch (error) {
+      setErrorMessage(getAdminGameErrorMessage(error, "등급 가격 수정 중 오류가 발생했습니다."));
+    } finally {
+      setSubmitting(false);
+    }
+  }, [gradePrice, loadSeats, selectedGameId, selectedGrade]);
+
+  return (
+    <main className="app-shell">
+      <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">admin</p>
+        <h1 className="section-title mt-3">경기/좌석 운영 관리</h1>
+        <p className="section-desc">
+          관리자 권한으로 경기 생성/수정, 좌석 일괄 등록/수정, 등급별 가격 일괄 변경을 수행합니다.
+        </p>
+      </header>
+
+      <div className="mb-4 flex flex-wrap gap-3">
+        <Link to="/">
+          <Button type="button" variant="ghost">
+            홈으로
+          </Button>
+        </Link>
+        <Link to="/admin/policies">
+          <Button type="button" variant="ghost">
+            관리자 정책 페이지
+          </Button>
+        </Link>
+        <Link to="/admin/ops">
+          <Button type="button" variant="ghost">
+            운영 수동조치 콘솔
+          </Button>
+        </Link>
+      </div>
+
+      <section className="grid gap-4 xl:grid-cols-[minmax(0,420px)_1fr]">
+        <Card title="경기 관리" description="경기 생성/수정과 대상 경기 선택을 처리합니다.">
+          <form className="space-y-3" onSubmit={handleCreateGame}>
+            <FormField label="홈팀" htmlFor="adminGameHomeTeam">
+              <Input
+                id="adminGameHomeTeam"
+                value={gameForm.homeTeam}
+                onChange={(event) =>
+                  setGameForm((prev) => ({ ...prev, homeTeam: event.target.value }))
+                }
+              />
+            </FormField>
+
+            <FormField label="원정팀" htmlFor="adminGameAwayTeam">
+              <Input
+                id="adminGameAwayTeam"
+                value={gameForm.awayTeam}
+                onChange={(event) =>
+                  setGameForm((prev) => ({ ...prev, awayTeam: event.target.value }))
+                }
+              />
+            </FormField>
+
+            <FormField label="경기 시작 시각" htmlFor="adminGameStartsAt">
+              <Input
+                id="adminGameStartsAt"
+                type="datetime-local"
+                value={gameForm.startsAt}
+                onChange={(event) =>
+                  setGameForm((prev) => ({ ...prev, startsAt: event.target.value }))
+                }
+              />
+            </FormField>
+
+            <FormField label="경기장 이름" htmlFor="adminGameStadiumName">
+              <Input
+                id="adminGameStadiumName"
+                value={gameForm.stadiumName}
+                onChange={(event) =>
+                  setGameForm((prev) => ({ ...prev, stadiumName: event.target.value }))
+                }
+              />
+            </FormField>
+
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={submitting || loadingGames}>
+                경기 생성
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={!selectedGameId || submitting || loadingGames}
+                onClick={() => void handleUpdateGame()}
+              >
+                선택 경기 수정
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={loadingGames}
+                onClick={() => void syncGames()}
+              >
+                새로고침
+              </Button>
+            </div>
+          </form>
+
+          <div className="mt-4 space-y-2">
+            <p className="text-sm font-medium text-ink-900">운영 대상 경기</p>
+            {loadingGames ? (
+              <p className="text-sm text-ink-600">경기 목록 로딩 중...</p>
+            ) : games.length === 0 ? (
+              <p className="text-sm text-ink-600">등록된 경기가 없습니다.</p>
+            ) : (
+              <div className="max-h-56 space-y-2 overflow-auto pr-1">
+                {games.map((game) => (
+                  <button
+                    key={game.gameId}
+                    type="button"
+                    className={`w-full rounded-xl border px-3 py-2 text-left text-sm transition ${
+                      selectedGameId === game.gameId
+                        ? "border-brand-300 bg-brand-50"
+                        : "border-line-200 bg-white hover:bg-slate-50"
+                    }`}
+                    onClick={() => handleSelectGame(game.gameId)}
+                  >
+                    <p className="font-semibold text-ink-900">
+                      {game.homeTeam} vs {game.awayTeam}
+                    </p>
+                    <p className="text-ink-600">{new Date(game.startsAt).toLocaleString()}</p>
+                    <p className="text-ink-500">{game.stadiumName}</p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </Card>
+
+        <div className="grid gap-4">
+          <Card
+            title="좌석 일괄 등록/수정"
+            description="한 줄에 한 좌석씩 입력해 좌석을 일괄 반영합니다."
+          >
+            <FormField
+              label="좌석 데이터"
+              htmlFor="adminSeatRows"
+              helperText="신규: section,row,seatNumber,grade,price / 수정: seatId,section,row,seatNumber,grade,price"
+            >
+              <textarea
+                id="adminSeatRows"
+                className="min-h-28 w-full rounded-xl border border-line-200 bg-white px-3 py-2 text-sm text-ink-900 outline-none transition focus:ring-2 focus:ring-brand-100"
+                value={seatRowsInput}
+                onChange={(event) => setSeatRowsInput(event.target.value)}
+                placeholder={"1루,A,1,R,120000\n1루,A,2,S,90000"}
+              />
+            </FormField>
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                disabled={!selectedGameId || submitting}
+                onClick={() => void handleUpsertSeats()}
+              >
+                좌석 일괄 반영
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={!selectedGameId || loadingSeats}
+                onClick={() => selectedGameId && void loadSeats(selectedGameId)}
+              >
+                좌석 목록 새로고침
+              </Button>
+            </div>
+          </Card>
+
+          <Card title="등급별 가격 일괄 변경" description="선택 경기의 특정 등급 좌석 가격을 한 번에 수정합니다.">
+            <div className="grid gap-3 sm:grid-cols-[140px_1fr_auto]">
+              <FormField label="좌석 등급" htmlFor="adminSeatGrade">
+                <select
+                  id="adminSeatGrade"
+                  className="h-11 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+                  value={selectedGrade}
+                  onChange={(event) => setSelectedGrade(event.target.value as (typeof GRADES)[number])}
+                >
+                  {GRADES.map((grade) => (
+                    <option key={grade} value={grade}>
+                      {grade}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <FormField label="가격" htmlFor="adminSeatGradePrice">
+                <Input
+                  id="adminSeatGradePrice"
+                  type="number"
+                  min={1}
+                  value={gradePrice}
+                  onChange={(event) => setGradePrice(event.target.value)}
+                  placeholder="예: 110000"
+                />
+              </FormField>
+
+              <div className="flex items-end">
+                <Button
+                  type="button"
+                  disabled={!selectedGameId || submitting}
+                  onClick={() => void handleUpdateGradePrice()}
+                >
+                  가격 반영
+                </Button>
+              </div>
+            </div>
+          </Card>
+
+          <Card
+            title={`좌석 현황 ${selectedGame ? `(${selectedGame.homeTeam} vs ${selectedGame.awayTeam})` : ""}`}
+            description="운영 반영 결과를 즉시 확인할 수 있습니다."
+          >
+            {loadingSeats ? (
+              <p className="text-sm text-ink-600">좌석 목록 로딩 중...</p>
+            ) : seats.length === 0 ? (
+              <p className="text-sm text-ink-600">선택된 경기 좌석이 없습니다.</p>
+            ) : (
+              <div className="max-h-[420px] overflow-auto">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-line-200 text-ink-700">
+                      <th className="px-2 py-2 font-medium">seatId</th>
+                      <th className="px-2 py-2 font-medium">구역</th>
+                      <th className="px-2 py-2 font-medium">열</th>
+                      <th className="px-2 py-2 font-medium">번호</th>
+                      <th className="px-2 py-2 font-medium">등급</th>
+                      <th className="px-2 py-2 font-medium">가격</th>
+                      <th className="px-2 py-2 font-medium">상태</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {seats.map((seat) => (
+                      <tr key={seat.seatId} className="border-b border-line-100">
+                        <td className="px-2 py-2">{seat.seatId}</td>
+                        <td className="px-2 py-2">{seat.section}</td>
+                        <td className="px-2 py-2">{seat.rowLabel}</td>
+                        <td className="px-2 py-2">{seat.seatNumber}</td>
+                        <td className="px-2 py-2">{seat.grade}</td>
+                        <td className="px-2 py-2">{seat.price.toLocaleString()}</td>
+                        <td className="px-2 py-2">{seat.status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
+      </section>
+
+      {errorMessage ? <p className="mt-4 text-sm text-red-600">{errorMessage}</p> : null}
+      {notice ? <p className="mt-4 text-sm text-blue-700">{notice}</p> : null}
+    </main>
+  );
+}

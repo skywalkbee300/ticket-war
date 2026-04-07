@@ -1,0 +1,225 @@
+package com.ticketwar.backend.game.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.ticketwar.backend.game.dto.AdminGameUpsertRequestDto;
+import com.ticketwar.backend.game.dto.AdminSeatBatchUpsertRequestDto;
+import com.ticketwar.backend.game.dto.AdminSeatGradePriceUpdateRequestDto;
+import com.ticketwar.backend.game.dto.AdminSeatUpsertItemRequestDto;
+import com.ticketwar.backend.game.entity.Game;
+import com.ticketwar.backend.game.entity.Seat;
+import com.ticketwar.backend.game.entity.SeatGrade;
+import com.ticketwar.backend.game.entity.SeatStatus;
+import com.ticketwar.backend.game.exception.GameErrorCode;
+import com.ticketwar.backend.game.repository.GameRepository;
+import com.ticketwar.backend.game.repository.SeatRepository;
+import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.support.DomainFixtures;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+@ExtendWith(MockitoExtension.class)
+class GameAdminServiceTest {
+
+  @Mock private GameRepository gameRepository;
+  @Mock private SeatRepository seatRepository;
+
+  private GameAdminService service;
+
+  @BeforeEach
+  void setUp() {
+    service = new GameAdminService(gameRepository, seatRepository);
+  }
+
+  @Test
+  void createGame_shouldPersistAndReturnResponse() {
+    AdminGameUpsertRequestDto request =
+        new AdminGameUpsertRequestDto(
+            "두산 베어스", "LG 트윈스", OffsetDateTime.parse("2026-05-01T18:30:00+09:00"), "잠실 야구장");
+
+    when(gameRepository.save(any(Game.class)))
+        .thenAnswer(
+            invocation -> {
+              Game game = invocation.getArgument(0);
+              ReflectionTestUtils.setField(game, "id", 10L);
+              return game;
+            });
+
+    var response = service.createGame(request);
+
+    assertEquals(10L, response.gameId());
+    assertEquals("두산 베어스", response.homeTeam());
+  }
+
+  @Test
+  void updateGame_shouldUpdateBasicInfo() {
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+
+    var response =
+        service.updateGame(
+            gameId,
+            new AdminGameUpsertRequestDto(
+                "기아 타이거즈",
+                "삼성 라이온즈",
+                OffsetDateTime.parse("2026-06-01T18:30:00+09:00"),
+                "광주 기아 챔피언스필드"));
+
+    assertEquals("기아 타이거즈", response.homeTeam());
+    assertEquals("삼성 라이온즈", response.awayTeam());
+    assertEquals("광주 기아 챔피언스필드", response.stadiumName());
+  }
+
+  @Test
+  void getSeats_shouldReturnMappedSeatList() {
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    Seat seat = DomainFixtures.seat(10L, game, SeatStatus.AVAILABLE);
+    ReflectionTestUtils.setField(seat, "section", "3루");
+    ReflectionTestUtils.setField(seat, "rowLabel", "B");
+    ReflectionTestUtils.setField(seat, "seatNumber", 7);
+    ReflectionTestUtils.setField(seat, "grade", SeatGrade.S);
+    ReflectionTestUtils.setField(seat, "price", 90000);
+
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+    when(seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(gameId))
+        .thenReturn(List.of(seat));
+
+    var response = service.getSeats(gameId);
+
+    assertEquals(gameId, response.gameId());
+    assertEquals(1, response.seats().size());
+    assertEquals(10L, response.seats().get(0).seatId());
+    assertEquals("3루", response.seats().get(0).section());
+    assertEquals("S", response.seats().get(0).grade());
+  }
+
+  @Test
+  void getSeats_shouldThrowWhenGameNotFound() {
+    when(gameRepository.findById(404L)).thenReturn(Optional.empty());
+
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> service.getSeats(404L));
+
+    assertEquals(GameErrorCode.GAME_NOT_FOUND, exception.getErrorCode());
+  }
+
+  @Test
+  void upsertSeats_shouldReturnCreatedAndUpdatedCounts() {
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    Seat existingSeat = DomainFixtures.seat(11L, game, SeatStatus.AVAILABLE);
+    ReflectionTestUtils.setField(existingSeat, "section", "1루");
+    ReflectionTestUtils.setField(existingSeat, "rowLabel", "A");
+    ReflectionTestUtils.setField(existingSeat, "seatNumber", 2);
+    ReflectionTestUtils.setField(existingSeat, "grade", SeatGrade.S);
+    ReflectionTestUtils.setField(existingSeat, "price", 90000);
+
+    Seat createdSeat = DomainFixtures.seat(12L, game, SeatStatus.AVAILABLE);
+    ReflectionTestUtils.setField(createdSeat, "section", "1루");
+    ReflectionTestUtils.setField(createdSeat, "rowLabel", "A");
+    ReflectionTestUtils.setField(createdSeat, "seatNumber", 1);
+    ReflectionTestUtils.setField(createdSeat, "grade", SeatGrade.R);
+    ReflectionTestUtils.setField(createdSeat, "price", 120000);
+
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+    when(seatRepository.findByGameIdAndSectionAndRowLabelAndSeatNumber(gameId, "1루", "A", 1))
+        .thenReturn(Optional.empty());
+    when(seatRepository.findByGameIdAndSectionAndRowLabelAndSeatNumber(gameId, "1루", "A", 2))
+        .thenReturn(Optional.of(existingSeat));
+    when(seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(gameId))
+        .thenReturn(List.of(createdSeat, existingSeat));
+    when(seatRepository.save(any(Seat.class)))
+        .thenAnswer(
+            invocation -> {
+              Seat saved = invocation.getArgument(0);
+              ReflectionTestUtils.setField(saved, "id", 12L);
+              return saved;
+            });
+
+    var response =
+        service.upsertSeats(
+            gameId,
+            new AdminSeatBatchUpsertRequestDto(
+                List.of(
+                    new AdminSeatUpsertItemRequestDto(null, "1루", "A", 1, SeatGrade.R, 120000),
+                    new AdminSeatUpsertItemRequestDto(null, "1루", "A", 2, SeatGrade.VIP, 180000))));
+
+    assertEquals(1, response.createdCount());
+    assertEquals(1, response.updatedCount());
+    assertEquals(2, response.seats().size());
+    assertEquals("VIP", response.seats().get(1).grade());
+    assertEquals(180000, response.seats().get(1).price());
+    verify(seatRepository).save(any(Seat.class));
+  }
+
+  @Test
+  void upsertSeats_shouldThrowWhenSeatNotBelongsToGame() {
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    Game anotherGame = DomainFixtures.game(2L);
+    Seat seatFromAnotherGame = DomainFixtures.seat(99L, anotherGame, SeatStatus.AVAILABLE);
+
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+    when(seatRepository.findById(99L)).thenReturn(Optional.of(seatFromAnotherGame));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                service.upsertSeats(
+                    gameId,
+                    new AdminSeatBatchUpsertRequestDto(
+                        List.of(
+                            new AdminSeatUpsertItemRequestDto(
+                                99L, "1루", "A", 1, SeatGrade.R, 100000)))));
+
+    assertEquals(GameErrorCode.SEAT_NOT_FOUND, exception.getErrorCode());
+  }
+
+  @Test
+  void updateSeatPriceByGrade_shouldApplyPriceToMatchedSeats() {
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    Seat seat1 = DomainFixtures.seat(1L, game, SeatStatus.AVAILABLE);
+    Seat seat2 = DomainFixtures.seat(2L, game, SeatStatus.AVAILABLE);
+
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+    when(seatRepository.findAllByGameIdAndGrade(gameId, SeatGrade.R))
+        .thenReturn(List.of(seat1, seat2));
+
+    var response =
+        service.updateSeatPriceByGrade(
+            gameId, new AdminSeatGradePriceUpdateRequestDto(SeatGrade.R, 130000));
+
+    assertEquals(2, response.updatedCount());
+    assertEquals(130000, seat1.getPrice());
+    assertEquals(130000, seat2.getPrice());
+  }
+
+  @Test
+  void updateSeatPriceByGrade_shouldThrowWhenGameNotFound() {
+    when(gameRepository.findById(999L)).thenReturn(Optional.empty());
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                service.updateSeatPriceByGrade(
+                    999L, new AdminSeatGradePriceUpdateRequestDto(SeatGrade.R, 100000)));
+
+    assertEquals(GameErrorCode.GAME_NOT_FOUND, exception.getErrorCode());
+  }
+}

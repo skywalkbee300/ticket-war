@@ -82,6 +82,11 @@ export function TicketCheckInPage() {
       </header>
 
       <div className="mb-4 flex flex-wrap gap-3">
+        <Link to="/admin/games">
+          <Button type="button" variant="ghost">
+            경기/좌석 운영 관리
+          </Button>
+        </Link>
         <Link to="/admin/ops">
           <Button type="button" variant="ghost">
             운영 콘솔
