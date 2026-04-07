@@ -63,6 +63,60 @@ class GameAdminServiceTest {
   }
 
   @Test
+  void updateGame_shouldUpdateBasicInfo() {
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+
+    var response =
+        service.updateGame(
+            gameId,
+            new AdminGameUpsertRequestDto(
+                "기아 타이거즈",
+                "삼성 라이온즈",
+                OffsetDateTime.parse("2026-06-01T18:30:00+09:00"),
+                "광주 기아 챔피언스필드"));
+
+    assertEquals("기아 타이거즈", response.homeTeam());
+    assertEquals("삼성 라이온즈", response.awayTeam());
+    assertEquals("광주 기아 챔피언스필드", response.stadiumName());
+  }
+
+  @Test
+  void getSeats_shouldReturnMappedSeatList() {
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    Seat seat = DomainFixtures.seat(10L, game, SeatStatus.AVAILABLE);
+    ReflectionTestUtils.setField(seat, "section", "3루");
+    ReflectionTestUtils.setField(seat, "rowLabel", "B");
+    ReflectionTestUtils.setField(seat, "seatNumber", 7);
+    ReflectionTestUtils.setField(seat, "grade", SeatGrade.S);
+    ReflectionTestUtils.setField(seat, "price", 90000);
+
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+    when(seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(gameId))
+        .thenReturn(List.of(seat));
+
+    var response = service.getSeats(gameId);
+
+    assertEquals(gameId, response.gameId());
+    assertEquals(1, response.seats().size());
+    assertEquals(10L, response.seats().get(0).seatId());
+    assertEquals("3루", response.seats().get(0).section());
+    assertEquals("S", response.seats().get(0).grade());
+  }
+
+  @Test
+  void getSeats_shouldThrowWhenGameNotFound() {
+    when(gameRepository.findById(404L)).thenReturn(Optional.empty());
+
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> service.getSeats(404L));
+
+    assertEquals(GameErrorCode.GAME_NOT_FOUND, exception.getErrorCode());
+  }
+
+  @Test
   void upsertSeats_shouldReturnCreatedAndUpdatedCounts() {
     Long gameId = 1L;
     Game game = DomainFixtures.game(gameId);
@@ -153,5 +207,19 @@ class GameAdminServiceTest {
     assertEquals(2, response.updatedCount());
     assertEquals(130000, seat1.getPrice());
     assertEquals(130000, seat2.getPrice());
+  }
+
+  @Test
+  void updateSeatPriceByGrade_shouldThrowWhenGameNotFound() {
+    when(gameRepository.findById(999L)).thenReturn(Optional.empty());
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                service.updateSeatPriceByGrade(
+                    999L, new AdminSeatGradePriceUpdateRequestDto(SeatGrade.R, 100000)));
+
+    assertEquals(GameErrorCode.GAME_NOT_FOUND, exception.getErrorCode());
   }
 }
