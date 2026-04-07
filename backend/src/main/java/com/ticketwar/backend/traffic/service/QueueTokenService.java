@@ -3,6 +3,7 @@ package com.ticketwar.backend.traffic.service;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.traffic.config.TrafficGuardProperties;
+import com.ticketwar.backend.traffic.dto.QueueStatusResponseDto;
 import com.ticketwar.backend.traffic.dto.QueueTokenResponseDto;
 import com.ticketwar.backend.traffic.exception.TrafficErrorCode;
 import java.time.Duration;
@@ -77,6 +78,28 @@ public class QueueTokenService {
     return toResponse(encodedToken, payload, activePermits(gameId));
   }
 
+  public QueueStatusResponseDto getStatus(Long gameId) {
+    if (gameId == null || gameId <= 0) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
+
+    cleanupExpiredPermits(gameId);
+    long activePermits = activePermits(gameId);
+    int maxConcurrentPermits = properties.getMaxConcurrentPerGame();
+    long queuePosition = calculateQueuePosition(activePermits);
+    long estimatedWaitSeconds = estimateWaitSeconds(queuePosition);
+    long availablePermits = Math.max(0L, maxConcurrentPermits - activePermits);
+
+    return new QueueStatusResponseDto(
+        gameId,
+        activePermits,
+        maxConcurrentPermits,
+        availablePermits,
+        queuePosition,
+        estimatedWaitSeconds,
+        properties.getQueueTokenHeader());
+  }
+
   public QueueTokenPayload consumeToken(Long userId, String token) {
     if (userId == null) {
       throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
@@ -120,6 +143,8 @@ public class QueueTokenService {
 
   private QueueTokenResponseDto toResponse(
       String token, QueueTokenPayload payload, long activePermits) {
+    long queuePosition = calculateQueuePosition(activePermits);
+    long estimatedWaitSeconds = estimateWaitSeconds(queuePosition);
     return new QueueTokenResponseDto(
         token,
         payload.gameId(),
@@ -127,7 +152,20 @@ public class QueueTokenService {
             Instant.ofEpochSecond(payload.expiresAtEpochSeconds()), ZoneOffset.UTC),
         activePermits,
         properties.getMaxConcurrentPerGame(),
+        queuePosition,
+        estimatedWaitSeconds,
         properties.getQueueTokenHeader());
+  }
+
+  private long calculateQueuePosition(long activePermits) {
+    return activePermits >= properties.getMaxConcurrentPerGame() ? 1L : 0L;
+  }
+
+  private long estimateWaitSeconds(long queuePosition) {
+    if (queuePosition <= 0) {
+      return 0L;
+    }
+    return properties.getQueueTokenTtlSeconds();
   }
 
   private String toTokenKey(String jti) {
