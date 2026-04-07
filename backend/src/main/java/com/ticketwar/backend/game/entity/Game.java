@@ -7,49 +7,65 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-
 import java.time.OffsetDateTime;
 
 @Entity
 @Table(name = "games")
 public class Game extends BaseTimeEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
 
-    @Column(nullable = false, length = 100)
-    private String homeTeam;
+  @Column(nullable = false, length = 100)
+  private String homeTeam;
 
-    @Column(nullable = false, length = 100)
-    private String awayTeam;
+  @Column(nullable = false, length = 100)
+  private String awayTeam;
 
-    @Column(nullable = false)
-    private OffsetDateTime startsAt;
+  @Column(nullable = false)
+  private OffsetDateTime startsAt;
 
-    @Column(nullable = false, length = 120)
-    private String stadiumName;
+  @Column(nullable = false, length = 120)
+  private String stadiumName;
 
-    protected Game() {
-    }
+  protected Game() {}
 
-    public Long getId() {
-        return id;
-    }
+  public static Game create(
+      String homeTeam, String awayTeam, OffsetDateTime startsAt, String stadiumName) {
+    Game game = new Game();
+    game.homeTeam = homeTeam;
+    game.awayTeam = awayTeam;
+    game.startsAt = startsAt;
+    game.stadiumName = stadiumName;
+    return game;
+  }
 
-    public String getHomeTeam() {
-        return homeTeam;
-    }
+  public Long getId() {
+    return id;
+  }
 
-    public String getAwayTeam() {
-        return awayTeam;
-    }
+  public String getHomeTeam() {
+    return homeTeam;
+  }
 
-    public OffsetDateTime getStartsAt() {
-        return startsAt;
-    }
+  public String getAwayTeam() {
+    return awayTeam;
+  }
 
-    public String getStadiumName() {
-        return stadiumName;
-    }
+  public OffsetDateTime getStartsAt() {
+    return startsAt;
+  }
+
+  public String getStadiumName() {
+    return stadiumName;
+  }
+
+  public void updateBasicInfo(
+      String homeTeam, String awayTeam, OffsetDateTime startsAt, String stadiumName) {
+    this.homeTeam = homeTeam;
+    this.awayTeam = awayTeam;
+    this.startsAt = startsAt;
+    this.stadiumName = stadiumName;
+  }
 }
