@@ -3,6 +3,7 @@ import { AdminRoute } from "@/app/router/AdminRoute";
 import { ProtectedRoute } from "@/app/router/ProtectedRoute";
 import { PublicOnlyRoute } from "@/app/router/PublicOnlyRoute";
 import { HomePage } from "@/pages/HomePage";
+import { AdminGameSeatPage } from "@/pages/admin/AdminGameSeatPage";
 import { AdminOpsPage } from "@/pages/admin/AdminOpsPage";
 import { AdminPolicyPage } from "@/pages/admin/AdminPolicyPage";
 import { TicketCheckInPage } from "@/pages/admin/TicketCheckInPage";
@@ -33,6 +34,7 @@ export function AppRouter() {
           <Route element={<AdminRoute />}>
             <Route path="/admin/policies" element={<AdminPolicyPage />} />
             <Route path="/admin/ops" element={<AdminOpsPage />} />
+            <Route path="/admin/games" element={<AdminGameSeatPage />} />
             <Route path="/admin/tickets/check-in" element={<TicketCheckInPage />} />
           </Route>
         </Route>

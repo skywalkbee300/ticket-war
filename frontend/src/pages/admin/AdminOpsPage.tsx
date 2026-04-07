@@ -200,6 +200,11 @@ export function AdminOpsPage() {
             관리자 정책 페이지
           </Button>
         </Link>
+        <Link to="/admin/games">
+          <Button type="button" variant="ghost">
+            경기/좌석 운영 관리
+          </Button>
+        </Link>
         <Link to="/admin/tickets/check-in">
           <Button type="button" variant="ghost">
             티켓 검표 콘솔
