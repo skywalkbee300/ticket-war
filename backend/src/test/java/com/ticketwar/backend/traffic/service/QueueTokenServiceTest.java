@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.traffic.config.TrafficGuardProperties;
+import com.ticketwar.backend.traffic.dto.QueueStatusResponseDto;
 import com.ticketwar.backend.traffic.dto.QueueTokenResponseDto;
 import com.ticketwar.backend.traffic.exception.TrafficErrorCode;
 import java.time.Duration;
@@ -87,6 +88,8 @@ class QueueTokenServiceTest {
 
     assertEquals(existingToken, response.queueToken());
     assertEquals(5L, response.activePermits());
+    assertEquals(0L, response.queuePosition());
+    assertEquals(0L, response.estimatedWaitSeconds());
     assertEquals("X-Queue-Token", response.tokenHeaderName());
     verify(valueOperations, never()).set(anyString(), anyString(), any(Duration.class));
   }
@@ -105,6 +108,8 @@ class QueueTokenServiceTest {
     assertEquals("encoded-token", response.queueToken());
     assertEquals(1L, response.activePermits());
     assertEquals(300, response.maxConcurrentPermits());
+    assertEquals(0L, response.queuePosition());
+    assertEquals(0L, response.estimatedWaitSeconds());
     assertNotNull(response.expiresAt());
 
     verify(valueOperations, times(2)).set(anyString(), anyString(), eq(Duration.ofSeconds(30)));
@@ -233,6 +238,28 @@ class QueueTokenServiceTest {
     long permits = service.activePermits(3L);
 
     assertEquals(0L, permits);
+  }
+
+  @Test
+  void getStatus_shouldReturnQueueStatus() {
+    when(zSetOperations.zCard("traffic:queue:game:3")).thenReturn(20L);
+
+    QueueStatusResponseDto status = service.getStatus(3L);
+
+    assertEquals(3L, status.gameId());
+    assertEquals(20L, status.activePermits());
+    assertEquals(300, status.maxConcurrentPermits());
+    assertEquals(280L, status.availablePermits());
+    assertEquals(0L, status.queuePosition());
+    assertEquals(0L, status.estimatedWaitSeconds());
+  }
+
+  @Test
+  void getStatus_shouldThrowInvalidRequest_whenGameIdInvalid() {
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> service.getStatus(0L));
+
+    assertEquals(CommonErrorCode.INVALID_REQUEST, exception.getErrorCode());
   }
 
   @Test

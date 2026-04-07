@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.ticketwar.backend.traffic.dto.QueueStatusResponseDto;
 import com.ticketwar.backend.traffic.dto.QueueTokenRequestDto;
 import com.ticketwar.backend.traffic.dto.QueueTokenResponseDto;
 import com.ticketwar.backend.traffic.service.QueueTokenService;
@@ -36,6 +37,8 @@ class QueueControllerTest {
             OffsetDateTime.parse("2026-04-05T12:00:00+09:00"),
             10L,
             300,
+            0L,
+            0L,
             "X-Queue-Token");
     when(queueTokenService.issueToken(7L, 3L)).thenReturn(responseDto);
 
@@ -45,5 +48,19 @@ class QueueControllerTest {
     assertEquals(200, response.getStatusCode().value());
     assertEquals("queue-token", response.getBody().queueToken());
     verify(queueTokenService).issueToken(7L, 3L);
+  }
+
+  @Test
+  void getStatus_shouldReturnQueueStatus() {
+    QueueStatusResponseDto responseDto =
+        new QueueStatusResponseDto(3L, 10L, 300, 290L, 0L, 0L, "X-Queue-Token");
+    when(queueTokenService.getStatus(3L)).thenReturn(responseDto);
+
+    ResponseEntity<QueueStatusResponseDto> response = controller.getStatus(3L);
+
+    assertEquals(200, response.getStatusCode().value());
+    assertEquals(3L, response.getBody().gameId());
+    assertEquals(10L, response.getBody().activePermits());
+    verify(queueTokenService).getStatus(3L);
   }
 }

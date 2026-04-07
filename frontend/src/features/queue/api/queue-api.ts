@@ -1,5 +1,9 @@
 import { request } from "@/shared/api/http-client";
-import type { QueueTokenRequest, QueueTokenResponse } from "@/features/queue/model/types";
+import type {
+  QueueStatusResponse,
+  QueueTokenRequest,
+  QueueTokenResponse,
+} from "@/features/queue/model/types";
 
 interface QueueTokenIssueOptions {
   captchaToken?: string;
@@ -15,6 +19,13 @@ export function issueQueueTokenApi(
     method: "POST",
     body: payload,
     ...(headers ? { headers } : {}),
+    auth: true,
+  });
+}
+
+export function getQueueStatusApi(gameId: number): Promise<QueueStatusResponse> {
+  return request<QueueStatusResponse>(`/api/v1/queue/status?gameId=${gameId}`, {
+    method: "GET",
     auth: true,
   });
 }
