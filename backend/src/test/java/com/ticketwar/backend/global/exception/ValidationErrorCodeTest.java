@@ -10,13 +10,16 @@ class ValidationErrorCodeTest {
 
   @Test
   void from_shouldMapKnownValidationTypes() {
-    assertEquals(ValidationErrorCode.REQUIRED_FIELD, ValidationErrorCode.from(fieldError("NotBlank")));
     assertEquals(
-        ValidationErrorCode.INVALID_EMAIL_FORMAT, ValidationErrorCode.from(fieldError("ValidEmail")));
+        ValidationErrorCode.REQUIRED_FIELD, ValidationErrorCode.from(fieldError("NotBlank")));
+    assertEquals(
+        ValidationErrorCode.INVALID_EMAIL_FORMAT,
+        ValidationErrorCode.from(fieldError("ValidEmail")));
     assertEquals(
         ValidationErrorCode.INVALID_EMAIL_FORMAT, ValidationErrorCode.from(fieldError("Email")));
     assertEquals(
-        ValidationErrorCode.PASSWORD_LENGTH, ValidationErrorCode.from(fieldError("PasswordLength")));
+        ValidationErrorCode.PASSWORD_LENGTH,
+        ValidationErrorCode.from(fieldError("PasswordLength")));
     assertEquals(ValidationErrorCode.PASSWORD_LENGTH, ValidationErrorCode.from(fieldError("Size")));
     assertEquals(
         ValidationErrorCode.PASSWORD_CHARSET,
@@ -28,7 +31,8 @@ class ValidationErrorCodeTest {
   @Test
   void from_shouldReturnInvalidInput_whenFieldErrorNullOrUnknown() {
     assertEquals(ValidationErrorCode.INVALID_INPUT, ValidationErrorCode.from(null));
-    assertEquals(ValidationErrorCode.INVALID_INPUT, ValidationErrorCode.from(fieldError("Unknown")));
+    assertEquals(
+        ValidationErrorCode.INVALID_INPUT, ValidationErrorCode.from(fieldError("Unknown")));
   }
 
   @Test
