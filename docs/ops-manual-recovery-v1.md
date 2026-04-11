@@ -81,3 +81,28 @@ curl -X POST "https://<api-host>/api/v1/admin/payments/<paymentRequestId>/cancel
 1. 응답 코드 `200`
 2. `paymentStatus=CANCELLED`, `reservationStatus=CANCELLED`, `seatStatus=AVAILABLE`
 3. 감사 로그(`Payment audit`)에 `action=ADMIN_REFUND_COMPENSATION` 또는 `ADMIN_PAYMENT_CANCELLED` 기록
+
+---
+
+## 6. 백업·복구 리허설 체크 (RDS Snapshot)
+
+오픈 전 최소 1회 아래 절차를 리허설하고, 결과를 운영 기록에 남깁니다.
+
+1. 기준 스냅샷 생성
+   - 대상: `ticket-war` 운영/스테이징 DB
+   - 스냅샷명 예시: `ticket-war-preopen-YYYYMMDD`
+2. 복구 인스턴스 생성
+   - 같은 엔진/버전/파라미터 그룹으로 복원
+   - 원본과 분리된 보안 그룹 사용
+3. 무결성 검증
+   - Flyway `schema history` 확인
+   - 핵심 테이블 row 수 샘플 비교(`games`, `seats`, `reservations`, `payments`, `tickets`)
+4. 앱 연결 검증
+   - `/api/v1/health` 200 확인
+   - 좌석 조회/예매/취소/환불 API 스모크 테스트
+5. 복구 시간 기록
+   - RTO(복구 완료까지 시간)
+   - 주요 병목 단계(스냅샷 복구, 파라미터 반영, 앱 연결)
+6. 정리
+   - 복구 인스턴스/테스트 리소스 삭제
+   - 리허설 결과 링크와 개선 항목(Owner/기한) 기록

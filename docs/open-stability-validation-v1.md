@@ -71,3 +71,8 @@
 - SLO 기준 충족 여부를 리포트에 명시
 - 병목 Top3와 개선 액션(owner/date) 등록
 - 다음 오픈 전에 재검증 일정 확정
+
+## 운영 설정 선행 체크 (v1)
+
+- 오픈 검증 전 [오픈 운영 체크리스트 v1](./open-operations-checklist-v1.md)의 시크릿/트래픽/배포 항목을 선행 점검합니다.
+- AWS ElastiCache TLS 환경에서는 `REDIS_SSL_ENABLED=true`로 실행합니다.
