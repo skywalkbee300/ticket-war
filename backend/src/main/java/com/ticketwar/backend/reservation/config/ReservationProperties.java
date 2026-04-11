@@ -1,21 +1,34 @@
 package com.ticketwar.backend.reservation.config;
 
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
+import org.springframework.validation.annotation.Validated;
 
+@Validated
 @Component
 @ConfigurationProperties(prefix = "app.reservation")
 public class ReservationProperties {
 
-  private long holdSeconds = 180;
-  private int maxHoldPerUser = 2;
-  private int maxTicketsPerUserPerGame = 2;
-  private long openMinutesBeforeGame = 10080;
-  private long closeMinutesBeforeGame = 10;
-  private long cancellationDeadlineMinutesBeforeGame = 30;
-  private int expireBatchSize = 200;
-  private long checkoutGraceSeconds = 300;
-  private long batchHoldLockSeconds = 5;
+  @Positive private long holdSeconds = 180;
+
+  @Positive private int maxHoldPerUser = 2;
+
+  @Positive private int maxTicketsPerUserPerGame = 2;
+
+  @PositiveOrZero private long openMinutesBeforeGame = 10080;
+
+  @PositiveOrZero private long closeMinutesBeforeGame = 10;
+
+  @PositiveOrZero private long cancellationDeadlineMinutesBeforeGame = 30;
+
+  @Positive private int expireBatchSize = 200;
+
+  @Positive private long checkoutGraceSeconds = 300;
+
+  @Positive private long batchHoldLockSeconds = 5;
 
   public long getHoldSeconds() {
     return holdSeconds;
@@ -87,5 +100,19 @@ public class ReservationProperties {
 
   public void setBatchHoldLockSeconds(long batchHoldLockSeconds) {
     this.batchHoldLockSeconds = batchHoldLockSeconds;
+  }
+
+  @AssertTrue(
+      message =
+          "open-minutes-before-game must be greater than or equal to close-minutes-before-game")
+  public boolean isReservationWindowValid() {
+    return openMinutesBeforeGame >= closeMinutesBeforeGame;
+  }
+
+  @AssertTrue(
+      message =
+          "cancellation-deadline-minutes-before-game must be greater than or equal to close-minutes-before-game")
+  public boolean isCancellationWindowValid() {
+    return cancellationDeadlineMinutesBeforeGame >= closeMinutesBeforeGame;
   }
 }
