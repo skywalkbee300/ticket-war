@@ -1,19 +1,31 @@
 package com.ticketwar.backend.traffic.config;
 
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
+@Validated
 @ConfigurationProperties(prefix = "app.traffic")
 public class TrafficGuardProperties {
 
   private boolean enabled = false;
-  private String queueTokenHeader = "X-Queue-Token";
-  private int queueTokenTtlSeconds = 30;
-  private int maxConcurrentPerGame = 300;
-  private int rateLimitPerMinuteByIp = 120;
-  private int rateLimitPerMinuteByUser = 60;
-  private int queueTokenIssueRateLimitPerMinuteByIp = 60;
-  private int queueTokenIssueRateLimitPerMinuteByUser = 30;
+
+  @NotBlank private String queueTokenHeader = "X-Queue-Token";
+
+  @Positive private int queueTokenTtlSeconds = 30;
+
+  @Positive private int maxConcurrentPerGame = 300;
+
+  @Positive private int rateLimitPerMinuteByIp = 120;
+
+  @Positive private int rateLimitPerMinuteByUser = 60;
+
+  @Positive private int queueTokenIssueRateLimitPerMinuteByIp = 60;
+
+  @Positive private int queueTokenIssueRateLimitPerMinuteByUser = 30;
   private boolean botProtectionEnabled = true;
   private List<String> blockedUserAgentKeywords =
       List.of(
@@ -29,10 +41,14 @@ public class TrafficGuardProperties {
           "scrapy",
           "aiohttp");
   private boolean captchaEnabled = false;
-  private String captchaTokenHeader = "X-Captcha-Token";
-  private String captchaVerifyUrl = "https://hcaptcha.com/siteverify";
-  private String captchaSecret = "change-this-captcha-secret";
-  private String queueTokenSecret = "change-this-queue-secret";
+
+  @NotBlank private String captchaTokenHeader = "X-Captcha-Token";
+
+  @NotBlank private String captchaVerifyUrl = "https://hcaptcha.com/siteverify";
+
+  @NotBlank private String captchaSecret = "change-this-captcha-secret";
+
+  @NotBlank private String queueTokenSecret = "change-this-queue-secret";
 
   public boolean isEnabled() {
     return enabled;
@@ -153,5 +169,27 @@ public class TrafficGuardProperties {
 
   public void setCaptchaSecret(String captchaSecret) {
     this.captchaSecret = captchaSecret;
+  }
+
+  @AssertTrue(message = "queue-token-secret must be configured when traffic guard is enabled")
+  public boolean isQueueTokenSecretConfiguredWhenEnabled() {
+    return !enabled || isConfigured(queueTokenSecret);
+  }
+
+  @AssertTrue(message = "captcha-secret must be configured when captcha is enabled")
+  public boolean isCaptchaSecretConfiguredWhenEnabled() {
+    return !captchaEnabled || isConfigured(captchaSecret);
+  }
+
+  @AssertTrue(
+      message =
+          "blocked-user-agent-keywords must contain at least one keyword when bot protection is enabled")
+  public boolean isBlockedUserAgentKeywordsConfiguredWhenEnabled() {
+    return !botProtectionEnabled
+        || (blockedUserAgentKeywords != null && !blockedUserAgentKeywords.isEmpty());
+  }
+
+  private boolean isConfigured(String value) {
+    return value != null && !value.isBlank() && !value.startsWith("change-this");
   }
 }
