@@ -13,7 +13,7 @@
 
 ## 사전 조건
 
-- 관리자 토큰(`ROLE_ADMIN`) 보유
+- 운영자 토큰(`ROLE_OPS_ADMIN`) 또는 상위 관리자 토큰(`ROLE_ADMIN`) 보유
 - 강제해제 사유 작성(필수)
 
 ## 1. 장애 징후 확인
@@ -45,8 +45,8 @@ curl -X POST "https://<api-host>/api/v1/admin/reservations/<reservationId>/force
 
 ## 4. 기록 및 공지
 
-1. 운영 기록에 아래 항목 남김
-   - `adminId`, `reservationId`, `gameId`, `seatId`, `reason`, `executedAt`, `traceId`
+1. 운영 감사로그(`/admin/audit-logs`)에 아래 항목이 남았는지 확인
+   - `actor`, `action`, `target`, `reason`, `createdAt`, `traceId`
 2. 사용자 영향이 있었으면 공지 템플릿으로 안내
 3. 재발 시 원인 유형(DB/Redis/웹훅/PG) 분류 후 후속 이슈 생성
 
@@ -80,7 +80,14 @@ curl -X POST "https://<api-host>/api/v1/admin/payments/<paymentRequestId>/cancel
 
 1. 응답 코드 `200`
 2. `paymentStatus=CANCELLED`, `reservationStatus=CANCELLED`, `seatStatus=AVAILABLE`
-3. 감사 로그(`Payment audit`)에 `action=ADMIN_REFUND_COMPENSATION` 또는 `ADMIN_PAYMENT_CANCELLED` 기록
+3. 운영 감사로그(`/admin/audit-logs`)에 `action=ADMIN_REFUND_COMPENSATION` 또는 `ADMIN_PAYMENT_CANCELLED` 기록
+
+감사로그 조회 예시:
+
+```bash
+curl "https://<api-host>/api/v1/admin/audit-logs?action=ADMIN_PAYMENT_CANCELLED&keyword=<paymentRequestId>" \
+  -H "Authorization: Bearer <ops-admin-access-token>"
+```
 
 ---
 

@@ -11,6 +11,8 @@
 - [ ] `TRAFFIC_QUEUE_TOKEN_SECRET`, `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_CHECKOUT_TOKEN_SECRET`, `TICKET_QR_SECRET` 설정 완료
 - [ ] `CORS_ALLOWED_ORIGINS`에 `*` 미포함
 - [ ] 민감정보(토큰/시크릿/비밀번호)가 로그에 노출되지 않도록 마스킹 동작 확인
+- [ ] 관리자 계정 역할 분리 확인: `OPS_ADMIN`, `POLICY_ADMIN`, `GATE_ADMIN`
+- [ ] 운영자 조치 후 `/admin/audit-logs`에서 `actor/action/target/reason/traceId/createdAt` 조회 확인
 
 ## 2) Redis/RDS 연결
 
@@ -45,3 +47,12 @@
 - [ ] 최신 스냅샷 존재 확인
 - [ ] 최근 1회 이상 복구 리허설 결과/소요 시간(RTO) 기록
 - [ ] Runbook 링크 및 담당자 최신화
+
+## 7) 운영 감사로그/권한 검증
+
+- [ ] `OPS_ADMIN`: 운영 수동조치 콘솔, 운영 감사로그 접근 가능
+- [ ] `POLICY_ADMIN`: 경기/좌석 운영 관리, 예매 정책 관리 접근 가능
+- [ ] `GATE_ADMIN`: 티켓 검표 콘솔 접근 가능
+- [ ] 권한 없는 관리자 세부 역할은 해당 메뉴에서 403 안내 확인
+- [ ] 관리자 결제 취소/환불, 예약 강제해제 후 감사로그 row 생성 확인
+- [ ] 감사로그 검색 조건(기간/유형/키워드) 기본 동작 확인
