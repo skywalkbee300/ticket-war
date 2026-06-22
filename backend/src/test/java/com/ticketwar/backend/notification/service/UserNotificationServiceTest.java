@@ -1,0 +1,153 @@
+package com.ticketwar.backend.notification.service;
+
+import static com.ticketwar.backend.support.DomainFixtures.game;
+import static com.ticketwar.backend.support.DomainFixtures.payment;
+import static com.ticketwar.backend.support.DomainFixtures.reservation;
+import static com.ticketwar.backend.support.DomainFixtures.seat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.ticketwar.backend.game.entity.Game;
+import com.ticketwar.backend.game.entity.Seat;
+import com.ticketwar.backend.game.entity.SeatStatus;
+import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.notification.entity.NotificationType;
+import com.ticketwar.backend.notification.entity.UserNotification;
+import com.ticketwar.backend.notification.repository.UserNotificationRepository;
+import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.payment.entity.PaymentStatus;
+import com.ticketwar.backend.reservation.entity.Reservation;
+import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+@ExtendWith(MockitoExtension.class)
+class UserNotificationServiceTest {
+
+  @Mock private UserNotificationRepository userNotificationRepository;
+
+  private UserNotificationService service;
+
+  @BeforeEach
+  void setUp() {
+    service = new UserNotificationService(userNotificationRepository);
+  }
+
+  @Test
+  void notifyPaymentSuccess_shouldSaveUserNotification() {
+    Payment payment = paymentFixture(PaymentStatus.SUCCESS);
+    when(userNotificationRepository.existsByDedupeKey("PAYMENT_SUCCESS:pay_1")).thenReturn(false);
+
+    service.notifyPaymentSuccess(payment);
+
+    ArgumentCaptor<UserNotification> captor = ArgumentCaptor.forClass(UserNotification.class);
+    verify(userNotificationRepository).save(captor.capture());
+    assertEquals(10L, captor.getValue().getUserId());
+    assertEquals(NotificationType.PAYMENT_SUCCESS, captor.getValue().getType());
+    assertEquals("PAYMENT", captor.getValue().getTargetType());
+    assertEquals("pay_1", captor.getValue().getTargetId());
+    assertFalse(captor.getValue().isRead());
+  }
+
+  @Test
+  void notifyPaymentSuccess_shouldIgnoreDuplicateDedupeKey() {
+    Payment payment = paymentFixture(PaymentStatus.SUCCESS);
+    when(userNotificationRepository.existsByDedupeKey("PAYMENT_SUCCESS:pay_1")).thenReturn(true);
+
+    service.notifyPaymentSuccess(payment);
+
+    verify(userNotificationRepository, never()).save(any(UserNotification.class));
+  }
+
+  @Test
+  void notifyGamePostponed_shouldDedupeDuplicatedUsers() {
+    Game game = game(1L);
+    game.postpone(OffsetDateTime.parse("2026-06-03T18:30:00+09:00"), "우천 연기");
+    when(userNotificationRepository.existsByDedupeKey(any())).thenReturn(false);
+
+    service.notifyGamePostponed(game, List.of(10L, 10L, 11L), "우천 연기");
+
+    ArgumentCaptor<UserNotification> captor = ArgumentCaptor.forClass(UserNotification.class);
+    verify(userNotificationRepository, org.mockito.Mockito.times(2)).save(captor.capture());
+    assertEquals(
+        List.of(10L, 11L),
+        captor.getAllValues().stream().map(UserNotification::getUserId).toList());
+  }
+
+  @Test
+  void getMyNotifications_shouldReturnMappedItems() {
+    UserNotification notification =
+        new UserNotification(
+            10L,
+            NotificationType.REFUND_COMPLETED,
+            "환불 완료",
+            "환불 처리가 완료되었습니다.",
+            "PAYMENT",
+            "pay_1",
+            "REFUND_COMPLETED:pay_1",
+            OffsetDateTime.parse("2026-06-10T18:00:00+09:00"));
+    ReflectionTestUtils.setField(notification, "id", 100L);
+    when(userNotificationRepository.findByUserIdOrderByCreatedAtDescIdDesc(10L))
+        .thenReturn(List.of(notification));
+
+    var response = service.getMyNotifications(10L);
+
+    assertEquals(1, response.notifications().size());
+    assertEquals(100L, response.notifications().get(0).notificationId());
+    assertEquals("REFUND_COMPLETED", response.notifications().get(0).type());
+  }
+
+  @Test
+  void markRead_shouldMarkNotificationAsRead() {
+    UserNotification notification =
+        new UserNotification(
+            10L,
+            NotificationType.PAYMENT_SUCCESS,
+            "결제 완료",
+            "결제가 완료되었습니다.",
+            "PAYMENT",
+            "pay_1",
+            "PAYMENT_SUCCESS:pay_1",
+            OffsetDateTime.now());
+    ReflectionTestUtils.setField(notification, "id", 100L);
+    when(userNotificationRepository.findByIdAndUserId(100L, 10L))
+        .thenReturn(Optional.of(notification));
+
+    var response = service.markRead(10L, 100L);
+
+    assertEquals(100L, response.notificationId());
+    assertTrue(response.read());
+    assertTrue(notification.isRead());
+  }
+
+  @Test
+  void markRead_shouldThrowWhenUserIdMissing() {
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> service.markRead(null, 100L));
+
+    assertEquals(CommonErrorCode.UNAUTHORIZED, exception.getErrorCode());
+  }
+
+  private Payment paymentFixture(PaymentStatus status) {
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(200L, 10L, game, seat, ReservationStatus.CONFIRMED, OffsetDateTime.now());
+    return payment(300L, reservation, "pay_1", "idem_1", 100000, status);
+  }
+}

@@ -1,0 +1,186 @@
+package com.ticketwar.backend.notification.service;
+
+import com.ticketwar.backend.game.entity.Game;
+import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.notification.dto.UserNotificationItemResponseDto;
+import com.ticketwar.backend.notification.dto.UserNotificationListResponseDto;
+import com.ticketwar.backend.notification.dto.UserNotificationReadResponseDto;
+import com.ticketwar.backend.notification.entity.NotificationType;
+import com.ticketwar.backend.notification.entity.UserNotification;
+import com.ticketwar.backend.notification.repository.UserNotificationRepository;
+import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.reservation.entity.Reservation;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class UserNotificationService {
+
+  private static final DateTimeFormatter DATE_TIME_FORMATTER =
+      DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+  private final UserNotificationRepository userNotificationRepository;
+
+  public UserNotificationService(UserNotificationRepository userNotificationRepository) {
+    this.userNotificationRepository = userNotificationRepository;
+  }
+
+  @Transactional(readOnly = true)
+  public UserNotificationListResponseDto getMyNotifications(Long userId) {
+    validateUserId(userId);
+    return new UserNotificationListResponseDto(
+        userNotificationRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId).stream()
+            .map(this::toItemResponse)
+            .toList());
+  }
+
+  @Transactional
+  public UserNotificationReadResponseDto markRead(Long userId, Long notificationId) {
+    validateUserId(userId);
+    UserNotification notification =
+        userNotificationRepository
+            .findByIdAndUserId(notificationId, userId)
+            .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+    notification.markRead(OffsetDateTime.now());
+    return new UserNotificationReadResponseDto(
+        notification.getId(), notification.isRead(), notification.getReadAt());
+  }
+
+  public void notifyPaymentSuccess(Payment payment) {
+    Reservation reservation = payment.getReservation();
+    saveIfAbsent(
+        reservation.getUserId(),
+        NotificationType.PAYMENT_SUCCESS,
+        "결제가 완료되었습니다",
+        "%s vs %s 경기 %s-%s-%s 좌석 결제가 완료되었습니다."
+            .formatted(
+                reservation.getGame().getHomeTeam(),
+                reservation.getGame().getAwayTeam(),
+                reservation.getSeat().getSection(),
+                reservation.getSeat().getRowLabel(),
+                reservation.getSeat().getSeatNumber()),
+        "PAYMENT",
+        payment.getPaymentRequestId(),
+        "PAYMENT_SUCCESS:" + payment.getPaymentRequestId());
+  }
+
+  public void notifyPaymentCancelled(Payment payment, String reason) {
+    Reservation reservation = payment.getReservation();
+    saveIfAbsent(
+        reservation.getUserId(),
+        NotificationType.PAYMENT_CANCELLED,
+        "결제가 취소되었습니다",
+        "결제 요청 %s이(가) 취소되었습니다.%s".formatted(payment.getPaymentRequestId(), toReasonSuffix(reason)),
+        "PAYMENT",
+        payment.getPaymentRequestId(),
+        "PAYMENT_CANCELLED:" + payment.getPaymentRequestId());
+  }
+
+  public void notifyRefundCompleted(Payment payment, String reason) {
+    Reservation reservation = payment.getReservation();
+    saveIfAbsent(
+        reservation.getUserId(),
+        NotificationType.REFUND_COMPLETED,
+        "취소/환불이 완료되었습니다",
+        "결제 요청 %s의 취소/환불 처리가 완료되었습니다.%s"
+            .formatted(payment.getPaymentRequestId(), toReasonSuffix(reason)),
+        "PAYMENT",
+        payment.getPaymentRequestId(),
+        "REFUND_COMPLETED:" + payment.getPaymentRequestId());
+  }
+
+  public void notifyGameCanceled(Game game, Collection<Long> userIds, String reason) {
+    for (Long userId : uniqueUserIds(userIds)) {
+      saveIfAbsent(
+          userId,
+          NotificationType.GAME_CANCELED,
+          "경기가 취소되었습니다",
+          "%s vs %s 경기가 취소되었습니다.%s 관련 예매는 운영 정책에 따라 취소/환불 처리됩니다."
+              .formatted(game.getHomeTeam(), game.getAwayTeam(), toReasonSuffix(reason)),
+          "GAME",
+          String.valueOf(game.getId()),
+          "GAME_CANCELED:" + game.getId() + ":" + userId);
+    }
+  }
+
+  public void notifyGamePostponed(Game game, Collection<Long> userIds, String reason) {
+    String startsAt = game.getStartsAt().format(DATE_TIME_FORMATTER);
+    for (Long userId : uniqueUserIds(userIds)) {
+      saveIfAbsent(
+          userId,
+          NotificationType.GAME_POSTPONED,
+          "경기 일정이 변경되었습니다",
+          "%s vs %s 경기가 %s로 연기되었습니다.%s"
+              .formatted(game.getHomeTeam(), game.getAwayTeam(), startsAt, toReasonSuffix(reason)),
+          "GAME",
+          String.valueOf(game.getId()),
+          "GAME_POSTPONED:" + game.getId() + ":" + userId + ":" + game.getStartsAt());
+    }
+  }
+
+  private void saveIfAbsent(
+      Long userId,
+      NotificationType type,
+      String title,
+      String body,
+      String targetType,
+      String targetId,
+      String dedupeKey) {
+    if (userId == null || userNotificationRepository.existsByDedupeKey(dedupeKey)) {
+      return;
+    }
+
+    try {
+      userNotificationRepository.save(
+          new UserNotification(
+              userId, type, title, body, targetType, targetId, dedupeKey, OffsetDateTime.now()));
+    } catch (DataIntegrityViolationException ignored) {
+      // Duplicate event delivery is safe: the dedupe key already represents the user-visible event.
+    }
+  }
+
+  private LinkedHashSet<Long> uniqueUserIds(Collection<Long> userIds) {
+    LinkedHashSet<Long> uniqueUserIds = new LinkedHashSet<>();
+    if (userIds == null) {
+      return uniqueUserIds;
+    }
+    for (Long userId : userIds) {
+      if (userId != null) {
+        uniqueUserIds.add(userId);
+      }
+    }
+    return uniqueUserIds;
+  }
+
+  private String toReasonSuffix(String reason) {
+    if (reason == null || reason.isBlank()) {
+      return "";
+    }
+    return " 사유: " + reason.trim();
+  }
+
+  private void validateUserId(Long userId) {
+    if (userId == null) {
+      throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+    }
+  }
+
+  private UserNotificationItemResponseDto toItemResponse(UserNotification notification) {
+    return new UserNotificationItemResponseDto(
+        notification.getId(),
+        notification.getType().name(),
+        notification.getTitle(),
+        notification.getBody(),
+        notification.getTargetType(),
+        notification.getTargetId(),
+        notification.isRead(),
+        notification.getReadAt(),
+        notification.getCreatedAt());
+  }
+}
