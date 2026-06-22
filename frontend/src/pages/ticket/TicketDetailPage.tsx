@@ -13,6 +13,12 @@ const TICKET_STATUS_LABEL: Record<string, string> = {
   CANCELLED: "취소됨",
 };
 
+const GAME_STATUS_LABEL: Record<string, string> = {
+  SCHEDULED: "예정",
+  POSTPONED: "연기",
+  CANCELED: "취소",
+};
+
 function formatDateTime(value: string | null): string {
   if (!value) {
     return "-";
@@ -26,6 +32,10 @@ function formatDateTime(value: string | null): string {
 
 function toStatusLabel(status: string): string {
   return TICKET_STATUS_LABEL[status] ?? status;
+}
+
+function toGameStatusLabel(status: string): string {
+  return GAME_STATUS_LABEL[status] ?? status;
 }
 
 export function TicketDetailPage() {
@@ -168,6 +178,11 @@ export function TicketDetailPage() {
               </li>
               <li>
                 <span className="font-medium text-ink-900">시작 시각:</span> {formatDateTime(ticket.startsAt)}
+              </li>
+              <li>
+                <span className="font-medium text-ink-900">경기 상태:</span>{" "}
+                {toGameStatusLabel(ticket.gameStatus)}
+                {ticket.gameStatusReason ? ` · ${ticket.gameStatusReason}` : ""}
               </li>
               <li>
                 <span className="font-medium text-ink-900">좌석:</span> {ticket.section}-{ticket.rowLabel}-

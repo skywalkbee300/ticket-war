@@ -22,6 +22,12 @@ import { Button, Card, Input } from "@/shared/ui";
 const MAX_PROCESSED_EVENT_IDS = 500;
 const MAX_HOLD_COUNT = 2;
 
+const GAME_STATUS_LABEL: Record<string, string> = {
+  SCHEDULED: "예정",
+  POSTPONED: "연기",
+  CANCELED: "취소",
+};
+
 type PaymentAction = "ENTRY" | "REFUND" | null;
 type ConfirmDialogState = {
   title: string;
@@ -35,6 +41,10 @@ type QueueTokenState = {
   queuePosition: number;
   estimatedWaitSeconds: number;
 };
+
+function toGameStatusLabel(status: string): string {
+  return GAME_STATUS_LABEL[status] ?? status;
+}
 
 function seatColor(status: string, isMine: boolean): string {
   if (isMine) {
@@ -202,6 +212,8 @@ export function SeatPage() {
   const [queueTokenState, setQueueTokenState] = useState<QueueTokenState | null>(null);
   const [queueReentryRequired, setQueueReentryRequired] = useState(false);
   const [queueReentrying, setQueueReentrying] = useState(false);
+  const [gameStatus, setGameStatus] = useState<string>("SCHEDULED");
+  const [gameStatusReason, setGameStatusReason] = useState<string | null>(null);
 
   const [activeHoldSeatId, setActiveHoldSeatId] = useState<number | null>(null);
   const [selectedSeatIds, setSelectedSeatIds] = useState<number[]>([]);
@@ -233,6 +245,8 @@ export function SeatPage() {
 
       setSeats(seatResponse.seats);
       setRefundDeadlineMinutes(seatResponse.cancellationDeadlineMinutesBeforeGame ?? null);
+      setGameStatus(seatResponse.gameStatus ?? "SCHEDULED");
+      setGameStatusReason(seatResponse.gameStatusReason ?? null);
       setRefundablePaymentRequests(
         refundableResponse.payments.map((payment) => ({
           seatId: payment.seatId,
@@ -378,6 +392,7 @@ export function SeatPage() {
     queueTokenState !== null && queueTokenState.queuePosition === 0 && queueTokenRemainingSeconds > 0;
   const isWaitingForSeatRoom =
     queueTokenState !== null && queueTokenState.queuePosition > 0 && queueTokenRemainingSeconds > 0;
+  const isGameCanceled = gameStatus === "CANCELED";
 
   useEffect(() => {
     const nextHeldSeatIds = new Set(myHeldSeats.map((seat) => seat.seatId));
@@ -499,6 +514,11 @@ export function SeatPage() {
         return;
       }
 
+      if (isGameCanceled) {
+        setHoldError("취소된 경기는 좌석을 선택할 수 없습니다.");
+        return;
+      }
+
       if (seat.heldByMe && seat.status === "HELD") {
         await releaseHoldBySeat(seat);
         return;
@@ -531,6 +551,7 @@ export function SeatPage() {
       paymentAction,
       releaseHoldBySeat,
       isSeatRoomAdmitted,
+      isGameCanceled,
     ]
   );
 
@@ -555,6 +576,11 @@ export function SeatPage() {
 
     if (!isSeatRoomAdmitted) {
       setHoldError("아직 좌석 선택방 입장 순서가 아닙니다. 대기열 상태를 확인해 주세요.");
+      return;
+    }
+
+    if (isGameCanceled) {
+      setHoldError("취소된 경기는 좌석을 Hold할 수 없습니다.");
       return;
     }
 
@@ -609,6 +635,7 @@ export function SeatPage() {
     cancellingHoldSeatId,
     issueQueueToken,
     isSeatRoomAdmitted,
+    isGameCanceled,
     loadSeats,
     loadQueueStatus,
     myHeldSeats.length,
@@ -639,6 +666,11 @@ export function SeatPage() {
       paymentAction !== null ||
       queueReentrying
     ) {
+      return;
+    }
+
+    if (isGameCanceled) {
+      setHoldError("취소된 경기는 결제창으로 이동할 수 없습니다.");
       return;
     }
 
@@ -695,6 +727,7 @@ export function SeatPage() {
     parsedGameId,
     paymentAction,
     queueReentrying,
+    isGameCanceled,
     selectedSeatIds.length,
   ]);
 
@@ -803,6 +836,8 @@ export function SeatPage() {
     setQueueReentryRequired(false);
     setQueueReentrying(false);
     setRefundDeadlineMinutes(null);
+    setGameStatus("SCHEDULED");
+    setGameStatusReason(null);
     setSelectedSeatIds([]);
     setBatchHolding(false);
     setCancellingHoldSeatId(null);
@@ -944,6 +979,12 @@ export function SeatPage() {
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">seat realtime</p>
         <h1 className="section-title mt-3">경기 좌석 현황</h1>
         <p className="section-desc">경기 ID: {parsedGameId}</p>
+        {gameStatus !== "SCHEDULED" ? (
+          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            경기 상태: {toGameStatusLabel(gameStatus)}
+            {gameStatusReason ? ` · ${gameStatusReason}` : ""}
+          </div>
+        ) : null}
         <p className="mt-2 text-sm text-ink-700">연결 상태: {connected ? "실시간 연결됨" : "연결 대기 중"}</p>
         <p className="mt-1 text-xs text-ink-600">최근 이벤트: {lastEvent}</p>
         <div className="mt-2 rounded-xl border border-line-200 bg-white/70 px-3 py-2">
@@ -1029,7 +1070,8 @@ export function SeatPage() {
               paymentAction !== null ||
               queueReentrying ||
               queueReentryRequired ||
-              !isSeatRoomAdmitted
+              !isSeatRoomAdmitted ||
+              isGameCanceled
             }
           >
             {batchHolding
@@ -1069,7 +1111,8 @@ export function SeatPage() {
               cancellingHoldSeatId !== null ||
               batchHolding ||
               myHeldSeats.length === 0 ||
-              selectedSeatIds.length > 0
+              selectedSeatIds.length > 0 ||
+              isGameCanceled
             }
           >
               {paymentAction === "ENTRY"
@@ -1141,7 +1184,14 @@ export function SeatPage() {
       {holdNotice ? <p className="mb-2 text-sm text-blue-700">{holdNotice}</p> : null}
       {holdError ? <p className="mb-4 text-sm text-red-600">{holdError}</p> : null}
 
-      {!isSeatRoomAdmitted ? (
+      {isGameCanceled ? (
+        <Card title="경기 취소됨">
+          <p className="text-sm text-ink-700">
+            이 경기는 취소 처리되어 좌석 선택과 결제 진입이 중지되었습니다.
+            {gameStatusReason ? ` 사유: ${gameStatusReason}` : ""}
+          </p>
+        </Card>
+      ) : !isSeatRoomAdmitted ? (
         <Card title="좌석 선택방 대기 중">
           <p className="text-sm text-ink-700">
             좌석 선택방 입장 가능 인원이 찰 때까지 대기 중입니다. 입장 순서가 되면 좌석 선택 화면이
@@ -1171,7 +1221,8 @@ export function SeatPage() {
                   !batchHolding &&
                   cancellingHoldSeatId === null &&
                   paymentAction === null &&
-                  isSeatRoomAdmitted;
+                  isSeatRoomAdmitted &&
+                  !isGameCanceled;
 
                 const canHoldNewSeat =
                   !isMine &&
@@ -1180,7 +1231,8 @@ export function SeatPage() {
                   !batchHolding &&
                   cancellingHoldSeatId === null &&
                   paymentAction === null &&
-                  isSeatRoomAdmitted;
+                  isSeatRoomAdmitted &&
+                  !isGameCanceled;
 
                 const canSelect = canToggleMyHold || canHoldNewSeat;
                 const isDisabled = !canSelect;
@@ -1188,6 +1240,8 @@ export function SeatPage() {
                 const disabledReason =
                   batchHolding
                     ? "Batch Hold 처리 중"
+                    : isGameCanceled
+                    ? "취소된 경기"
                     : !isSeatRoomAdmitted
                     ? "좌석 선택방 입장 전"
                     : cancellingHoldSeatId !== null

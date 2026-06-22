@@ -28,6 +28,12 @@ const BOOKING_STATUS_LABEL: Record<string, string> = {
   FAILED: "실패",
 };
 
+const GAME_STATUS_LABEL: Record<string, string> = {
+  SCHEDULED: "예정",
+  POSTPONED: "연기",
+  CANCELED: "취소",
+};
+
 function formatDateTime(value: string | null): string {
   if (!value) {
     return "-";
@@ -48,6 +54,10 @@ function formatCurrency(value: number | null): string {
 
 function toStatusLabel(status: string): string {
   return BOOKING_STATUS_LABEL[status] ?? status;
+}
+
+function toGameStatusLabel(status: string): string {
+  return GAME_STATUS_LABEL[status] ?? status;
 }
 
 export function MyBookingsPage() {
@@ -173,6 +183,12 @@ export function MyBookingsPage() {
                     <p className="text-xs text-ink-700">
                       {booking.stadiumName} | {formatDateTime(booking.startsAt)}
                     </p>
+                    {booking.gameStatus !== "SCHEDULED" ? (
+                      <p className="mt-1 text-xs font-semibold text-amber-700">
+                        경기 상태: {toGameStatusLabel(booking.gameStatus)}
+                        {booking.gameStatusReason ? ` · ${booking.gameStatusReason}` : ""}
+                      </p>
+                    ) : null}
                     <p className="mt-1 text-xs text-ink-700">
                       좌석: {booking.section}-{booking.rowLabel}-{booking.seatNumber} ·{" "}
                       {booking.seatGrade}석 · {formatCurrency(booking.price)}

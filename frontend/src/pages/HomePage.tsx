@@ -8,6 +8,16 @@ import type { GameSummary } from "@/features/seat/model/types";
 import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card } from "@/shared/ui";
 
+const GAME_STATUS_LABEL: Record<string, string> = {
+  SCHEDULED: "예정",
+  POSTPONED: "연기",
+  CANCELED: "취소",
+};
+
+function toGameStatusLabel(status: string): string {
+  return GAME_STATUS_LABEL[status] ?? status;
+}
+
 export function HomePage() {
   const { isAuthenticated, logout, role } = useAuth();
   const [probeMessage, setProbeMessage] = useState<string>("확인 중...");
@@ -139,6 +149,12 @@ export function HomePage() {
                 <p className="text-xs text-ink-600">
                   {game.stadiumName} | {new Date(game.startsAt).toLocaleString()}
                 </p>
+                {game.status !== "SCHEDULED" ? (
+                  <p className="mt-1 text-xs font-semibold text-amber-700">
+                    경기 상태: {toGameStatusLabel(game.status)}
+                    {game.statusReason ? ` · ${game.statusReason}` : ""}
+                  </p>
+                ) : null}
                 <Link to={`/games/${game.gameId}/seats`} className="mt-2 inline-block text-sm font-semibold text-brand-700">
                   좌석 보기
                 </Link>

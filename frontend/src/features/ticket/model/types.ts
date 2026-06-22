@@ -8,6 +8,8 @@ export interface TicketSummary {
   homeTeam: string;
   awayTeam: string;
   startsAt: string;
+  gameStatus: "SCHEDULED" | "POSTPONED" | "CANCELED" | string;
+  gameStatusReason: string | null;
   seatId: number;
   section: string;
   rowLabel: string;
