@@ -9,7 +9,7 @@ import {
   upsertAdminGameSeatsApi,
 } from "@/features/admin-game/api/admin-game-api";
 import type { AdminGameItem } from "@/features/admin-game/model/types";
-import { ApiError, getApiErrorMessage } from "@/shared/api";
+import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card, FormField, Input } from "@/shared/ui";
 
 const GRADES = ["VIP", "R", "S", "A", "B"] as const;
@@ -137,22 +137,6 @@ function parseSeatRows(input: string) {
   return seats;
 }
 
-function getAdminGameErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) {
-    switch (error.code) {
-      case "COMMON_FORBIDDEN":
-        return "관리자 권한이 필요합니다.";
-      case "GAME_NOT_FOUND":
-      case "SEAT_NOT_FOUND":
-        return "요청한 경기/좌석을 찾을 수 없습니다.";
-      default:
-        return getApiErrorMessage(error, fallback);
-    }
-  }
-
-  return getApiErrorMessage(error, fallback);
-}
-
 export function AdminGameSeatPage() {
   const [games, setGames] = useState<AdminGameItem[]>([]);
   const [selectedGameId, setSelectedGameId] = useState<number | null>(null);
@@ -208,7 +192,7 @@ export function AdminGameSeatPage() {
           : toFormState(firstGame)
       );
     } catch (error) {
-      setErrorMessage(getAdminGameErrorMessage(error, "경기 목록 조회 중 오류가 발생했습니다."));
+      setErrorMessage(getApiErrorMessage(error, "경기 목록 조회 중 오류가 발생했습니다."));
     } finally {
       setLoadingGames(false);
     }
@@ -222,7 +206,7 @@ export function AdminGameSeatPage() {
       const response = await getAdminGameSeatsApi(gameId);
       setSeats(response.seats);
     } catch (error) {
-      setErrorMessage(getAdminGameErrorMessage(error, "좌석 목록 조회 중 오류가 발생했습니다."));
+      setErrorMessage(getApiErrorMessage(error, "좌석 목록 조회 중 오류가 발생했습니다."));
       setSeats([]);
     } finally {
       setLoadingSeats(false);
@@ -279,7 +263,7 @@ export function AdminGameSeatPage() {
         await syncGames();
         handleSelectGame(created.gameId);
       } catch (error) {
-        setErrorMessage(getAdminGameErrorMessage(error, "경기 생성 중 오류가 발생했습니다."));
+        setErrorMessage(getApiErrorMessage(error, "경기 생성 중 오류가 발생했습니다."));
       } finally {
         setSubmitting(false);
       }
@@ -314,7 +298,7 @@ export function AdminGameSeatPage() {
       await syncGames();
       handleSelectGame(updated.gameId);
     } catch (error) {
-      setErrorMessage(getAdminGameErrorMessage(error, "경기 수정 중 오류가 발생했습니다."));
+      setErrorMessage(getApiErrorMessage(error, "경기 수정 중 오류가 발생했습니다."));
     } finally {
       setSubmitting(false);
     }
@@ -347,7 +331,7 @@ export function AdminGameSeatPage() {
       setNotice(`좌석 반영 완료: 생성 ${response.createdCount}건 / 수정 ${response.updatedCount}건`);
       setSeatRowsInput("");
     } catch (error) {
-      setErrorMessage(getAdminGameErrorMessage(error, "좌석 반영 중 오류가 발생했습니다."));
+      setErrorMessage(getApiErrorMessage(error, "좌석 반영 중 오류가 발생했습니다."));
     } finally {
       setSubmitting(false);
     }
@@ -377,7 +361,7 @@ export function AdminGameSeatPage() {
       setNotice(`${response.grade} 등급 가격을 ${response.price.toLocaleString()}원으로 반영했습니다.`);
       await loadSeats(selectedGameId);
     } catch (error) {
-      setErrorMessage(getAdminGameErrorMessage(error, "등급 가격 수정 중 오류가 발생했습니다."));
+      setErrorMessage(getApiErrorMessage(error, "등급 가격 수정 중 오류가 발생했습니다."));
     } finally {
       setSubmitting(false);
     }

@@ -44,6 +44,47 @@ export class ApiError extends Error {
   }
 }
 
+const ERROR_CODE_USER_MESSAGES: Record<string, string> = {
+  COMMON_UNAUTHORIZED: "세션이 만료되었습니다. 다시 로그인해 주세요.",
+  COMMON_FORBIDDEN: "접근 권한이 없습니다. 필요한 관리자 권한을 확인해 주세요.",
+  COMMON_NOT_FOUND: "요청한 대상을 찾을 수 없습니다.",
+  COMMON_INVALID_REQUEST: "요청 값을 다시 확인해 주세요.",
+  GAME_NOT_FOUND: "요청한 경기를 찾을 수 없습니다.",
+  SEAT_NOT_FOUND: "요청한 좌석을 찾을 수 없습니다.",
+  RESERVATION_NOT_CANCELLABLE: "현재 상태에서는 예약을 해제할 수 없습니다.",
+  RESERVATION_NOT_FOUND: "예약 정보를 찾을 수 없습니다.",
+  RESERVATION_NOT_OWNED: "본인 예약만 처리할 수 있습니다.",
+  RESERVATION_BOOKING_NOT_OPEN: "아직 예매 오픈 전입니다.",
+  RESERVATION_BOOKING_CLOSED: "예매 가능 시간이 종료되었습니다.",
+  RESERVATION_CANCELLATION_DEADLINE_PASSED: "취소 가능 시간을 지나 처리할 수 없습니다.",
+  RESERVATION_PURCHASE_LIMIT_EXCEEDED: "예매 가능 수량을 초과했습니다.",
+  SEAT_ALREADY_HELD: "이미 다른 사용자가 선점한 좌석입니다.",
+  SEAT_ALREADY_BOOKED: "이미 예매 완료된 좌석입니다.",
+  SEAT_NOT_HOLDABLE: "현재 선택할 수 없는 좌석입니다.",
+  HOLD_LIMIT_EXCEEDED: "동시에 선점할 수 있는 좌석 수를 초과했습니다.",
+  PAYMENT_NOT_FOUND: "결제 요청을 찾을 수 없습니다.",
+  PAYMENT_ALREADY_FINALIZED: "이미 최종 처리된 결제입니다.",
+  PAYMENT_INVALID_STATE: "현재 결제 상태에서는 처리할 수 없습니다.",
+  PAYMENT_HOLD_EXPIRED: "좌석 선점 시간이 만료되었습니다.",
+  PAYMENT_REFUND_DEADLINE_PASSED: "환불 가능 시간을 지나 취소할 수 없습니다.",
+  PAYMENT_CHECKOUT_TOKEN_EXPIRED: "결제 세션이 만료되었습니다. 좌석을 다시 선택해 주세요.",
+  PAYMENT_CHECKOUT_TOKEN_INVALID: "결제 세션 정보가 올바르지 않습니다.",
+  PAYMENT_PROVIDER_NOT_SUPPORTED: "지원하지 않는 결제 제공자입니다.",
+  PAYMENT_WEBHOOK_INVALID_SIGNATURE: "결제 웹훅 서명이 올바르지 않습니다.",
+  PAYMENT_WEBHOOK_INVALID_TIMESTAMP: "결제 웹훅 시간이 유효하지 않습니다.",
+  QUEUE_NOT_READY: "아직 입장 순서가 아닙니다. 잠시 후 다시 시도해 주세요.",
+  TRAFFIC_RATE_LIMIT_EXCEEDED: "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  TRAFFIC_QUEUE_TOKEN_REQUIRED: "대기열 입장 토큰이 필요합니다.",
+  TRAFFIC_QUEUE_TOKEN_INVALID: "대기열 입장 토큰이 올바르지 않습니다.",
+  TRAFFIC_QUEUE_TOKEN_EXPIRED: "대기열 입장 토큰이 만료되었습니다.",
+  TRAFFIC_BOT_BLOCKED: "비정상 요청으로 감지되어 차단되었습니다.",
+  TRAFFIC_CAPTCHA_REQUIRED: "자동 요청 방지를 위한 인증이 필요합니다.",
+  TICKET_NOT_FOUND: "티켓을 찾을 수 없습니다.",
+  TICKET_QR_INVALID: "유효하지 않은 QR 토큰입니다.",
+  TICKET_ALREADY_CHECKED_IN: "이미 검표 완료된 티켓입니다.",
+  TICKET_CANCELLED: "취소된 티켓은 검표할 수 없습니다.",
+};
+
 export function toApiError(status: number, payload: unknown): ApiError {
   const isProblemDetail =
     payload !== null &&
@@ -63,6 +104,13 @@ export function toApiError(status: number, payload: unknown): ApiError {
     traceId: problem.traceId,
     payload: problem,
   });
+}
+
+export function getApiErrorCodeMessage(code?: string): string | null {
+  if (!code) {
+    return null;
+  }
+  return ERROR_CODE_USER_MESSAGES[code] ?? null;
 }
 
 function getStatusFallbackMessage(status: number): string {
@@ -123,6 +171,11 @@ export function getApiErrorMessage(error: unknown, fallback = "요청 처리 중
   const fieldErrors = extractFieldErrors(error);
   if (fieldErrors.length > 0) {
     return fieldErrors[0].message;
+  }
+
+  const codeMessage = getApiErrorCodeMessage(error.code);
+  if (codeMessage) {
+    return codeMessage;
   }
 
   if (error.detail && error.detail.trim().length > 0) {
