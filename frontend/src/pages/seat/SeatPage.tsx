@@ -8,7 +8,11 @@ import {
 } from "@/features/payment/api/payment-api";
 import { consumeCheckoutResult } from "@/features/payment/model/checkout-result-storage";
 import { getRefundErrorMessage } from "@/features/payment/model/refund-error-message";
-import { getQueueStatusApi, issueQueueTokenApi } from "@/features/queue/api/queue-api";
+import {
+  getQueueStatusApi,
+  issueQueueTokenApi,
+  releaseQueueSessionApi,
+} from "@/features/queue/api/queue-api";
 import { getSeatsApi, holdSeatBatchApi, releaseHoldApi } from "@/features/seat/api/seat-api";
 import { useSeatEvents } from "@/features/seat/model/use-seat-events";
 import type { SeatItem, SeatStatusEvent } from "@/features/seat/model/types";
@@ -28,6 +32,8 @@ type ConfirmDialogState = {
 type QueueTokenState = {
   value: string;
   expiresAt: string;
+  queuePosition: number;
+  estimatedWaitSeconds: number;
 };
 
 function seatColor(status: string, isMine: boolean): string {
@@ -281,14 +287,10 @@ export function SeatPage() {
     }
   }, [parsedGameId]);
 
-  const issueQueueToken = useCallback(
-    async (forceReissue = false) => {
+  const requestQueueToken = useCallback(
+    async () => {
       if (!Number.isFinite(parsedGameId) || parsedGameId <= 0) {
         throw new Error("유효하지 않은 경기 ID입니다.");
-      }
-
-      if (!forceReissue && queueTokenState && toRemainingSeconds(queueTokenState.expiresAt) > 0) {
-        return { queueToken: queueTokenState.value, queuePosition: 0 };
       }
 
       const queue = await issueQueueTokenApi(
@@ -296,7 +298,12 @@ export function SeatPage() {
         { captchaToken: normalizedCaptchaToken }
       );
 
-      setQueueTokenState({ value: queue.queueToken, expiresAt: queue.expiresAt });
+      setQueueTokenState({
+        value: queue.queueToken,
+        expiresAt: queue.expiresAt,
+        queuePosition: queue.queuePosition,
+        estimatedWaitSeconds: queue.estimatedWaitSeconds,
+      });
       setQueueReentryRequired(false);
       setQueueStatusError(null);
       applyQueueTokenSnapshot({
@@ -307,7 +314,21 @@ export function SeatPage() {
       });
       return { queueToken: queue.queueToken, queuePosition: queue.queuePosition };
     },
-    [applyQueueTokenSnapshot, normalizedCaptchaToken, parsedGameId, queueTokenState]
+    [applyQueueTokenSnapshot, normalizedCaptchaToken, parsedGameId]
+  );
+
+  const issueQueueToken = useCallback(
+    async (forceReissue = false) => {
+      if (!forceReissue && queueTokenState && toRemainingSeconds(queueTokenState.expiresAt) > 0) {
+        return {
+          queueToken: queueTokenState.value,
+          queuePosition: queueTokenState.queuePosition,
+        };
+      }
+
+      return requestQueueToken();
+    },
+    [queueTokenState, requestQueueToken]
   );
 
   const handleQueueReentry = useCallback(async () => {
@@ -317,7 +338,10 @@ export function SeatPage() {
     setQueueReentrying(true);
     setHoldError(null);
     try {
-      await issueQueueToken(true);
+      const queue = await issueQueueToken(true);
+      if (queue.queuePosition === 0) {
+        await loadSeats();
+      }
       await loadQueueStatus();
     } catch (err) {
       setHoldError(getHoldErrorMessage(err));
@@ -327,7 +351,7 @@ export function SeatPage() {
     } finally {
       setQueueReentrying(false);
     }
-  }, [issueQueueToken, loadQueueStatus, queueReentrying]);
+  }, [issueQueueToken, loadQueueStatus, loadSeats, queueReentrying]);
 
   const myHeldSeats = useMemo(
     () =>
@@ -350,6 +374,10 @@ export function SeatPage() {
   const queueTokenRemainingSeconds = queueTokenState
     ? toRemainingSeconds(queueTokenState.expiresAt)
     : 0;
+  const isSeatRoomAdmitted =
+    queueTokenState !== null && queueTokenState.queuePosition === 0 && queueTokenRemainingSeconds > 0;
+  const isWaitingForSeatRoom =
+    queueTokenState !== null && queueTokenState.queuePosition > 0 && queueTokenRemainingSeconds > 0;
 
   useEffect(() => {
     const nextHeldSeatIds = new Set(myHeldSeats.map((seat) => seat.seatId));
@@ -462,8 +490,12 @@ export function SeatPage() {
       if (
         batchHolding ||
         cancellingHoldSeatId !== null ||
-        paymentAction !== null
+        paymentAction !== null ||
+        !isSeatRoomAdmitted
       ) {
+        if (!isSeatRoomAdmitted) {
+          setHoldError("좌석 선택방 입장 후 좌석을 선택할 수 있습니다.");
+        }
         return;
       }
 
@@ -498,6 +530,7 @@ export function SeatPage() {
       parsedGameId,
       paymentAction,
       releaseHoldBySeat,
+      isSeatRoomAdmitted,
     ]
   );
 
@@ -516,7 +549,12 @@ export function SeatPage() {
     }
 
     if (queueReentryRequired) {
-      setHoldError("대기열 토큰이 만료되었습니다. 대기열 재진입 후 다시 시도해 주세요.");
+      setHoldError("좌석 선택방 입장 세션이 만료되었습니다. 대기열 재진입 후 다시 시도해 주세요.");
+      return;
+    }
+
+    if (!isSeatRoomAdmitted) {
+      setHoldError("아직 좌석 선택방 입장 순서가 아닙니다. 대기열 상태를 확인해 주세요.");
       return;
     }
 
@@ -563,7 +601,6 @@ export function SeatPage() {
       }
       void loadSeats();
     } finally {
-      setQueueTokenState(null);
       setBatchHolding(false);
       void loadQueueStatus();
     }
@@ -571,6 +608,7 @@ export function SeatPage() {
     batchHolding,
     cancellingHoldSeatId,
     issueQueueToken,
+    isSeatRoomAdmitted,
     loadSeats,
     loadQueueStatus,
     myHeldSeats.length,
@@ -604,11 +642,6 @@ export function SeatPage() {
       return;
     }
 
-    if (queueReentryRequired) {
-      setHoldError("결제 진입 전 대기열 토큰 재진입이 필요합니다. 먼저 재진입을 진행해 주세요.");
-      return;
-    }
-
     setHoldError(null);
     setHoldNotice(null);
     setPaymentAction("ENTRY");
@@ -619,10 +652,6 @@ export function SeatPage() {
         throw new Error(`좌석 ${invalidHoldSeat.seatId}번의 Hold 정보가 없어 결제를 진행할 수 없습니다.`);
       }
 
-      const queueIssue = await issueQueueToken();
-      if (queueIssue.queuePosition > 0) {
-        throw new ApiError(429, "아직 결제 진입 순서가 아닙니다.", { code: "QUEUE_NOT_READY" });
-      }
       const response = await paymentBatchEntryApi({
         gameId: parsedGameId,
         items: myHeldSeats.map((seat) => ({
@@ -630,11 +659,15 @@ export function SeatPage() {
           amount: seat.price,
           idempotencyKey: `checkout-${parsedGameId}-${seat.holdReservationId}-${seat.seatId}`,
         })),
-      }, { queueToken: queueIssue.queueToken });
+      });
       const prepareResponse = await paymentCheckoutPrepareApi({
         gameId: parsedGameId,
         paymentRequestIds: response.payments.map((entry) => entry.paymentRequestId),
       });
+
+      await releaseQueueSessionApi(parsedGameId).catch(() => undefined);
+      setQueueTokenState(null);
+      setQueueReentryRequired(false);
 
       if (/^https?:\/\//i.test(prepareResponse.checkoutUrl)) {
         window.location.assign(prepareResponse.checkoutUrl);
@@ -649,21 +682,18 @@ export function SeatPage() {
       }
       void loadSeats();
     } finally {
-      setQueueTokenState(null);
       setPaymentAction(null);
       void loadQueueStatus();
     }
   }, [
     batchHolding,
     cancellingHoldSeatId,
-    issueQueueToken,
     loadSeats,
     loadQueueStatus,
     myHeldSeats,
     navigate,
     parsedGameId,
     paymentAction,
-    queueReentryRequired,
     queueReentrying,
     selectedSeatIds.length,
   ]);
@@ -728,9 +758,36 @@ export function SeatPage() {
   }, [loadSeats]);
 
   useEffect(() => {
-    void loadSeats();
     void loadQueueStatus();
-  }, [loadQueueStatus, loadSeats]);
+    void requestQueueToken().then((queue) => {
+      if (queue.queuePosition === 0) {
+        void loadSeats();
+      }
+    }).catch((err) => {
+      setQueueStatusError(getHoldErrorMessage(err));
+    });
+  }, [loadQueueStatus, loadSeats, requestQueueToken]);
+
+  useEffect(() => {
+    if (!isWaitingForSeatRoom || queueReentrying) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      void requestQueueToken().then((queue) => {
+        if (queue.queuePosition === 0) {
+          void loadSeats();
+        }
+      }).catch((err) => {
+        setQueueStatusError(getHoldErrorMessage(err));
+      });
+      void loadQueueStatus();
+    }, 5000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [isWaitingForSeatRoom, loadQueueStatus, loadSeats, queueReentrying, requestQueueToken]);
 
   useEffect(() => {
     processedEventIdsRef.current.clear();
@@ -859,7 +916,10 @@ export function SeatPage() {
   );
 
   const { connected } = useSeatEvents({
-    gameId: Number.isFinite(parsedGameId) && parsedGameId > 0 ? parsedGameId : null,
+    gameId:
+      Number.isFinite(parsedGameId) && parsedGameId > 0 && isSeatRoomAdmitted
+        ? parsedGameId
+        : null,
     onEvent: handleSeatEvent,
     onReconnect: handleReconnect,
   });
@@ -898,15 +958,22 @@ export function SeatPage() {
           )}
           {queueTokenState ? (
             <p className="mt-1 text-xs text-blue-700">
-              현재 입장 토큰 만료까지 {formatDuration(queueTokenRemainingSeconds)} 남았습니다.
+              {isSeatRoomAdmitted
+                ? `좌석 선택방 입장 세션 만료까지 ${formatDuration(queueTokenRemainingSeconds)} 남았습니다.`
+                : `대기열 세션 만료까지 ${formatDuration(queueTokenRemainingSeconds)} 남았습니다.`}
             </p>
           ) : (
-            <p className="mt-1 text-xs text-ink-600">입장 토큰이 없습니다. 필요 시 재진입을 눌러 발급하세요.</p>
+            <p className="mt-1 text-xs text-ink-600">좌석 선택방 입장 세션이 없습니다. 필요 시 재진입을 눌러 발급하세요.</p>
           )}
           {queueStatusError ? <p className="mt-1 text-xs text-red-600">{queueStatusError}</p> : null}
           {queueReentryRequired ? (
             <p className="mt-1 text-xs text-amber-700">
-              기존 토큰이 만료/소진되어 재진입이 필요합니다.
+              기존 좌석 선택방 세션이 만료되어 재진입이 필요합니다.
+            </p>
+          ) : null}
+          {isWaitingForSeatRoom ? (
+            <p className="mt-1 text-xs text-amber-700">
+              현재 대기 중입니다. 순번이 되면 좌석 선택 화면이 활성화됩니다.
             </p>
           ) : null}
           <div className="mt-2 flex flex-wrap gap-2">
@@ -961,7 +1028,8 @@ export function SeatPage() {
               cancellingHoldSeatId !== null ||
               paymentAction !== null ||
               queueReentrying ||
-              queueReentryRequired
+              queueReentryRequired ||
+              !isSeatRoomAdmitted
             }
           >
             {batchHolding
@@ -1001,9 +1069,7 @@ export function SeatPage() {
               cancellingHoldSeatId !== null ||
               batchHolding ||
               myHeldSeats.length === 0 ||
-              selectedSeatIds.length > 0 ||
-              queueReentrying ||
-              queueReentryRequired
+              selectedSeatIds.length > 0
             }
           >
               {paymentAction === "ENTRY"
@@ -1070,11 +1136,24 @@ export function SeatPage() {
       {holdNotice ? <p className="mb-2 text-sm text-blue-700">{holdNotice}</p> : null}
       {holdError ? <p className="mb-4 text-sm text-red-600">{holdError}</p> : null}
 
-      <section className="grid gap-4">
-        {groupedSeats.map((group) => (
-          <Card key={group.key} title={group.key}>
-            <div className="flex flex-wrap gap-2">
-              {group.seats.map((seat) => {
+      {!isSeatRoomAdmitted ? (
+        <Card title="좌석 선택방 대기 중">
+          <p className="text-sm text-ink-700">
+            좌석 선택방 입장 가능 인원이 찰 때까지 대기 중입니다. 입장 순서가 되면 좌석 선택 화면이
+            자동으로 활성화됩니다.
+          </p>
+          {queueStatus ? (
+            <p className="mt-2 text-sm text-ink-800">
+              현재 순번 {queueStatus.queuePosition} · 예상 대기 {formatDuration(queueStatus.estimatedWaitSeconds)}
+            </p>
+          ) : null}
+        </Card>
+      ) : (
+        <section className="grid gap-4">
+          {groupedSeats.map((group) => (
+            <Card key={group.key} title={group.key}>
+              <div className="flex flex-wrap gap-2">
+                {group.seats.map((seat) => {
                 const isMine = seat.heldByMe;
                 const isActiveSeat = activeHoldSeat?.seatId === seat.seatId;
                 const isSelected = selectedSeatIds.includes(seat.seatId);
@@ -1086,7 +1165,8 @@ export function SeatPage() {
                   seat.holdReservationId !== null &&
                   !batchHolding &&
                   cancellingHoldSeatId === null &&
-                  paymentAction === null;
+                  paymentAction === null &&
+                  isSeatRoomAdmitted;
 
                 const canHoldNewSeat =
                   !isMine &&
@@ -1094,7 +1174,8 @@ export function SeatPage() {
                   (!holdLimitReached || isSelected) &&
                   !batchHolding &&
                   cancellingHoldSeatId === null &&
-                  paymentAction === null;
+                  paymentAction === null &&
+                  isSeatRoomAdmitted;
 
                 const canSelect = canToggleMyHold || canHoldNewSeat;
                 const isDisabled = !canSelect;
@@ -1102,6 +1183,8 @@ export function SeatPage() {
                 const disabledReason =
                   batchHolding
                     ? "Batch Hold 처리 중"
+                    : !isSeatRoomAdmitted
+                    ? "좌석 선택방 입장 전"
                     : cancellingHoldSeatId !== null
                     ? "Hold 해제 처리 중"
                     : paymentAction !== null
@@ -1137,11 +1220,12 @@ export function SeatPage() {
                     {seat.seatNumber}
                   </button>
                 );
-              })}
-            </div>
-          </Card>
-        ))}
-      </section>
+                })}
+              </div>
+            </Card>
+          ))}
+        </section>
+      )}
 
       {confirmDialog ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4">
