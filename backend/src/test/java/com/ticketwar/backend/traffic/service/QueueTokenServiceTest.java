@@ -162,7 +162,7 @@ class QueueTokenServiceTest {
   }
 
   @Test
-  void consumeToken_shouldThrowQueueRequired_whenTokenStillWaiting() {
+  void verifyActiveSession_shouldThrowQueueRequired_whenTokenStillWaiting() {
     QueueTokenPayload payload =
         new QueueTokenPayload(
             "jti-1", 7L, 3L, Instant.now().plusSeconds(30).getEpochSecond(), "v2");
@@ -173,13 +173,13 @@ class QueueTokenServiceTest {
     when(zSetOperations.score("traffic:queue:game:waiting:3", "jti-1")).thenReturn(1D);
 
     BusinessException exception =
-        assertThrows(BusinessException.class, () -> service.consumeToken(7L, "token"));
+        assertThrows(BusinessException.class, () -> service.verifyActiveSession(7L, "token"));
 
     assertEquals(TrafficErrorCode.QUEUE_REQUIRED, exception.getErrorCode());
   }
 
   @Test
-  void consumeToken_shouldDeleteRelatedKeys_whenActiveTokenValid() {
+  void verifyActiveSession_shouldKeepSession_whenActiveTokenValid() {
     QueueTokenPayload payload =
         new QueueTokenPayload(
             "jti-1", 7L, 3L, Instant.now().plusSeconds(30).getEpochSecond(), "v2");
@@ -187,19 +187,15 @@ class QueueTokenServiceTest {
     when(valueOperations.get("traffic:queue:token:jti-1"))
         .thenReturn("7:3:" + payload.expiresAtEpochSeconds());
     when(zSetOperations.score("traffic:queue:game:active:3", "jti-1")).thenReturn(1D);
-    when(redisTemplate.delete("traffic:queue:token:jti-1")).thenReturn(true);
-    when(zSetOperations.range("traffic:queue:game:waiting:3", 0, 0))
-        .thenReturn(Collections.emptySet());
-
-    QueueTokenPayload result = service.consumeToken(7L, "token");
+    QueueTokenPayload result = service.verifyActiveSession(7L, "token");
 
     assertEquals(payload, result);
-    verify(redisTemplate).delete("traffic:queue:user:3:7");
-    verify(zSetOperations).remove("traffic:queue:game:active:3", "jti-1");
+    verify(redisTemplate, never()).delete("traffic:queue:user:3:7");
+    verify(zSetOperations, never()).remove("traffic:queue:game:active:3", "jti-1");
   }
 
   @Test
-  void consumeToken_shouldThrowReused_whenTokenValueMissing() {
+  void verifyActiveSession_shouldThrowReused_whenTokenValueMissing() {
     QueueTokenPayload payload =
         new QueueTokenPayload(
             "jti-1", 7L, 3L, Instant.now().plusSeconds(30).getEpochSecond(), "v2");
@@ -207,13 +203,13 @@ class QueueTokenServiceTest {
     when(valueOperations.get("traffic:queue:token:jti-1")).thenReturn(null);
 
     BusinessException exception =
-        assertThrows(BusinessException.class, () -> service.consumeToken(7L, "token"));
+        assertThrows(BusinessException.class, () -> service.verifyActiveSession(7L, "token"));
 
     assertEquals(TrafficErrorCode.QUEUE_TOKEN_REUSED, exception.getErrorCode());
   }
 
   @Test
-  void consumeToken_shouldThrowInvalid_whenBindingMalformed() {
+  void verifyActiveSession_shouldThrowInvalid_whenBindingMalformed() {
     QueueTokenPayload payload =
         new QueueTokenPayload(
             "jti-1", 7L, 3L, Instant.now().plusSeconds(30).getEpochSecond(), "v2");
@@ -221,26 +217,43 @@ class QueueTokenServiceTest {
     when(valueOperations.get("traffic:queue:token:jti-1")).thenReturn("malformed-binding");
 
     BusinessException exception =
-        assertThrows(BusinessException.class, () -> service.consumeToken(7L, "token"));
+        assertThrows(BusinessException.class, () -> service.verifyActiveSession(7L, "token"));
 
     assertEquals(TrafficErrorCode.QUEUE_TOKEN_INVALID, exception.getErrorCode());
   }
 
   @Test
-  void consumeToken_shouldThrowReused_whenTokenDeleteFails() {
+  void verifyActiveSession_shouldThrowExpired_whenActiveMembershipMissing() {
     QueueTokenPayload payload =
         new QueueTokenPayload(
             "jti-1", 7L, 3L, Instant.now().plusSeconds(30).getEpochSecond(), "v2");
     when(queueTokenCodec.decodeAndValidate("token")).thenReturn(payload);
     when(valueOperations.get("traffic:queue:token:jti-1"))
         .thenReturn("7:3:" + payload.expiresAtEpochSeconds());
-    when(zSetOperations.score("traffic:queue:game:active:3", "jti-1")).thenReturn(1D);
-    when(redisTemplate.delete("traffic:queue:token:jti-1")).thenReturn(false);
+    when(zSetOperations.score("traffic:queue:game:active:3", "jti-1")).thenReturn(null);
+    when(zSetOperations.score("traffic:queue:game:waiting:3", "jti-1")).thenReturn(null);
 
     BusinessException exception =
-        assertThrows(BusinessException.class, () -> service.consumeToken(7L, "token"));
+        assertThrows(BusinessException.class, () -> service.verifyActiveSession(7L, "token"));
 
-    assertEquals(TrafficErrorCode.QUEUE_TOKEN_REUSED, exception.getErrorCode());
+    assertEquals(TrafficErrorCode.QUEUE_TOKEN_EXPIRED, exception.getErrorCode());
+  }
+
+  @Test
+  void releaseSession_shouldRemoveActiveSessionAndPromoteWaitingTokens() {
+    QueueTokenPayload payload =
+        new QueueTokenPayload(
+            "jti-1", 7L, 3L, Instant.now().plusSeconds(30).getEpochSecond(), "v2");
+    when(valueOperations.get("traffic:queue:user:3:7")).thenReturn("token");
+    when(queueTokenCodec.decodeAndValidate("token")).thenReturn(payload);
+    when(zSetOperations.range("traffic:queue:game:waiting:3", 0, 0))
+        .thenReturn(Collections.emptySet());
+
+    service.releaseSession(7L, 3L);
+
+    verify(redisTemplate).delete("traffic:queue:token:jti-1");
+    verify(redisTemplate).delete("traffic:queue:user:3:7");
+    verify(zSetOperations).remove("traffic:queue:game:active:3", "jti-1");
   }
 
   @Test

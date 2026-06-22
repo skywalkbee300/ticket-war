@@ -7,6 +7,7 @@ import com.ticketwar.backend.traffic.service.QueueTokenService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,5 +34,12 @@ public class QueueController {
   @GetMapping("/status")
   public ResponseEntity<QueueStatusResponseDto> getStatus(@RequestParam("gameId") Long gameId) {
     return ResponseEntity.ok(queueTokenService.getStatus(gameId));
+  }
+
+  @DeleteMapping("/session")
+  public ResponseEntity<Void> releaseSession(
+      @AuthenticationPrincipal Long userId, @RequestParam("gameId") Long gameId) {
+    queueTokenService.releaseSession(userId, gameId);
+    return ResponseEntity.noContent().build();
   }
 }

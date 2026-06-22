@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.global.exception.BusinessException;
-import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.traffic.config.TrafficGuardProperties;
 import com.ticketwar.backend.traffic.exception.TrafficErrorCode;
 import com.ticketwar.backend.traffic.service.QueueTokenPayload;
@@ -122,7 +121,7 @@ class TrafficGuardFilterTest {
     request.setRemoteAddr("127.0.0.1");
     MockHttpServletResponse response = new MockHttpServletResponse();
 
-    when(queueTokenService.consumeToken(10L, "queue-token"))
+    when(queueTokenService.verifyActiveSession(10L, "queue-token"))
         .thenReturn(new QueueTokenPayload("jti", 10L, 1L, 9999999999L, "v1"));
 
     filter.doFilterInternal(request, response, filterChain);
@@ -131,7 +130,7 @@ class TrafficGuardFilterTest {
     verify(trafficRateLimitService)
         .verifyRequest(10L, "127.0.0.1", ":api:v1:reservations:hold", 120, 60);
     verify(trafficCaptchaService, never()).verifyToken(any(), any());
-    verify(queueTokenService).consumeToken(10L, "queue-token");
+    verify(queueTokenService).verifyActiveSession(10L, "queue-token");
     verify(filterChain).doFilter(request, response);
     verify(handlerExceptionResolver, never()).resolveException(any(), any(), any(), any());
   }
@@ -141,7 +140,8 @@ class TrafficGuardFilterTest {
     SecurityContextHolder.getContext()
         .setAuthentication(new UsernamePasswordAuthenticationToken("12", "n/a"));
 
-    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/payments/entry");
+    MockHttpServletRequest request =
+        new MockHttpServletRequest("POST", "/api/v1/reservations/hold");
     request.addHeader("User-Agent", "Mozilla/5.0");
     request.addHeader("X-Forwarded-For", "8.8.8.8, 1.1.1.1");
     request.setRemoteAddr("127.0.0.1");
@@ -151,28 +151,24 @@ class TrafficGuardFilterTest {
 
     verify(trafficBotProtectionService).verifyRequest(request);
     verify(trafficRateLimitService)
-        .verifyRequest(12L, "8.8.8.8", ":api:v1:payments:entry", 120, 60);
+        .verifyRequest(12L, "8.8.8.8", ":api:v1:reservations:hold", 120, 60);
     verify(trafficCaptchaService, never()).verifyToken(any(), any());
-    verify(queueTokenService, never()).consumeToken(any(), any());
+    verify(queueTokenService, never()).verifyActiveSession(any(), any());
     verify(handlerExceptionResolver)
         .resolveException(any(), any(), isNull(), any(BusinessException.class));
     verify(filterChain, never()).doFilter(request, response);
   }
 
   @Test
-  void doFilterInternal_shouldPassNullUser_whenPrincipalIsNotNumeric() throws Exception {
+  void doFilterInternal_shouldRateLimitPaymentEntryWithoutQueueToken() throws Exception {
     SecurityContextHolder.getContext()
         .setAuthentication(new UsernamePasswordAuthenticationToken("abc", "n/a"));
 
     MockHttpServletRequest request =
         new MockHttpServletRequest("POST", "/api/v1/payments/entry/batch");
     request.addHeader("User-Agent", "Mozilla/5.0");
-    request.addHeader("X-Queue-Token", "queue-token");
     request.setRemoteAddr("10.0.0.1");
     MockHttpServletResponse response = new MockHttpServletResponse();
-
-    when(queueTokenService.consumeToken(null, "queue-token"))
-        .thenThrow(new BusinessException(CommonErrorCode.UNAUTHORIZED));
 
     filter.doFilterInternal(request, response, filterChain);
 
@@ -180,10 +176,9 @@ class TrafficGuardFilterTest {
     verify(trafficRateLimitService)
         .verifyRequest(null, "10.0.0.1", ":api:v1:payments:entry:batch", 120, 60);
     verify(trafficCaptchaService, never()).verifyToken(any(), any());
-    verify(queueTokenService).consumeToken(null, "queue-token");
-    verify(handlerExceptionResolver)
-        .resolveException(any(), any(), isNull(), any(BusinessException.class));
-    verify(filterChain, never()).doFilter(request, response);
+    verify(queueTokenService, never()).verifyActiveSession(any(), any());
+    verify(filterChain).doFilter(request, response);
+    verify(handlerExceptionResolver, never()).resolveException(any(), any(), any(), any());
   }
 
   @Test
@@ -198,7 +193,7 @@ class TrafficGuardFilterTest {
     request.setRemoteAddr("127.0.0.1");
     MockHttpServletResponse response = new MockHttpServletResponse();
 
-    when(queueTokenService.consumeToken(10L, "queue-token"))
+    when(queueTokenService.verifyActiveSession(10L, "queue-token"))
         .thenThrow(new BusinessException(TrafficErrorCode.QUEUE_TOKEN_REUSED));
 
     filter.doFilterInternal(request, response, filterChain);
@@ -222,7 +217,7 @@ class TrafficGuardFilterTest {
     request.setRemoteAddr("127.0.0.9");
     MockHttpServletResponse response = new MockHttpServletResponse();
 
-    when(queueTokenService.consumeToken(10L, "queue-token"))
+    when(queueTokenService.verifyActiveSession(10L, "queue-token"))
         .thenReturn(new QueueTokenPayload("jti", 10L, 1L, 9999999999L, "v1"));
 
     filter.doFilterInternal(request, response, filterChain);
@@ -253,7 +248,7 @@ class TrafficGuardFilterTest {
     verify(trafficRateLimitService)
         .verifyRequest(eq(11L), eq("172.31.0.1"), eq(":api:v1:queue:token"), eq(40), eq(20));
     verify(trafficCaptchaService).verifyToken("captcha-token", "172.31.0.1");
-    verify(queueTokenService, never()).consumeToken(any(), any());
+    verify(queueTokenService, never()).verifyActiveSession(any(), any());
     verify(filterChain).doFilter(request, response);
     verify(handlerExceptionResolver, never()).resolveException(any(), any(), any(), any());
   }
@@ -277,7 +272,7 @@ class TrafficGuardFilterTest {
     verify(handlerExceptionResolver)
         .resolveException(any(), any(), isNull(), any(BusinessException.class));
     verify(trafficRateLimitService, never()).verifyRequest(any(), any(), any(), anyInt(), anyInt());
-    verify(queueTokenService, never()).consumeToken(any(), any());
+    verify(queueTokenService, never()).verifyActiveSession(any(), any());
     verify(filterChain, never()).doFilter(request, response);
   }
 }

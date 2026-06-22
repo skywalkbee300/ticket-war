@@ -63,4 +63,12 @@ class QueueControllerTest {
     assertEquals(10L, response.getBody().activePermits());
     verify(queueTokenService).getStatus(3L);
   }
+
+  @Test
+  void releaseSession_shouldReturnNoContent() {
+    ResponseEntity<Void> response = controller.releaseSession(7L, 3L);
+
+    assertEquals(204, response.getStatusCode().value());
+    verify(queueTokenService).releaseSession(7L, 3L);
+  }
 }
