@@ -127,7 +127,7 @@ public class QueueTokenService {
         properties.getQueueTokenHeader());
   }
 
-  public QueueTokenPayload consumeToken(Long userId, String token) {
+  public QueueTokenPayload verifyActiveSession(Long userId, String token) {
     if (userId == null) {
       throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
     }
@@ -157,18 +157,42 @@ public class QueueTokenService {
       if (waitingScore != null) {
         throw new BusinessException(TrafficErrorCode.QUEUE_REQUIRED);
       }
-      throw new BusinessException(TrafficErrorCode.QUEUE_TOKEN_REUSED);
+      throw new BusinessException(TrafficErrorCode.QUEUE_TOKEN_EXPIRED);
     }
 
-    Boolean deleted = redisTemplate.delete(toTokenKey(payload.jti()));
-    if (!Boolean.TRUE.equals(deleted)) {
-      throw new BusinessException(TrafficErrorCode.QUEUE_TOKEN_REUSED);
-    }
-
-    redisTemplate.delete(toUserActiveTokenKey(payload.userId(), payload.gameId()));
-    redisTemplate.opsForZSet().remove(toGameActiveZsetKey(payload.gameId()), payload.jti());
-    promoteWaitingTokens(payload.gameId());
     return payload;
+  }
+
+  public QueueTokenPayload consumeToken(Long userId, String token) {
+    return verifyActiveSession(userId, token);
+  }
+
+  public void releaseSession(Long userId, Long gameId) {
+    if (userId == null) {
+      throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+    }
+    if (gameId == null || gameId <= 0) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
+
+    refreshQueue(gameId);
+    String userActiveTokenKey = toUserActiveTokenKey(userId, gameId);
+    String token = redisTemplate.opsForValue().get(userActiveTokenKey);
+    if (token == null) {
+      return;
+    }
+
+    QueueTokenPayload payload = decodeExistingToken(token);
+    if (payload == null || !payload.userId().equals(userId) || !payload.gameId().equals(gameId)) {
+      redisTemplate.delete(userActiveTokenKey);
+      return;
+    }
+
+    cleanupTokenArtifacts(
+        payload.jti(),
+        new TokenBinding(payload.userId(), payload.gameId(), payload.expiresAtEpochSeconds()));
+    cleanupTokenMembership(payload.gameId(), payload.jti());
+    promoteWaitingTokens(payload.gameId());
   }
 
   public long activePermits(Long gameId) {

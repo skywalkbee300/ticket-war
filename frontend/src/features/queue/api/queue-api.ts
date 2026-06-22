@@ -29,3 +29,10 @@ export function getQueueStatusApi(gameId: number): Promise<QueueStatusResponse> 
     auth: true,
   });
 }
+
+export function releaseQueueSessionApi(gameId: number): Promise<void> {
+  return request<void>(`/api/v1/queue/session?gameId=${gameId}`, {
+    method: "DELETE",
+    auth: true,
+  });
+}

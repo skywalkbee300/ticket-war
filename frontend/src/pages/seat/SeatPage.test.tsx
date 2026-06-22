@@ -10,6 +10,7 @@ const holdSeatBatchApiMock = vi.fn();
 const releaseHoldApiMock = vi.fn();
 const issueQueueTokenApiMock = vi.fn();
 const getQueueStatusApiMock = vi.fn();
+const releaseQueueSessionApiMock = vi.fn();
 const paymentBatchEntryApiMock = vi.fn();
 const paymentCheckoutPrepareApiMock = vi.fn();
 const paymentBatchCancelApiMock = vi.fn();
@@ -24,6 +25,7 @@ vi.mock("@/features/seat/api/seat-api", () => ({
 vi.mock("@/features/queue/api/queue-api", () => ({
   issueQueueTokenApi: (...args: unknown[]) => issueQueueTokenApiMock(...args),
   getQueueStatusApi: (...args: unknown[]) => getQueueStatusApiMock(...args),
+  releaseQueueSessionApi: (...args: unknown[]) => releaseQueueSessionApiMock(...args),
 }));
 
 vi.mock("@/features/payment/api/payment-api", () => ({
@@ -80,6 +82,19 @@ function createAvailableSeat(seatId: number, seatNumber: number) {
   };
 }
 
+function createQueueResponse(token = "queue-token-1", queuePosition = 0) {
+  return {
+    queueToken: token,
+    gameId: 1,
+    expiresAt: "2099-01-01T00:00:00.000Z",
+    activePermits: queuePosition > 0 ? 300 : 1,
+    maxConcurrentPermits: 300,
+    queuePosition,
+    estimatedWaitSeconds: queuePosition > 0 ? 15 : 0,
+    tokenHeaderName: "X-Queue-Token",
+  };
+}
+
 describe("SeatPage", () => {
   beforeEach(() => {
     window.sessionStorage.clear();
@@ -88,6 +103,7 @@ describe("SeatPage", () => {
     releaseHoldApiMock.mockReset();
     issueQueueTokenApiMock.mockReset();
     getQueueStatusApiMock.mockReset();
+    releaseQueueSessionApiMock.mockReset();
     paymentBatchEntryApiMock.mockReset();
     paymentCheckoutPrepareApiMock.mockReset();
     paymentBatchCancelApiMock.mockReset();
@@ -102,6 +118,8 @@ describe("SeatPage", () => {
       estimatedWaitSeconds: 0,
       tokenHeaderName: "X-Queue-Token",
     });
+    issueQueueTokenApiMock.mockResolvedValue(createQueueResponse());
+    releaseQueueSessionApiMock.mockResolvedValue(undefined);
   });
 
   it("shows fixed refund deadline notice", async () => {
@@ -128,16 +146,7 @@ describe("SeatPage", () => {
       cancellationDeadlineMinutesBeforeGame: 30,
       seats: [],
     });
-    issueQueueTokenApiMock.mockResolvedValueOnce({
-      queueToken: "queue-token-reentry",
-      gameId: 1,
-      expiresAt: "2099-01-01T00:00:00.000Z",
-      activePermits: 5,
-      maxConcurrentPermits: 300,
-      queuePosition: 0,
-      estimatedWaitSeconds: 0,
-      tokenHeaderName: "X-Queue-Token",
-    });
+    issueQueueTokenApiMock.mockResolvedValue(createQueueResponse("queue-token-reentry"));
 
     renderSeatPage();
 
@@ -153,7 +162,7 @@ describe("SeatPage", () => {
         { captchaToken: undefined }
       );
     });
-    expect(screen.getByText(/현재 입장 토큰 만료까지/)).toBeTruthy();
+    expect(screen.getByText(/좌석 선택방 입장 세션 만료까지/)).toBeTruthy();
   });
 
   it("selects seats and requests batch hold once", async () => {
@@ -162,7 +171,7 @@ describe("SeatPage", () => {
       cancellationDeadlineMinutesBeforeGame: 30,
       seats: [createAvailableSeat(101, 11), createAvailableSeat(102, 12)],
     });
-    issueQueueTokenApiMock.mockResolvedValueOnce({ queueToken: "queue-token-1" });
+    issueQueueTokenApiMock.mockResolvedValue(createQueueResponse("queue-token-1"));
     holdSeatBatchApiMock.mockResolvedValueOnce({
       gameId: 1,
       holds: [
@@ -209,7 +218,7 @@ describe("SeatPage", () => {
       cancellationDeadlineMinutesBeforeGame: 30,
       seats: [createAvailableSeat(201, 21), createAvailableSeat(202, 22)],
     });
-    issueQueueTokenApiMock.mockResolvedValueOnce({ queueToken: "queue-token-2" });
+    issueQueueTokenApiMock.mockResolvedValue(createQueueResponse("queue-token-2"));
     holdSeatBatchApiMock.mockRejectedValueOnce(
       new ApiError(409, "이미 다른 사용자가 선점한 좌석입니다.", {
         code: "RESERVATION_SEAT_ALREADY_HELD",
@@ -238,7 +247,6 @@ describe("SeatPage", () => {
       seats: [createHeldSeat()],
     });
 
-    issueQueueTokenApiMock.mockResolvedValueOnce({ queueToken: "queue-token-1" });
     paymentBatchEntryApiMock.mockResolvedValueOnce({
       payments: [
         {
@@ -275,10 +283,21 @@ describe("SeatPage", () => {
     await waitFor(() => {
       expect(paymentBatchEntryApiMock).toHaveBeenCalledTimes(1);
     });
+    expect(paymentBatchEntryApiMock).toHaveBeenCalledWith({
+      gameId: 1,
+      items: [
+        {
+          seatId: 101,
+          amount: 120000,
+          idempotencyKey: "checkout-1-9001-101",
+        },
+      ],
+    });
     expect(paymentCheckoutPrepareApiMock).toHaveBeenCalledWith({
       gameId: 1,
       paymentRequestIds: ["pay-1"],
     });
+    expect(releaseQueueSessionApiMock).toHaveBeenCalledWith(1);
     await waitFor(() => {
       expect(screen.getByText("샌드박스 결제창 화면")).toBeTruthy();
     });

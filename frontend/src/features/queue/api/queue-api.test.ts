@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "@/shared/api/http-client";
-import { getQueueStatusApi, issueQueueTokenApi } from "./queue-api";
+import { getQueueStatusApi, issueQueueTokenApi, releaseQueueSessionApi } from "./queue-api";
 
 vi.mock("@/shared/api/http-client", () => ({
   request: vi.fn(),
@@ -71,6 +71,17 @@ describe("queue api", () => {
 
     expect(requestMock).toHaveBeenCalledWith("/api/v1/queue/status?gameId=1", {
       method: "GET",
+      auth: true,
+    });
+  });
+
+  it("calls queue session release endpoint", async () => {
+    requestMock.mockResolvedValueOnce(undefined);
+
+    await releaseQueueSessionApi(1);
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/queue/session?gameId=1", {
+      method: "DELETE",
       auth: true,
     });
   });

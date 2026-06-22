@@ -24,12 +24,10 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 public class TrafficGuardFilter extends OncePerRequestFilter {
 
   private static final Set<String> QUEUE_TOKEN_REQUIRED_PATHS =
-      Set.of(
-          "/api/v1/reservations/hold",
-          "/api/v1/reservations/hold/batch",
-          "/api/v1/payments/entry",
-          "/api/v1/payments/entry/batch");
-  private static final Set<String> RATE_LIMIT_ONLY_PATHS = Set.of("/api/v1/queue/token");
+      Set.of("/api/v1/reservations/hold", "/api/v1/reservations/hold/batch");
+  private static final Set<String> RATE_LIMIT_ONLY_PATHS =
+      Set.of("/api/v1/queue/token", "/api/v1/payments/entry", "/api/v1/payments/entry/batch");
+  private static final Set<String> CAPTCHA_REQUIRED_PATHS = Set.of("/api/v1/queue/token");
   private static final Set<String> GUARDED_POST_PATHS = buildGuardedPostPaths();
 
   private final TrafficGuardProperties properties;
@@ -81,7 +79,7 @@ public class TrafficGuardFilter extends OncePerRequestFilter {
           rateLimitProfile.ipLimitPerMinute(),
           rateLimitProfile.userLimitPerMinute());
 
-      if (isQueueTokenIssuePath(requestPath)) {
+      if (requiresCaptcha(requestPath)) {
         String captchaToken = request.getHeader(properties.getCaptchaTokenHeader());
         trafficCaptchaService.verifyToken(captchaToken, clientIp);
       }
@@ -91,7 +89,7 @@ public class TrafficGuardFilter extends OncePerRequestFilter {
         if (queueToken == null || queueToken.isBlank()) {
           throw new BusinessException(TrafficErrorCode.QUEUE_REQUIRED);
         }
-        queueTokenService.consumeToken(userId, queueToken);
+        queueTokenService.verifyActiveSession(userId, queueToken);
       }
 
       filterChain.doFilter(request, response);
@@ -138,11 +136,15 @@ public class TrafficGuardFilter extends OncePerRequestFilter {
   }
 
   private boolean isQueueTokenIssuePath(String requestPath) {
-    return RATE_LIMIT_ONLY_PATHS.contains(requestPath);
+    return "/api/v1/queue/token".equals(requestPath);
+  }
+
+  private boolean requiresCaptcha(String requestPath) {
+    return CAPTCHA_REQUIRED_PATHS.contains(requestPath);
   }
 
   private RateLimitProfile resolveRateLimitProfile(String requestPath) {
-    if (RATE_LIMIT_ONLY_PATHS.contains(requestPath)) {
+    if (isQueueTokenIssuePath(requestPath)) {
       return new RateLimitProfile(
           properties.getQueueTokenIssueRateLimitPerMinuteByIp(),
           properties.getQueueTokenIssueRateLimitPerMinuteByUser());
