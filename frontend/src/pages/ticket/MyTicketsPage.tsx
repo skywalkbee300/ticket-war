@@ -38,6 +38,16 @@ function toGameStatusLabel(status: string): string {
   return GAME_STATUS_LABEL[status] ?? status;
 }
 
+function toGameStatusGuide(ticket: TicketSummary): string | null {
+  if (ticket.gameStatus === "CANCELED") {
+    return "경기 취소 안내가 발송될 수 있습니다. 취소/환불 처리 결과는 내 알림에서 함께 확인해주세요.";
+  }
+  if (ticket.gameStatus === "POSTPONED") {
+    return "경기 일정이 변경되었습니다. 변경된 경기 시각 기준으로 입장/환불 가능 여부를 확인해주세요.";
+  }
+  return null;
+}
+
 export function MyTicketsPage() {
   const [tickets, setTickets] = useState<TicketSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -126,6 +136,11 @@ export function MyTicketsPage() {
             마이 예매
           </Button>
         </Link>
+        <Link to="/notifications">
+          <Button type="button" variant="ghost">
+            내 알림
+          </Button>
+        </Link>
         <Link to="/admin/tickets/check-in">
           <Button type="button" variant="ghost">
             검표 콘솔(관리자)
@@ -159,6 +174,9 @@ export function MyTicketsPage() {
                         경기 상태: {toGameStatusLabel(ticket.gameStatus)}
                         {ticket.gameStatusReason ? ` · ${ticket.gameStatusReason}` : ""}
                       </p>
+                    ) : null}
+                    {toGameStatusGuide(ticket) ? (
+                      <p className="mt-1 text-xs text-amber-700">{toGameStatusGuide(ticket)}</p>
                     ) : null}
                     <p className="mt-1 text-xs text-ink-700">
                       좌석: {ticket.section}-{ticket.rowLabel}-{ticket.seatNumber}
