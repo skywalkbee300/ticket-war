@@ -112,6 +112,14 @@ export function HomePage() {
       </section>
 
       <section className="mt-8">
+        <Card title="마이 예매" description="예약, 결제, 티켓, 취소/환불 상태를 한 번에 확인합니다.">
+          <Link to="/bookings" className="inline-block text-sm font-semibold text-brand-700">
+            마이 예매 페이지 이동
+          </Link>
+        </Card>
+      </section>
+
+      <section className="mt-8">
         <Card title="내 티켓" description="결제 완료 후 발권된 티켓 목록/상세와 QR 토큰을 확인합니다.">
           <Link to="/tickets" className="inline-block text-sm font-semibold text-brand-700">
             내 티켓 페이지 이동

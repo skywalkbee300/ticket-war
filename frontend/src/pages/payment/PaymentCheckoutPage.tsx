@@ -147,6 +147,9 @@ export function PaymentCheckoutPage() {
             <Link to={fallbackSeatPath}>
               <Button type="button">좌석 화면으로 이동</Button>
             </Link>
+            <Link to="/bookings">
+              <Button type="button" variant="ghost">마이 예매로 이동</Button>
+            </Link>
           </div>
         ) : !isOutcomeValid && !hasProviderStatus ? (
           <div className="space-y-3">
@@ -159,6 +162,9 @@ export function PaymentCheckoutPage() {
               </Link>
               <Link to={fallbackSeatPath}>
                 <Button type="button" variant="ghost">좌석 화면으로 이동</Button>
+              </Link>
+              <Link to="/bookings">
+                <Button type="button" variant="ghost">마이 예매로 이동</Button>
               </Link>
             </div>
           </div>
@@ -188,6 +194,11 @@ export function PaymentCheckoutPage() {
               <Link to={fallbackSeatPath}>
                 <Button type="button" variant="ghost" disabled={processing}>
                   좌석 화면으로 이동
+                </Button>
+              </Link>
+              <Link to="/bookings">
+                <Button type="button" variant="ghost" disabled={processing}>
+                  마이 예매로 이동
                 </Button>
               </Link>
             </div>
