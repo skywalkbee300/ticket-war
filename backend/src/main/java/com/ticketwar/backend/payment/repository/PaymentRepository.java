@@ -18,6 +18,16 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             select p
             from Payment p
             join fetch p.reservation r
+            where r.id in :reservationIds
+            order by p.id desc
+            """)
+  List<Payment> findHistoryByReservationIds(@Param("reservationIds") List<Long> reservationIds);
+
+  @Query(
+      """
+            select p
+            from Payment p
+            join fetch p.reservation r
             join fetch r.seat s
             join fetch r.game g
             where p.paymentRequestId = :paymentRequestId
