@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { TicketCheckInPage } from "./TicketCheckInPage";
 import { ApiError } from "@/shared/api/errors";
 
@@ -14,7 +14,6 @@ function renderPage() {
   render(
     <MemoryRouter
       initialEntries={["/admin/tickets/check-in"]}
-      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
       <Routes>
         <Route path="/admin/tickets/check-in" element={<TicketCheckInPage />} />

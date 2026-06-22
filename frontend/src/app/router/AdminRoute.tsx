@@ -1,4 +1,4 @@
-import { Link, Navigate, Outlet } from "react-router-dom";
+import { Link, Navigate, Outlet } from "react-router";
 import type { AuthRole } from "@/features/auth/model/types";
 import { hasAnyRole } from "@/features/auth/model/role-permissions";
 import { useAuth } from "@/features/auth/model";

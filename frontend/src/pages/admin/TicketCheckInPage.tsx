@@ -1,5 +1,5 @@
 import { useCallback, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { adminVerifyTicketApi } from "@/features/ticket/api/ticket-api";
 import type { TicketVerifyResponse } from "@/features/ticket/model/types";
 import { getApiErrorMessage } from "@/shared/api";

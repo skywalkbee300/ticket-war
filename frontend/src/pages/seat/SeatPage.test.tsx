@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { SeatPage } from "./SeatPage";
 import { ApiError } from "@/shared/api/errors";
 import { storeCheckoutResult } from "@/features/payment/model/checkout-result-storage";
@@ -41,7 +41,6 @@ function renderSeatPage() {
   render(
     <MemoryRouter
       initialEntries={["/games/1/seats"]}
-      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
       <Routes>
         <Route path="/games/:gameId/seats" element={<SeatPage />} />

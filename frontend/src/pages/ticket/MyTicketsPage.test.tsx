@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { MyTicketsPage } from "./MyTicketsPage";
 
 const getMyTicketsApiMock = vi.fn();
@@ -20,7 +20,6 @@ function renderPage() {
   render(
     <MemoryRouter
       initialEntries={["/tickets"]}
-      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
       <Routes>
         <Route path="/tickets" element={<MyTicketsPage />} />

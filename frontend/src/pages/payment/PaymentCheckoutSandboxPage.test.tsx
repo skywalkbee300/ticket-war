@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { PaymentCheckoutSandboxPage } from "./PaymentCheckoutSandboxPage";
 
 function LocationProbe() {
@@ -12,7 +12,6 @@ function renderPage(path: string) {
   render(
     <MemoryRouter
       initialEntries={[path]}
-      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
       <Routes>
         <Route path="/payments/checkout/sandbox" element={<PaymentCheckoutSandboxPage />} />
