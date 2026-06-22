@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { paymentCheckoutCompleteApi } from "@/features/payment/api/payment-api";
 import { storeCheckoutResult } from "@/features/payment/model/checkout-result-storage";
 import type { PaymentCheckoutOutcome } from "@/features/payment/model/types";

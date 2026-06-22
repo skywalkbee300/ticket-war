@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router";
 import { signupApi } from "@/features/auth/api/auth-api";
 import { signupFormSchema, type SignupFormValues } from "@/features/auth/model/auth-form-schema";
 import { useAuth } from "@/features/auth/model";

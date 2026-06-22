@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { loginFormSchema, type LoginFormValues } from "@/features/auth/model/auth-form-schema";
 import { useAuth } from "@/features/auth/model";
 import { getApiErrorMessage } from "@/shared/api";

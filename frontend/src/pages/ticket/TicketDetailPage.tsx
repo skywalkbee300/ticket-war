@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router";
 import { getRefundablePaymentsApi, paymentCancelApi } from "@/features/payment/api/payment-api";
 import { getRefundErrorMessage } from "@/features/payment/model/refund-error-message";
 import { getMyTicketApi } from "@/features/ticket/api/ticket-api";

@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { PaymentCheckoutPage } from "./PaymentCheckoutPage";
 
 const paymentCheckoutCompleteApiMock = vi.fn();
@@ -23,7 +23,6 @@ function renderPage(path: string) {
   render(
     <MemoryRouter
       initialEntries={[path]}
-      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
       <Routes>
         <Route path="/payments/checkout" element={<PaymentCheckoutPage />} />
