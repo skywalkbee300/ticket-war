@@ -26,3 +26,30 @@ export interface AdminPaymentBatchCancelRequest {
 
 export type AdminPaymentCancelResponse = PaymentResultResponse;
 export type AdminPaymentBatchCancelResponse = PaymentBatchResultResponse;
+
+export interface AdminAuditLogItem {
+  id: number;
+  actor: string;
+  action: string;
+  target: string;
+  reason: string | null;
+  traceId: string | null;
+  createdAt: string;
+}
+
+export interface AdminAuditLogListResponse {
+  logs: AdminAuditLogItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface AdminAuditLogSearchParams {
+  from?: string;
+  to?: string;
+  action?: string;
+  keyword?: string;
+  page?: number;
+  size?: number;
+}

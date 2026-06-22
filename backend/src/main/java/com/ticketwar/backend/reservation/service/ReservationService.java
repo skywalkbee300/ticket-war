@@ -1,5 +1,6 @@
 package com.ticketwar.backend.reservation.service;
 
+import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.repository.SeatRepository;
@@ -50,6 +51,7 @@ public class ReservationService {
   private final ReservationPolicyService reservationPolicyService;
   private final SeatEventPublisher seatEventPublisher;
   private final ReservationBatchHoldLockService reservationBatchHoldLockService;
+  private final AdminAuditLogService adminAuditLogService;
 
   public ReservationService(
       SeatRepository seatRepository,
@@ -58,7 +60,8 @@ public class ReservationService {
       ReservationProperties reservationProperties,
       ReservationPolicyService reservationPolicyService,
       SeatEventPublisher seatEventPublisher,
-      ReservationBatchHoldLockService reservationBatchHoldLockService) {
+      ReservationBatchHoldLockService reservationBatchHoldLockService,
+      AdminAuditLogService adminAuditLogService) {
     this.seatRepository = seatRepository;
     this.reservationRepository = reservationRepository;
     this.userRepository = userRepository;
@@ -66,6 +69,7 @@ public class ReservationService {
     this.reservationPolicyService = reservationPolicyService;
     this.seatEventPublisher = seatEventPublisher;
     this.reservationBatchHoldLockService = reservationBatchHoldLockService;
+    this.adminAuditLogService = adminAuditLogService;
   }
 
   @Transactional
@@ -258,6 +262,13 @@ public class ReservationService {
         normalizedReason,
         MDC.get("traceId"),
         executedAt);
+    adminAuditLogService.record(
+        adminId,
+        "OPS_ADMIN",
+        "ADMIN_RESERVATION_FORCE_RELEASE",
+        "RESERVATION",
+        String.valueOf(reservation.getId()),
+        normalizedReason);
 
     return new AdminForceReleaseResponseDto(
         adminId,

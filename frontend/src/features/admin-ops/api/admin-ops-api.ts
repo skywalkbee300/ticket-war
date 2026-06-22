@@ -2,11 +2,25 @@ import { request } from "@/shared/api/http-client";
 import type {
   AdminForceReleaseRequest,
   AdminForceReleaseResponse,
+  AdminAuditLogListResponse,
+  AdminAuditLogSearchParams,
   AdminPaymentBatchCancelRequest,
   AdminPaymentBatchCancelResponse,
   AdminPaymentCancelRequest,
   AdminPaymentCancelResponse,
 } from "@/features/admin-ops/model/types";
+
+function toAuditLogQuery(params: AdminAuditLogSearchParams = {}): string {
+  const query = new URLSearchParams();
+  if (params.from) query.set("from", params.from);
+  if (params.to) query.set("to", params.to);
+  if (params.action) query.set("action", params.action);
+  if (params.keyword) query.set("keyword", params.keyword);
+  if (params.page !== undefined) query.set("page", String(params.page));
+  if (params.size !== undefined) query.set("size", String(params.size));
+  const queryString = query.toString();
+  return queryString ? `?${queryString}` : "";
+}
 
 export function adminForceReleaseReservationApi(
   reservationId: number,
@@ -36,6 +50,14 @@ export function adminCancelPaymentBatchApi(
   return request<AdminPaymentBatchCancelResponse>("/api/v1/admin/payments/cancel/batch", {
     method: "POST",
     body: payload,
+    auth: true,
+  });
+}
+
+export function getAdminAuditLogsApi(
+  params: AdminAuditLogSearchParams = {}
+): Promise<AdminAuditLogListResponse> {
+  return request<AdminAuditLogListResponse>(`/api/v1/admin/audit-logs${toAuditLogQuery(params)}`, {
     auth: true,
   });
 }
