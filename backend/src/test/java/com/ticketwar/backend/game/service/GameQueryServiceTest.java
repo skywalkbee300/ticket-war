@@ -73,6 +73,7 @@ class GameQueryServiceTest {
 
     assertEquals(gameId, response.gameId());
     assertEquals(45L, response.cancellationDeadlineMinutesBeforeGame());
+    assertEquals("SCHEDULED", response.gameStatus());
     assertEquals(1, response.seats().size());
 
     SeatResponseDto seatResponse = response.seats().get(0);

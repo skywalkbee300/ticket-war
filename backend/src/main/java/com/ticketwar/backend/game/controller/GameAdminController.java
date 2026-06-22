@@ -1,6 +1,9 @@
 package com.ticketwar.backend.game.controller;
 
+import com.ticketwar.backend.game.dto.AdminGameCancelRequestDto;
 import com.ticketwar.backend.game.dto.AdminGameListResponseDto;
+import com.ticketwar.backend.game.dto.AdminGameOperationResponseDto;
+import com.ticketwar.backend.game.dto.AdminGamePostponeRequestDto;
 import com.ticketwar.backend.game.dto.AdminGameResponseDto;
 import com.ticketwar.backend.game.dto.AdminGameUpsertRequestDto;
 import com.ticketwar.backend.game.dto.AdminSeatBatchUpsertRequestDto;
@@ -60,6 +63,26 @@ public class GameAdminController {
       @Valid @RequestBody AdminGameUpsertRequestDto request) {
     adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
     return ResponseEntity.ok(gameAdminService.updateGame(gameId, request));
+  }
+
+  @PostMapping("/{gameId}/cancel")
+  public ResponseEntity<AdminGameOperationResponseDto> cancelGame(
+      @AuthenticationPrincipal Long adminId,
+      Authentication authentication,
+      @PathVariable Long gameId,
+      @Valid @RequestBody AdminGameCancelRequestDto request) {
+    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN, Role.OPS_ADMIN);
+    return ResponseEntity.ok(gameAdminService.cancelGame(adminId, gameId, request));
+  }
+
+  @PostMapping("/{gameId}/postpone")
+  public ResponseEntity<AdminGameOperationResponseDto> postponeGame(
+      @AuthenticationPrincipal Long adminId,
+      Authentication authentication,
+      @PathVariable Long gameId,
+      @Valid @RequestBody AdminGamePostponeRequestDto request) {
+    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN, Role.OPS_ADMIN);
+    return ResponseEntity.ok(gameAdminService.postponeGame(adminId, gameId, request));
   }
 
   @GetMapping("/{gameId}/seats")

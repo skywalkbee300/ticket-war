@@ -3,14 +3,19 @@ package com.ticketwar.backend.game.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.ticketwar.backend.game.dto.AdminGameCancelRequestDto;
+import com.ticketwar.backend.game.dto.AdminGamePostponeRequestDto;
 import com.ticketwar.backend.game.dto.AdminGameUpsertRequestDto;
 import com.ticketwar.backend.game.dto.AdminSeatBatchUpsertRequestDto;
 import com.ticketwar.backend.game.dto.AdminSeatGradePriceUpdateRequestDto;
 import com.ticketwar.backend.game.dto.AdminSeatUpsertItemRequestDto;
 import com.ticketwar.backend.game.entity.Game;
+import com.ticketwar.backend.game.entity.GameStatus;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatGrade;
 import com.ticketwar.backend.game.entity.SeatStatus;
@@ -18,6 +23,13 @@ import com.ticketwar.backend.game.exception.GameErrorCode;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
+import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
+import com.ticketwar.backend.payment.entity.PaymentStatus;
+import com.ticketwar.backend.payment.repository.PaymentRepository;
+import com.ticketwar.backend.payment.service.PaymentService;
+import com.ticketwar.backend.reservation.entity.Reservation;
+import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.support.DomainFixtures;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -34,12 +46,15 @@ class GameAdminServiceTest {
 
   @Mock private GameRepository gameRepository;
   @Mock private SeatRepository seatRepository;
+  @Mock private PaymentRepository paymentRepository;
+  @Mock private PaymentService paymentService;
 
   private GameAdminService service;
 
   @BeforeEach
   void setUp() {
-    service = new GameAdminService(gameRepository, seatRepository);
+    service =
+        new GameAdminService(gameRepository, seatRepository, paymentRepository, paymentService);
   }
 
   @Test
@@ -80,6 +95,78 @@ class GameAdminServiceTest {
     assertEquals("기아 타이거즈", response.homeTeam());
     assertEquals("삼성 라이온즈", response.awayTeam());
     assertEquals("광주 기아 챔피언스필드", response.stadiumName());
+  }
+
+  @Test
+  void updateGame_shouldApplyPostponedStatus_whenStatusProvided() {
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+
+    var response =
+        service.updateGame(
+            gameId,
+            new AdminGameUpsertRequestDto(
+                "기아 타이거즈",
+                "삼성 라이온즈",
+                OffsetDateTime.parse("2026-06-02T18:30:00+09:00"),
+                "광주 기아 챔피언스필드",
+                "POSTPONED",
+                "우천 연기"));
+
+    assertEquals("POSTPONED", response.status());
+    assertEquals("우천 연기", response.statusReason());
+    assertEquals(GameStatus.POSTPONED, game.getStatus());
+  }
+
+  @Test
+  void cancelGame_shouldCancelCandidatePaymentsAndMarkGameCancelled() {
+    Long adminId = 9L;
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    Seat seat = DomainFixtures.seat(10L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        DomainFixtures.reservation(
+            100L, 7L, game, seat, ReservationStatus.CONFIRMED, OffsetDateTime.now().plusMinutes(5));
+    var payment =
+        DomainFixtures.payment(200L, reservation, "pay_1", "idem_1", 100000, PaymentStatus.SUCCESS);
+
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+    when(paymentRepository.findGameCancellationCandidates(eq(gameId), anyList(), anyList()))
+        .thenReturn(List.of(payment));
+    when(paymentService.cancelBatchByAdmin(adminId, List.of("pay_1"), "우천 취소"))
+        .thenReturn(
+            new PaymentBatchResultResponseDto(
+                List.of(
+                    new PaymentResultResponseDto(
+                        "pay_1", "CANCELLED", "CANCELLED", "AVAILABLE", OffsetDateTime.now()))));
+
+    var response = service.cancelGame(adminId, gameId, new AdminGameCancelRequestDto("우천 취소"));
+
+    assertEquals("CANCELED", response.game().status());
+    assertEquals(1, response.targetPaymentCount());
+    assertEquals(1, response.cancelledPaymentCount());
+    assertEquals(1, response.refundedPaymentCount());
+    assertEquals(GameStatus.CANCELED, game.getStatus());
+    verify(paymentService).cancelBatchByAdmin(adminId, List.of("pay_1"), "우천 취소");
+  }
+
+  @Test
+  void postponeGame_shouldKeepReservationsAndUpdateGameStatus() {
+    Long adminId = 9L;
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    OffsetDateTime nextStartsAt = OffsetDateTime.parse("2026-06-03T18:30:00+09:00");
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+
+    var response =
+        service.postponeGame(
+            adminId, gameId, new AdminGamePostponeRequestDto(nextStartsAt, "우천 연기"));
+
+    assertEquals("POSTPONED", response.game().status());
+    assertEquals(nextStartsAt, response.game().startsAt());
+    assertEquals(0, response.cancelledPaymentCount());
+    assertEquals(GameStatus.POSTPONED, game.getStatus());
   }
 
   @Test

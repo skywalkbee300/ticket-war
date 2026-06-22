@@ -73,7 +73,12 @@ public class GameQueryService {
             .map(seat -> toSeatResponse(seat, userId, activeHoldBySeatId.get(seat.getId())))
             .toList();
 
-    return new SeatListResponseDto(gameId, policy.cancellationDeadlineMinutesBeforeGame(), seats);
+    return new SeatListResponseDto(
+        gameId,
+        policy.cancellationDeadlineMinutesBeforeGame(),
+        game.getStatus().name(),
+        game.getStatusReason(),
+        seats);
   }
 
   private GameSummaryResponseDto toGameSummary(Game game) {
@@ -82,7 +87,9 @@ public class GameQueryService {
         game.getHomeTeam(),
         game.getAwayTeam(),
         game.getStartsAt(),
-        game.getStadiumName());
+        game.getStadiumName(),
+        game.getStatus().name(),
+        game.getStatusReason());
   }
 
   private SeatResponseDto toSeatResponse(Seat seat, Long userId, Reservation activeHold) {

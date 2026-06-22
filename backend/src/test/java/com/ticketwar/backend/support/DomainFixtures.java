@@ -1,6 +1,7 @@
 package com.ticketwar.backend.support;
 
 import com.ticketwar.backend.game.entity.Game;
+import com.ticketwar.backend.game.entity.GameStatus;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatGrade;
 import com.ticketwar.backend.game.entity.SeatStatus;
@@ -27,6 +28,7 @@ public final class DomainFixtures {
     ReflectionTestUtils.setField(game, "awayTeam", "Away");
     ReflectionTestUtils.setField(game, "stadiumName", "Stadium");
     ReflectionTestUtils.setField(game, "startsAt", OffsetDateTime.now().plusHours(2));
+    ReflectionTestUtils.setField(game, "status", GameStatus.SCHEDULED);
     return game;
   }
 

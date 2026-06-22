@@ -6,7 +6,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.ticketwar.backend.game.dto.AdminGameCancelRequestDto;
 import com.ticketwar.backend.game.dto.AdminGameListResponseDto;
+import com.ticketwar.backend.game.dto.AdminGameOperationResponseDto;
+import com.ticketwar.backend.game.dto.AdminGamePostponeRequestDto;
 import com.ticketwar.backend.game.dto.AdminGameResponseDto;
 import com.ticketwar.backend.game.dto.AdminGameUpsertRequestDto;
 import com.ticketwar.backend.game.service.GameAdminService;
@@ -101,5 +104,69 @@ class GameAdminControllerTest {
 
     assertEquals(CommonErrorCode.FORBIDDEN, exception.getErrorCode());
     verify(gameAdminService, never()).updateGame(1L, request);
+  }
+
+  @Test
+  void cancelGame_shouldReturnOperationSummary_whenOpsAuthorityPresent() {
+    Long adminId = 1L;
+    Long gameId = 10L;
+    Authentication authentication =
+        new UsernamePasswordAuthenticationToken(
+            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_OPS_ADMIN")));
+    AdminGameCancelRequestDto request = new AdminGameCancelRequestDto("우천 취소");
+    AdminGameOperationResponseDto responseDto =
+        new AdminGameOperationResponseDto(
+            new AdminGameResponseDto(
+                gameId,
+                "두산 베어스",
+                "LG 트윈스",
+                OffsetDateTime.parse("2026-05-01T18:30:00+09:00"),
+                "잠실 야구장",
+                "CANCELED",
+                "우천 취소"),
+            "CANCEL",
+            2,
+            2,
+            1,
+            1,
+            0);
+    when(gameAdminService.cancelGame(adminId, gameId, request)).thenReturn(responseDto);
+
+    ResponseEntity<AdminGameOperationResponseDto> response =
+        controller.cancelGame(adminId, authentication, gameId, request);
+
+    assertEquals(200, response.getStatusCode().value());
+    assertEquals("CANCELED", response.getBody().game().status());
+    assertEquals(2, response.getBody().cancelledPaymentCount());
+    verify(gameAdminService).cancelGame(adminId, gameId, request);
+  }
+
+  @Test
+  void postponeGame_shouldReturnOperationSummary_whenPolicyAuthorityPresent() {
+    Long adminId = 1L;
+    Long gameId = 10L;
+    Authentication authentication =
+        new UsernamePasswordAuthenticationToken(
+            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_POLICY_ADMIN")));
+    AdminGamePostponeRequestDto request =
+        new AdminGamePostponeRequestDto(OffsetDateTime.parse("2026-05-02T18:30:00+09:00"), "우천 연기");
+    AdminGameOperationResponseDto responseDto =
+        new AdminGameOperationResponseDto(
+            new AdminGameResponseDto(
+                gameId, "두산 베어스", "LG 트윈스", request.startsAt(), "잠실 야구장", "POSTPONED", "우천 연기"),
+            "POSTPONE",
+            0,
+            0,
+            0,
+            0,
+            0);
+    when(gameAdminService.postponeGame(adminId, gameId, request)).thenReturn(responseDto);
+
+    ResponseEntity<AdminGameOperationResponseDto> response =
+        controller.postponeGame(adminId, authentication, gameId, request);
+
+    assertEquals(200, response.getStatusCode().value());
+    assertEquals("POSTPONED", response.getBody().game().status());
+    verify(gameAdminService).postponeGame(adminId, gameId, request);
   }
 }

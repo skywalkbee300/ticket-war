@@ -1,6 +1,9 @@
 package com.ticketwar.backend.game.service;
 
+import com.ticketwar.backend.game.dto.AdminGameCancelRequestDto;
 import com.ticketwar.backend.game.dto.AdminGameListResponseDto;
+import com.ticketwar.backend.game.dto.AdminGameOperationResponseDto;
+import com.ticketwar.backend.game.dto.AdminGamePostponeRequestDto;
 import com.ticketwar.backend.game.dto.AdminGameResponseDto;
 import com.ticketwar.backend.game.dto.AdminGameUpsertRequestDto;
 import com.ticketwar.backend.game.dto.AdminSeatBatchUpsertRequestDto;
@@ -11,13 +14,22 @@ import com.ticketwar.backend.game.dto.AdminSeatListResponseDto;
 import com.ticketwar.backend.game.dto.AdminSeatResponseDto;
 import com.ticketwar.backend.game.dto.AdminSeatUpsertItemRequestDto;
 import com.ticketwar.backend.game.entity.Game;
+import com.ticketwar.backend.game.entity.GameStatus;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.exception.GameErrorCode;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
+import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.payment.entity.PaymentStatus;
+import com.ticketwar.backend.payment.repository.PaymentRepository;
+import com.ticketwar.backend.payment.service.PaymentService;
+import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,10 +39,18 @@ public class GameAdminService {
 
   private final GameRepository gameRepository;
   private final SeatRepository seatRepository;
+  private final PaymentRepository paymentRepository;
+  private final PaymentService paymentService;
 
-  public GameAdminService(GameRepository gameRepository, SeatRepository seatRepository) {
+  public GameAdminService(
+      GameRepository gameRepository,
+      SeatRepository seatRepository,
+      PaymentRepository paymentRepository,
+      PaymentService paymentService) {
     this.gameRepository = gameRepository;
     this.seatRepository = seatRepository;
+    this.paymentRepository = paymentRepository;
+    this.paymentService = paymentService;
   }
 
   @Transactional(readOnly = true)
@@ -47,6 +67,7 @@ public class GameAdminService {
             request.awayTeam().trim(),
             request.startsAt(),
             request.stadiumName().trim());
+    applyOptionalStatus(game, request.status(), request.statusReason(), request.startsAt());
     return toGameResponse(gameRepository.save(game));
   }
 
@@ -57,7 +78,62 @@ public class GameAdminService {
         request.awayTeam().trim(),
         request.startsAt(),
         request.stadiumName().trim());
+    applyOptionalStatus(game, request.status(), request.statusReason(), request.startsAt());
     return toGameResponse(game);
+  }
+
+  public AdminGameOperationResponseDto cancelGame(
+      Long adminId, Long gameId, AdminGameCancelRequestDto request) {
+    if (adminId == null) {
+      throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+    }
+    Game game = getGame(gameId);
+    String reason = normalizeRequiredReason(request.reason());
+
+    if (game.getStatus() == GameStatus.CANCELED) {
+      return new AdminGameOperationResponseDto(toGameResponse(game), "CANCEL", 0, 0, 0, 0, 0);
+    }
+
+    List<Payment> candidates =
+        paymentRepository.findGameCancellationCandidates(
+            gameId,
+            List.of(PaymentStatus.READY, PaymentStatus.SUCCESS),
+            List.of(ReservationStatus.PAYMENT_PENDING, ReservationStatus.CONFIRMED));
+    int refundedCount =
+        (int)
+            candidates.stream()
+                .filter(payment -> payment.getStatus() == PaymentStatus.SUCCESS)
+                .count();
+    List<String> paymentRequestIds =
+        candidates.stream().map(Payment::getPaymentRequestId).distinct().toList();
+
+    PaymentBatchResultResponseDto result =
+        paymentRequestIds.isEmpty()
+            ? new PaymentBatchResultResponseDto(List.of())
+            : paymentService.cancelBatchByAdmin(adminId, paymentRequestIds, reason);
+
+    game.cancel(reason);
+    return new AdminGameOperationResponseDto(
+        toGameResponse(game),
+        "CANCEL",
+        paymentRequestIds.size(),
+        result.payments().size(),
+        refundedCount,
+        refundedCount,
+        paymentRequestIds.size() - result.payments().size());
+  }
+
+  public AdminGameOperationResponseDto postponeGame(
+      Long adminId, Long gameId, AdminGamePostponeRequestDto request) {
+    if (adminId == null) {
+      throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+    }
+    Game game = getGame(gameId);
+    if (game.getStatus() == GameStatus.CANCELED) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
+    game.postpone(request.startsAt(), normalizeRequiredReason(request.reason()));
+    return new AdminGameOperationResponseDto(toGameResponse(game), "POSTPONE", 0, 0, 0, 0, 0);
   }
 
   @Transactional(readOnly = true)
@@ -157,7 +233,46 @@ public class GameAdminService {
         game.getHomeTeam(),
         game.getAwayTeam(),
         game.getStartsAt(),
-        game.getStadiumName());
+        game.getStadiumName(),
+        game.getStatus().name(),
+        game.getStatusReason());
+  }
+
+  private void applyOptionalStatus(
+      Game game, String status, String statusReason, java.time.OffsetDateTime startsAt) {
+    if (status == null || status.isBlank()) {
+      return;
+    }
+    GameStatus parsedStatus = parseStatus(status);
+    String normalizedReason = normalizeOptionalReason(statusReason);
+    switch (parsedStatus) {
+      case SCHEDULED -> game.markScheduled(normalizedReason);
+      case POSTPONED ->
+          game.postpone(startsAt, normalizedReason == null ? "경기 일정 변경" : normalizedReason);
+      case CANCELED -> throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
+  }
+
+  private GameStatus parseStatus(String status) {
+    try {
+      return GameStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+    } catch (IllegalArgumentException exception) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
+  }
+
+  private String normalizeRequiredReason(String reason) {
+    if (reason == null || reason.isBlank()) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
+    return reason.trim();
+  }
+
+  private String normalizeOptionalReason(String reason) {
+    if (reason == null || reason.isBlank()) {
+      return null;
+    }
+    return reason.trim();
   }
 
   private AdminSeatResponseDto toSeatResponse(Seat seat) {
