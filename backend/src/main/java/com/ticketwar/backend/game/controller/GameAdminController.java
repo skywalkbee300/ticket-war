@@ -9,8 +9,8 @@ import com.ticketwar.backend.game.dto.AdminSeatGradePriceUpdateRequestDto;
 import com.ticketwar.backend.game.dto.AdminSeatGradePriceUpdateResponseDto;
 import com.ticketwar.backend.game.dto.AdminSeatListResponseDto;
 import com.ticketwar.backend.game.service.GameAdminService;
-import com.ticketwar.backend.global.exception.BusinessException;
-import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.global.security.AdminAuthorizationService;
+import com.ticketwar.backend.global.security.Role;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -27,18 +27,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/admin/games")
 public class GameAdminController {
 
-  private static final String ADMIN_AUTHORITY = "ROLE_ADMIN";
-
   private final GameAdminService gameAdminService;
+  private final AdminAuthorizationService adminAuthorizationService;
 
-  public GameAdminController(GameAdminService gameAdminService) {
+  public GameAdminController(
+      GameAdminService gameAdminService, AdminAuthorizationService adminAuthorizationService) {
     this.gameAdminService = gameAdminService;
+    this.adminAuthorizationService = adminAuthorizationService;
   }
 
   @GetMapping
   public ResponseEntity<AdminGameListResponseDto> getGames(
       @AuthenticationPrincipal Long adminId, Authentication authentication) {
-    ensureAdminAuthority(authentication);
+    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
     return ResponseEntity.ok(gameAdminService.getGames());
   }
 
@@ -47,7 +48,7 @@ public class GameAdminController {
       @AuthenticationPrincipal Long adminId,
       Authentication authentication,
       @Valid @RequestBody AdminGameUpsertRequestDto request) {
-    ensureAdminAuthority(authentication);
+    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
     return ResponseEntity.ok(gameAdminService.createGame(request));
   }
 
@@ -57,7 +58,7 @@ public class GameAdminController {
       Authentication authentication,
       @PathVariable Long gameId,
       @Valid @RequestBody AdminGameUpsertRequestDto request) {
-    ensureAdminAuthority(authentication);
+    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
     return ResponseEntity.ok(gameAdminService.updateGame(gameId, request));
   }
 
@@ -66,7 +67,7 @@ public class GameAdminController {
       @AuthenticationPrincipal Long adminId,
       Authentication authentication,
       @PathVariable Long gameId) {
-    ensureAdminAuthority(authentication);
+    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
     return ResponseEntity.ok(gameAdminService.getSeats(gameId));
   }
 
@@ -76,7 +77,7 @@ public class GameAdminController {
       Authentication authentication,
       @PathVariable Long gameId,
       @Valid @RequestBody AdminSeatBatchUpsertRequestDto request) {
-    ensureAdminAuthority(authentication);
+    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
     return ResponseEntity.ok(gameAdminService.upsertSeats(gameId, request));
   }
 
@@ -86,16 +87,7 @@ public class GameAdminController {
       Authentication authentication,
       @PathVariable Long gameId,
       @Valid @RequestBody AdminSeatGradePriceUpdateRequestDto request) {
-    ensureAdminAuthority(authentication);
+    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
     return ResponseEntity.ok(gameAdminService.updateSeatPriceByGrade(gameId, request));
-  }
-
-  private void ensureAdminAuthority(Authentication authentication) {
-    if (authentication == null
-        || authentication.getAuthorities() == null
-        || authentication.getAuthorities().stream()
-            .noneMatch(authority -> ADMIN_AUTHORITY.equals(authority.getAuthority()))) {
-      throw new BusinessException(CommonErrorCode.FORBIDDEN);
-    }
   }
 }

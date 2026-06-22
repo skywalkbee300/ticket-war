@@ -12,6 +12,7 @@ import com.ticketwar.backend.game.dto.AdminGameUpsertRequestDto;
 import com.ticketwar.backend.game.service.GameAdminService;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.global.security.AdminAuthorizationService;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,7 +34,7 @@ class GameAdminControllerTest {
 
   @BeforeEach
   void setUp() {
-    controller = new GameAdminController(gameAdminService);
+    controller = new GameAdminController(gameAdminService, new AdminAuthorizationService());
   }
 
   @Test
@@ -41,7 +42,7 @@ class GameAdminControllerTest {
     Long adminId = 1L;
     Authentication authentication =
         new UsernamePasswordAuthenticationToken(
-            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_POLICY_ADMIN")));
     AdminGameListResponseDto responseDto =
         new AdminGameListResponseDto(
             List.of(
@@ -66,7 +67,7 @@ class GameAdminControllerTest {
     Long adminId = 1L;
     Authentication authentication =
         new UsernamePasswordAuthenticationToken(
-            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_POLICY_ADMIN")));
     AdminGameUpsertRequestDto request =
         new AdminGameUpsertRequestDto(
             "두산 베어스", "LG 트윈스", OffsetDateTime.parse("2026-05-01T18:30:00+09:00"), "잠실 야구장");

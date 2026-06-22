@@ -1,7 +1,7 @@
 package com.ticketwar.backend.reservation.controller;
 
-import com.ticketwar.backend.global.exception.BusinessException;
-import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.global.security.AdminAuthorizationService;
+import com.ticketwar.backend.global.security.Role;
 import com.ticketwar.backend.reservation.docs.ReservationAdminApiDocs;
 import com.ticketwar.backend.reservation.dto.AdminForceReleaseRequestDto;
 import com.ticketwar.backend.reservation.dto.AdminForceReleaseResponseDto;
@@ -20,12 +20,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/admin/reservations")
 public class ReservationAdminController implements ReservationAdminApiDocs {
 
-  private static final String ADMIN_AUTHORITY = "ROLE_ADMIN";
-
   private final ReservationService reservationService;
+  private final AdminAuthorizationService adminAuthorizationService;
 
-  public ReservationAdminController(ReservationService reservationService) {
+  public ReservationAdminController(
+      ReservationService reservationService, AdminAuthorizationService adminAuthorizationService) {
     this.reservationService = reservationService;
+    this.adminAuthorizationService = adminAuthorizationService;
   }
 
   @PostMapping("/{reservationId}/force-release")
@@ -35,17 +36,8 @@ public class ReservationAdminController implements ReservationAdminApiDocs {
       Authentication authentication,
       @PathVariable Long reservationId,
       @Valid @RequestBody AdminForceReleaseRequestDto request) {
-    ensureAdminAuthority(authentication);
+    adminAuthorizationService.requireAny(authentication, Role.OPS_ADMIN);
     return ResponseEntity.ok(
         reservationService.forceReleaseByAdmin(adminId, reservationId, request.reason()));
-  }
-
-  private void ensureAdminAuthority(Authentication authentication) {
-    if (authentication == null
-        || authentication.getAuthorities() == null
-        || authentication.getAuthorities().stream()
-            .noneMatch(authority -> ADMIN_AUTHORITY.equals(authority.getAuthority()))) {
-      throw new BusinessException(CommonErrorCode.FORBIDDEN);
-    }
   }
 }

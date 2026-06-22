@@ -1,7 +1,7 @@
 package com.ticketwar.backend.ticket.controller;
 
-import com.ticketwar.backend.global.exception.BusinessException;
-import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.global.security.AdminAuthorizationService;
+import com.ticketwar.backend.global.security.Role;
 import com.ticketwar.backend.ticket.docs.TicketAdminApiDocs;
 import com.ticketwar.backend.ticket.dto.TicketVerifyRequestDto;
 import com.ticketwar.backend.ticket.dto.TicketVerifyResponseDto;
@@ -19,12 +19,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/admin/tickets")
 public class TicketAdminController implements TicketAdminApiDocs {
 
-  private static final String ADMIN_AUTHORITY = "ROLE_ADMIN";
-
   private final TicketService ticketService;
+  private final AdminAuthorizationService adminAuthorizationService;
 
-  public TicketAdminController(TicketService ticketService) {
+  public TicketAdminController(
+      TicketService ticketService, AdminAuthorizationService adminAuthorizationService) {
     this.ticketService = ticketService;
+    this.adminAuthorizationService = adminAuthorizationService;
   }
 
   @PostMapping("/verify")
@@ -33,17 +34,8 @@ public class TicketAdminController implements TicketAdminApiDocs {
       @AuthenticationPrincipal Long adminId,
       Authentication authentication,
       @Valid @RequestBody TicketVerifyRequestDto request) {
-    ensureAdminAuthority(authentication);
+    adminAuthorizationService.requireAny(authentication, Role.GATE_ADMIN);
     return ResponseEntity.ok(
         ticketService.verifyAndCheckIn(adminId, request.qrToken(), request.gate()));
-  }
-
-  private void ensureAdminAuthority(Authentication authentication) {
-    if (authentication == null
-        || authentication.getAuthorities() == null
-        || authentication.getAuthorities().stream()
-            .noneMatch(authority -> ADMIN_AUTHORITY.equals(authority.getAuthority()))) {
-      throw new BusinessException(CommonErrorCode.FORBIDDEN);
-    }
   }
 }

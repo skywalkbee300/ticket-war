@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.global.security.AdminAuthorizationService;
 import com.ticketwar.backend.payment.dto.AdminPaymentBatchCancelRequestDto;
 import com.ticketwar.backend.payment.dto.AdminPaymentCancelRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
@@ -34,7 +35,7 @@ class PaymentAdminControllerTest {
 
   @BeforeEach
   void setUp() {
-    controller = new PaymentAdminController(paymentService);
+    controller = new PaymentAdminController(paymentService, new AdminAuthorizationService());
   }
 
   @Test
@@ -42,7 +43,7 @@ class PaymentAdminControllerTest {
     Long adminId = 1L;
     Authentication authentication =
         new UsernamePasswordAuthenticationToken(
-            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_OPS_ADMIN")));
     PaymentResultResponseDto responseDto =
         new PaymentResultResponseDto(
             "pay_admin_1",
@@ -66,7 +67,7 @@ class PaymentAdminControllerTest {
     Long adminId = 1L;
     Authentication authentication =
         new UsernamePasswordAuthenticationToken(
-            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_OPS_ADMIN")));
     AdminPaymentBatchCancelRequestDto request =
         new AdminPaymentBatchCancelRequestDto(List.of("pay_admin_1", "pay_admin_2"), "배치 수동 환불 보상");
     PaymentBatchResultResponseDto responseDto =

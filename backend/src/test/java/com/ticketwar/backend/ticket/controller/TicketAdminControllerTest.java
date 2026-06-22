@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.global.security.AdminAuthorizationService;
 import com.ticketwar.backend.ticket.dto.TicketVerifyRequestDto;
 import com.ticketwar.backend.ticket.dto.TicketVerifyResponseDto;
 import com.ticketwar.backend.ticket.service.TicketService;
@@ -32,7 +33,7 @@ class TicketAdminControllerTest {
 
   @BeforeEach
   void setUp() {
-    controller = new TicketAdminController(ticketService);
+    controller = new TicketAdminController(ticketService, new AdminAuthorizationService());
   }
 
   @Test
@@ -40,7 +41,7 @@ class TicketAdminControllerTest {
     Long adminId = 1L;
     Authentication authentication =
         new UsernamePasswordAuthenticationToken(
-            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_GATE_ADMIN")));
     TicketVerifyRequestDto request = new TicketVerifyRequestDto("signed-qr-token", "GATE-A");
     TicketVerifyResponseDto serviceResponse =
         new TicketVerifyResponseDto(

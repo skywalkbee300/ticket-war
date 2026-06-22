@@ -4,6 +4,7 @@ import { ProtectedRoute } from "@/app/router/ProtectedRoute";
 import { PublicOnlyRoute } from "@/app/router/PublicOnlyRoute";
 import { HomePage } from "@/pages/HomePage";
 import { AdminGameSeatPage } from "@/pages/admin/AdminGameSeatPage";
+import { AdminAuditLogPage } from "@/pages/admin/AdminAuditLogPage";
 import { AdminOpsPage } from "@/pages/admin/AdminOpsPage";
 import { AdminPolicyPage } from "@/pages/admin/AdminPolicyPage";
 import { TicketCheckInPage } from "@/pages/admin/TicketCheckInPage";
@@ -31,10 +32,15 @@ export function AppRouter() {
           <Route path="/payments/checkout" element={<PaymentCheckoutPage />} />
           <Route path="/tickets" element={<MyTicketsPage />} />
           <Route path="/tickets/:ticketNumber" element={<TicketDetailPage />} />
-          <Route element={<AdminRoute />}>
+          <Route element={<AdminRoute requiredRoles={["POLICY_ADMIN"]} />}>
             <Route path="/admin/policies" element={<AdminPolicyPage />} />
-            <Route path="/admin/ops" element={<AdminOpsPage />} />
             <Route path="/admin/games" element={<AdminGameSeatPage />} />
+          </Route>
+          <Route element={<AdminRoute requiredRoles={["OPS_ADMIN"]} />}>
+            <Route path="/admin/audit-logs" element={<AdminAuditLogPage />} />
+            <Route path="/admin/ops" element={<AdminOpsPage />} />
+          </Route>
+          <Route element={<AdminRoute requiredRoles={["GATE_ADMIN"]} />}>
             <Route path="/admin/tickets/check-in" element={<TicketCheckInPage />} />
           </Route>
         </Route>

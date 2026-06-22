@@ -18,6 +18,21 @@ describe("jwt role parser", () => {
     expect(getRoleFromAccessToken(token)).toBe("ADMIN");
   });
 
+  it("returns role when token payload has OPS_ADMIN role", () => {
+    const token = makeToken({ role: "OPS_ADMIN", sub: "3" });
+    expect(getRoleFromAccessToken(token)).toBe("OPS_ADMIN");
+  });
+
+  it("returns role when token payload has POLICY_ADMIN role", () => {
+    const token = makeToken({ role: "POLICY_ADMIN", sub: "4" });
+    expect(getRoleFromAccessToken(token)).toBe("POLICY_ADMIN");
+  });
+
+  it("returns role when token payload has GATE_ADMIN role", () => {
+    const token = makeToken({ role: "GATE_ADMIN", sub: "5" });
+    expect(getRoleFromAccessToken(token)).toBe("GATE_ADMIN");
+  });
+
   it("returns null for unsupported role", () => {
     const token = makeToken({ role: "GUEST" });
     expect(getRoleFromAccessToken(token)).toBeNull();
