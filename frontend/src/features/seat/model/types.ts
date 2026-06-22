@@ -4,6 +4,8 @@ export interface GameSummary {
   awayTeam: string;
   startsAt: string;
   stadiumName: string;
+  status: "SCHEDULED" | "POSTPONED" | "CANCELED" | string;
+  statusReason: string | null;
 }
 
 export interface GameListResponse {
@@ -26,6 +28,8 @@ export interface SeatItem {
 export interface SeatListResponse {
   gameId: number;
   cancellationDeadlineMinutesBeforeGame?: number | null;
+  gameStatus?: "SCHEDULED" | "POSTPONED" | "CANCELED" | string;
+  gameStatusReason?: string | null;
   seats: SeatItem[];
 }
 

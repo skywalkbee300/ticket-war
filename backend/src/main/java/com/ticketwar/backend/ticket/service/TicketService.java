@@ -172,6 +172,8 @@ public class TicketService {
         reservation.getGame().getHomeTeam(),
         reservation.getGame().getAwayTeam(),
         reservation.getGame().getStartsAt(),
+        reservation.getGame().getStatus().name(),
+        reservation.getGame().getStatusReason(),
         reservation.getSeat().getId(),
         reservation.getSeat().getSection(),
         reservation.getSeat().getRowLabel(),

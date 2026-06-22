@@ -1,6 +1,8 @@
 package com.ticketwar.backend.payment.repository;
 
 import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.payment.entity.PaymentStatus;
+import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
@@ -86,4 +88,21 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             """)
   List<Payment> findRefundableCandidates(
       @Param("userId") Long userId, @Param("gameId") Long gameId);
+
+  @Query(
+      """
+            select p
+            from Payment p
+            join fetch p.reservation r
+            join fetch r.seat s
+            join fetch r.game g
+            where g.id = :gameId
+              and p.status in :paymentStatuses
+              and r.status in :reservationStatuses
+            order by p.id asc
+            """)
+  List<Payment> findGameCancellationCandidates(
+      @Param("gameId") Long gameId,
+      @Param("paymentStatuses") List<PaymentStatus> paymentStatuses,
+      @Param("reservationStatuses") List<ReservationStatus> reservationStatuses);
 }

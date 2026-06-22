@@ -4,6 +4,8 @@ export interface AdminGameItem {
   awayTeam: string;
   startsAt: string;
   stadiumName: string;
+  status: "SCHEDULED" | "POSTPONED" | "CANCELED" | string;
+  statusReason: string | null;
 }
 
 export interface AdminGameListResponse {
@@ -15,9 +17,30 @@ export interface AdminGameUpsertRequest {
   awayTeam: string;
   startsAt: string;
   stadiumName: string;
+  status?: string;
+  statusReason?: string | null;
 }
 
 export type AdminGameUpsertResponse = AdminGameItem;
+
+export interface AdminGameCancelRequest {
+  reason: string;
+}
+
+export interface AdminGamePostponeRequest {
+  startsAt: string;
+  reason: string;
+}
+
+export interface AdminGameOperationResponse {
+  game: AdminGameItem;
+  operation: string;
+  targetPaymentCount: number;
+  cancelledPaymentCount: number;
+  refundedPaymentCount: number;
+  ticketCancelledCount: number;
+  skippedPaymentCount: number;
+}
 
 export interface AdminSeatItem {
   seatId: number;

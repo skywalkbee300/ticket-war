@@ -14,6 +14,8 @@ public record TicketResponseDto(
     @Schema(description = "원정팀", example = "LG") String awayTeam,
     @Schema(description = "경기 시작 시각", example = "2026-05-10T18:30:00+09:00")
         OffsetDateTime startsAt,
+    @Schema(description = "경기 상태", example = "SCHEDULED") String gameStatus,
+    @Schema(description = "경기 상태 사유", example = "우천 취소") String gameStatusReason,
     @Schema(description = "좌석 ID", example = "101") Long seatId,
     @Schema(description = "구역", example = "R") String section,
     @Schema(description = "열", example = "A") String rowLabel,
@@ -22,4 +24,41 @@ public record TicketResponseDto(
     @Schema(description = "발권 시각", example = "2026-05-10T18:20:00+09:00") OffsetDateTime issuedAt,
     @Schema(description = "검표 시각", example = "2026-05-10T18:28:00+09:00")
         OffsetDateTime checkedInAt,
-    @Schema(description = "서명 QR 토큰", example = "ticket-qr-token-example") String qrToken) {}
+    @Schema(description = "서명 QR 토큰", example = "ticket-qr-token-example") String qrToken) {
+
+  public TicketResponseDto(
+      String ticketNumber,
+      String paymentRequestId,
+      Long gameId,
+      String stadiumName,
+      String homeTeam,
+      String awayTeam,
+      OffsetDateTime startsAt,
+      Long seatId,
+      String section,
+      String rowLabel,
+      Integer seatNumber,
+      String status,
+      OffsetDateTime issuedAt,
+      OffsetDateTime checkedInAt,
+      String qrToken) {
+    this(
+        ticketNumber,
+        paymentRequestId,
+        gameId,
+        stadiumName,
+        homeTeam,
+        awayTeam,
+        startsAt,
+        "SCHEDULED",
+        null,
+        seatId,
+        section,
+        rowLabel,
+        seatNumber,
+        status,
+        issuedAt,
+        checkedInAt,
+        qrToken);
+  }
+}
