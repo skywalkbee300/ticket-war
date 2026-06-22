@@ -22,12 +22,14 @@ import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.notification.service.UserNotificationService;
 import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
 import com.ticketwar.backend.payment.service.PaymentService;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.stereotype.Service;
@@ -41,16 +43,22 @@ public class GameAdminService {
   private final SeatRepository seatRepository;
   private final PaymentRepository paymentRepository;
   private final PaymentService paymentService;
+  private final ReservationRepository reservationRepository;
+  private final UserNotificationService userNotificationService;
 
   public GameAdminService(
       GameRepository gameRepository,
       SeatRepository seatRepository,
       PaymentRepository paymentRepository,
-      PaymentService paymentService) {
+      PaymentService paymentService,
+      ReservationRepository reservationRepository,
+      UserNotificationService userNotificationService) {
     this.gameRepository = gameRepository;
     this.seatRepository = seatRepository;
     this.paymentRepository = paymentRepository;
     this.paymentService = paymentService;
+    this.reservationRepository = reservationRepository;
+    this.userNotificationService = userNotificationService;
   }
 
   @Transactional(readOnly = true)
@@ -104,6 +112,11 @@ public class GameAdminService {
             candidates.stream()
                 .filter(payment -> payment.getStatus() == PaymentStatus.SUCCESS)
                 .count();
+    List<Long> affectedUserIds =
+        candidates.stream()
+            .map(payment -> payment.getReservation().getUserId())
+            .distinct()
+            .toList();
     List<String> paymentRequestIds =
         candidates.stream().map(Payment::getPaymentRequestId).distinct().toList();
 
@@ -113,6 +126,7 @@ public class GameAdminService {
             : paymentService.cancelBatchByAdmin(adminId, paymentRequestIds, reason);
 
     game.cancel(reason);
+    userNotificationService.notifyGameCanceled(game, affectedUserIds, reason);
     return new AdminGameOperationResponseDto(
         toGameResponse(game),
         "CANCEL",
@@ -132,7 +146,12 @@ public class GameAdminService {
     if (game.getStatus() == GameStatus.CANCELED) {
       throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
     }
-    game.postpone(request.startsAt(), normalizeRequiredReason(request.reason()));
+    String reason = normalizeRequiredReason(request.reason());
+    List<Long> affectedUserIds =
+        reservationRepository.findDistinctUserIdsByGameIdAndStatuses(
+            gameId, List.of(ReservationStatus.PAYMENT_PENDING, ReservationStatus.CONFIRMED));
+    game.postpone(request.startsAt(), reason);
+    userNotificationService.notifyGamePostponed(game, affectedUserIds, reason);
     return new AdminGameOperationResponseDto(toGameResponse(game), "POSTPONE", 0, 0, 0, 0, 0);
   }
 
