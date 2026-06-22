@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.game.dto.AdminGameCancelRequestDto;
@@ -55,6 +56,22 @@ class GameAdminServiceTest {
   void setUp() {
     service =
         new GameAdminService(gameRepository, seatRepository, paymentRepository, paymentService);
+  }
+
+  @Test
+  void getGames_shouldReturnMappedStatuses() {
+    Game scheduledGame = DomainFixtures.game(1L);
+    Game postponedGame = DomainFixtures.game(2L);
+    postponedGame.postpone(OffsetDateTime.parse("2026-06-02T18:30:00+09:00"), "우천 연기");
+    when(gameRepository.findAllByOrderByStartsAtAsc())
+        .thenReturn(List.of(scheduledGame, postponedGame));
+
+    var response = service.getGames();
+
+    assertEquals(2, response.games().size());
+    assertEquals("SCHEDULED", response.games().get(0).status());
+    assertEquals("POSTPONED", response.games().get(1).status());
+    assertEquals("우천 연기", response.games().get(1).statusReason());
   }
 
   @Test
@@ -120,6 +137,68 @@ class GameAdminServiceTest {
   }
 
   @Test
+  void updateGame_shouldApplyScheduledStatus_whenStatusProvided() {
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    game.postpone(OffsetDateTime.parse("2026-06-02T18:30:00+09:00"), "우천 연기");
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+
+    var response =
+        service.updateGame(
+            gameId,
+            new AdminGameUpsertRequestDto(
+                "기아 타이거즈",
+                "삼성 라이온즈",
+                OffsetDateTime.parse("2026-06-02T18:30:00+09:00"),
+                "광주 기아 챔피언스필드",
+                "SCHEDULED",
+                null));
+
+    assertEquals("SCHEDULED", response.status());
+    assertEquals(GameStatus.SCHEDULED, game.getStatus());
+  }
+
+  @Test
+  void updateGame_shouldThrowWhenStatusIsInvalid() {
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+
+    assertThrows(
+        BusinessException.class,
+        () ->
+            service.updateGame(
+                gameId,
+                new AdminGameUpsertRequestDto(
+                    "기아 타이거즈",
+                    "삼성 라이온즈",
+                    OffsetDateTime.parse("2026-06-02T18:30:00+09:00"),
+                    "광주 기아 챔피언스필드",
+                    "DELAYED",
+                    "잘못된 상태")));
+  }
+
+  @Test
+  void updateGame_shouldThrowWhenStatusIsCanceled() {
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+
+    assertThrows(
+        BusinessException.class,
+        () ->
+            service.updateGame(
+                gameId,
+                new AdminGameUpsertRequestDto(
+                    "기아 타이거즈",
+                    "삼성 라이온즈",
+                    OffsetDateTime.parse("2026-06-02T18:30:00+09:00"),
+                    "광주 기아 챔피언스필드",
+                    "CANCELED",
+                    "우천 취소")));
+  }
+
+  @Test
   void cancelGame_shouldCancelCandidatePaymentsAndMarkGameCancelled() {
     Long adminId = 9L;
     Long gameId = 1L;
@@ -152,6 +231,50 @@ class GameAdminServiceTest {
   }
 
   @Test
+  void cancelGame_shouldBeIdempotentWhenGameAlreadyCancelled() {
+    Long adminId = 9L;
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    game.cancel("이미 취소됨");
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+
+    var response = service.cancelGame(adminId, gameId, new AdminGameCancelRequestDto("우천 취소"));
+
+    assertEquals("CANCELED", response.game().status());
+    assertEquals(0, response.targetPaymentCount());
+    verifyNoInteractions(paymentRepository, paymentService);
+  }
+
+  @Test
+  void cancelGame_shouldMarkGameCancelledWhenNoPaymentCandidates() {
+    Long adminId = 9L;
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+    when(paymentRepository.findGameCancellationCandidates(eq(gameId), anyList(), anyList()))
+        .thenReturn(List.of());
+
+    var response = service.cancelGame(adminId, gameId, new AdminGameCancelRequestDto("우천 취소"));
+
+    assertEquals("CANCELED", response.game().status());
+    assertEquals(0, response.cancelledPaymentCount());
+    assertEquals(GameStatus.CANCELED, game.getStatus());
+    verifyNoInteractions(paymentService);
+  }
+
+  @Test
+  void cancelGame_shouldThrowWhenAdminIdIsNull() {
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () -> service.cancelGame(null, 1L, new AdminGameCancelRequestDto("우천 취소")));
+
+    assertEquals(
+        com.ticketwar.backend.global.exception.CommonErrorCode.UNAUTHORIZED,
+        exception.getErrorCode());
+  }
+
+  @Test
   void postponeGame_shouldKeepReservationsAndUpdateGameStatus() {
     Long adminId = 9L;
     Long gameId = 1L;
@@ -167,6 +290,46 @@ class GameAdminServiceTest {
     assertEquals(nextStartsAt, response.game().startsAt());
     assertEquals(0, response.cancelledPaymentCount());
     assertEquals(GameStatus.POSTPONED, game.getStatus());
+  }
+
+  @Test
+  void postponeGame_shouldThrowWhenGameAlreadyCancelled() {
+    Long adminId = 9L;
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    game.cancel("우천 취소");
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                service.postponeGame(
+                    adminId,
+                    gameId,
+                    new AdminGamePostponeRequestDto(
+                        OffsetDateTime.parse("2026-06-03T18:30:00+09:00"), "우천 연기")));
+
+    assertEquals(
+        com.ticketwar.backend.global.exception.CommonErrorCode.INVALID_REQUEST,
+        exception.getErrorCode());
+  }
+
+  @Test
+  void postponeGame_shouldThrowWhenAdminIdIsNull() {
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                service.postponeGame(
+                    null,
+                    1L,
+                    new AdminGamePostponeRequestDto(
+                        OffsetDateTime.parse("2026-06-03T18:30:00+09:00"), "우천 연기")));
+
+    assertEquals(
+        com.ticketwar.backend.global.exception.CommonErrorCode.UNAUTHORIZED,
+        exception.getErrorCode());
   }
 
   @Test
@@ -250,6 +413,29 @@ class GameAdminServiceTest {
     assertEquals("VIP", response.seats().get(1).grade());
     assertEquals(180000, response.seats().get(1).price());
     verify(seatRepository).save(any(Seat.class));
+  }
+
+  @Test
+  void upsertSeats_shouldUpdateExistingSeatBySeatId() {
+    Long gameId = 1L;
+    Game game = DomainFixtures.game(gameId);
+    Seat existingSeat = DomainFixtures.seat(11L, game, SeatStatus.AVAILABLE);
+    when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+    when(seatRepository.findById(11L)).thenReturn(Optional.of(existingSeat));
+    when(seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(gameId))
+        .thenReturn(List.of(existingSeat));
+
+    var response =
+        service.upsertSeats(
+            gameId,
+            new AdminSeatBatchUpsertRequestDto(
+                List.of(new AdminSeatUpsertItemRequestDto(11L, "3루", "C", 9, SeatGrade.A, 70000))));
+
+    assertEquals(0, response.createdCount());
+    assertEquals(1, response.updatedCount());
+    assertEquals("3루", existingSeat.getSection());
+    assertEquals(SeatGrade.A, existingSeat.getGrade());
+    assertEquals(70000, existingSeat.getPrice());
   }
 
   @Test
