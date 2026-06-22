@@ -1,7 +1,7 @@
 package com.ticketwar.backend.reservation.controller;
 
-import com.ticketwar.backend.global.exception.BusinessException;
-import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.global.security.AdminAuthorizationService;
+import com.ticketwar.backend.global.security.Role;
 import com.ticketwar.backend.reservation.docs.ReservationPolicyAdminApiDocs;
 import com.ticketwar.backend.reservation.dto.AdminStadiumPolicyResponseDto;
 import com.ticketwar.backend.reservation.dto.AdminUpsertStadiumPolicyRequestDto;
@@ -21,12 +21,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/admin/reservation-policies")
 public class ReservationPolicyAdminController implements ReservationPolicyAdminApiDocs {
 
-  private static final String ADMIN_AUTHORITY = "ROLE_ADMIN";
-
   private final ReservationPolicyService reservationPolicyService;
+  private final AdminAuthorizationService adminAuthorizationService;
 
-  public ReservationPolicyAdminController(ReservationPolicyService reservationPolicyService) {
+  public ReservationPolicyAdminController(
+      ReservationPolicyService reservationPolicyService,
+      AdminAuthorizationService adminAuthorizationService) {
     this.reservationPolicyService = reservationPolicyService;
+    this.adminAuthorizationService = adminAuthorizationService;
   }
 
   @GetMapping("/stadium")
@@ -35,7 +37,7 @@ public class ReservationPolicyAdminController implements ReservationPolicyAdminA
       @AuthenticationPrincipal Long adminId,
       Authentication authentication,
       @RequestParam String stadiumName) {
-    ensureAdminAuthority(authentication);
+    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
     return ResponseEntity.ok(reservationPolicyService.getPolicyByStadium(stadiumName));
   }
 
@@ -45,16 +47,7 @@ public class ReservationPolicyAdminController implements ReservationPolicyAdminA
       @AuthenticationPrincipal Long adminId,
       Authentication authentication,
       @Valid @RequestBody AdminUpsertStadiumPolicyRequestDto request) {
-    ensureAdminAuthority(authentication);
+    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
     return ResponseEntity.ok(reservationPolicyService.upsertPolicyByStadium(adminId, request));
-  }
-
-  private void ensureAdminAuthority(Authentication authentication) {
-    if (authentication == null
-        || authentication.getAuthorities() == null
-        || authentication.getAuthorities().stream()
-            .noneMatch(authority -> ADMIN_AUTHORITY.equals(authority.getAuthority()))) {
-      throw new BusinessException(CommonErrorCode.FORBIDDEN);
-    }
   }
 }

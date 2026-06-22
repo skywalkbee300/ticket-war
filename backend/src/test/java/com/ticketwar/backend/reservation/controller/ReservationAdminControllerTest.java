@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.global.security.AdminAuthorizationService;
 import com.ticketwar.backend.reservation.dto.AdminForceReleaseRequestDto;
 import com.ticketwar.backend.reservation.dto.AdminForceReleaseResponseDto;
 import com.ticketwar.backend.reservation.service.ReservationService;
@@ -32,7 +33,8 @@ class ReservationAdminControllerTest {
 
   @BeforeEach
   void setUp() {
-    controller = new ReservationAdminController(reservationService);
+    controller =
+        new ReservationAdminController(reservationService, new AdminAuthorizationService());
   }
 
   @Test
@@ -41,7 +43,7 @@ class ReservationAdminControllerTest {
     Long reservationId = 1001L;
     Authentication authentication =
         new UsernamePasswordAuthenticationToken(
-            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_OPS_ADMIN")));
 
     AdminForceReleaseResponseDto responseDto =
         new AdminForceReleaseResponseDto(

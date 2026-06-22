@@ -2,6 +2,16 @@ interface JwtPayload {
   role?: string;
 }
 
+const SUPPORTED_ROLES = [
+  "USER",
+  "ADMIN",
+  "OPS_ADMIN",
+  "POLICY_ADMIN",
+  "GATE_ADMIN",
+] as const;
+
+type SupportedRole = (typeof SUPPORTED_ROLES)[number];
+
 function decodeBase64Url(payload: string): string | null {
   try {
     const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
@@ -13,7 +23,9 @@ function decodeBase64Url(payload: string): string | null {
   }
 }
 
-export function getRoleFromAccessToken(token: string | null): "USER" | "ADMIN" | null {
+export function getRoleFromAccessToken(
+  token: string | null
+): SupportedRole | null {
   if (!token) {
     return null;
   }
@@ -30,8 +42,8 @@ export function getRoleFromAccessToken(token: string | null): "USER" | "ADMIN" |
 
   try {
     const payload = JSON.parse(decoded) as JwtPayload;
-    if (payload.role === "USER" || payload.role === "ADMIN") {
-      return payload.role;
+    if (payload.role && SUPPORTED_ROLES.includes(payload.role as SupportedRole)) {
+      return payload.role as SupportedRole;
     }
     return null;
   } catch {

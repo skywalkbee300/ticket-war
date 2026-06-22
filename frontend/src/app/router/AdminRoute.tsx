@@ -1,8 +1,14 @@
 import { Link, Navigate, Outlet } from "react-router-dom";
+import type { AuthRole } from "@/features/auth/model/types";
+import { hasAnyRole } from "@/features/auth/model/role-permissions";
 import { useAuth } from "@/features/auth/model";
 import { Button } from "@/shared/ui";
 
-export function AdminRoute() {
+interface AdminRouteProps {
+  requiredRoles: readonly AuthRole[];
+}
+
+export function AdminRoute({ requiredRoles }: AdminRouteProps) {
   const { isAuthenticated, isInitializing, role } = useAuth();
 
   if (isInitializing) {
@@ -13,7 +19,7 @@ export function AdminRoute() {
     return <Navigate to="/login" replace />;
   }
 
-  if (role !== "ADMIN") {
+  if (!hasAnyRole(role, requiredRoles)) {
     return (
       <main className="app-shell">
         <section className="rounded-2xl border border-line-200 bg-white p-6">

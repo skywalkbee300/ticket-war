@@ -1,4 +1,9 @@
-export type AuthRole = "USER" | "ADMIN";
+export type AuthRole =
+  | "USER"
+  | "ADMIN"
+  | "OPS_ADMIN"
+  | "POLICY_ADMIN"
+  | "GATE_ADMIN";
 
 export interface LoginRequest {
   email: string;

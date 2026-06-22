@@ -2,17 +2,22 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { secureProbeApi } from "@/features/auth/api/secure-probe-api";
 import { useAuth } from "@/features/auth/model";
+import { canAccessAdminDomain } from "@/features/auth/model/role-permissions";
 import { getGamesApi } from "@/features/seat/api/seat-api";
 import type { GameSummary } from "@/features/seat/model/types";
 import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card } from "@/shared/ui";
 
 export function HomePage() {
-  const { isAuthenticated, logout } = useAuth();
+  const { isAuthenticated, logout, role } = useAuth();
   const [probeMessage, setProbeMessage] = useState<string>("확인 중...");
   const [probeError, setProbeError] = useState<string | null>(null);
   const [games, setGames] = useState<GameSummary[]>([]);
   const [gamesError, setGamesError] = useState<string | null>(null);
+
+  const canAccessPolicyAdmin = canAccessAdminDomain(role, "POLICY");
+  const canAccessOpsAdmin = canAccessAdminDomain(role, "OPS");
+  const canAccessGateAdmin = canAccessAdminDomain(role, "GATE");
 
   useEffect(() => {
     let mounted = true;
@@ -73,15 +78,32 @@ export function HomePage() {
       <section className="mt-8">
         <Card title="관리자 도구" description="경기장별 예매 정책 조회/수정 화면으로 이동합니다.">
           <div className="flex flex-col gap-2">
-            <Link to="/admin/policies" className="inline-block text-sm font-semibold text-brand-700">
-              관리자 정책 페이지 이동
-            </Link>
-            <Link to="/admin/ops" className="inline-block text-sm font-semibold text-brand-700">
-              운영 수동조치 콘솔 이동
-            </Link>
-            <Link to="/admin/tickets/check-in" className="inline-block text-sm font-semibold text-brand-700">
-              티켓 검표 콘솔 이동
-            </Link>
+            {canAccessPolicyAdmin ? (
+              <Link to="/admin/policies" className="inline-block text-sm font-semibold text-brand-700">
+                관리자 정책 페이지 이동
+              </Link>
+            ) : null}
+            {canAccessOpsAdmin ? (
+              <>
+                <Link to="/admin/ops" className="inline-block text-sm font-semibold text-brand-700">
+                  운영 수동조치 콘솔 이동
+                </Link>
+                <Link
+                  to="/admin/audit-logs"
+                  className="inline-block text-sm font-semibold text-brand-700"
+                >
+                  운영 감사로그 이동
+                </Link>
+              </>
+            ) : null}
+            {canAccessGateAdmin ? (
+              <Link to="/admin/tickets/check-in" className="inline-block text-sm font-semibold text-brand-700">
+                티켓 검표 콘솔 이동
+              </Link>
+            ) : null}
+            {!canAccessPolicyAdmin && !canAccessOpsAdmin && !canAccessGateAdmin ? (
+              <p className="text-sm text-ink-600">접근 가능한 관리자 메뉴가 없습니다.</p>
+            ) : null}
           </div>
           <p className="mt-2 text-xs text-ink-600">
             관리자 권한이 없으면 조회/저장이 거절될 수 있습니다.

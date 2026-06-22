@@ -61,6 +61,15 @@ describe("api errors", () => {
     expect(getApiErrorMessage(error)).toBe("요청한 대상을 찾을 수 없습니다.");
   });
 
+  it("prefers centralized code message over raw detail", () => {
+    const error = new ApiError(403, "raw forbidden", {
+      code: "COMMON_FORBIDDEN",
+      detail: "서버 원문 권한 오류",
+    });
+
+    expect(getApiErrorMessage(error)).toBe("접근 권한이 없습니다. 필요한 관리자 권한을 확인해 주세요.");
+  });
+
   it("returns detail when there is no field error and detail exists", () => {
     const error = new ApiError(400, "요청 실패", { detail: "상세 에러 메시지" });
 

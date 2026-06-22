@@ -2,7 +2,7 @@ import { useCallback, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { adminVerifyTicketApi } from "@/features/ticket/api/ticket-api";
 import type { TicketVerifyResponse } from "@/features/ticket/model/types";
-import { ApiError, getApiErrorMessage } from "@/shared/api";
+import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card, FormField, Input } from "@/shared/ui";
 
 function formatDateTime(value: string | null): string {
@@ -14,26 +14,6 @@ function formatDateTime(value: string | null): string {
     return value;
   }
   return parsed.toLocaleString();
-}
-
-function getVerifyErrorMessage(error: unknown): string {
-  if (error instanceof ApiError) {
-    switch (error.code) {
-      case "COMMON_FORBIDDEN":
-        return "관리자 권한이 필요합니다.";
-      case "TICKET_QR_INVALID":
-        return "유효하지 않은 QR 토큰입니다.";
-      case "TICKET_ALREADY_CHECKED_IN":
-        return "이미 검표 완료된 티켓입니다.";
-      case "TICKET_CANCELLED":
-        return "취소된 티켓은 검표할 수 없습니다.";
-      case "TICKET_NOT_FOUND":
-        return "티켓을 찾을 수 없습니다.";
-      default:
-        return getApiErrorMessage(error, "검표 처리 중 오류가 발생했습니다.");
-    }
-  }
-  return getApiErrorMessage(error, "검표 처리 중 오류가 발생했습니다.");
 }
 
 export function TicketCheckInPage() {
@@ -65,7 +45,7 @@ export function TicketCheckInPage() {
         setResult(response);
         setHistory((prev) => [response, ...prev].slice(0, 5));
       } catch (error) {
-        setErrorMessage(getVerifyErrorMessage(error));
+        setErrorMessage(getApiErrorMessage(error, "검표 처리 중 오류가 발생했습니다."));
       } finally {
         setSubmitting(false);
       }

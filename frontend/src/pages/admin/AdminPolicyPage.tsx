@@ -6,7 +6,7 @@ import {
 } from "@/features/admin-policy/api/admin-policy-api";
 import type { AdminStadiumPolicy } from "@/features/admin-policy/model/types";
 import { getGamesApi } from "@/features/seat/api/seat-api";
-import { ApiError, getApiErrorMessage, getApiFieldErrors } from "@/shared/api";
+import { getApiErrorMessage, getApiFieldErrors } from "@/shared/api";
 import { Button, Card, FormField, Input } from "@/shared/ui";
 
 interface PolicyFormState {
@@ -41,20 +41,6 @@ function formatUpdatedAt(updatedAt: string | null): string {
     return updatedAt;
   }
   return parsed.toLocaleString();
-}
-
-function getAdminPolicyErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) {
-    switch (error.code) {
-      case "COMMON_FORBIDDEN":
-        return "관리자 권한이 필요합니다.";
-      case "COMMON_NOT_FOUND":
-        return "등록된 경기장 정보를 찾을 수 없습니다.";
-      default:
-        return getApiErrorMessage(error, fallback);
-    }
-  }
-  return getApiErrorMessage(error, fallback);
 }
 
 function toPositiveInteger(value: string): number | null {
@@ -146,7 +132,7 @@ export function AdminPolicyPage() {
       setSelectedPolicy(null);
       setForm(EMPTY_FORM);
       setLookupError(
-        getAdminPolicyErrorMessage(error, "정책 조회 중 오류가 발생했습니다.")
+        getApiErrorMessage(error, "정책 조회 중 오류가 발생했습니다.")
       );
     } finally {
       setLookupLoading(false);
@@ -256,7 +242,7 @@ export function AdminPolicyPage() {
         }));
       }
       setSaveError(
-        getAdminPolicyErrorMessage(error, "정책 저장 중 오류가 발생했습니다.")
+        getApiErrorMessage(error, "정책 저장 중 오류가 발생했습니다.")
       );
     } finally {
       setSaveLoading(false);

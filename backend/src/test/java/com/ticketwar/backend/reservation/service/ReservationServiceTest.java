@@ -18,6 +18,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
@@ -58,6 +59,7 @@ class ReservationServiceTest {
   @Mock private ReservationPolicyService reservationPolicyService;
   @Mock private SeatEventPublisher seatEventPublisher;
   @Mock private ReservationBatchHoldLockService reservationBatchHoldLockService;
+  @Mock private AdminAuditLogService adminAuditLogService;
 
   private ReservationProperties reservationProperties;
   private ReservationService reservationService;
@@ -81,7 +83,8 @@ class ReservationServiceTest {
             reservationProperties,
             reservationPolicyService,
             seatEventPublisher,
-            reservationBatchHoldLockService);
+            reservationBatchHoldLockService,
+            adminAuditLogService);
 
     lenient()
         .when(userRepository.findByIdForUpdate(anyLong()))
@@ -613,6 +616,14 @@ class ReservationServiceTest {
     assertEquals(ReservationStatus.CANCELLED, reservation.getStatus());
     assertEquals(SeatStatus.AVAILABLE, seat.getStatus());
     verify(seatEventPublisher).publish(any(SeatStatusEvent.class));
+    verify(adminAuditLogService)
+        .record(
+            adminId,
+            "OPS_ADMIN",
+            "ADMIN_RESERVATION_FORCE_RELEASE",
+            "RESERVATION",
+            String.valueOf(reservationId),
+            "운영자 수동 해제");
   }
 
   @Test

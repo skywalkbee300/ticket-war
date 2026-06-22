@@ -1,7 +1,7 @@
 package com.ticketwar.backend.payment.controller;
 
-import com.ticketwar.backend.global.exception.BusinessException;
-import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.global.security.AdminAuthorizationService;
+import com.ticketwar.backend.global.security.Role;
 import com.ticketwar.backend.payment.docs.PaymentAdminApiDocs;
 import com.ticketwar.backend.payment.dto.AdminPaymentBatchCancelRequestDto;
 import com.ticketwar.backend.payment.dto.AdminPaymentCancelRequestDto;
@@ -22,12 +22,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/admin/payments")
 public class PaymentAdminController implements PaymentAdminApiDocs {
 
-  private static final String ADMIN_AUTHORITY = "ROLE_ADMIN";
-
   private final PaymentService paymentService;
+  private final AdminAuthorizationService adminAuthorizationService;
 
-  public PaymentAdminController(PaymentService paymentService) {
+  public PaymentAdminController(
+      PaymentService paymentService, AdminAuthorizationService adminAuthorizationService) {
     this.paymentService = paymentService;
+    this.adminAuthorizationService = adminAuthorizationService;
   }
 
   @PostMapping("/{paymentRequestId}/cancel")
@@ -37,7 +38,7 @@ public class PaymentAdminController implements PaymentAdminApiDocs {
       Authentication authentication,
       @PathVariable String paymentRequestId,
       @Valid @RequestBody AdminPaymentCancelRequestDto request) {
-    ensureAdminAuthority(authentication);
+    adminAuthorizationService.requireAny(authentication, Role.OPS_ADMIN);
     return ResponseEntity.ok(
         paymentService.cancelByAdmin(adminId, paymentRequestId, request.reason()));
   }
@@ -48,17 +49,8 @@ public class PaymentAdminController implements PaymentAdminApiDocs {
       @AuthenticationPrincipal Long adminId,
       Authentication authentication,
       @Valid @RequestBody AdminPaymentBatchCancelRequestDto request) {
-    ensureAdminAuthority(authentication);
+    adminAuthorizationService.requireAny(authentication, Role.OPS_ADMIN);
     return ResponseEntity.ok(
         paymentService.cancelBatchByAdmin(adminId, request.paymentRequestIds(), request.reason()));
-  }
-
-  private void ensureAdminAuthority(Authentication authentication) {
-    if (authentication == null
-        || authentication.getAuthorities() == null
-        || authentication.getAuthorities().stream()
-            .noneMatch(authority -> ADMIN_AUTHORITY.equals(authority.getAuthority()))) {
-      throw new BusinessException(CommonErrorCode.FORBIDDEN);
-    }
   }
 }

@@ -1,0 +1,92 @@
+package com.ticketwar.backend.admin.audit.service;
+
+import com.ticketwar.backend.admin.audit.dto.AdminAuditLogItemResponseDto;
+import com.ticketwar.backend.admin.audit.dto.AdminAuditLogListResponseDto;
+import com.ticketwar.backend.admin.audit.entity.AdminAuditLog;
+import com.ticketwar.backend.admin.audit.repository.AdminAuditLogRepository;
+import java.time.OffsetDateTime;
+import org.slf4j.MDC;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class AdminAuditLogService {
+
+  private static final int MAX_PAGE_SIZE = 100;
+
+  private final AdminAuditLogRepository adminAuditLogRepository;
+
+  public AdminAuditLogService(AdminAuditLogRepository adminAuditLogRepository) {
+    this.adminAuditLogRepository = adminAuditLogRepository;
+  }
+
+  @Transactional
+  public void record(
+      Long actorId,
+      String actorRole,
+      String action,
+      String targetType,
+      String targetId,
+      String reason) {
+    adminAuditLogRepository.save(
+        new AdminAuditLog(
+            actorId,
+            normalizeRequired(actorRole, "UNKNOWN_ADMIN"),
+            normalizeRequired(action, "UNKNOWN_ACTION"),
+            normalizeRequired(targetType, "UNKNOWN_TARGET"),
+            normalizeRequired(targetId, "UNKNOWN"),
+            normalizeOptional(reason),
+            normalizeOptional(MDC.get("traceId")),
+            OffsetDateTime.now()));
+  }
+
+  @Transactional(readOnly = true)
+  public AdminAuditLogListResponseDto search(
+      OffsetDateTime from, OffsetDateTime to, String action, String keyword, int page, int size) {
+    int safePage = Math.max(0, page);
+    int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
+    var pageable =
+        PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+    var result =
+        adminAuditLogRepository.search(
+            from, to, normalizeFilter(action), normalizeFilter(keyword), pageable);
+    return new AdminAuditLogListResponseDto(
+        result.getContent().stream().map(this::toItem).toList(),
+        result.getNumber(),
+        result.getSize(),
+        result.getTotalElements(),
+        result.getTotalPages());
+  }
+
+  private AdminAuditLogItemResponseDto toItem(AdminAuditLog log) {
+    return new AdminAuditLogItemResponseDto(
+        log.getId(),
+        log.getActorRole() + "#" + (log.getActorId() == null ? "-" : log.getActorId()),
+        log.getAction(),
+        log.getTargetType() + ":" + log.getTargetId(),
+        log.getReason(),
+        log.getTraceId(),
+        log.getCreatedAt());
+  }
+
+  private static String normalizeRequired(String value, String fallback) {
+    String normalized = normalizeOptional(value);
+    return normalized == null ? fallback : normalized;
+  }
+
+  private static String normalizeOptional(String value) {
+    if (value == null || value.isBlank()) {
+      return null;
+    }
+    return value.trim();
+  }
+
+  private static String normalizeFilter(String value) {
+    if (value == null || value.isBlank()) {
+      return null;
+    }
+    return value.trim();
+  }
+}

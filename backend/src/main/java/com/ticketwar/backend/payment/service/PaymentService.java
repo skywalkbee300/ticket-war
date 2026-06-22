@@ -1,5 +1,6 @@
 package com.ticketwar.backend.payment.service;
 
+import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
@@ -56,18 +57,21 @@ public class PaymentService {
   private final ReservationPolicyService reservationPolicyService;
   private final SeatEventPublisher seatEventPublisher;
   private final TicketService ticketService;
+  private final AdminAuditLogService adminAuditLogService;
 
   public PaymentService(
       PaymentRepository paymentRepository,
       ReservationService reservationService,
       ReservationPolicyService reservationPolicyService,
       SeatEventPublisher seatEventPublisher,
-      TicketService ticketService) {
+      TicketService ticketService,
+      AdminAuditLogService adminAuditLogService) {
     this.paymentRepository = paymentRepository;
     this.reservationService = reservationService;
     this.reservationPolicyService = reservationPolicyService;
     this.seatEventPublisher = seatEventPublisher;
     this.ticketService = ticketService;
+    this.adminAuditLogService = adminAuditLogService;
   }
 
   @Transactional
@@ -597,6 +601,10 @@ public class PaymentService {
         seat.getId(),
         normalizedReason,
         MDC.get("traceId"));
+    if ("ADMIN".equals(actorType)) {
+      adminAuditLogService.record(
+          actorId, "OPS_ADMIN", action, "PAYMENT", payment.getPaymentRequestId(), normalizedReason);
+    }
   }
 
   private String normalizeCancelReason(String reason, String fallback) {

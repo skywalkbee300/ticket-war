@@ -7,7 +7,7 @@ import {
 } from "@/features/admin-ops/api/admin-ops-api";
 import type { AdminForceReleaseResponse } from "@/features/admin-ops/model/types";
 import type { PaymentResultResponse } from "@/features/payment/model/types";
-import { ApiError, getApiErrorMessage } from "@/shared/api";
+import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card, FormField, Input } from "@/shared/ui";
 
 function parseReservationId(value: string): number | null {
@@ -27,24 +27,6 @@ function parsePaymentRequestIds(value: string): string[] {
         .filter(Boolean)
     )
   );
-}
-
-function getAdminOpsErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) {
-    switch (error.code) {
-      case "COMMON_FORBIDDEN":
-        return "관리자 권한이 필요합니다.";
-      case "COMMON_NOT_FOUND":
-        return "대상을 찾지 못했습니다. ID를 확인해 주세요.";
-      case "RESERVATION_NOT_CANCELLABLE":
-      case "PAYMENT_ALREADY_FINALIZED":
-      case "PAYMENT_INVALID_STATE":
-        return error.detail ?? "현재 상태에서는 처리할 수 없습니다.";
-      default:
-        return getApiErrorMessage(error, fallback);
-    }
-  }
-  return getApiErrorMessage(error, fallback);
 }
 
 function formatDate(value: string | null): string {
@@ -107,7 +89,7 @@ export function AdminOpsPage() {
         const response = await adminForceReleaseReservationApi(parsedId, { reason });
         setForceReleaseResult(response);
       } catch (error) {
-        setForceReleaseError(getAdminOpsErrorMessage(error, "강제 해제 처리 중 오류가 발생했습니다."));
+        setForceReleaseError(getApiErrorMessage(error, "강제 해제 처리 중 오류가 발생했습니다."));
       } finally {
         setForceReleaseLoading(false);
       }
@@ -138,7 +120,7 @@ export function AdminOpsPage() {
         const response = await adminCancelPaymentApi(id, { reason });
         setSingleCancelResult(response);
       } catch (error) {
-        setSingleCancelError(getAdminOpsErrorMessage(error, "단건 취소/환불 처리 중 오류가 발생했습니다."));
+        setSingleCancelError(getApiErrorMessage(error, "단건 취소/환불 처리 중 오류가 발생했습니다."));
       } finally {
         setSingleCancelLoading(false);
       }
@@ -171,7 +153,7 @@ export function AdminOpsPage() {
         });
         setBatchCancelResults(response.payments);
       } catch (error) {
-        setBatchCancelError(getAdminOpsErrorMessage(error, "배치 취소/환불 처리 중 오류가 발생했습니다."));
+        setBatchCancelError(getApiErrorMessage(error, "배치 취소/환불 처리 중 오류가 발생했습니다."));
       } finally {
         setBatchCancelLoading(false);
       }
@@ -208,6 +190,11 @@ export function AdminOpsPage() {
         <Link to="/admin/tickets/check-in">
           <Button type="button" variant="ghost">
             티켓 검표 콘솔
+          </Button>
+        </Link>
+        <Link to="/admin/audit-logs">
+          <Button type="button" variant="ghost">
+            운영 감사로그
           </Button>
         </Link>
       </div>

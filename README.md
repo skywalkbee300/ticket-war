@@ -11,6 +11,7 @@
 - [오픈 안정성 병목 분석 리포트 템플릿](docs/open-stability-bottleneck-report-template.md)
 - [운영 수동복구 Runbook v1](docs/ops-manual-recovery-v1.md)
 - [오픈 운영 체크리스트 v1](docs/open-operations-checklist-v1.md)
+- [보안/운영 거버넌스 v1](docs/security-ops-governance-v1.md)
 - [k6 오픈 안정성 검증 가이드](loadtest/k6/README.md)
 - [Docker 실행 가이드](docs/docker-usage.md)
 - [프론트 런타임 최소 계약](docs/frontend-runtime-minimum.md)

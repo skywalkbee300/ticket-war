@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.global.security.AdminAuthorizationService;
 import com.ticketwar.backend.reservation.dto.AdminStadiumPolicyResponseDto;
 import com.ticketwar.backend.reservation.dto.AdminUpsertStadiumPolicyRequestDto;
 import com.ticketwar.backend.reservation.service.ReservationPolicyService;
@@ -32,7 +33,9 @@ class ReservationPolicyAdminControllerTest {
 
   @BeforeEach
   void setUp() {
-    controller = new ReservationPolicyAdminController(reservationPolicyService);
+    controller =
+        new ReservationPolicyAdminController(
+            reservationPolicyService, new AdminAuthorizationService());
   }
 
   @Test
@@ -40,7 +43,7 @@ class ReservationPolicyAdminControllerTest {
     Long adminId = 1L;
     Authentication authentication =
         new UsernamePasswordAuthenticationToken(
-            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_POLICY_ADMIN")));
     AdminStadiumPolicyResponseDto responseDto =
         new AdminStadiumPolicyResponseDto("잠실 야구장", 2, 10080, 10, 30, "DEFAULT", null, null);
     when(reservationPolicyService.getPolicyByStadium("잠실 야구장")).thenReturn(responseDto);
@@ -58,7 +61,7 @@ class ReservationPolicyAdminControllerTest {
     Long adminId = 1L;
     Authentication authentication =
         new UsernamePasswordAuthenticationToken(
-            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+            adminId, null, List.of(new SimpleGrantedAuthority("ROLE_POLICY_ADMIN")));
     AdminUpsertStadiumPolicyRequestDto request =
         new AdminUpsertStadiumPolicyRequestDto("잠실 야구장", 3, 20160, 15, 60);
     AdminStadiumPolicyResponseDto responseDto =

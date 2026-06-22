@@ -4,6 +4,7 @@ import {
   adminCancelPaymentApi,
   adminCancelPaymentBatchApi,
   adminForceReleaseReservationApi,
+  getAdminAuditLogsApi,
 } from "./admin-ops-api";
 
 vi.mock("@/shared/api/http-client", () => ({
@@ -82,5 +83,31 @@ describe("admin ops api", () => {
       },
       auth: true,
     });
+  });
+
+  it("calls admin audit log search endpoint with filters", async () => {
+    requestMock.mockResolvedValueOnce({
+      logs: [],
+      page: 0,
+      size: 20,
+      totalElements: 0,
+      totalPages: 0,
+    });
+
+    await getAdminAuditLogsApi({
+      from: "2026-06-01T00:00:00.000Z",
+      to: "2026-06-02T00:00:00.000Z",
+      action: "ADMIN_PAYMENT_CANCELLED",
+      keyword: "pay_1",
+      page: 1,
+      size: 10,
+    });
+
+    expect(requestMock).toHaveBeenCalledWith(
+      "/api/v1/admin/audit-logs?from=2026-06-01T00%3A00%3A00.000Z&to=2026-06-02T00%3A00%3A00.000Z&action=ADMIN_PAYMENT_CANCELLED&keyword=pay_1&page=1&size=10",
+      {
+        auth: true,
+      }
+    );
   });
 });

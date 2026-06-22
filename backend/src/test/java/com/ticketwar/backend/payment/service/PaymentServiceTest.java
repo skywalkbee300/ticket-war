@@ -13,6 +13,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
@@ -58,6 +59,7 @@ class PaymentServiceTest {
   @Mock private ReservationPolicyService reservationPolicyService;
   @Mock private SeatEventPublisher seatEventPublisher;
   @Mock private TicketService ticketService;
+  @Mock private AdminAuditLogService adminAuditLogService;
 
   private PaymentService paymentService;
 
@@ -69,7 +71,8 @@ class PaymentServiceTest {
             reservationService,
             reservationPolicyService,
             seatEventPublisher,
-            ticketService);
+            ticketService,
+            adminAuditLogService);
   }
 
   @Test
@@ -436,6 +439,14 @@ class PaymentServiceTest {
     assertEquals("웹훅 장애 수동 보상", payment.getFailReason());
     verify(reservationPolicyService, never()).resolveForGame(game);
     verify(ticketService).cancelIssuedTicketByPayment(payment, "웹훅 장애 수동 보상", "ADMIN", adminId);
+    verify(adminAuditLogService)
+        .record(
+            adminId,
+            "OPS_ADMIN",
+            "ADMIN_REFUND_COMPENSATION",
+            "PAYMENT",
+            "pay-admin-cancel",
+            "웹훅 장애 수동 보상");
   }
 
   @Test
