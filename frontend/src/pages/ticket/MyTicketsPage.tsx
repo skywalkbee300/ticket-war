@@ -111,6 +111,11 @@ export function MyTicketsPage() {
             홈으로
           </Button>
         </Link>
+        <Link to="/bookings">
+          <Button type="button" variant="ghost">
+            마이 예매
+          </Button>
+        </Link>
         <Link to="/admin/tickets/check-in">
           <Button type="button" variant="ghost">
             검표 콘솔(관리자)

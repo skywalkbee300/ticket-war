@@ -1124,6 +1124,11 @@ export function SeatPage() {
             내 티켓
           </Button>
         </Link>
+        <Link to="/bookings">
+          <Button type="button" variant="ghost">
+            마이 예매
+          </Button>
+        </Link>
         <Button type="button" onClick={() => void loadSeats()}>
           좌석 새로고침
         </Button>

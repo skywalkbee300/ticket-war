@@ -16,6 +16,17 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
             select t
             from Ticket t
             join fetch t.reservation r
+            join fetch t.payment p
+            where r.id in :reservationIds
+            order by t.id desc
+            """)
+  List<Ticket> findHistoryByReservationIds(@Param("reservationIds") List<Long> reservationIds);
+
+  @Query(
+      """
+            select t
+            from Ticket t
+            join fetch t.reservation r
             join fetch r.game g
             join fetch r.seat s
             join fetch t.payment p

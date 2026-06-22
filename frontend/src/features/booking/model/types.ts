@@ -1,0 +1,50 @@
+export type BookingStatus =
+  | "HOLDING"
+  | "PAYMENT_PENDING"
+  | "CONFIRMED"
+  | "CANCELED"
+  | "REFUNDED"
+  | "EXPIRED"
+  | string;
+
+export interface BookingHistoryTimelineItem {
+  type: string;
+  label: string;
+  occurredAt: string;
+}
+
+export interface BookingHistoryItem {
+  reservationId: number;
+  bookingStatus: BookingStatus;
+  gameId: number;
+  stadiumName: string;
+  homeTeam: string;
+  awayTeam: string;
+  startsAt: string;
+  seatId: number;
+  section: string;
+  rowLabel: string;
+  seatNumber: number;
+  seatGrade: string;
+  price: number;
+  reservationStatus: string;
+  holdExpiresAt: string | null;
+  reservedAt: string | null;
+  paymentRequestId: string | null;
+  paymentStatus: string | null;
+  paymentAmount: number | null;
+  paymentRequestedAt: string | null;
+  paymentRespondedAt: string | null;
+  ticketNumber: string | null;
+  ticketStatus: string | null;
+  ticketIssuedAt: string | null;
+  ticketCheckedInAt: string | null;
+  refundable: boolean;
+  refundableUntil: string | null;
+  actionMessage: string;
+  timeline: BookingHistoryTimelineItem[];
+}
+
+export interface BookingHistoryListResponse {
+  bookings: BookingHistoryItem[];
+}
