@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import {
+  cancelAdminGameApi,
   createAdminGameApi,
   getAdminGamesApi,
   getAdminGameSeatsApi,
+  postponeAdminGameApi,
   updateAdminGameApi,
   updateAdminGameSeatPriceApi,
   upsertAdminGameSeatsApi,
@@ -13,6 +15,12 @@ import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card, FormField, Input } from "@/shared/ui";
 
 const GRADES = ["VIP", "R", "S", "A", "B"] as const;
+
+const GAME_STATUS_LABEL: Record<string, string> = {
+  SCHEDULED: "예정",
+  POSTPONED: "연기",
+  CANCELED: "취소",
+};
 
 interface GameFormState {
   homeTeam: string;
@@ -27,6 +35,20 @@ const EMPTY_GAME_FORM: GameFormState = {
   startsAt: "",
   stadiumName: "",
 };
+
+function toGameStatusLabel(status: string): string {
+  return GAME_STATUS_LABEL[status] ?? status;
+}
+
+function gameStatusBadgeClass(status: string): string {
+  if (status === "CANCELED") {
+    return "border-red-200 bg-red-50 text-red-700";
+  }
+  if (status === "POSTPONED") {
+    return "border-amber-200 bg-amber-50 text-amber-700";
+  }
+  return "border-emerald-200 bg-emerald-50 text-emerald-700";
+}
 
 function toLocalDateTimeInputValue(value: string): string {
   const date = new Date(value);
@@ -145,6 +167,8 @@ export function AdminGameSeatPage() {
   const [seatRowsInput, setSeatRowsInput] = useState("");
   const [selectedGrade, setSelectedGrade] = useState<(typeof GRADES)[number]>("R");
   const [gradePrice, setGradePrice] = useState("");
+  const [gameOperationReason, setGameOperationReason] = useState("");
+  const [postponeStartsAt, setPostponeStartsAt] = useState("");
 
   const [seats, setSeats] = useState<
     Array<{
@@ -231,6 +255,8 @@ export function AdminGameSeatPage() {
       const game = games.find((item) => item.gameId === gameId);
       if (game) {
         setGameForm(toFormState(game));
+        setPostponeStartsAt(toLocalDateTimeInputValue(game.startsAt));
+        setGameOperationReason(game.statusReason ?? "");
       }
       setNotice(null);
       setErrorMessage(null);
@@ -367,6 +393,79 @@ export function AdminGameSeatPage() {
     }
   }, [gradePrice, loadSeats, selectedGameId, selectedGrade]);
 
+  const handleCancelGame = useCallback(async () => {
+    if (!selectedGameId) {
+      setErrorMessage("취소할 경기를 먼저 선택해 주세요.");
+      return;
+    }
+    if (!gameOperationReason.trim()) {
+      setErrorMessage("경기 취소 사유를 입력해 주세요.");
+      return;
+    }
+    if (!window.confirm("선택 경기를 취소하고 관련 결제/티켓을 일괄 취소할까요?")) {
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMessage(null);
+    setNotice(null);
+
+    try {
+      const response = await cancelAdminGameApi(selectedGameId, {
+        reason: gameOperationReason.trim(),
+      });
+      setGames((prev) =>
+        prev.map((game) => (game.gameId === response.game.gameId ? response.game : game))
+      );
+      setGameForm(toFormState(response.game));
+      setNotice(
+        `경기 취소 완료: 결제 취소 ${response.cancelledPaymentCount}건 / 환불 ${response.refundedPaymentCount}건 / 티켓 취소 ${response.ticketCancelledCount}건`
+      );
+      await loadSeats(selectedGameId);
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "경기 취소 처리 중 오류가 발생했습니다."));
+    } finally {
+      setSubmitting(false);
+    }
+  }, [gameOperationReason, loadSeats, selectedGameId]);
+
+  const handlePostponeGame = useCallback(async () => {
+    if (!selectedGameId) {
+      setErrorMessage("연기할 경기를 먼저 선택해 주세요.");
+      return;
+    }
+    const startsAt = toPayloadDateTime(postponeStartsAt);
+    if (!startsAt) {
+      setErrorMessage("변경 경기 시작 시각을 올바르게 입력해 주세요.");
+      return;
+    }
+    if (!gameOperationReason.trim()) {
+      setErrorMessage("경기 연기 사유를 입력해 주세요.");
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMessage(null);
+    setNotice(null);
+
+    try {
+      const response = await postponeAdminGameApi(selectedGameId, {
+        startsAt,
+        reason: gameOperationReason.trim(),
+      });
+      setGames((prev) =>
+        prev.map((game) => (game.gameId === response.game.gameId ? response.game : game))
+      );
+      setGameForm(toFormState(response.game));
+      setPostponeStartsAt(toLocalDateTimeInputValue(response.game.startsAt));
+      setNotice(`경기 연기 완료: ${new Date(response.game.startsAt).toLocaleString()}`);
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "경기 연기 처리 중 오류가 발생했습니다."));
+    } finally {
+      setSubmitting(false);
+    }
+  }, [gameOperationReason, postponeStartsAt, selectedGameId]);
+
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
@@ -484,12 +583,81 @@ export function AdminGameSeatPage() {
                     <p className="font-semibold text-ink-900">
                       {game.homeTeam} vs {game.awayTeam}
                     </p>
-                    <p className="text-ink-600">{new Date(game.startsAt).toLocaleString()}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${gameStatusBadgeClass(
+                          game.status
+                        )}`}
+                      >
+                        {toGameStatusLabel(game.status)}
+                      </span>
+                      <span className="text-ink-600">
+                        {new Date(game.startsAt).toLocaleString()}
+                      </span>
+                    </div>
                     <p className="text-ink-500">{game.stadiumName}</p>
+                    {game.statusReason ? (
+                      <p className="mt-1 text-xs text-ink-500">사유: {game.statusReason}</p>
+                    ) : null}
                   </button>
                 ))}
               </div>
             )}
+          </div>
+
+          <div className="mt-5 rounded-2xl border border-line-200 bg-slate-50 p-4">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <p className="text-sm font-semibold text-ink-900">경기 취소/연기 일괄 처리</p>
+              {selectedGame ? (
+                <span
+                  className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${gameStatusBadgeClass(
+                    selectedGame.status
+                  )}`}
+                >
+                  {toGameStatusLabel(selectedGame.status)}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="grid gap-3">
+              <FormField label="처리 사유" htmlFor="adminGameOperationReason">
+                <Input
+                  id="adminGameOperationReason"
+                  value={gameOperationReason}
+                  onChange={(event) => setGameOperationReason(event.target.value)}
+                  placeholder="예: 우천 취소 / 우천 연기"
+                />
+              </FormField>
+
+              <FormField label="연기 후 경기 시작 시각" htmlFor="adminGamePostponeStartsAt">
+                <Input
+                  id="adminGamePostponeStartsAt"
+                  type="datetime-local"
+                  value={postponeStartsAt}
+                  onChange={(event) => setPostponeStartsAt(event.target.value)}
+                />
+              </FormField>
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={!selectedGameId || submitting}
+                  onClick={() => void handlePostponeGame()}
+                >
+                  선택 경기 연기
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="border-red-200 text-red-700 hover:bg-red-50"
+                  disabled={!selectedGameId || submitting || selectedGame?.status === "CANCELED"}
+                  onClick={() => void handleCancelGame()}
+                >
+                  선택 경기 취소
+                </Button>
+              </div>
+            </div>
           </div>
         </Card>
 

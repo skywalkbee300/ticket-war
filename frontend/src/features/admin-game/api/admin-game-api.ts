@@ -1,6 +1,9 @@
 import { request } from "@/shared/api/http-client";
 import type {
+  AdminGameCancelRequest,
   AdminGameListResponse,
+  AdminGameOperationResponse,
+  AdminGamePostponeRequest,
   AdminGameUpsertRequest,
   AdminGameUpsertResponse,
   AdminSeatBatchUpsertRequest,
@@ -30,6 +33,28 @@ export function updateAdminGameApi(
 ): Promise<AdminGameUpsertResponse> {
   return request<AdminGameUpsertResponse>(`/api/v1/admin/games/${gameId}`, {
     method: "PUT",
+    body: payload,
+    auth: true,
+  });
+}
+
+export function cancelAdminGameApi(
+  gameId: number,
+  payload: AdminGameCancelRequest
+): Promise<AdminGameOperationResponse> {
+  return request<AdminGameOperationResponse>(`/api/v1/admin/games/${gameId}/cancel`, {
+    method: "POST",
+    body: payload,
+    auth: true,
+  });
+}
+
+export function postponeAdminGameApi(
+  gameId: number,
+  payload: AdminGamePostponeRequest
+): Promise<AdminGameOperationResponse> {
+  return request<AdminGameOperationResponse>(`/api/v1/admin/games/${gameId}/postpone`, {
+    method: "POST",
     body: payload,
     auth: true,
   });
