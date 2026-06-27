@@ -44,7 +44,7 @@ describe("ticket api", () => {
       giftedToUserId: null,
       giftedAt: null,
       giftMessage: null,
-      qrToken: "token",
+      qrToken: null,
     });
 
     await getMyTicketApi("tk_/a");

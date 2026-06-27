@@ -6,10 +6,12 @@ import static com.ticketwar.backend.support.DomainFixtures.reservation;
 import static com.ticketwar.backend.support.DomainFixtures.seat;
 import static com.ticketwar.backend.support.DomainFixtures.ticket;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -268,7 +270,7 @@ class TicketServiceTest {
   }
 
   @Test
-  void giftTicket_shouldTransferReservationOwnerAndReturnGiftMetadata() {
+  void giftTicket_shouldGiftTicketWithoutTransferringPaymentOwnershipOrReturningQrToken() {
     Game game = game(1L);
     Seat seat = seat(108L, game, SeatStatus.BOOKED);
     Reservation reservation =
@@ -288,19 +290,20 @@ class TicketServiceTest {
 
     when(ticketRepository.findByTicketNumberForUpdate("tk_gift_1")).thenReturn(Optional.of(issued));
     when(userRepository.findByEmail("friend@example.com")).thenReturn(Optional.of(recipient));
-    when(ticketQrCodec.encode(any(TicketQrCodec.TicketQrPayload.class)))
-        .thenReturn("gifted-qr-token");
-
     var response =
         ticketService.giftTicket(
             40L, "tk_gift_1", new TicketGiftRequestDto("friend@example.com", "즐겁게 보고 와!"));
 
-    assertEquals(41L, reservation.getUserId());
+    assertEquals(40L, reservation.getUserId());
+    assertEquals(41L, issued.getCurrentOwnerUserId());
+    assertNotEquals("nonce-gift-1", issued.getQrNonce());
     assertEquals(true, response.gifted());
     assertEquals(40L, response.giftedFromUserId());
     assertEquals(41L, response.giftedToUserId());
     assertNotNull(response.giftedAt());
     assertEquals("즐겁게 보고 와!", response.giftMessage());
+    assertNull(response.qrToken());
+    verify(ticketQrCodec, never()).encode(any(TicketQrCodec.TicketQrPayload.class));
   }
 
   @Test

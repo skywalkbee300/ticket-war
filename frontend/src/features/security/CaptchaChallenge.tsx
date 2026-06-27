@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Input } from "@/shared/ui";
 
 declare global {
   interface Window {
@@ -39,6 +38,7 @@ interface CaptchaChallengeProps {
 
 const provider = (import.meta.env.VITE_CAPTCHA_PROVIDER ?? "hcaptcha") as CaptchaProvider;
 const siteKey = import.meta.env.VITE_CAPTCHA_SITE_KEY ?? "";
+const captchaEnabled = import.meta.env.VITE_CAPTCHA_ENABLED === "true";
 
 function getScriptUrl(captchaProvider: CaptchaProvider): string {
   return captchaProvider === "recaptcha"
@@ -50,11 +50,11 @@ function getGlobalRenderer(captchaProvider: CaptchaProvider) {
   return captchaProvider === "recaptcha" ? window.grecaptcha : window.hcaptcha;
 }
 
-export function CaptchaChallenge({ value, onChange }: CaptchaChallengeProps) {
+export function CaptchaChallenge({ onChange }: CaptchaChallengeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | number | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const hasSiteKey = siteKey.trim().length > 0;
+  const hasSiteKey = captchaEnabled && siteKey.trim().length > 0;
   const providerLabel = useMemo(() => (provider === "recaptcha" ? "reCAPTCHA" : "hCaptcha"), []);
 
   useEffect(() => {
@@ -109,21 +109,15 @@ export function CaptchaChallenge({ value, onChange }: CaptchaChallengeProps) {
     };
   }, [hasSiteKey, onChange, providerLabel]);
 
+  if (!captchaEnabled) {
+    return null;
+  }
+
   if (!hasSiteKey) {
     return (
       <div className="mt-2 max-w-lg">
-        <label htmlFor="captcha-token" className="mb-1 block text-xs font-medium text-ink-700">
-          CAPTCHA 토큰 (운영에서 CAPTCHA 활성화 시 필요)
-        </label>
-        <Input
-          id="captcha-token"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder="캡차 토큰을 입력하세요"
-          autoComplete="off"
-        />
-        <p className="mt-1 text-xs text-ink-600">
-          로컬/테스트 환경에서는 토큰을 직접 입력할 수 있습니다. 운영에서는 CAPTCHA 위젯이 표시됩니다.
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          CAPTCHA가 활성화되어 있지만 site key가 설정되지 않았습니다. 운영 설정을 확인해 주세요.
         </p>
       </div>
     );

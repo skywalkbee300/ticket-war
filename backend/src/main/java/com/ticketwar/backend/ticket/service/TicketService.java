@@ -117,7 +117,7 @@ public class TicketService {
         ticketRepository
             .findByTicketNumber(ticketNumber)
             .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_NOT_FOUND));
-    if (!ticket.getReservation().getUserId().equals(userId)) {
+    if (!ticket.getCurrentOwnerUserId().equals(userId)) {
       throw new BusinessException(TicketErrorCode.TICKET_NOT_OWNED);
     }
     return toTicketResponse(ticket);
@@ -136,7 +136,7 @@ public class TicketService {
             .findByTicketNumberForUpdate(ticketNumber)
             .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_NOT_FOUND));
     Reservation reservation = ticket.getReservation();
-    if (!reservation.getUserId().equals(senderUserId)) {
+    if (!ticket.getCurrentOwnerUserId().equals(senderUserId)) {
       throw new BusinessException(TicketErrorCode.TICKET_NOT_OWNED);
     }
     if (ticket.getStatus() != TicketStatus.ISSUED) {
@@ -152,8 +152,7 @@ public class TicketService {
       throw new BusinessException(TicketErrorCode.TICKET_GIFT_SELF_NOT_ALLOWED);
     }
 
-    reservation.transferUser(recipient.getId());
-    ticket.markGifted(senderUserId, recipient.getId(), request.message());
+    ticket.markGifted(senderUserId, recipient.getId(), request.message(), generateQrNonce());
 
     log.info(
         "Ticket gifted: ticketNumber={}, fromUserId={}, toUserId={}, gameId={}, seatId={}, traceId={}",
@@ -164,7 +163,7 @@ public class TicketService {
         reservation.getSeat().getId(),
         MDC.get("traceId"));
 
-    return toTicketResponse(ticket);
+    return toTicketResponse(ticket, false);
   }
 
   @Transactional
@@ -213,9 +212,13 @@ public class TicketService {
   }
 
   private TicketResponseDto toTicketResponse(Ticket ticket) {
+    return toTicketResponse(ticket, true);
+  }
+
+  private TicketResponseDto toTicketResponse(Ticket ticket, boolean includeQrToken) {
     Reservation reservation = ticket.getReservation();
     String qrToken = null;
-    if (ticket.getStatus() == TicketStatus.ISSUED) {
+    if (includeQrToken && ticket.getStatus() == TicketStatus.ISSUED) {
       qrToken =
           ticketQrCodec.encode(
               new TicketQrCodec.TicketQrPayload(

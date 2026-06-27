@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 describe("CaptchaChallenge", () => {
@@ -12,22 +12,30 @@ describe("CaptchaChallenge", () => {
     });
   });
 
-  it("renders manual token input when site key is not configured", async () => {
+  it("renders nothing when captcha is disabled", async () => {
+    vi.stubEnv("VITE_CAPTCHA_ENABLED", "false");
     vi.stubEnv("VITE_CAPTCHA_SITE_KEY", "");
     const { CaptchaChallenge } = await import("./CaptchaChallenge");
     const onChange = vi.fn();
 
-    render(<CaptchaChallenge value="" onChange={onChange} />);
+    const { container } = render(<CaptchaChallenge value="" onChange={onChange} />);
 
-    fireEvent.change(screen.getByLabelText("CAPTCHA 토큰 (운영에서 CAPTCHA 활성화 시 필요)"), {
-      target: { value: "manual-token" },
-    });
+    expect(container.innerHTML).toBe("");
+    expect(onChange).not.toHaveBeenCalled();
+  });
 
-    expect(onChange).toHaveBeenCalledWith("manual-token");
-    expect(screen.getByText(/로컬\/테스트 환경에서는 토큰을 직접 입력할 수 있습니다/)).toBeTruthy();
+  it("shows configuration warning when captcha is enabled without site key", async () => {
+    vi.stubEnv("VITE_CAPTCHA_ENABLED", "true");
+    vi.stubEnv("VITE_CAPTCHA_SITE_KEY", "");
+    const { CaptchaChallenge } = await import("./CaptchaChallenge");
+
+    render(<CaptchaChallenge value="" onChange={vi.fn()} />);
+
+    expect(screen.getByText(/site key가 설정되지 않았습니다/)).toBeTruthy();
   });
 
   it("loads hCaptcha script and reports success/expired/error callbacks", async () => {
+    vi.stubEnv("VITE_CAPTCHA_ENABLED", "true");
     vi.stubEnv("VITE_CAPTCHA_PROVIDER", "hcaptcha");
     vi.stubEnv("VITE_CAPTCHA_SITE_KEY", "site-key");
     const { CaptchaChallenge } = await import("./CaptchaChallenge");
@@ -79,6 +87,7 @@ describe("CaptchaChallenge", () => {
   });
 
   it("uses existing reCAPTCHA script when it is already present", async () => {
+    vi.stubEnv("VITE_CAPTCHA_ENABLED", "true");
     vi.stubEnv("VITE_CAPTCHA_PROVIDER", "recaptcha");
     vi.stubEnv("VITE_CAPTCHA_SITE_KEY", "site-key");
     const existingScript = document.createElement("script");

@@ -244,7 +244,7 @@ describe("TicketDetailPage", () => {
       giftedToUserId: 20,
       giftedAt: "2026-05-10T18:25:00+09:00",
       giftMessage: "즐겁게 보고 와!",
-      qrToken: "signed-qr-token",
+      qrToken: null,
     });
 
     renderPage("/tickets/tk_4");

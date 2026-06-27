@@ -138,6 +138,10 @@ public class Ticket extends BaseTimeEntity {
     return giftedAt != null;
   }
 
+  public Long getCurrentOwnerUserId() {
+    return giftedToUserId != null ? giftedToUserId : reservation.getUserId();
+  }
+
   public void markCheckedIn(Long adminId, String gate) {
     this.status = TicketStatus.CHECKED_IN;
     this.checkedInAt = OffsetDateTime.now();
@@ -150,11 +154,12 @@ public class Ticket extends BaseTimeEntity {
     this.cancelledAt = OffsetDateTime.now();
   }
 
-  public void markGifted(Long fromUserId, Long toUserId, String message) {
+  public void markGifted(Long fromUserId, Long toUserId, String message, String newQrNonce) {
     this.giftedFromUserId = fromUserId;
     this.giftedToUserId = toUserId;
     this.giftedAt = OffsetDateTime.now();
     this.giftMessage = normalizeGiftMessage(message);
+    this.qrNonce = newQrNonce;
   }
 
   private String normalizeGiftMessage(String message) {
