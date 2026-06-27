@@ -4,6 +4,7 @@ export type NotificationType =
   | "REFUND_COMPLETED"
   | "GAME_CANCELED"
   | "GAME_POSTPONED"
+  | "TICKET_ISSUED"
   | string;
 
 export interface UserNotificationItem {
@@ -25,5 +26,14 @@ export interface UserNotificationListResponse {
 export interface UserNotificationReadResponse {
   notificationId: number;
   read: boolean;
+  readAt: string;
+}
+
+export interface UserNotificationUnreadCountResponse {
+  unreadCount: number;
+}
+
+export interface UserNotificationReadAllResponse {
+  updatedCount: number;
   readAt: string;
 }

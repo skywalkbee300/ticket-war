@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { secureProbeApi } from "@/features/auth/api/secure-probe-api";
 import { useAuth } from "@/features/auth/model";
 import { canAccessAdminDomain } from "@/features/auth/model/role-permissions";
+import { getUnreadNotificationCountApi } from "@/features/notification/api/notification-api";
 import { getGamesApi } from "@/features/seat/api/seat-api";
 import type { GameSummary } from "@/features/seat/model/types";
 import { getApiErrorMessage } from "@/shared/api";
@@ -24,6 +25,7 @@ export function HomePage() {
   const [probeError, setProbeError] = useState<string | null>(null);
   const [games, setGames] = useState<GameSummary[]>([]);
   const [gamesError, setGamesError] = useState<string | null>(null);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
 
   const canAccessPolicyAdmin = canAccessAdminDomain(role, "POLICY");
   const canAccessOpsAdmin = canAccessAdminDomain(role, "OPS");
@@ -55,6 +57,19 @@ export function HomePage() {
       } catch (error) {
         if (!mounted) return;
         setGamesError(getApiErrorMessage(error, "경기 목록 조회 중 오류가 발생했습니다."));
+      }
+    })();
+
+    void (async () => {
+      try {
+        const response = await getUnreadNotificationCountApi();
+        if (mounted) {
+          setUnreadNotificationCount(response.unreadCount);
+        }
+      } catch {
+        if (mounted) {
+          setUnreadNotificationCount(0);
+        }
       }
     })();
 
@@ -131,8 +146,16 @@ export function HomePage() {
 
       <section className="mt-8">
         <Card title="내 알림" description="결제, 취소/환불, 경기 취소/연기 안내를 확인합니다.">
-          <Link to="/notifications" className="inline-block text-sm font-semibold text-brand-700">
+          <Link
+            to="/notifications"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-brand-700"
+          >
             내 알림 페이지 이동
+            {unreadNotificationCount > 0 ? (
+              <span className="rounded-full bg-brand-700 px-2 py-0.5 text-xs text-white">
+                {unreadNotificationCount}
+              </span>
+            ) : null}
           </Link>
         </Card>
       </section>
