@@ -57,6 +57,11 @@ describe("MyTicketsPage", () => {
           status: "ISSUED",
           issuedAt: "2026-05-10T18:20:00+09:00",
           checkedInAt: null,
+          gifted: true,
+          giftedFromUserId: 20,
+          giftedToUserId: 10,
+          giftedAt: "2026-05-10T18:21:00+09:00",
+          giftMessage: "좋은 경기 보고 와!",
           qrToken: "token",
         },
       ],
@@ -70,6 +75,8 @@ describe("MyTicketsPage", () => {
     });
     expect(screen.getByText("두산 vs LG")).toBeTruthy();
     expect(screen.getByText("티켓 번호: tk_1")).toBeTruthy();
+    expect(screen.getByText("선물 받은 티켓 · 보낸 사용자 #20")).toBeTruthy();
+    expect(screen.getByText("선물 메시지: 좋은 경기 보고 와!")).toBeTruthy();
     expect(screen.getByRole("link", { name: "상세 보기" })).toBeTruthy();
   });
 
@@ -105,6 +112,11 @@ describe("MyTicketsPage", () => {
             status: "ISSUED",
             issuedAt: "2026-05-10T18:20:00+09:00",
             checkedInAt: null,
+            gifted: false,
+            giftedFromUserId: null,
+            giftedToUserId: null,
+            giftedAt: null,
+            giftMessage: null,
             qrToken: "token",
           },
         ],

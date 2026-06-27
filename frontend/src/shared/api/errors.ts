@@ -79,10 +79,23 @@ const ERROR_CODE_USER_MESSAGES: Record<string, string> = {
   TRAFFIC_QUEUE_TOKEN_EXPIRED: "대기열 입장 토큰이 만료되었습니다.",
   TRAFFIC_BOT_BLOCKED: "비정상 요청으로 감지되어 차단되었습니다.",
   TRAFFIC_CAPTCHA_REQUIRED: "자동 요청 방지를 위한 인증이 필요합니다.",
+  RATE_LIMITED: "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  BOT_PATTERN_DETECTED: "비정상 요청 패턴이 감지되어 요청이 차단되었습니다.",
+  CAPTCHA_REQUIRED: "자동 요청 방지를 위한 CAPTCHA 인증이 필요합니다.",
+  CAPTCHA_INVALID: "CAPTCHA 인증에 실패했습니다. 다시 시도해 주세요.",
+  CAPTCHA_VERIFY_FAILED: "CAPTCHA 검증 서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+  QUEUE_REQUIRED: "좌석 선택방 입장 후 다시 시도해 주세요.",
+  QUEUE_TOKEN_INVALID: "좌석 선택방 입장 세션이 유효하지 않습니다. 다시 진입해 주세요.",
+  QUEUE_TOKEN_EXPIRED: "좌석 선택방 입장 세션이 만료되었습니다. 다시 진입해 주세요.",
+  QUEUE_TOKEN_REUSED: "이미 사용된 입장 세션입니다. 다시 진입해 주세요.",
   TICKET_NOT_FOUND: "티켓을 찾을 수 없습니다.",
+  TICKET_NOT_OWNED: "본인 티켓만 처리할 수 있습니다.",
   TICKET_QR_INVALID: "유효하지 않은 QR 토큰입니다.",
   TICKET_ALREADY_CHECKED_IN: "이미 검표 완료된 티켓입니다.",
   TICKET_CANCELLED: "취소된 티켓은 검표할 수 없습니다.",
+  TICKET_NOT_GIFTABLE: "현재 상태에서는 선물할 수 없는 티켓입니다.",
+  TICKET_GIFT_RECIPIENT_NOT_FOUND: "선물 받을 사용자를 찾을 수 없습니다.",
+  TICKET_GIFT_SELF_NOT_ALLOWED: "본인에게는 티켓을 선물할 수 없습니다.",
 };
 
 export function toApiError(status: number, payload: unknown): ApiError {

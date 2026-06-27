@@ -6,10 +6,12 @@ import static com.ticketwar.backend.support.DomainFixtures.reservation;
 import static com.ticketwar.backend.support.DomainFixtures.seat;
 import static com.ticketwar.backend.support.DomainFixtures.ticket;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -17,17 +19,21 @@ import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.global.security.Role;
 import com.ticketwar.backend.notification.service.UserNotificationService;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import com.ticketwar.backend.ticket.dto.TicketGiftRequestDto;
 import com.ticketwar.backend.ticket.dto.TicketListResponseDto;
 import com.ticketwar.backend.ticket.dto.TicketVerifyResponseDto;
 import com.ticketwar.backend.ticket.entity.Ticket;
 import com.ticketwar.backend.ticket.entity.TicketStatus;
 import com.ticketwar.backend.ticket.exception.TicketErrorCode;
 import com.ticketwar.backend.ticket.repository.TicketRepository;
+import com.ticketwar.backend.user.entity.User;
+import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -43,12 +49,14 @@ class TicketServiceTest {
   @Mock private TicketRepository ticketRepository;
   @Mock private TicketQrCodec ticketQrCodec;
   @Mock private UserNotificationService userNotificationService;
+  @Mock private UserRepository userRepository;
 
   private TicketService ticketService;
 
   @BeforeEach
   void setUp() {
-    ticketService = new TicketService(ticketRepository, ticketQrCodec, userNotificationService);
+    ticketService =
+        new TicketService(ticketRepository, ticketQrCodec, userNotificationService, userRepository);
   }
 
   @Test
@@ -259,5 +267,73 @@ class TicketServiceTest {
     assertEquals(2, response.tickets().size());
     assertEquals("signed-qr-token", response.tickets().get(0).qrToken());
     assertNull(response.tickets().get(1).qrToken());
+  }
+
+  @Test
+  void giftTicket_shouldGiftTicketWithoutTransferringPaymentOwnershipOrReturningQrToken() {
+    Game game = game(1L);
+    Seat seat = seat(108L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            508L,
+            40L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(708L, reservation, "pay_ticket_8", "idem-ticket-8", 120000, PaymentStatus.SUCCESS);
+    Ticket issued =
+        ticket(907L, reservation, payment, "tk_gift_1", "nonce-gift-1", TicketStatus.ISSUED);
+    User recipient = new User("friend@example.com", "encoded", Role.USER);
+    org.springframework.test.util.ReflectionTestUtils.setField(recipient, "id", 41L);
+
+    when(ticketRepository.findByTicketNumberForUpdate("tk_gift_1")).thenReturn(Optional.of(issued));
+    when(userRepository.findByEmail("friend@example.com")).thenReturn(Optional.of(recipient));
+    var response =
+        ticketService.giftTicket(
+            40L, "tk_gift_1", new TicketGiftRequestDto("friend@example.com", "즐겁게 보고 와!"));
+
+    assertEquals(40L, reservation.getUserId());
+    assertEquals(41L, issued.getCurrentOwnerUserId());
+    assertNotEquals("nonce-gift-1", issued.getQrNonce());
+    assertEquals(true, response.gifted());
+    assertEquals(40L, response.giftedFromUserId());
+    assertEquals(41L, response.giftedToUserId());
+    assertNotNull(response.giftedAt());
+    assertEquals("즐겁게 보고 와!", response.giftMessage());
+    assertNull(response.qrToken());
+    verify(ticketQrCodec, never()).encode(any(TicketQrCodec.TicketQrPayload.class));
+  }
+
+  @Test
+  void giftTicket_shouldRejectCheckedInTicket() {
+    Game game = game(1L);
+    Seat seat = seat(109L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            509L,
+            40L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(709L, reservation, "pay_ticket_9", "idem-ticket-9", 120000, PaymentStatus.SUCCESS);
+    Ticket checkedIn =
+        ticket(
+            908L, reservation, payment, "tk_gift_checked", "nonce-gift-2", TicketStatus.CHECKED_IN);
+
+    when(ticketRepository.findByTicketNumberForUpdate("tk_gift_checked"))
+        .thenReturn(Optional.of(checkedIn));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                ticketService.giftTicket(
+                    40L, "tk_gift_checked", new TicketGiftRequestDto("friend@example.com", "선물")));
+
+    assertEquals(TicketErrorCode.TICKET_NOT_GIFTABLE, exception.getErrorCode());
   }
 }

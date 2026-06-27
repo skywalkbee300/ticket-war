@@ -9,6 +9,11 @@ public enum TicketErrorCode implements ErrorCode {
   TICKET_QR_INVALID("TICKET_QR_INVALID", HttpStatus.BAD_REQUEST, "유효하지 않은 QR 토큰입니다."),
   TICKET_ALREADY_CHECKED_IN("TICKET_ALREADY_CHECKED_IN", HttpStatus.CONFLICT, "이미 검표 완료된 티켓입니다."),
   TICKET_CANCELLED("TICKET_CANCELLED", HttpStatus.CONFLICT, "취소된 티켓은 사용할 수 없습니다."),
+  TICKET_NOT_GIFTABLE("TICKET_NOT_GIFTABLE", HttpStatus.CONFLICT, "현재 상태에서는 선물할 수 없는 티켓입니다."),
+  TICKET_GIFT_RECIPIENT_NOT_FOUND(
+      "TICKET_GIFT_RECIPIENT_NOT_FOUND", HttpStatus.NOT_FOUND, "선물 받을 사용자를 찾을 수 없습니다."),
+  TICKET_GIFT_SELF_NOT_ALLOWED(
+      "TICKET_GIFT_SELF_NOT_ALLOWED", HttpStatus.BAD_REQUEST, "본인에게는 티켓을 선물할 수 없습니다."),
   TICKET_PAYMENT_NOT_CONFIRMED(
       "TICKET_PAYMENT_NOT_CONFIRMED", HttpStatus.CONFLICT, "결제가 완료된 티켓만 발권할 수 있습니다.");
 

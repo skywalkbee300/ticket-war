@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { getRefundablePaymentsApi, paymentCancelApi } from "@/features/payment/api/payment-api";
 import { getRefundErrorMessage } from "@/features/payment/model/refund-error-message";
-import { getMyTicketApi } from "@/features/ticket/api/ticket-api";
+import { getMyTicketApi, giftTicketApi } from "@/features/ticket/api/ticket-api";
 import type { TicketSummary } from "@/features/ticket/model/types";
 import { getApiErrorMessage } from "@/shared/api";
-import { Button, Card } from "@/shared/ui";
+import { Button, Card, FormField, Input } from "@/shared/ui";
 
 const TICKET_STATUS_LABEL: Record<string, string> = {
   ISSUED: "발권 완료",
@@ -52,6 +52,9 @@ export function TicketDetailPage() {
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
   const [isRefundable, setIsRefundable] = useState(false);
   const [refundLoading, setRefundLoading] = useState(false);
+  const [giftRecipientEmail, setGiftRecipientEmail] = useState("");
+  const [giftMessage, setGiftMessage] = useState("");
+  const [giftLoading, setGiftLoading] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -135,6 +138,38 @@ export function TicketDetailPage() {
     }
   }, [refundLoading, ticket]);
 
+  const canGiftTicket = ticket?.status === "ISSUED" && Boolean(ticket.qrToken);
+
+  const handleGiftTicket = useCallback(async () => {
+    if (!ticket || giftLoading) {
+      return;
+    }
+    const recipientEmail = giftRecipientEmail.trim();
+    if (!recipientEmail) {
+      setErrorMessage("선물 받을 사용자 이메일을 입력해 주세요.");
+      return;
+    }
+
+    setGiftLoading(true);
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    try {
+      const updated = await giftTicketApi(ticket.ticketNumber, {
+        recipientEmail,
+        ...(giftMessage.trim() ? { message: giftMessage.trim() } : {}),
+      });
+      setTicket(updated);
+      setGiftRecipientEmail("");
+      setGiftMessage("");
+      setIsRefundable(false);
+      setNoticeMessage("티켓 선물을 완료했습니다. 이제 받는 사용자의 내 티켓에서 확인할 수 있습니다.");
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "티켓 선물 처리 중 오류가 발생했습니다."));
+    } finally {
+      setGiftLoading(false);
+    }
+  }, [giftLoading, giftMessage, giftRecipientEmail, ticket]);
+
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
@@ -197,6 +232,24 @@ export function TicketDetailPage() {
               <li>
                 <span className="font-medium text-ink-900">검표 시각:</span> {formatDateTime(ticket.checkedInAt)}
               </li>
+              {ticket.gifted ? (
+                <>
+                  <li>
+                    <span className="font-medium text-ink-900">선물 정보:</span> 선물 받은 티켓
+                    {ticket.giftedFromUserId ? ` · 보낸 사용자 #${ticket.giftedFromUserId}` : ""}
+                  </li>
+                  <li>
+                    <span className="font-medium text-ink-900">선물 받은 시각:</span>{" "}
+                    {formatDateTime(ticket.giftedAt)}
+                  </li>
+                  {ticket.giftMessage ? (
+                    <li>
+                      <span className="font-medium text-ink-900">선물 메시지:</span>{" "}
+                      {ticket.giftMessage}
+                    </li>
+                  ) : null}
+                </>
+              ) : null}
             </ul>
           ) : null}
 
@@ -205,6 +258,43 @@ export function TicketDetailPage() {
               <Button type="button" variant="ghost" onClick={() => void handleRefund()} disabled={refundLoading}>
                 {refundLoading ? "환불 처리 중..." : "취소/환불"}
               </Button>
+            </div>
+          ) : null}
+
+          {!loading && !errorMessage && ticket ? (
+            <div className="mt-5 rounded-2xl border border-line-200 bg-slate-50 p-4">
+              <h3 className="text-sm font-semibold text-ink-900">티켓 선물하기</h3>
+              <p className="mt-1 text-xs text-ink-700">
+                발권 완료 상태의 사용 전 티켓만 선물할 수 있습니다. 선물 후에는 받는 사용자의 티켓으로
+                소유권이 이동합니다.
+              </p>
+              {canGiftTicket ? (
+                <div className="mt-3 space-y-3">
+                  <FormField label="받는 사용자 이메일" htmlFor="giftRecipientEmail">
+                    <Input
+                      id="giftRecipientEmail"
+                      value={giftRecipientEmail}
+                      onChange={(event) => setGiftRecipientEmail(event.target.value)}
+                      placeholder="friend@example.com"
+                    />
+                  </FormField>
+                  <FormField label="선물 메시지 (선택)" htmlFor="giftMessage">
+                    <Input
+                      id="giftMessage"
+                      value={giftMessage}
+                      onChange={(event) => setGiftMessage(event.target.value)}
+                      placeholder="즐겁게 보고 와!"
+                    />
+                  </FormField>
+                  <Button type="button" onClick={() => void handleGiftTicket()} disabled={giftLoading}>
+                    {giftLoading ? "선물 처리 중..." : "티켓 선물하기"}
+                  </Button>
+                </div>
+              ) : (
+                <p className="mt-3 text-sm text-ink-700">
+                  현재 상태에서는 선물할 수 없습니다. 취소/환불/검표 완료 티켓은 선물 대상에서 제외됩니다.
+                </p>
+              )}
             </div>
           ) : null}
         </Card>

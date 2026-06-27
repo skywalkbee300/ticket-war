@@ -17,6 +17,11 @@ export interface TicketSummary {
   status: TicketStatus;
   issuedAt: string;
   checkedInAt: string | null;
+  gifted: boolean;
+  giftedFromUserId: number | null;
+  giftedToUserId: number | null;
+  giftedAt: string | null;
+  giftMessage: string | null;
   qrToken: string | null;
 }
 
@@ -37,4 +42,9 @@ export interface TicketVerifyResponse {
   seatId: number;
   gate: string | null;
   checkedInAt: string | null;
+}
+
+export interface TicketGiftRequest {
+  recipientEmail: string;
+  message?: string;
 }

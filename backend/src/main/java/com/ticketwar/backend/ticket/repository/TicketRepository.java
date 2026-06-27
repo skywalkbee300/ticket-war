@@ -42,7 +42,7 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
             join fetch r.game g
             join fetch r.seat s
             join fetch t.payment p
-            where r.userId = :userId
+            where coalesce(t.giftedToUserId, r.userId) = :userId
             order by t.issuedAt desc
             """)
   List<Ticket> findByUserId(@Param("userId") Long userId);

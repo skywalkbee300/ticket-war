@@ -5,6 +5,10 @@ import type { TicketVerifyResponse } from "@/features/ticket/model/types";
 import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card, FormField, Input } from "@/shared/ui";
 
+type CheckInHistoryItem =
+  | { type: "SUCCESS"; response: TicketVerifyResponse; message: string }
+  | { type: "FAIL"; ticketNumber: string | null; message: string; checkedAt: string };
+
 function formatDateTime(value: string | null): string {
   if (!value) {
     return "-";
@@ -16,13 +20,26 @@ function formatDateTime(value: string | null): string {
   return parsed.toLocaleString();
 }
 
+function toVerifyStatusLabel(status: string): string {
+  switch (status) {
+    case "CHECKED_IN":
+      return "검표 완료";
+    case "ISSUED":
+      return "발권 완료";
+    case "CANCELLED":
+      return "취소됨";
+    default:
+      return status;
+  }
+}
+
 export function TicketCheckInPage() {
   const [qrToken, setQrToken] = useState("");
   const [gate, setGate] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [result, setResult] = useState<TicketVerifyResponse | null>(null);
-  const [history, setHistory] = useState<TicketVerifyResponse[]>([]);
+  const [history, setHistory] = useState<CheckInHistoryItem[]>([]);
 
   const handleSubmit = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
@@ -43,9 +60,31 @@ export function TicketCheckInPage() {
           ...(gate.trim() ? { gate: gate.trim() } : {}),
         });
         setResult(response);
-        setHistory((prev) => [response, ...prev].slice(0, 5));
+        setHistory((prev) =>
+          [
+            {
+              type: "SUCCESS",
+              response,
+              message: "검표가 완료되었습니다.",
+            } satisfies CheckInHistoryItem,
+            ...prev,
+          ].slice(0, 8)
+        );
+        setQrToken("");
       } catch (error) {
-        setErrorMessage(getApiErrorMessage(error, "검표 처리 중 오류가 발생했습니다."));
+        const message = getApiErrorMessage(error, "검표 처리 중 오류가 발생했습니다.");
+        setErrorMessage(message);
+        setHistory((prev) =>
+          [
+            {
+              type: "FAIL",
+              ticketNumber: null,
+              message,
+              checkedAt: new Date().toISOString(),
+            } satisfies CheckInHistoryItem,
+            ...prev,
+          ].slice(0, 8)
+        );
       } finally {
         setSubmitting(false);
       }
@@ -109,17 +148,30 @@ export function TicketCheckInPage() {
             <Button type="submit" disabled={submitting}>
               {submitting ? "검증 중..." : "검표 처리"}
             </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setQrToken("");
+                setErrorMessage(null);
+                setResult(null);
+              }}
+            >
+              입력 초기화
+            </Button>
           </form>
         </Card>
 
         <Card title="검표 결과" description="마지막 처리 결과와 최근 5건 이력을 보여줍니다.">
           {result ? (
-            <ul className="mb-4 rounded-xl border border-line-200 bg-slate-50 p-3 text-sm text-ink-700">
+            <ul className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-ink-700">
+              <li className="mb-2 font-semibold text-emerald-800">검표 성공</li>
               <li>
                 <span className="font-medium text-ink-900">티켓 번호:</span> {result.ticketNumber}
               </li>
               <li>
-                <span className="font-medium text-ink-900">상태:</span> {result.status}
+                <span className="font-medium text-ink-900">상태:</span>{" "}
+                {toVerifyStatusLabel(result.status)}
               </li>
               <li>
                 <span className="font-medium text-ink-900">게이트:</span> {result.gate ?? "-"}
@@ -130,18 +182,42 @@ export function TicketCheckInPage() {
               </li>
             </ul>
           ) : (
-            <p className="mb-4 text-sm text-ink-700">아직 검표 결과가 없습니다.</p>
+            <div className="mb-4 rounded-xl border border-line-200 bg-slate-50 p-3">
+              <p className="text-sm text-ink-700">아직 검표 결과가 없습니다.</p>
+              <p className="mt-1 text-xs text-ink-600">
+                QR이 이미 사용됨/취소됨/유효하지 않음 상태라면 실패 메시지가 이곳과 최근 이력에
+                표시됩니다.
+              </p>
+            </div>
           )}
 
           {history.length > 0 ? (
             <ul className="space-y-2">
               {history.map((item, index) => (
-                <li key={`${item.ticketNumber}-${item.checkedInAt ?? "na"}-${index}`} className="rounded-lg border border-line-200 bg-white p-3 text-xs text-ink-700">
-                  <p className="font-medium text-ink-900">{item.ticketNumber}</p>
-                  <p>
-                    status={item.status} / gate={item.gate ?? "-"} / checkedInAt=
-                    {formatDateTime(item.checkedInAt)}
-                  </p>
+                <li
+                  key={`${item.type}-${index}`}
+                  className={`rounded-lg border p-3 text-xs ${
+                    item.type === "SUCCESS"
+                      ? "border-emerald-100 bg-white text-ink-700"
+                      : "border-red-100 bg-red-50 text-red-800"
+                  }`}
+                >
+                  {item.type === "SUCCESS" ? (
+                    <>
+                      <p className="font-medium text-ink-900">{item.response.ticketNumber}</p>
+                      <p>
+                        status={toVerifyStatusLabel(item.response.status)} / gate=
+                        {item.response.gate ?? "-"} / checkedInAt=
+                        {formatDateTime(item.response.checkedInAt)}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="font-medium">검표 실패</p>
+                      <p>{item.message}</p>
+                      <p className="mt-1 text-red-700">시각={formatDateTime(item.checkedAt)}</p>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>

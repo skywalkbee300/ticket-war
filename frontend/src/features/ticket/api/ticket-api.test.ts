@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "@/shared/api/http-client";
-import { adminVerifyTicketApi, getMyTicketApi, getMyTicketsApi } from "./ticket-api";
+import { adminVerifyTicketApi, getMyTicketApi, getMyTicketsApi, giftTicketApi } from "./ticket-api";
 
 vi.mock("@/shared/api/http-client", () => ({
   request: vi.fn(),
@@ -39,7 +39,12 @@ describe("ticket api", () => {
       status: "ISSUED",
       issuedAt: "2026-01-01T17:50:00+09:00",
       checkedInAt: null,
-      qrToken: "token",
+      gifted: false,
+      giftedFromUserId: null,
+      giftedToUserId: null,
+      giftedAt: null,
+      giftMessage: null,
+      qrToken: null,
     });
 
     await getMyTicketApi("tk_/a");
@@ -70,6 +75,45 @@ describe("ticket api", () => {
       body: {
         qrToken: "qr-token",
         gate: "GATE-A",
+      },
+      auth: true,
+    });
+  });
+
+  it("calls ticket gift endpoint", async () => {
+    requestMock.mockResolvedValueOnce({
+      ticketNumber: "tk_a",
+      paymentRequestId: "pay_a",
+      gameId: 1,
+      stadiumName: "잠실",
+      homeTeam: "두산",
+      awayTeam: "LG",
+      startsAt: "2026-01-01T18:30:00+09:00",
+      seatId: 1,
+      section: "R",
+      rowLabel: "A",
+      seatNumber: 12,
+      status: "ISSUED",
+      issuedAt: "2026-01-01T17:50:00+09:00",
+      checkedInAt: null,
+      gifted: true,
+      giftedFromUserId: 1,
+      giftedToUserId: 2,
+      giftedAt: "2026-01-01T17:55:00+09:00",
+      giftMessage: "선물",
+      qrToken: "token",
+    });
+
+    await giftTicketApi("tk_/a", {
+      recipientEmail: "friend@example.com",
+      message: "선물",
+    });
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/tickets/tk_%2Fa/gift", {
+      method: "POST",
+      body: {
+        recipientEmail: "friend@example.com",
+        message: "선물",
       },
       auth: true,
     });

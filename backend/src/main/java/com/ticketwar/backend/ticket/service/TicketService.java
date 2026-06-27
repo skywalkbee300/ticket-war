@@ -7,6 +7,7 @@ import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import com.ticketwar.backend.ticket.dto.TicketGiftRequestDto;
 import com.ticketwar.backend.ticket.dto.TicketListResponseDto;
 import com.ticketwar.backend.ticket.dto.TicketResponseDto;
 import com.ticketwar.backend.ticket.dto.TicketVerifyResponseDto;
@@ -14,6 +15,8 @@ import com.ticketwar.backend.ticket.entity.Ticket;
 import com.ticketwar.backend.ticket.entity.TicketStatus;
 import com.ticketwar.backend.ticket.exception.TicketErrorCode;
 import com.ticketwar.backend.ticket.repository.TicketRepository;
+import com.ticketwar.backend.user.entity.User;
+import com.ticketwar.backend.user.repository.UserRepository;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -31,14 +34,17 @@ public class TicketService {
   private final TicketRepository ticketRepository;
   private final TicketQrCodec ticketQrCodec;
   private final UserNotificationService userNotificationService;
+  private final UserRepository userRepository;
 
   public TicketService(
       TicketRepository ticketRepository,
       TicketQrCodec ticketQrCodec,
-      UserNotificationService userNotificationService) {
+      UserNotificationService userNotificationService,
+      UserRepository userRepository) {
     this.ticketRepository = ticketRepository;
     this.ticketQrCodec = ticketQrCodec;
     this.userNotificationService = userNotificationService;
+    this.userRepository = userRepository;
   }
 
   @Transactional
@@ -111,10 +117,53 @@ public class TicketService {
         ticketRepository
             .findByTicketNumber(ticketNumber)
             .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_NOT_FOUND));
-    if (!ticket.getReservation().getUserId().equals(userId)) {
+    if (!ticket.getCurrentOwnerUserId().equals(userId)) {
       throw new BusinessException(TicketErrorCode.TICKET_NOT_OWNED);
     }
     return toTicketResponse(ticket);
+  }
+
+  @Transactional
+  public TicketResponseDto giftTicket(
+      Long senderUserId, String ticketNumber, TicketGiftRequestDto request) {
+    validateUserId(senderUserId);
+    if (request == null || request.recipientEmail() == null || request.recipientEmail().isBlank()) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
+
+    Ticket ticket =
+        ticketRepository
+            .findByTicketNumberForUpdate(ticketNumber)
+            .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_NOT_FOUND));
+    Reservation reservation = ticket.getReservation();
+    if (!ticket.getCurrentOwnerUserId().equals(senderUserId)) {
+      throw new BusinessException(TicketErrorCode.TICKET_NOT_OWNED);
+    }
+    if (ticket.getStatus() != TicketStatus.ISSUED) {
+      throw new BusinessException(TicketErrorCode.TICKET_NOT_GIFTABLE);
+    }
+
+    User recipient =
+        userRepository
+            .findByEmail(request.recipientEmail().trim())
+            .orElseThrow(
+                () -> new BusinessException(TicketErrorCode.TICKET_GIFT_RECIPIENT_NOT_FOUND));
+    if (recipient.getId().equals(senderUserId)) {
+      throw new BusinessException(TicketErrorCode.TICKET_GIFT_SELF_NOT_ALLOWED);
+    }
+
+    ticket.markGifted(senderUserId, recipient.getId(), request.message(), generateQrNonce());
+
+    log.info(
+        "Ticket gifted: ticketNumber={}, fromUserId={}, toUserId={}, gameId={}, seatId={}, traceId={}",
+        ticket.getTicketNumber(),
+        senderUserId,
+        recipient.getId(),
+        reservation.getGame().getId(),
+        reservation.getSeat().getId(),
+        MDC.get("traceId"));
+
+    return toTicketResponse(ticket, false);
   }
 
   @Transactional
@@ -163,9 +212,13 @@ public class TicketService {
   }
 
   private TicketResponseDto toTicketResponse(Ticket ticket) {
+    return toTicketResponse(ticket, true);
+  }
+
+  private TicketResponseDto toTicketResponse(Ticket ticket, boolean includeQrToken) {
     Reservation reservation = ticket.getReservation();
     String qrToken = null;
-    if (ticket.getStatus() == TicketStatus.ISSUED) {
+    if (includeQrToken && ticket.getStatus() == TicketStatus.ISSUED) {
       qrToken =
           ticketQrCodec.encode(
               new TicketQrCodec.TicketQrPayload(
@@ -188,6 +241,11 @@ public class TicketService {
         ticket.getStatus().name(),
         ticket.getIssuedAt(),
         ticket.getCheckedInAt(),
+        ticket.isGifted(),
+        ticket.getGiftedFromUserId(),
+        ticket.getGiftedToUserId(),
+        ticket.getGiftedAt(),
+        ticket.getGiftMessage(),
         qrToken);
   }
 
