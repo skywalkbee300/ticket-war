@@ -5,6 +5,7 @@ import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.notification.service.UserNotificationService;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
@@ -58,6 +59,7 @@ public class PaymentService {
   private final SeatEventPublisher seatEventPublisher;
   private final TicketService ticketService;
   private final AdminAuditLogService adminAuditLogService;
+  private final UserNotificationService userNotificationService;
 
   public PaymentService(
       PaymentRepository paymentRepository,
@@ -65,13 +67,15 @@ public class PaymentService {
       ReservationPolicyService reservationPolicyService,
       SeatEventPublisher seatEventPublisher,
       TicketService ticketService,
-      AdminAuditLogService adminAuditLogService) {
+      AdminAuditLogService adminAuditLogService,
+      UserNotificationService userNotificationService) {
     this.paymentRepository = paymentRepository;
     this.reservationService = reservationService;
     this.reservationPolicyService = reservationPolicyService;
     this.seatEventPublisher = seatEventPublisher;
     this.ticketService = ticketService;
     this.adminAuditLogService = adminAuditLogService;
+    this.userNotificationService = userNotificationService;
   }
 
   @Transactional
@@ -366,6 +370,7 @@ public class PaymentService {
     reservation.confirm();
     seat.markBooked();
     ticketService.issueForPaymentSuccess(payment);
+    userNotificationService.notifyPaymentSuccess(payment);
     log.info(
         "Reservation confirmed: paymentRequestId={}, reservationId={}, seatId={}, traceId={}",
         payment.getPaymentRequestId(),
@@ -573,6 +578,9 @@ public class PaymentService {
     }
     if (previousStatus == PaymentStatus.SUCCESS) {
       ticketService.cancelIssuedTicketByPayment(payment, normalizedReason, actorType, actorId);
+      userNotificationService.notifyRefundCompleted(payment, normalizedReason);
+    } else {
+      userNotificationService.notifyPaymentCancelled(payment, normalizedReason);
     }
 
     seatEventPublisher.publish(

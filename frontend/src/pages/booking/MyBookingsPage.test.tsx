@@ -23,6 +23,8 @@ function bookingFixture(overrides = {}) {
     homeTeam: "두산",
     awayTeam: "LG",
     startsAt: "2026-05-10T18:30:00+09:00",
+    gameStatus: "SCHEDULED",
+    gameStatusReason: null,
     seatId: 101,
     section: "R",
     rowLabel: "A",
@@ -86,6 +88,23 @@ describe("MyBookingsPage", () => {
     expect(screen.getAllByText("예매 확정").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "취소/환불" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "티켓 상세" })).toBeTruthy();
+  });
+
+  it("renders game cancellation guide", async () => {
+    getMyBookingsApiMock.mockResolvedValueOnce({
+      bookings: [
+        bookingFixture({
+          gameStatus: "CANCELED",
+          gameStatusReason: "우천 취소",
+        }),
+      ],
+    });
+
+    renderPage();
+
+    expect(
+      await screen.findByText(/경기 취소로 운영자가 일괄 취소\/환불 대상을 처리할 수 있습니다/)
+    ).toBeTruthy();
   });
 
   it("calls api with selected status filter", async () => {

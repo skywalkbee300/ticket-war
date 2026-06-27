@@ -27,6 +27,17 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
   @Query(
       """
+            select distinct r.userId
+            from Reservation r
+            where r.game.id = :gameId
+              and r.status in :statuses
+            order by r.userId
+            """)
+  List<Long> findDistinctUserIdsByGameIdAndStatuses(
+      @Param("gameId") Long gameId, @Param("statuses") List<ReservationStatus> statuses);
+
+  @Query(
+      """
             select count(r)
             from Reservation r
             where r.userId = :userId

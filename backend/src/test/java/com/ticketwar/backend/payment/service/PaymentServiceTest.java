@@ -19,6 +19,7 @@ import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.notification.service.UserNotificationService;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryItemRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
@@ -60,6 +61,7 @@ class PaymentServiceTest {
   @Mock private SeatEventPublisher seatEventPublisher;
   @Mock private TicketService ticketService;
   @Mock private AdminAuditLogService adminAuditLogService;
+  @Mock private UserNotificationService userNotificationService;
 
   private PaymentService paymentService;
 
@@ -72,7 +74,8 @@ class PaymentServiceTest {
             reservationPolicyService,
             seatEventPublisher,
             ticketService,
-            adminAuditLogService);
+            adminAuditLogService,
+            userNotificationService);
   }
 
   @Test
@@ -238,6 +241,7 @@ class PaymentServiceTest {
     ArgumentCaptor<SeatStatusEvent> eventCaptor = ArgumentCaptor.forClass(SeatStatusEvent.class);
     verify(seatEventPublisher).publish(eventCaptor.capture());
     assertEquals(SeatEventType.RESERVATION_CONFIRMED, eventCaptor.getValue().eventType());
+    verify(userNotificationService).notifyPaymentSuccess(payment);
   }
 
   @Test
@@ -363,6 +367,7 @@ class PaymentServiceTest {
     ArgumentCaptor<SeatStatusEvent> eventCaptor = ArgumentCaptor.forClass(SeatStatusEvent.class);
     verify(seatEventPublisher).publish(eventCaptor.capture());
     assertEquals(SeatEventType.SEAT_RELEASED, eventCaptor.getValue().eventType());
+    verify(userNotificationService).notifyPaymentCancelled(payment, "Payment cancelled by user");
   }
 
   @Test
@@ -439,6 +444,7 @@ class PaymentServiceTest {
     assertEquals("웹훅 장애 수동 보상", payment.getFailReason());
     verify(reservationPolicyService, never()).resolveForGame(game);
     verify(ticketService).cancelIssuedTicketByPayment(payment, "웹훅 장애 수동 보상", "ADMIN", adminId);
+    verify(userNotificationService).notifyRefundCompleted(payment, "웹훅 장애 수동 보상");
     verify(adminAuditLogService)
         .record(
             adminId,

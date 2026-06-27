@@ -1,0 +1,40 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { request } from "@/shared/api/http-client";
+import { getMyNotificationsApi, markNotificationReadApi } from "./notification-api";
+
+vi.mock("@/shared/api/http-client", () => ({
+  request: vi.fn(),
+}));
+
+describe("notification api", () => {
+  const requestMock = vi.mocked(request);
+
+  beforeEach(() => {
+    requestMock.mockReset();
+  });
+
+  it("calls my notifications endpoint", async () => {
+    requestMock.mockResolvedValueOnce({ notifications: [] });
+
+    await getMyNotificationsApi();
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/notifications", {
+      auth: true,
+    });
+  });
+
+  it("calls mark read endpoint", async () => {
+    requestMock.mockResolvedValueOnce({
+      notificationId: 10,
+      read: true,
+      readAt: "2026-06-10T18:05:00+09:00",
+    });
+
+    await markNotificationReadApi(10);
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/notifications/10/read", {
+      method: "PATCH",
+      auth: true,
+    });
+  });
+});

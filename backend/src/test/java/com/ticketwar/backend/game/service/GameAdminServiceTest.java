@@ -24,6 +24,7 @@ import com.ticketwar.backend.game.exception.GameErrorCode;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.notification.service.UserNotificationService;
 import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
@@ -31,6 +32,7 @@ import com.ticketwar.backend.payment.repository.PaymentRepository;
 import com.ticketwar.backend.payment.service.PaymentService;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import com.ticketwar.backend.support.DomainFixtures;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -49,13 +51,21 @@ class GameAdminServiceTest {
   @Mock private SeatRepository seatRepository;
   @Mock private PaymentRepository paymentRepository;
   @Mock private PaymentService paymentService;
+  @Mock private ReservationRepository reservationRepository;
+  @Mock private UserNotificationService userNotificationService;
 
   private GameAdminService service;
 
   @BeforeEach
   void setUp() {
     service =
-        new GameAdminService(gameRepository, seatRepository, paymentRepository, paymentService);
+        new GameAdminService(
+            gameRepository,
+            seatRepository,
+            paymentRepository,
+            paymentService,
+            reservationRepository,
+            userNotificationService);
   }
 
   @Test
@@ -228,6 +238,7 @@ class GameAdminServiceTest {
     assertEquals(1, response.refundedPaymentCount());
     assertEquals(GameStatus.CANCELED, game.getStatus());
     verify(paymentService).cancelBatchByAdmin(adminId, List.of("pay_1"), "우천 취소");
+    verify(userNotificationService).notifyGameCanceled(game, List.of(7L), "우천 취소");
   }
 
   @Test
@@ -242,7 +253,7 @@ class GameAdminServiceTest {
 
     assertEquals("CANCELED", response.game().status());
     assertEquals(0, response.targetPaymentCount());
-    verifyNoInteractions(paymentRepository, paymentService);
+    verifyNoInteractions(paymentRepository, paymentService, userNotificationService);
   }
 
   @Test
@@ -260,6 +271,7 @@ class GameAdminServiceTest {
     assertEquals(0, response.cancelledPaymentCount());
     assertEquals(GameStatus.CANCELED, game.getStatus());
     verifyNoInteractions(paymentService);
+    verify(userNotificationService).notifyGameCanceled(game, List.of(), "우천 취소");
   }
 
   @Test
@@ -281,6 +293,8 @@ class GameAdminServiceTest {
     Game game = DomainFixtures.game(gameId);
     OffsetDateTime nextStartsAt = OffsetDateTime.parse("2026-06-03T18:30:00+09:00");
     when(gameRepository.findById(gameId)).thenReturn(Optional.of(game));
+    when(reservationRepository.findDistinctUserIdsByGameIdAndStatuses(eq(gameId), anyList()))
+        .thenReturn(List.of(7L, 8L));
 
     var response =
         service.postponeGame(
@@ -290,6 +304,7 @@ class GameAdminServiceTest {
     assertEquals(nextStartsAt, response.game().startsAt());
     assertEquals(0, response.cancelledPaymentCount());
     assertEquals(GameStatus.POSTPONED, game.getStatus());
+    verify(userNotificationService).notifyGamePostponed(game, List.of(7L, 8L), "우천 연기");
   }
 
   @Test

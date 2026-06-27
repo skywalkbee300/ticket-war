@@ -60,6 +60,16 @@ function toGameStatusLabel(status: string): string {
   return GAME_STATUS_LABEL[status] ?? status;
 }
 
+function toGameStatusGuide(booking: BookingHistoryItem): string | null {
+  if (booking.gameStatus === "CANCELED") {
+    return "경기 취소로 운영자가 일괄 취소/환불 대상을 처리할 수 있습니다. 처리 결과는 내 알림과 예매 상태에서 확인해주세요.";
+  }
+  if (booking.gameStatus === "POSTPONED") {
+    return "경기 일정이 변경되었습니다. 변경된 경기 시각과 취소/환불 가능 여부를 다시 확인해주세요.";
+  }
+  return null;
+}
+
 export function MyBookingsPage() {
   const [status, setStatus] = useState("ALL");
   const [bookings, setBookings] = useState<BookingHistoryItem[]>([]);
@@ -136,6 +146,11 @@ export function MyBookingsPage() {
             내 티켓
           </Button>
         </Link>
+        <Link to="/notifications">
+          <Button type="button" variant="ghost">
+            내 알림
+          </Button>
+        </Link>
       </div>
 
       <Card title="예매 히스토리" description="상태별로 예매 흐름과 다음 가능 행동을 확인합니다.">
@@ -188,6 +203,9 @@ export function MyBookingsPage() {
                         경기 상태: {toGameStatusLabel(booking.gameStatus)}
                         {booking.gameStatusReason ? ` · ${booking.gameStatusReason}` : ""}
                       </p>
+                    ) : null}
+                    {toGameStatusGuide(booking) ? (
+                      <p className="mt-1 text-xs text-amber-700">{toGameStatusGuide(booking)}</p>
                     ) : null}
                     <p className="mt-1 text-xs text-ink-700">
                       좌석: {booking.section}-{booking.rowLabel}-{booking.seatNumber} ·{" "}
