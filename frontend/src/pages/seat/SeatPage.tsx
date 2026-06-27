@@ -442,15 +442,15 @@ export function SeatPage() {
   const adjacentRecommendations = useMemo(
     () =>
       findAdjacentSeatRecommendations(
-        seats,
+        filteredSeats,
         maxSelectableSeatCount > 0 ? Math.min(desiredAdjacentCount, maxSelectableSeatCount) : 0,
         selectedSeatIdSet
       ),
-    [desiredAdjacentCount, maxSelectableSeatCount, seats, selectedSeatIdSet]
+    [desiredAdjacentCount, filteredSeats, maxSelectableSeatCount, selectedSeatIdSet]
   );
   const availableSeatCount = useMemo(
-    () => seats.filter((seat) => seat.status === "AVAILABLE" && !seat.heldByMe).length,
-    [seats]
+    () => filteredSeats.filter((seat) => seat.status === "AVAILABLE" && !seat.heldByMe).length,
+    [filteredSeats]
   );
 
   useEffect(() => {
@@ -1064,7 +1064,18 @@ export function SeatPage() {
     onReconnect: handleReconnect,
   });
 
-  const groupedSeats = useMemo(() => groupSeatsBySectionRow(filteredSeats), [filteredSeats]);
+  const groupedSeats = useMemo(() => {
+    if (seatFilters.priceSort === "NONE") {
+      return groupSeatsBySectionRow(filteredSeats);
+    }
+
+    return [
+      {
+        key: seatFilters.priceSort === "LOW_FIRST" ? "낮은 가격순" : "높은 가격순",
+        seats: filteredSeats,
+      },
+    ];
+  }, [filteredSeats, seatFilters.priceSort]);
 
   return (
     <main className="app-shell">
@@ -1427,6 +1438,9 @@ export function SeatPage() {
                       <Button
                         type="button"
                         variant="ghost"
+                        aria-label={`${recommendation.section}-${recommendation.rowLabel}행 ${recommendation.seats
+                          .map((seat) => `${seat.seatNumber}번`)
+                          .join(", ")} 추천 좌석 선택`}
                         onClick={() => selectRecommendedSeats(recommendation.seats)}
                       >
                         추천 좌석 선택
