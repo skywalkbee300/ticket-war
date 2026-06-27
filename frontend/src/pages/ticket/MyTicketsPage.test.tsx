@@ -1,11 +1,47 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router";
+import type { TicketSummary } from "@/features/ticket/model/types";
 import { MyTicketsPage } from "./MyTicketsPage";
 
 const getMyTicketsApiMock = vi.fn();
 const getRefundablePaymentsApiMock = vi.fn();
 const paymentCancelApiMock = vi.fn();
+
+function createTicket(overrides: Partial<TicketSummary> = {}): TicketSummary {
+  return {
+    ticketNumber: "tk_1",
+    paymentRequestId: "pay_1",
+    gameId: 1,
+    stadiumName: "잠실",
+    homeTeam: "두산",
+    awayTeam: "LG",
+    startsAt: "2026-05-10T18:30:00+09:00",
+    gameStatus: "SCHEDULED",
+    gameStatusReason: null,
+    seatId: 101,
+    section: "R",
+    rowLabel: "A",
+    seatNumber: 12,
+    status: "ISSUED",
+    issuedAt: "2026-05-10T18:20:00+09:00",
+    checkedInAt: null,
+    gifted: false,
+    giftedFromUserId: null,
+    giftedToUserId: null,
+    giftStatus: "NONE",
+    giftRequestedAt: null,
+    giftRespondedAt: null,
+    giftExpiresAt: null,
+    giftedAt: null,
+    giftMessage: null,
+    canAcceptGift: false,
+    canDeclineGift: false,
+    canRevokeGift: false,
+    qrToken: "token",
+    ...overrides,
+  };
+}
 
 vi.mock("@/features/ticket/api/ticket-api", () => ({
   getMyTicketsApi: (...args: unknown[]) => getMyTicketsApiMock(...args),
@@ -40,30 +76,16 @@ describe("MyTicketsPage", () => {
   it("renders my ticket list from api response", async () => {
     getMyTicketsApiMock.mockResolvedValueOnce({
       tickets: [
-        {
-          ticketNumber: "tk_1",
-          paymentRequestId: "pay_1",
-          gameId: 1,
-          stadiumName: "잠실",
-          homeTeam: "두산",
-          awayTeam: "LG",
-          startsAt: "2026-05-10T18:30:00+09:00",
-          gameStatus: "SCHEDULED",
-          gameStatusReason: null,
-          seatId: 101,
-          section: "R",
-          rowLabel: "A",
-          seatNumber: 12,
-          status: "ISSUED",
-          issuedAt: "2026-05-10T18:20:00+09:00",
-          checkedInAt: null,
+        createTicket({
           gifted: true,
           giftedFromUserId: 20,
           giftedToUserId: 10,
+          giftStatus: "ACCEPTED",
+          giftRequestedAt: "2026-05-10T18:21:00+09:00",
+          giftRespondedAt: "2026-05-10T18:21:00+09:00",
           giftedAt: "2026-05-10T18:21:00+09:00",
           giftMessage: "좋은 경기 보고 와!",
-          qrToken: "token",
-        },
+        }),
       ],
     });
     getRefundablePaymentsApiMock.mockResolvedValueOnce({ payments: [] });
@@ -95,30 +117,7 @@ describe("MyTicketsPage", () => {
     getMyTicketsApiMock
       .mockResolvedValueOnce({
         tickets: [
-          {
-            ticketNumber: "tk_1",
-            paymentRequestId: "pay_1",
-            gameId: 1,
-            stadiumName: "잠실",
-            homeTeam: "두산",
-            awayTeam: "LG",
-            startsAt: "2026-05-10T18:30:00+09:00",
-            gameStatus: "SCHEDULED",
-            gameStatusReason: null,
-            seatId: 101,
-            section: "R",
-            rowLabel: "A",
-            seatNumber: 12,
-            status: "ISSUED",
-            issuedAt: "2026-05-10T18:20:00+09:00",
-            checkedInAt: null,
-            gifted: false,
-            giftedFromUserId: null,
-            giftedToUserId: null,
-            giftedAt: null,
-            giftMessage: null,
-            qrToken: "token",
-          },
+          createTicket(),
         ],
       })
       .mockResolvedValueOnce({
@@ -155,6 +154,32 @@ describe("MyTicketsPage", () => {
 
     await waitFor(() => {
       expect(paymentCancelApiMock).toHaveBeenCalledWith("pay_1", { reason: "사용자 환불 요청" });
+    });
+  });
+
+  it("renders pending gift badge for received gift request", async () => {
+    getMyTicketsApiMock.mockResolvedValueOnce({
+      tickets: [
+        createTicket({
+          ticketNumber: "tk_pending",
+          paymentRequestId: "pay_pending",
+          giftedFromUserId: 20,
+          giftedToUserId: 10,
+          giftStatus: "PENDING",
+          giftRequestedAt: "2026-05-10T18:21:00+09:00",
+          giftExpiresAt: "2026-05-11T18:21:00+09:00",
+          canAcceptGift: true,
+          canDeclineGift: true,
+          qrToken: null,
+        }),
+      ],
+    });
+    getRefundablePaymentsApiMock.mockResolvedValueOnce({ payments: [] });
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("받은 선물 대기 · 보낸 사용자 #20")).toBeTruthy();
     });
   });
 });

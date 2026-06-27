@@ -45,4 +45,22 @@ public class TicketController implements TicketApiDocs {
       @Valid @RequestBody TicketGiftRequestDto request) {
     return ResponseEntity.ok(ticketService.giftTicket(userId, ticketNumber, request));
   }
+
+  @PostMapping("/{ticketNumber}/gift/accept")
+  public ResponseEntity<TicketResponseDto> acceptGift(
+      @AuthenticationPrincipal Long userId, @PathVariable String ticketNumber) {
+    return ResponseEntity.ok(ticketService.acceptGift(userId, ticketNumber));
+  }
+
+  @PostMapping("/{ticketNumber}/gift/decline")
+  public ResponseEntity<TicketResponseDto> declineGift(
+      @AuthenticationPrincipal Long userId, @PathVariable String ticketNumber) {
+    return ResponseEntity.ok(ticketService.declineGift(userId, ticketNumber));
+  }
+
+  @PostMapping("/{ticketNumber}/gift/revoke")
+  public ResponseEntity<TicketResponseDto> revokeGift(
+      @AuthenticationPrincipal Long userId, @PathVariable String ticketNumber) {
+    return ResponseEntity.ok(ticketService.revokeGift(userId, ticketNumber));
+  }
 }

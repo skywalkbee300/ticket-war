@@ -2,10 +2,18 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { getRefundablePaymentsApi, paymentCancelApi } from "@/features/payment/api/payment-api";
 import { getRefundErrorMessage } from "@/features/payment/model/refund-error-message";
-import { getMyTicketApi, giftTicketApi } from "@/features/ticket/api/ticket-api";
+import {
+  acceptTicketGiftApi,
+  declineTicketGiftApi,
+  getMyTicketApi,
+  giftTicketApi,
+  revokeTicketGiftApi,
+} from "@/features/ticket/api/ticket-api";
 import type { TicketSummary } from "@/features/ticket/model/types";
 import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card, FormField, Input } from "@/shared/ui";
+
+type GiftAction = "REQUEST" | "ACCEPT" | "DECLINE" | "REVOKE";
 
 const TICKET_STATUS_LABEL: Record<string, string> = {
   ISSUED: "발권 완료",
@@ -17,6 +25,15 @@ const GAME_STATUS_LABEL: Record<string, string> = {
   SCHEDULED: "예정",
   POSTPONED: "연기",
   CANCELED: "취소",
+};
+
+const GIFT_STATUS_LABEL: Record<string, string> = {
+  NONE: "선물 없음",
+  PENDING: "수락 대기",
+  ACCEPTED: "수락 완료",
+  DECLINED: "거절됨",
+  REVOKED: "회수됨",
+  EXPIRED: "만료됨",
 };
 
 function formatDateTime(value: string | null): string {
@@ -38,6 +55,32 @@ function toGameStatusLabel(status: string): string {
   return GAME_STATUS_LABEL[status] ?? status;
 }
 
+function toGiftStatusLabel(status: string): string {
+  return GIFT_STATUS_LABEL[status] ?? status;
+}
+
+function getGiftGuide(ticket: TicketSummary): string {
+  if (ticket.canAcceptGift || ticket.canDeclineGift) {
+    return "받은 선물 요청입니다. 수락하면 티켓 소유권과 QR이 내 계정으로 이동합니다.";
+  }
+  if (ticket.canRevokeGift) {
+    return "보낸 선물 요청이 수락 대기 중입니다. 수락 전까지는 요청을 회수할 수 있습니다.";
+  }
+  if (ticket.giftStatus === "ACCEPTED") {
+    return "선물 수락이 완료된 티켓입니다.";
+  }
+  if (ticket.giftStatus === "DECLINED") {
+    return "선물 요청이 거절되어 소유권이 이동하지 않았습니다.";
+  }
+  if (ticket.giftStatus === "REVOKED") {
+    return "보낸 사용자가 선물 요청을 회수했습니다.";
+  }
+  if (ticket.giftStatus === "EXPIRED") {
+    return "선물 요청이 만료되어 소유권이 이동하지 않았습니다.";
+  }
+  return "수락 전까지는 소유권과 QR 토큰이 받는 사용자에게 이동하지 않습니다.";
+}
+
 export function TicketDetailPage() {
   const { ticketNumber: rawTicketNumber } = useParams<{ ticketNumber: string }>();
   const ticketNumber = useMemo(
@@ -54,7 +97,7 @@ export function TicketDetailPage() {
   const [refundLoading, setRefundLoading] = useState(false);
   const [giftRecipientEmail, setGiftRecipientEmail] = useState("");
   const [giftMessage, setGiftMessage] = useState("");
-  const [giftLoading, setGiftLoading] = useState(false);
+  const [giftActionLoading, setGiftActionLoading] = useState<GiftAction | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -138,10 +181,11 @@ export function TicketDetailPage() {
     }
   }, [refundLoading, ticket]);
 
-  const canGiftTicket = ticket?.status === "ISSUED" && Boolean(ticket.qrToken);
+  const canGiftTicket =
+    ticket?.status === "ISSUED" && Boolean(ticket.qrToken) && ticket.giftStatus !== "PENDING";
 
   const handleGiftTicket = useCallback(async () => {
-    if (!ticket || giftLoading) {
+    if (!ticket || giftActionLoading !== null) {
       return;
     }
     const recipientEmail = giftRecipientEmail.trim();
@@ -150,7 +194,7 @@ export function TicketDetailPage() {
       return;
     }
 
-    setGiftLoading(true);
+    setGiftActionLoading("REQUEST");
     setErrorMessage(null);
     setNoticeMessage(null);
     try {
@@ -162,13 +206,67 @@ export function TicketDetailPage() {
       setGiftRecipientEmail("");
       setGiftMessage("");
       setIsRefundable(false);
-      setNoticeMessage("티켓 선물을 완료했습니다. 이제 받는 사용자의 내 티켓에서 확인할 수 있습니다.");
+      setNoticeMessage("티켓 선물 요청을 보냈습니다. 받는 사용자가 수락하면 소유권이 이동합니다.");
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "티켓 선물 처리 중 오류가 발생했습니다."));
     } finally {
-      setGiftLoading(false);
+      setGiftActionLoading(null);
     }
-  }, [giftLoading, giftMessage, giftRecipientEmail, ticket]);
+  }, [giftActionLoading, giftMessage, giftRecipientEmail, ticket]);
+
+  const handleAcceptGift = useCallback(async () => {
+    if (!ticket || giftActionLoading !== null) {
+      return;
+    }
+    setGiftActionLoading("ACCEPT");
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    try {
+      const updated = await acceptTicketGiftApi(ticket.ticketNumber);
+      setTicket(updated);
+      setNoticeMessage("티켓 선물을 수락했습니다. 이제 QR 토큰을 사용할 수 있습니다.");
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "티켓 선물 수락 중 오류가 발생했습니다."));
+    } finally {
+      setGiftActionLoading(null);
+    }
+  }, [giftActionLoading, ticket]);
+
+  const handleDeclineGift = useCallback(async () => {
+    if (!ticket || giftActionLoading !== null) {
+      return;
+    }
+    setGiftActionLoading("DECLINE");
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    try {
+      const updated = await declineTicketGiftApi(ticket.ticketNumber);
+      setTicket(updated);
+      setNoticeMessage("티켓 선물 요청을 거절했습니다.");
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "티켓 선물 거절 중 오류가 발생했습니다."));
+    } finally {
+      setGiftActionLoading(null);
+    }
+  }, [giftActionLoading, ticket]);
+
+  const handleRevokeGift = useCallback(async () => {
+    if (!ticket || giftActionLoading !== null) {
+      return;
+    }
+    setGiftActionLoading("REVOKE");
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    try {
+      const updated = await revokeTicketGiftApi(ticket.ticketNumber);
+      setTicket(updated);
+      setNoticeMessage("티켓 선물 요청을 회수했습니다.");
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "티켓 선물 회수 중 오류가 발생했습니다."));
+    } finally {
+      setGiftActionLoading(null);
+    }
+  }, [giftActionLoading, ticket]);
 
   return (
     <main className="app-shell">
@@ -232,16 +330,46 @@ export function TicketDetailPage() {
               <li>
                 <span className="font-medium text-ink-900">검표 시각:</span> {formatDateTime(ticket.checkedInAt)}
               </li>
-              {ticket.gifted ? (
+              {ticket.giftStatus !== "NONE" ? (
                 <>
                   <li>
-                    <span className="font-medium text-ink-900">선물 정보:</span> 선물 받은 티켓
-                    {ticket.giftedFromUserId ? ` · 보낸 사용자 #${ticket.giftedFromUserId}` : ""}
+                    <span className="font-medium text-ink-900">선물 상태:</span>{" "}
+                    {toGiftStatusLabel(ticket.giftStatus)}
                   </li>
+                  {ticket.giftedFromUserId ? (
+                    <li>
+                      <span className="font-medium text-ink-900">보낸 사용자:</span> #
+                      {ticket.giftedFromUserId}
+                    </li>
+                  ) : null}
+                  {ticket.giftedToUserId ? (
+                    <li>
+                      <span className="font-medium text-ink-900">받는 사용자:</span> #
+                      {ticket.giftedToUserId}
+                    </li>
+                  ) : null}
                   <li>
-                    <span className="font-medium text-ink-900">선물 받은 시각:</span>{" "}
-                    {formatDateTime(ticket.giftedAt)}
+                    <span className="font-medium text-ink-900">요청 시각:</span>{" "}
+                    {formatDateTime(ticket.giftRequestedAt)}
                   </li>
+                  {ticket.giftExpiresAt ? (
+                    <li>
+                      <span className="font-medium text-ink-900">요청 만료:</span>{" "}
+                      {formatDateTime(ticket.giftExpiresAt)}
+                    </li>
+                  ) : null}
+                  {ticket.giftRespondedAt ? (
+                    <li>
+                      <span className="font-medium text-ink-900">응답 시각:</span>{" "}
+                      {formatDateTime(ticket.giftRespondedAt)}
+                    </li>
+                  ) : null}
+                  {ticket.giftedAt ? (
+                    <li>
+                      <span className="font-medium text-ink-900">선물 받은 시각:</span>{" "}
+                      {formatDateTime(ticket.giftedAt)}
+                    </li>
+                  ) : null}
                   {ticket.giftMessage ? (
                     <li>
                       <span className="font-medium text-ink-900">선물 메시지:</span>{" "}
@@ -265,9 +393,51 @@ export function TicketDetailPage() {
             <div className="mt-5 rounded-2xl border border-line-200 bg-slate-50 p-4">
               <h3 className="text-sm font-semibold text-ink-900">티켓 선물하기</h3>
               <p className="mt-1 text-xs text-ink-700">
-                발권 완료 상태의 사용 전 티켓만 선물할 수 있습니다. 선물 후에는 받는 사용자의 티켓으로
-                소유권이 이동합니다.
+                발권 완료 상태의 사용 전 티켓만 선물할 수 있습니다. 받는 사용자가 수락하기 전까지
+                소유권과 QR 토큰은 이동하지 않습니다.
               </p>
+              {ticket.giftStatus !== "NONE" ? (
+                <div className="mt-3 rounded-xl border border-brand-100 bg-white px-3 py-2 text-sm text-ink-700">
+                  <p className="font-semibold text-ink-900">
+                    선물 상태: {toGiftStatusLabel(ticket.giftStatus)}
+                  </p>
+                  <p className="mt-1 text-xs">{getGiftGuide(ticket)}</p>
+                  {ticket.giftExpiresAt ? (
+                    <p className="mt-1 text-xs">요청 만료: {formatDateTime(ticket.giftExpiresAt)}</p>
+                  ) : null}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {ticket.canAcceptGift ? (
+                      <Button
+                        type="button"
+                        onClick={() => void handleAcceptGift()}
+                        disabled={giftActionLoading !== null}
+                      >
+                        {giftActionLoading === "ACCEPT" ? "수락 처리 중..." : "선물 수락"}
+                      </Button>
+                    ) : null}
+                    {ticket.canDeclineGift ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => void handleDeclineGift()}
+                        disabled={giftActionLoading !== null}
+                      >
+                        {giftActionLoading === "DECLINE" ? "거절 처리 중..." : "선물 거절"}
+                      </Button>
+                    ) : null}
+                    {ticket.canRevokeGift ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => void handleRevokeGift()}
+                        disabled={giftActionLoading !== null}
+                      >
+                        {giftActionLoading === "REVOKE" ? "회수 처리 중..." : "선물 회수"}
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
               {canGiftTicket ? (
                 <div className="mt-3 space-y-3">
                   <FormField label="받는 사용자 이메일" htmlFor="giftRecipientEmail">
@@ -286,8 +456,12 @@ export function TicketDetailPage() {
                       placeholder="즐겁게 보고 와!"
                     />
                   </FormField>
-                  <Button type="button" onClick={() => void handleGiftTicket()} disabled={giftLoading}>
-                    {giftLoading ? "선물 처리 중..." : "티켓 선물하기"}
+                  <Button
+                    type="button"
+                    onClick={() => void handleGiftTicket()}
+                    disabled={giftActionLoading !== null}
+                  >
+                    {giftActionLoading === "REQUEST" ? "요청 처리 중..." : "티켓 선물 요청"}
                   </Button>
                 </div>
               ) : (
@@ -318,7 +492,7 @@ export function TicketDetailPage() {
                 </>
               ) : (
                 <p className="text-sm text-ink-700">
-                  현재 상태에서는 QR 토큰이 없습니다. (취소/검표 완료 티켓일 수 있습니다.)
+                  현재 상태에서는 QR 토큰이 없습니다. (취소/검표 완료 티켓이거나 선물 수락 전 상태일 수 있습니다.)
                 </p>
               )}
             </>

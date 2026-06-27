@@ -1,16 +1,58 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router";
+import type { TicketSummary } from "@/features/ticket/model/types";
 import { TicketDetailPage } from "./TicketDetailPage";
 
 const getMyTicketApiMock = vi.fn();
 const giftTicketApiMock = vi.fn();
+const acceptTicketGiftApiMock = vi.fn();
+const declineTicketGiftApiMock = vi.fn();
+const revokeTicketGiftApiMock = vi.fn();
 const getRefundablePaymentsApiMock = vi.fn();
 const paymentCancelApiMock = vi.fn();
 
+function createTicket(overrides: Partial<TicketSummary> = {}): TicketSummary {
+  return {
+    ticketNumber: "tk_1",
+    paymentRequestId: "pay_1",
+    gameId: 1,
+    stadiumName: "잠실",
+    homeTeam: "두산",
+    awayTeam: "LG",
+    startsAt: "2026-05-10T18:30:00+09:00",
+    gameStatus: "SCHEDULED",
+    gameStatusReason: null,
+    seatId: 101,
+    section: "R",
+    rowLabel: "A",
+    seatNumber: 12,
+    status: "ISSUED",
+    issuedAt: "2026-05-10T18:20:00+09:00",
+    checkedInAt: null,
+    gifted: false,
+    giftedFromUserId: null,
+    giftedToUserId: null,
+    giftStatus: "NONE",
+    giftRequestedAt: null,
+    giftRespondedAt: null,
+    giftExpiresAt: null,
+    giftedAt: null,
+    giftMessage: null,
+    canAcceptGift: false,
+    canDeclineGift: false,
+    canRevokeGift: false,
+    qrToken: "signed-qr-token",
+    ...overrides,
+  };
+}
+
 vi.mock("@/features/ticket/api/ticket-api", () => ({
+  acceptTicketGiftApi: (...args: unknown[]) => acceptTicketGiftApiMock(...args),
+  declineTicketGiftApi: (...args: unknown[]) => declineTicketGiftApiMock(...args),
   getMyTicketApi: (...args: unknown[]) => getMyTicketApiMock(...args),
   giftTicketApi: (...args: unknown[]) => giftTicketApiMock(...args),
+  revokeTicketGiftApi: (...args: unknown[]) => revokeTicketGiftApiMock(...args),
 }));
 
 vi.mock("@/features/payment/api/payment-api", () => ({
@@ -34,34 +76,25 @@ describe("TicketDetailPage", () => {
   beforeEach(() => {
     getMyTicketApiMock.mockReset();
     giftTicketApiMock.mockReset();
+    acceptTicketGiftApiMock.mockReset();
+    declineTicketGiftApiMock.mockReset();
+    revokeTicketGiftApiMock.mockReset();
     getRefundablePaymentsApiMock.mockReset();
     paymentCancelApiMock.mockReset();
     getRefundablePaymentsApiMock.mockResolvedValue({ payments: [] });
   });
 
   it("renders ticket detail and qr token", async () => {
-    getMyTicketApiMock.mockResolvedValueOnce({
-      ticketNumber: "tk_1",
-      paymentRequestId: "pay_1",
-      gameId: 1,
-      stadiumName: "잠실",
-      homeTeam: "두산",
-      awayTeam: "LG",
-      startsAt: "2026-05-10T18:30:00+09:00",
-      seatId: 101,
-      section: "R",
-      rowLabel: "A",
-      seatNumber: 12,
-      status: "ISSUED",
-      issuedAt: "2026-05-10T18:20:00+09:00",
-      checkedInAt: null,
+    getMyTicketApiMock.mockResolvedValueOnce(createTicket({
       gifted: true,
       giftedFromUserId: 20,
       giftedToUserId: 10,
+      giftStatus: "ACCEPTED",
+      giftRequestedAt: "2026-05-10T18:21:00+09:00",
+      giftRespondedAt: "2026-05-10T18:21:00+09:00",
       giftedAt: "2026-05-10T18:21:00+09:00",
       giftMessage: "좋은 경기 보고 와!",
-      qrToken: "signed-qr-token",
-    });
+    }));
     getRefundablePaymentsApiMock.mockResolvedValueOnce({ payments: [] });
 
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
@@ -78,7 +111,7 @@ describe("TicketDetailPage", () => {
       expect(getMyTicketApiMock).toHaveBeenCalledWith("tk_1");
     });
     expect(screen.getByText("티켓 번호:")).toBeTruthy();
-    expect(screen.getByText(/선물 받은 티켓/)).toBeTruthy();
+    expect(screen.getAllByText(/수락 완료/).length).toBeGreaterThan(0);
     expect(screen.getByText(/좋은 경기 보고 와!/)).toBeTruthy();
     expect(screen.getByDisplayValue("signed-qr-token")).toBeTruthy();
 
@@ -89,83 +122,46 @@ describe("TicketDetailPage", () => {
   });
 
   it("shows qr unavailable message when ticket has no qr token", async () => {
-    getMyTicketApiMock.mockResolvedValueOnce({
+    getMyTicketApiMock.mockResolvedValueOnce(createTicket({
       ticketNumber: "tk_2",
       paymentRequestId: "pay_2",
-      gameId: 1,
-      stadiumName: "잠실",
-      homeTeam: "두산",
-      awayTeam: "LG",
-      startsAt: "2026-05-10T18:30:00+09:00",
       seatId: 102,
-      section: "R",
-      rowLabel: "A",
       seatNumber: 13,
       status: "CHECKED_IN",
-      issuedAt: "2026-05-10T18:20:00+09:00",
       checkedInAt: "2026-05-10T18:28:00+09:00",
-      gifted: false,
-      giftedFromUserId: null,
-      giftedToUserId: null,
-      giftedAt: null,
-      giftMessage: null,
       qrToken: null,
-    });
+    }));
     getRefundablePaymentsApiMock.mockResolvedValueOnce({ payments: [] });
 
     renderPage("/tickets/tk_2");
 
     await waitFor(() => {
-      expect(screen.getByText("현재 상태에서는 QR 토큰이 없습니다. (취소/검표 완료 티켓일 수 있습니다.)")).toBeTruthy();
+      expect(
+        screen.getByText(
+          "현재 상태에서는 QR 토큰이 없습니다. (취소/검표 완료 티켓이거나 선물 수락 전 상태일 수 있습니다.)"
+        )
+      ).toBeTruthy();
     });
   });
 
   it("shows refund button when payment is refundable and submits cancel", async () => {
     getMyTicketApiMock
-      .mockResolvedValueOnce({
+      .mockResolvedValueOnce(
+        createTicket({
+          ticketNumber: "tk_3",
+          paymentRequestId: "pay_3",
+          seatId: 103,
+          seatNumber: 14,
+        })
+      )
+      .mockResolvedValueOnce(createTicket({
         ticketNumber: "tk_3",
         paymentRequestId: "pay_3",
-        gameId: 1,
-        stadiumName: "잠실",
-        homeTeam: "두산",
-        awayTeam: "LG",
-        startsAt: "2026-05-10T18:30:00+09:00",
         seatId: 103,
-        section: "R",
-        rowLabel: "A",
-        seatNumber: 14,
-        status: "ISSUED",
-        issuedAt: "2026-05-10T18:20:00+09:00",
-        checkedInAt: null,
-        gifted: false,
-        giftedFromUserId: null,
-        giftedToUserId: null,
-        giftedAt: null,
-        giftMessage: null,
-        qrToken: "signed-qr-token",
-      })
-      .mockResolvedValueOnce({
-        ticketNumber: "tk_3",
-        paymentRequestId: "pay_3",
-        gameId: 1,
-        stadiumName: "잠실",
-        homeTeam: "두산",
-        awayTeam: "LG",
-        startsAt: "2026-05-10T18:30:00+09:00",
-        seatId: 103,
-        section: "R",
-        rowLabel: "A",
         seatNumber: 14,
         status: "CANCELLED",
-        issuedAt: "2026-05-10T18:20:00+09:00",
-        checkedInAt: null,
-        gifted: false,
-        giftedFromUserId: null,
-        giftedToUserId: null,
-        giftedAt: null,
-        giftMessage: null,
         qrToken: null,
-      });
+      }));
     getRefundablePaymentsApiMock
       .mockResolvedValueOnce({
         payments: [
@@ -201,51 +197,28 @@ describe("TicketDetailPage", () => {
   });
 
   it("submits ticket gift request and shows completion notice", async () => {
-    getMyTicketApiMock.mockResolvedValueOnce({
+    getMyTicketApiMock.mockResolvedValueOnce(createTicket({
       ticketNumber: "tk_4",
       paymentRequestId: "pay_4",
-      gameId: 1,
-      stadiumName: "잠실",
-      homeTeam: "두산",
-      awayTeam: "LG",
-      startsAt: "2026-05-10T18:30:00+09:00",
       seatId: 104,
-      section: "R",
-      rowLabel: "A",
       seatNumber: 15,
-      status: "ISSUED",
-      issuedAt: "2026-05-10T18:20:00+09:00",
-      checkedInAt: null,
-      gifted: false,
-      giftedFromUserId: null,
-      giftedToUserId: null,
-      giftedAt: null,
-      giftMessage: null,
-      qrToken: "signed-qr-token",
-    });
+    }));
     getRefundablePaymentsApiMock.mockResolvedValueOnce({ payments: [] });
-    giftTicketApiMock.mockResolvedValueOnce({
+    giftTicketApiMock.mockResolvedValueOnce(createTicket({
       ticketNumber: "tk_4",
       paymentRequestId: "pay_4",
-      gameId: 1,
-      stadiumName: "잠실",
-      homeTeam: "두산",
-      awayTeam: "LG",
-      startsAt: "2026-05-10T18:30:00+09:00",
       seatId: 104,
-      section: "R",
-      rowLabel: "A",
       seatNumber: 15,
-      status: "ISSUED",
-      issuedAt: "2026-05-10T18:20:00+09:00",
-      checkedInAt: null,
-      gifted: true,
+      gifted: false,
       giftedFromUserId: 10,
       giftedToUserId: 20,
-      giftedAt: "2026-05-10T18:25:00+09:00",
+      giftStatus: "PENDING",
+      giftRequestedAt: "2026-05-10T18:25:00+09:00",
+      giftExpiresAt: "2026-05-11T18:25:00+09:00",
       giftMessage: "즐겁게 보고 와!",
       qrToken: null,
-    });
+      canRevokeGift: true,
+    }));
 
     renderPage("/tickets/tk_4");
 
@@ -259,7 +232,7 @@ describe("TicketDetailPage", () => {
     fireEvent.change(screen.getByLabelText("선물 메시지 (선택)"), {
       target: { value: "즐겁게 보고 와!" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "티켓 선물하기" }));
+    fireEvent.click(screen.getByRole("button", { name: "티켓 선물 요청" }));
 
     await waitFor(() => {
       expect(giftTicketApiMock).toHaveBeenCalledWith("tk_4", {
@@ -267,6 +240,90 @@ describe("TicketDetailPage", () => {
         message: "즐겁게 보고 와!",
       });
     });
-    expect(screen.getByText("티켓 선물을 완료했습니다. 이제 받는 사용자의 내 티켓에서 확인할 수 있습니다.")).toBeTruthy();
+    expect(screen.getByText("티켓 선물 요청을 보냈습니다. 받는 사용자가 수락하면 소유권이 이동합니다.")).toBeTruthy();
+  });
+
+  it("accepts pending ticket gift and renders qr token", async () => {
+    getMyTicketApiMock.mockResolvedValueOnce(
+      createTicket({
+        ticketNumber: "tk_gift_pending",
+        paymentRequestId: "pay_gift_pending",
+        giftedFromUserId: 10,
+        giftedToUserId: 20,
+        giftStatus: "PENDING",
+        giftRequestedAt: "2026-05-10T18:25:00+09:00",
+        giftExpiresAt: "2026-05-11T18:25:00+09:00",
+        canAcceptGift: true,
+        canDeclineGift: true,
+        qrToken: null,
+      })
+    );
+    acceptTicketGiftApiMock.mockResolvedValueOnce(
+      createTicket({
+        ticketNumber: "tk_gift_pending",
+        paymentRequestId: "pay_gift_pending",
+        gifted: true,
+        giftedFromUserId: 10,
+        giftedToUserId: 20,
+        giftStatus: "ACCEPTED",
+        giftRequestedAt: "2026-05-10T18:25:00+09:00",
+        giftRespondedAt: "2026-05-10T18:26:00+09:00",
+        giftedAt: "2026-05-10T18:26:00+09:00",
+        qrToken: "accepted-qr-token",
+      })
+    );
+
+    renderPage("/tickets/tk_gift_pending");
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "선물 수락" })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "선물 수락" }));
+
+    await waitFor(() => {
+      expect(acceptTicketGiftApiMock).toHaveBeenCalledWith("tk_gift_pending");
+    });
+    expect(screen.getByText("티켓 선물을 수락했습니다. 이제 QR 토큰을 사용할 수 있습니다.")).toBeTruthy();
+    expect(screen.getByDisplayValue("accepted-qr-token")).toBeTruthy();
+  });
+
+  it("revokes pending sent ticket gift", async () => {
+    getMyTicketApiMock.mockResolvedValueOnce(
+      createTicket({
+        ticketNumber: "tk_gift_sent",
+        paymentRequestId: "pay_gift_sent",
+        giftedFromUserId: 10,
+        giftedToUserId: 20,
+        giftStatus: "PENDING",
+        giftRequestedAt: "2026-05-10T18:25:00+09:00",
+        giftExpiresAt: "2026-05-11T18:25:00+09:00",
+        canRevokeGift: true,
+      })
+    );
+    revokeTicketGiftApiMock.mockResolvedValueOnce(
+      createTicket({
+        ticketNumber: "tk_gift_sent",
+        paymentRequestId: "pay_gift_sent",
+        giftedFromUserId: 10,
+        giftedToUserId: 20,
+        giftStatus: "REVOKED",
+        giftRequestedAt: "2026-05-10T18:25:00+09:00",
+        giftRespondedAt: "2026-05-10T18:26:00+09:00",
+      })
+    );
+
+    renderPage("/tickets/tk_gift_sent");
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "선물 회수" })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "선물 회수" }));
+
+    await waitFor(() => {
+      expect(revokeTicketGiftApiMock).toHaveBeenCalledWith("tk_gift_sent");
+    });
+    expect(screen.getByText("티켓 선물 요청을 회수했습니다.")).toBeTruthy();
   });
 });

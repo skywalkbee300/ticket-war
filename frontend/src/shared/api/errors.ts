@@ -94,6 +94,11 @@ const ERROR_CODE_USER_MESSAGES: Record<string, string> = {
   TICKET_ALREADY_CHECKED_IN: "이미 검표 완료된 티켓입니다.",
   TICKET_CANCELLED: "취소된 티켓은 검표할 수 없습니다.",
   TICKET_NOT_GIFTABLE: "현재 상태에서는 선물할 수 없는 티켓입니다.",
+  TICKET_GIFT_ALREADY_PENDING: "이미 수락 대기 중인 선물 요청이 있습니다.",
+  TICKET_GIFT_NOT_PENDING: "처리할 수 있는 선물 요청이 없습니다.",
+  TICKET_GIFT_RECIPIENT_ONLY: "선물 받는 사용자만 수락 또는 거절할 수 있습니다.",
+  TICKET_GIFT_SENDER_ONLY: "선물 보낸 사용자만 요청을 회수할 수 있습니다.",
+  TICKET_GIFT_EXPIRED: "선물 요청이 만료되었습니다.",
   TICKET_GIFT_RECIPIENT_NOT_FOUND: "선물 받을 사용자를 찾을 수 없습니다.",
   TICKET_GIFT_SELF_NOT_ALLOWED: "본인에게는 티켓을 선물할 수 없습니다.",
 };

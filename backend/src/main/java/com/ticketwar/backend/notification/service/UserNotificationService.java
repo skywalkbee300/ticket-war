@@ -161,6 +161,76 @@ public class UserNotificationService {
         "TICKET_ISSUED:" + payment.getPaymentRequestId());
   }
 
+  public void notifyTicketGiftRequested(Ticket ticket, Long senderUserId, Long recipientUserId) {
+    Reservation reservation = ticket.getReservation();
+    saveIfAbsent(
+        recipientUserId,
+        NotificationType.TICKET_GIFT_REQUESTED,
+        "티켓 선물이 도착했습니다",
+        "%s vs %s 경기 %s-%s-%s 좌석 선물이 도착했습니다. 내 티켓에서 수락 또는 거절할 수 있습니다."
+            .formatted(
+                reservation.getGame().getHomeTeam(),
+                reservation.getGame().getAwayTeam(),
+                reservation.getSeat().getSection(),
+                reservation.getSeat().getRowLabel(),
+                reservation.getSeat().getSeatNumber()),
+        "TICKET",
+        ticket.getTicketNumber(),
+        "TICKET_GIFT_REQUESTED:" + ticket.getTicketNumber() + ":" + recipientUserId);
+  }
+
+  public void notifyTicketGiftAccepted(Ticket ticket, Long senderUserId, Long recipientUserId) {
+    saveIfAbsent(
+        senderUserId,
+        NotificationType.TICKET_GIFT_ACCEPTED,
+        "티켓 선물이 수락되었습니다",
+        "보낸 티켓 선물을 받는 사용자가 수락했습니다.",
+        "TICKET",
+        ticket.getTicketNumber(),
+        "TICKET_GIFT_ACCEPTED:" + ticket.getTicketNumber() + ":" + recipientUserId);
+  }
+
+  public void notifyTicketGiftDeclined(Ticket ticket, Long senderUserId, Long recipientUserId) {
+    saveIfAbsent(
+        senderUserId,
+        NotificationType.TICKET_GIFT_DECLINED,
+        "티켓 선물이 거절되었습니다",
+        "보낸 티켓 선물을 받는 사용자가 거절했습니다.",
+        "TICKET",
+        ticket.getTicketNumber(),
+        "TICKET_GIFT_DECLINED:" + ticket.getTicketNumber() + ":" + recipientUserId);
+  }
+
+  public void notifyTicketGiftRevoked(Ticket ticket, Long senderUserId, Long recipientUserId) {
+    saveIfAbsent(
+        recipientUserId,
+        NotificationType.TICKET_GIFT_REVOKED,
+        "티켓 선물이 회수되었습니다",
+        "도착했던 티켓 선물을 보낸 사용자가 회수했습니다.",
+        "TICKET",
+        ticket.getTicketNumber(),
+        "TICKET_GIFT_REVOKED:" + ticket.getTicketNumber() + ":" + recipientUserId);
+  }
+
+  public void notifyTicketGiftExpired(Ticket ticket, Long senderUserId, Long recipientUserId) {
+    saveIfAbsent(
+        senderUserId,
+        NotificationType.TICKET_GIFT_EXPIRED,
+        "티켓 선물이 만료되었습니다",
+        "보낸 티켓 선물 요청이 만료되었습니다.",
+        "TICKET",
+        ticket.getTicketNumber(),
+        "TICKET_GIFT_EXPIRED:SENDER:" + ticket.getTicketNumber() + ":" + senderUserId);
+    saveIfAbsent(
+        recipientUserId,
+        NotificationType.TICKET_GIFT_EXPIRED,
+        "티켓 선물이 만료되었습니다",
+        "도착했던 티켓 선물 요청이 만료되었습니다.",
+        "TICKET",
+        ticket.getTicketNumber(),
+        "TICKET_GIFT_EXPIRED:RECIPIENT:" + ticket.getTicketNumber() + ":" + recipientUserId);
+  }
+
   private void saveIfAbsent(
       Long userId,
       NotificationType type,

@@ -1,4 +1,12 @@
 export type TicketStatus = "ISSUED" | "CHECKED_IN" | "CANCELLED" | string;
+export type TicketGiftStatus =
+  | "NONE"
+  | "PENDING"
+  | "ACCEPTED"
+  | "DECLINED"
+  | "REVOKED"
+  | "EXPIRED"
+  | string;
 
 export interface TicketSummary {
   ticketNumber: string;
@@ -20,8 +28,15 @@ export interface TicketSummary {
   gifted: boolean;
   giftedFromUserId: number | null;
   giftedToUserId: number | null;
+  giftStatus: TicketGiftStatus;
+  giftRequestedAt: string | null;
+  giftRespondedAt: string | null;
+  giftExpiresAt: string | null;
   giftedAt: string | null;
   giftMessage: string | null;
+  canAcceptGift: boolean;
+  canDeclineGift: boolean;
+  canRevokeGift: boolean;
   qrToken: string | null;
 }
 

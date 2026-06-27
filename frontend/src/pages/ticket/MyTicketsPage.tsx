@@ -19,6 +19,14 @@ const GAME_STATUS_LABEL: Record<string, string> = {
   CANCELED: "취소",
 };
 
+const GIFT_STATUS_LABEL: Record<string, string> = {
+  PENDING: "선물 수락 대기",
+  ACCEPTED: "선물 수락 완료",
+  DECLINED: "선물 거절됨",
+  REVOKED: "선물 회수됨",
+  EXPIRED: "선물 만료됨",
+};
+
 function formatDateTime(value: string | null): string {
   if (!value) {
     return "-";
@@ -49,10 +57,22 @@ function toGameStatusGuide(ticket: TicketSummary): string | null {
 }
 
 function toGiftBadge(ticket: TicketSummary): string | null {
-  if (!ticket.gifted) {
+  if (ticket.giftStatus === "PENDING") {
+    if (ticket.canAcceptGift || ticket.canDeclineGift) {
+      return `받은 선물 대기 · 보낸 사용자 #${ticket.giftedFromUserId ?? "-"}`;
+    }
+    if (ticket.canRevokeGift) {
+      return `보낸 선물 수락 대기 · 받는 사용자 #${ticket.giftedToUserId ?? "-"}`;
+    }
+    return "선물 수락 대기";
+  }
+  if (ticket.gifted) {
+    return `선물 받은 티켓 · 보낸 사용자 #${ticket.giftedFromUserId ?? "-"}`;
+  }
+  if (ticket.giftStatus === "NONE") {
     return null;
   }
-  return `선물 받은 티켓 · 보낸 사용자 #${ticket.giftedFromUserId ?? "-"}`;
+  return GIFT_STATUS_LABEL[ticket.giftStatus] ?? ticket.giftStatus;
 }
 
 export function MyTicketsPage() {
