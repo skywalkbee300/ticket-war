@@ -75,6 +75,52 @@ class UserNotificationServiceTest {
   }
 
   @Test
+  void notifyPaymentCancelled_shouldSaveCancellationNotification() {
+    Payment payment = paymentFixture(PaymentStatus.CANCELLED);
+    when(userNotificationRepository.existsByDedupeKey("PAYMENT_CANCELLED:pay_1")).thenReturn(false);
+
+    service.notifyPaymentCancelled(payment, "사용자 취소");
+
+    ArgumentCaptor<UserNotification> captor = ArgumentCaptor.forClass(UserNotification.class);
+    verify(userNotificationRepository).save(captor.capture());
+    assertEquals(NotificationType.PAYMENT_CANCELLED, captor.getValue().getType());
+    assertTrue(captor.getValue().getBody().contains("사용자 취소"));
+    assertEquals("PAYMENT_CANCELLED:pay_1", captor.getValue().getDedupeKey());
+  }
+
+  @Test
+  void notifyRefundCompleted_shouldSaveRefundNotificationWithoutReasonSuffix() {
+    Payment payment = paymentFixture(PaymentStatus.CANCELLED);
+    when(userNotificationRepository.existsByDedupeKey("REFUND_COMPLETED:pay_1")).thenReturn(false);
+
+    service.notifyRefundCompleted(payment, " ");
+
+    ArgumentCaptor<UserNotification> captor = ArgumentCaptor.forClass(UserNotification.class);
+    verify(userNotificationRepository).save(captor.capture());
+    assertEquals(NotificationType.REFUND_COMPLETED, captor.getValue().getType());
+    assertFalse(captor.getValue().getBody().contains("사유:"));
+    assertEquals("REFUND_COMPLETED:pay_1", captor.getValue().getDedupeKey());
+  }
+
+  @Test
+  void notifyGameCanceled_shouldSaveNotificationsForUniqueUsers() {
+    Game game = game(1L);
+    game.cancel("우천 취소");
+    when(userNotificationRepository.existsByDedupeKey(any())).thenReturn(false);
+
+    service.notifyGameCanceled(game, java.util.Arrays.asList(10L, null, 10L, 11L), "우천 취소");
+
+    ArgumentCaptor<UserNotification> captor = ArgumentCaptor.forClass(UserNotification.class);
+    verify(userNotificationRepository, org.mockito.Mockito.times(2)).save(captor.capture());
+    assertEquals(
+        List.of(NotificationType.GAME_CANCELED, NotificationType.GAME_CANCELED),
+        captor.getAllValues().stream().map(UserNotification::getType).toList());
+    assertEquals(
+        List.of(10L, 11L),
+        captor.getAllValues().stream().map(UserNotification::getUserId).toList());
+  }
+
+  @Test
   void notifyGamePostponed_shouldDedupeDuplicatedUsers() {
     Game game = game(1L);
     game.postpone(OffsetDateTime.parse("2026-06-03T18:30:00+09:00"), "우천 연기");
@@ -113,6 +159,14 @@ class UserNotificationServiceTest {
   }
 
   @Test
+  void getMyNotifications_shouldThrowWhenUserIdMissing() {
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> service.getMyNotifications(null));
+
+    assertEquals(CommonErrorCode.UNAUTHORIZED, exception.getErrorCode());
+  }
+
+  @Test
   void markRead_shouldMarkNotificationAsRead() {
     UserNotification notification =
         new UserNotification(
@@ -133,6 +187,16 @@ class UserNotificationServiceTest {
     assertEquals(100L, response.notificationId());
     assertTrue(response.read());
     assertTrue(notification.isRead());
+  }
+
+  @Test
+  void markRead_shouldThrowWhenNotificationNotFound() {
+    when(userNotificationRepository.findByIdAndUserId(100L, 10L)).thenReturn(Optional.empty());
+
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> service.markRead(10L, 100L));
+
+    assertEquals(CommonErrorCode.NOT_FOUND, exception.getErrorCode());
   }
 
   @Test
