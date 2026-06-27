@@ -68,6 +68,13 @@ public class Reservation extends BaseTimeEntity {
     return userId;
   }
 
+  public void transferUser(Long userId) {
+    if (userId == null) {
+      throw new BusinessException(ReservationErrorCode.RESERVATION_NOT_OWNED);
+    }
+    this.userId = userId;
+  }
+
   public Game getGame() {
     return game;
   }

@@ -24,6 +24,12 @@ public record TicketResponseDto(
     @Schema(description = "발권 시각", example = "2026-05-10T18:20:00+09:00") OffsetDateTime issuedAt,
     @Schema(description = "검표 시각", example = "2026-05-10T18:28:00+09:00")
         OffsetDateTime checkedInAt,
+    @Schema(description = "선물 받은 티켓 여부", example = "true") boolean gifted,
+    @Schema(description = "선물 보낸 사용자 ID", example = "10") Long giftedFromUserId,
+    @Schema(description = "선물 받은 사용자 ID", example = "20") Long giftedToUserId,
+    @Schema(description = "선물 받은 시각", example = "2026-05-10T18:21:00+09:00")
+        OffsetDateTime giftedAt,
+    @Schema(description = "선물 메시지", example = "즐겁게 보고 와!") String giftMessage,
     @Schema(description = "서명 QR 토큰", example = "ticket-qr-token-example") String qrToken) {
 
   public TicketResponseDto(
@@ -59,6 +65,11 @@ public record TicketResponseDto(
         status,
         issuedAt,
         checkedInAt,
+        false,
+        null,
+        null,
+        null,
+        null,
         qrToken);
   }
 }
