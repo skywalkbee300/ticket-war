@@ -17,6 +17,7 @@ import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.notification.service.UserNotificationService;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.reservation.entity.Reservation;
@@ -41,12 +42,13 @@ class TicketServiceTest {
 
   @Mock private TicketRepository ticketRepository;
   @Mock private TicketQrCodec ticketQrCodec;
+  @Mock private UserNotificationService userNotificationService;
 
   private TicketService ticketService;
 
   @BeforeEach
   void setUp() {
-    ticketService = new TicketService(ticketRepository, ticketQrCodec);
+    ticketService = new TicketService(ticketRepository, ticketQrCodec, userNotificationService);
   }
 
   @Test
@@ -79,6 +81,7 @@ class TicketServiceTest {
     assertNotNull(issued.getTicketNumber());
     assertEquals(TicketStatus.ISSUED, issued.getStatus());
     verify(ticketRepository).save(any(Ticket.class));
+    verify(userNotificationService).notifyTicketIssued(payment, issued);
   }
 
   @Test
