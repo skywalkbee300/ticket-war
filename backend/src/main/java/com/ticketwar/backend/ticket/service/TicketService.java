@@ -368,11 +368,14 @@ public class TicketService {
               new TicketQrCodec.TicketQrPayload(
                   TICKET_QR_VERSION, ticket.getTicketNumber(), ticket.getQrNonce()));
     }
+    OffsetDateTime now = OffsetDateTime.now();
+    TicketGiftStatus giftStatus =
+        ticket.isGiftExpired(now) ? TicketGiftStatus.EXPIRED : ticket.getGiftStatus();
     boolean pendingForViewer =
         ticket.getStatus() == TicketStatus.ISSUED
-            && ticket.isGiftPending()
+            && giftStatus == TicketGiftStatus.PENDING
             && viewerUserId != null
-            && !ticket.isGiftExpired(OffsetDateTime.now());
+            && !ticket.isGiftExpired(now);
     boolean recipientViewer = pendingForViewer && viewerUserId.equals(ticket.getGiftedToUserId());
     boolean senderViewer = pendingForViewer && viewerUserId.equals(ticket.getGiftedFromUserId());
     return new TicketResponseDto(
@@ -395,7 +398,7 @@ public class TicketService {
         ticket.isGifted(),
         ticket.getGiftedFromUserId(),
         ticket.getGiftedToUserId(),
-        ticket.getGiftStatus().name(),
+        giftStatus.name(),
         ticket.getGiftRequestedAt(),
         ticket.getGiftRespondedAt(),
         ticket.getGiftExpiresAt(),

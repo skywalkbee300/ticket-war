@@ -163,6 +163,7 @@ public class UserNotificationService {
 
   public void notifyTicketGiftRequested(Ticket ticket, Long senderUserId, Long recipientUserId) {
     Reservation reservation = ticket.getReservation();
+    String giftRequestKey = toGiftRequestKey(ticket);
     saveIfAbsent(
         recipientUserId,
         NotificationType.TICKET_GIFT_REQUESTED,
@@ -176,10 +177,11 @@ public class UserNotificationService {
                 reservation.getSeat().getSeatNumber()),
         "TICKET",
         ticket.getTicketNumber(),
-        "TICKET_GIFT_REQUESTED:" + ticket.getTicketNumber() + ":" + recipientUserId);
+        "TICKET_GIFT_REQUESTED:" + giftRequestKey + ":" + recipientUserId);
   }
 
   public void notifyTicketGiftAccepted(Ticket ticket, Long senderUserId, Long recipientUserId) {
+    String giftRequestKey = toGiftRequestKey(ticket);
     saveIfAbsent(
         senderUserId,
         NotificationType.TICKET_GIFT_ACCEPTED,
@@ -187,10 +189,11 @@ public class UserNotificationService {
         "보낸 티켓 선물을 받는 사용자가 수락했습니다.",
         "TICKET",
         ticket.getTicketNumber(),
-        "TICKET_GIFT_ACCEPTED:" + ticket.getTicketNumber() + ":" + recipientUserId);
+        "TICKET_GIFT_ACCEPTED:" + giftRequestKey + ":" + recipientUserId);
   }
 
   public void notifyTicketGiftDeclined(Ticket ticket, Long senderUserId, Long recipientUserId) {
+    String giftRequestKey = toGiftRequestKey(ticket);
     saveIfAbsent(
         senderUserId,
         NotificationType.TICKET_GIFT_DECLINED,
@@ -198,10 +201,11 @@ public class UserNotificationService {
         "보낸 티켓 선물을 받는 사용자가 거절했습니다.",
         "TICKET",
         ticket.getTicketNumber(),
-        "TICKET_GIFT_DECLINED:" + ticket.getTicketNumber() + ":" + recipientUserId);
+        "TICKET_GIFT_DECLINED:" + giftRequestKey + ":" + recipientUserId);
   }
 
   public void notifyTicketGiftRevoked(Ticket ticket, Long senderUserId, Long recipientUserId) {
+    String giftRequestKey = toGiftRequestKey(ticket);
     saveIfAbsent(
         recipientUserId,
         NotificationType.TICKET_GIFT_REVOKED,
@@ -209,10 +213,11 @@ public class UserNotificationService {
         "도착했던 티켓 선물을 보낸 사용자가 회수했습니다.",
         "TICKET",
         ticket.getTicketNumber(),
-        "TICKET_GIFT_REVOKED:" + ticket.getTicketNumber() + ":" + recipientUserId);
+        "TICKET_GIFT_REVOKED:" + giftRequestKey + ":" + recipientUserId);
   }
 
   public void notifyTicketGiftExpired(Ticket ticket, Long senderUserId, Long recipientUserId) {
+    String giftRequestKey = toGiftRequestKey(ticket);
     saveIfAbsent(
         senderUserId,
         NotificationType.TICKET_GIFT_EXPIRED,
@@ -220,7 +225,7 @@ public class UserNotificationService {
         "보낸 티켓 선물 요청이 만료되었습니다.",
         "TICKET",
         ticket.getTicketNumber(),
-        "TICKET_GIFT_EXPIRED:SENDER:" + ticket.getTicketNumber() + ":" + senderUserId);
+        "TICKET_GIFT_EXPIRED:SENDER:" + giftRequestKey + ":" + senderUserId);
     saveIfAbsent(
         recipientUserId,
         NotificationType.TICKET_GIFT_EXPIRED,
@@ -228,7 +233,7 @@ public class UserNotificationService {
         "도착했던 티켓 선물 요청이 만료되었습니다.",
         "TICKET",
         ticket.getTicketNumber(),
-        "TICKET_GIFT_EXPIRED:RECIPIENT:" + ticket.getTicketNumber() + ":" + recipientUserId);
+        "TICKET_GIFT_EXPIRED:RECIPIENT:" + giftRequestKey + ":" + recipientUserId);
   }
 
   private void saveIfAbsent(
@@ -270,6 +275,13 @@ public class UserNotificationService {
       return "";
     }
     return " 사유: " + reason.trim();
+  }
+
+  private String toGiftRequestKey(Ticket ticket) {
+    if (ticket.getGiftRequestedAt() == null) {
+      return ticket.getTicketNumber();
+    }
+    return ticket.getTicketNumber() + ":" + ticket.getGiftRequestedAt();
   }
 
   private void validateUserId(Long userId) {

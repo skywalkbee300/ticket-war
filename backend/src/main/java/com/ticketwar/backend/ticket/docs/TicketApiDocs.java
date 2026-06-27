@@ -1,5 +1,6 @@
 package com.ticketwar.backend.ticket.docs;
 
+import com.ticketwar.backend.ticket.dto.TicketGiftRequestDto;
 import com.ticketwar.backend.ticket.dto.TicketListResponseDto;
 import com.ticketwar.backend.ticket.dto.TicketResponseDto;
 import io.swagger.v3.oas.annotations.Operation;
@@ -10,10 +11,12 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 
 @Tag(name = "티켓 API", description = "내 발권 티켓 조회 API")
 public interface TicketApiDocs {
@@ -73,6 +76,87 @@ public interface TicketApiDocs {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
       })
   ResponseEntity<TicketResponseDto> getMyTicket(
+      @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+      @PathVariable String ticketNumber);
+
+  @Operation(summary = "티켓 선물 요청", description = "받는 사용자 이메일로 티켓 선물 요청을 생성합니다.")
+  @ApiResponses(
+      value = {
+        @ApiResponse(
+            responseCode = "200",
+            description = "선물 요청 생성 성공",
+            content = @Content(schema = @Schema(implementation = TicketResponseDto.class))),
+        @ApiResponse(
+            responseCode = "403",
+            description = "본인 소유 티켓 아님",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+            responseCode = "409",
+            description = "선물할 수 없는 상태 또는 이미 대기 중",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+      })
+  ResponseEntity<TicketResponseDto> giftTicket(
+      @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+      @PathVariable String ticketNumber,
+      @Valid @RequestBody TicketGiftRequestDto request);
+
+  @Operation(summary = "티켓 선물 수락", description = "받은 티켓 선물 요청을 수락하고 소유권과 QR을 이전받습니다.")
+  @ApiResponses(
+      value = {
+        @ApiResponse(
+            responseCode = "200",
+            description = "선물 수락 성공",
+            content = @Content(schema = @Schema(implementation = TicketResponseDto.class))),
+        @ApiResponse(
+            responseCode = "403",
+            description = "받는 사용자 아님",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+            responseCode = "409",
+            description = "처리할 수 없는 선물 요청",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+      })
+  ResponseEntity<TicketResponseDto> acceptGift(
+      @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+      @PathVariable String ticketNumber);
+
+  @Operation(summary = "티켓 선물 거절", description = "받은 티켓 선물 요청을 거절합니다.")
+  @ApiResponses(
+      value = {
+        @ApiResponse(
+            responseCode = "200",
+            description = "선물 거절 성공",
+            content = @Content(schema = @Schema(implementation = TicketResponseDto.class))),
+        @ApiResponse(
+            responseCode = "403",
+            description = "받는 사용자 아님",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+            responseCode = "409",
+            description = "처리할 수 없는 선물 요청",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+      })
+  ResponseEntity<TicketResponseDto> declineGift(
+      @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+      @PathVariable String ticketNumber);
+
+  @Operation(summary = "티켓 선물 회수", description = "수락 전인 티켓 선물 요청을 보낸 사용자가 회수합니다.")
+  @ApiResponses(
+      value = {
+        @ApiResponse(
+            responseCode = "200",
+            description = "선물 회수 성공",
+            content = @Content(schema = @Schema(implementation = TicketResponseDto.class))),
+        @ApiResponse(
+            responseCode = "403",
+            description = "보낸 사용자 아님",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+            responseCode = "409",
+            description = "처리할 수 없는 선물 요청",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+      })
+  ResponseEntity<TicketResponseDto> revokeGift(
       @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
       @PathVariable String ticketNumber);
 }
