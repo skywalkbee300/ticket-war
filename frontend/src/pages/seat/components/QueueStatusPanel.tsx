@@ -1,4 +1,5 @@
-import { Button, Input } from "@/shared/ui";
+import { CaptchaChallenge } from "@/features/security/CaptchaChallenge";
+import { Button } from "@/shared/ui";
 import { formatDuration } from "../seat-display";
 
 interface QueueStatus {
@@ -106,18 +107,7 @@ export function QueueStatusPanel({
         </div>
       </div>
 
-      <div className="mt-2 max-w-lg">
-        <label htmlFor="captcha-token" className="mb-1 block text-xs font-medium text-ink-700">
-          CAPTCHA 토큰 (운영에서 CAPTCHA 활성화 시 필요)
-        </label>
-        <Input
-          id="captcha-token"
-          value={captchaToken}
-          onChange={(event) => onCaptchaTokenChange(event.target.value)}
-          placeholder="캡차 토큰을 입력하세요"
-          autoComplete="off"
-        />
-      </div>
+      <CaptchaChallenge value={captchaToken} onChange={onCaptchaTokenChange} />
     </>
   );
 }
