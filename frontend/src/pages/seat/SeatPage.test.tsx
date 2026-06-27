@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { SeatPage } from "./SeatPage";
 import { ApiError } from "@/shared/api/errors";
 import { storeCheckoutResult } from "@/features/payment/model/checkout-result-storage";
+import type { SeatItem } from "@/features/seat/model/types";
 
 const getSeatsApiMock = vi.fn();
 const holdSeatBatchApiMock = vi.fn();
@@ -52,7 +53,7 @@ function renderSeatPage() {
   );
 }
 
-function createHeldSeat() {
+function createHeldSeat(): SeatItem {
   return {
     seatId: 101,
     section: "A",
@@ -67,7 +68,11 @@ function createHeldSeat() {
   };
 }
 
-function createAvailableSeat(seatId: number, seatNumber: number) {
+function createAvailableSeat(
+  seatId: number,
+  seatNumber: number,
+  overrides: Partial<SeatItem> = {}
+): SeatItem {
   return {
     seatId,
     section: "A",
@@ -79,6 +84,7 @@ function createAvailableSeat(seatId: number, seatNumber: number) {
     heldByMe: false,
     holdReservationId: null,
     holdExpiresAt: null,
+    ...overrides,
   };
 }
 
@@ -210,6 +216,149 @@ describe("SeatPage", () => {
     });
 
     expect(screen.getByText("선택 좌석 2석 Hold 완료 (2/2)")).toBeTruthy();
+  });
+
+  it("filters seats by section and availability", async () => {
+    getSeatsApiMock.mockResolvedValueOnce({
+      gameId: 1,
+      cancellationDeadlineMinutesBeforeGame: 30,
+      seats: [
+        createAvailableSeat(101, 11, {
+          section: "A",
+          grade: "VIP",
+          price: 120000,
+        }),
+        createAvailableSeat(102, 12, {
+          section: "B",
+          grade: "R",
+          price: 80000,
+        }),
+        createAvailableSeat(103, 13, {
+          section: "A",
+          grade: "VIP",
+          price: 120000,
+          status: "BOOKED",
+        }),
+      ],
+    });
+
+    renderSeatPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "11" })).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText("구역"), { target: { value: "B" } });
+
+    expect(screen.queryByRole("button", { name: "11" })).toBeNull();
+    expect(screen.getByRole("button", { name: "12" })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("구역"), { target: { value: "A" } });
+    fireEvent.click(screen.getByLabelText("선택 가능 좌석만"));
+
+    expect(screen.getByRole("button", { name: "11" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "13" })).toBeNull();
+  });
+
+  it("shows price sorted seats in selected price order", async () => {
+    getSeatsApiMock.mockResolvedValueOnce({
+      gameId: 1,
+      cancellationDeadlineMinutesBeforeGame: 30,
+      seats: [
+        createAvailableSeat(101, 11, { price: 120000 }),
+        createAvailableSeat(102, 12, { price: 80000 }),
+        createAvailableSeat(103, 13, { price: 100000 }),
+      ],
+    });
+
+    renderSeatPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "11" })).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText("가격 정렬"), { target: { value: "LOW_FIRST" } });
+
+    const seatButtons = screen
+      .getAllByRole("button")
+      .filter((button) => ["11", "12", "13"].includes(button.textContent ?? ""));
+    expect(seatButtons.map((button) => button.textContent)).toEqual(["12", "13", "11"]);
+  });
+
+  it("selects adjacent recommendation and updates selected summary", async () => {
+    getSeatsApiMock.mockResolvedValueOnce({
+      gameId: 1,
+      cancellationDeadlineMinutesBeforeGame: 30,
+      seats: [
+        createAvailableSeat(101, 11, {
+          section: "A",
+          rowLabel: "1",
+          price: 120000,
+        }),
+        createAvailableSeat(102, 12, {
+          section: "A",
+          rowLabel: "1",
+          price: 120000,
+        }),
+        createAvailableSeat(103, 14, {
+          section: "A",
+          rowLabel: "1",
+          price: 120000,
+        }),
+      ],
+    });
+
+    renderSeatPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("A-1행 · 11번, 12번")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /추천 좌석 선택/ }));
+
+    expect(screen.getByText("A-1-11, A-1-12")).toBeTruthy();
+    expect(screen.getByText("결제 예정 금액: 240,000원")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "선택 좌석 Hold 확정 (2석)" })).toBeTruthy();
+  });
+
+  it("recommends adjacent seats within current filters", async () => {
+    getSeatsApiMock.mockResolvedValueOnce({
+      gameId: 1,
+      cancellationDeadlineMinutesBeforeGame: 30,
+      seats: [
+        createAvailableSeat(101, 11, {
+          section: "A",
+          rowLabel: "1",
+          price: 90000,
+        }),
+        createAvailableSeat(102, 12, {
+          section: "A",
+          rowLabel: "1",
+          price: 90000,
+        }),
+        createAvailableSeat(201, 21, {
+          section: "B",
+          rowLabel: "1",
+          price: 120000,
+        }),
+        createAvailableSeat(202, 22, {
+          section: "B",
+          rowLabel: "1",
+          price: 120000,
+        }),
+      ],
+    });
+
+    renderSeatPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("A-1행 · 11번, 12번")).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText("구역"), { target: { value: "B" } });
+
+    expect(screen.queryByText("A-1행 · 11번, 12번")).toBeNull();
+    expect(screen.getByText("B-1행 · 21번, 22번")).toBeTruthy();
   });
 
   it("shows conflict message when batch hold fails", async () => {
