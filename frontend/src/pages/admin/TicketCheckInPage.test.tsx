@@ -74,7 +74,8 @@ describe("TicketCheckInPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "검표 처리" }));
 
     await waitFor(() => {
-      expect(screen.getByText("유효하지 않은 QR 토큰입니다.")).toBeTruthy();
+      expect(screen.getAllByText("유효하지 않은 QR 토큰입니다.").length).toBeGreaterThan(0);
     });
+    expect(screen.getByText("검표 실패")).toBeTruthy();
   });
 });

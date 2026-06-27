@@ -1,6 +1,7 @@
 import { request } from "@/shared/api/http-client";
 import type {
   TicketListResponse,
+  TicketGiftRequest,
   TicketSummary,
   TicketVerifyRequest,
   TicketVerifyResponse,
@@ -20,6 +21,17 @@ export function getMyTicketApi(ticketNumber: string): Promise<TicketSummary> {
 
 export function adminVerifyTicketApi(payload: TicketVerifyRequest): Promise<TicketVerifyResponse> {
   return request<TicketVerifyResponse>("/api/v1/admin/tickets/verify", {
+    method: "POST",
+    body: payload,
+    auth: true,
+  });
+}
+
+export function giftTicketApi(
+  ticketNumber: string,
+  payload: TicketGiftRequest
+): Promise<TicketSummary> {
+  return request<TicketSummary>(`/api/v1/tickets/${encodeURIComponent(ticketNumber)}/gift`, {
     method: "POST",
     body: payload,
     auth: true,

@@ -48,6 +48,13 @@ function toGameStatusGuide(ticket: TicketSummary): string | null {
   return null;
 }
 
+function toGiftBadge(ticket: TicketSummary): string | null {
+  if (!ticket.gifted) {
+    return null;
+  }
+  return `선물 받은 티켓 · 보낸 사용자 #${ticket.giftedFromUserId ?? "-"}`;
+}
+
 export function MyTicketsPage() {
   const [tickets, setTickets] = useState<TicketSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -186,6 +193,16 @@ export function MyTicketsPage() {
                     {toStatusLabel(ticket.status)}
                   </span>
                 </div>
+                {toGiftBadge(ticket) ? (
+                  <p className="mt-2 w-fit rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
+                    {toGiftBadge(ticket)}
+                  </p>
+                ) : null}
+                {ticket.giftMessage ? (
+                  <p className="mt-2 rounded-xl border border-brand-100 bg-white px-3 py-2 text-xs text-ink-700">
+                    선물 메시지: {ticket.giftMessage}
+                  </p>
+                ) : null}
 
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
