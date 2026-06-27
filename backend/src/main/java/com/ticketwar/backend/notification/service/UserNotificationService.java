@@ -1,4 +1,4 @@
-﻿package com.ticketwar.backend.notification.service;
+package com.ticketwar.backend.notification.service;
 
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.global.exception.BusinessException;
@@ -13,6 +13,7 @@ import com.ticketwar.backend.notification.entity.UserNotification;
 import com.ticketwar.backend.notification.repository.UserNotificationRepository;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.reservation.entity.Reservation;
+import com.ticketwar.backend.ticket.entity.Ticket;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
@@ -140,6 +141,24 @@ public class UserNotificationService {
           String.valueOf(game.getId()),
           "GAME_POSTPONED:" + game.getId() + ":" + userId + ":" + game.getStartsAt());
     }
+  }
+
+  public void notifyTicketIssued(Payment payment, Ticket ticket) {
+    Reservation reservation = payment.getReservation();
+    saveIfAbsent(
+        reservation.getUserId(),
+        NotificationType.TICKET_ISSUED,
+        "티켓이 발권되었습니다",
+        "%s vs %s 경기 %s-%s-%s 좌석 티켓이 발권되었습니다."
+            .formatted(
+                reservation.getGame().getHomeTeam(),
+                reservation.getGame().getAwayTeam(),
+                reservation.getSeat().getSection(),
+                reservation.getSeat().getRowLabel(),
+                reservation.getSeat().getSeatNumber()),
+        "TICKET",
+        ticket.getTicketNumber(),
+        "TICKET_ISSUED:" + payment.getPaymentRequestId());
   }
 
   private void saveIfAbsent(
