@@ -2,6 +2,7 @@ package com.ticketwar.backend.ticket.service;
 
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.notification.service.UserNotificationService;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.reservation.entity.Reservation;
@@ -29,10 +30,15 @@ public class TicketService {
 
   private final TicketRepository ticketRepository;
   private final TicketQrCodec ticketQrCodec;
+  private final UserNotificationService userNotificationService;
 
-  public TicketService(TicketRepository ticketRepository, TicketQrCodec ticketQrCodec) {
+  public TicketService(
+      TicketRepository ticketRepository,
+      TicketQrCodec ticketQrCodec,
+      UserNotificationService userNotificationService) {
     this.ticketRepository = ticketRepository;
     this.ticketQrCodec = ticketQrCodec;
+    this.userNotificationService = userNotificationService;
   }
 
   @Transactional
@@ -53,6 +59,7 @@ public class TicketService {
               Ticket newTicket =
                   new Ticket(reservation, payment, generateTicketNumber(), generateQrNonce());
               Ticket saved = ticketRepository.save(newTicket);
+              userNotificationService.notifyTicketIssued(payment, saved);
               log.info(
                   "Ticket issued: ticketNumber={}, paymentRequestId={}, reservationId={}, userId={}, gameId={}, seatId={}, traceId={}",
                   saved.getTicketNumber(),

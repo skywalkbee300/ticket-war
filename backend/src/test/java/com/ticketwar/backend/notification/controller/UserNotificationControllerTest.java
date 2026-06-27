@@ -6,7 +6,9 @@ import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.notification.dto.UserNotificationItemResponseDto;
 import com.ticketwar.backend.notification.dto.UserNotificationListResponseDto;
+import com.ticketwar.backend.notification.dto.UserNotificationReadAllResponseDto;
 import com.ticketwar.backend.notification.dto.UserNotificationReadResponseDto;
+import com.ticketwar.backend.notification.dto.UserNotificationUnreadCountResponseDto;
 import com.ticketwar.backend.notification.service.UserNotificationService;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -69,5 +71,33 @@ class UserNotificationControllerTest {
     assertEquals(200, response.getStatusCode().value());
     assertEquals(true, response.getBody().read());
     verify(userNotificationService).markRead(userId, notificationId);
+  }
+
+  @Test
+  void getUnreadCount_shouldDelegateToService() {
+    Long userId = 10L;
+    when(userNotificationService.getUnreadCount(userId))
+        .thenReturn(new UserNotificationUnreadCountResponseDto(3L));
+
+    ResponseEntity<UserNotificationUnreadCountResponseDto> response =
+        controller.getUnreadCount(userId);
+
+    assertEquals(200, response.getStatusCode().value());
+    assertEquals(3L, response.getBody().unreadCount());
+    verify(userNotificationService).getUnreadCount(userId);
+  }
+
+  @Test
+  void markAllRead_shouldDelegateToService() {
+    Long userId = 10L;
+    OffsetDateTime readAt = OffsetDateTime.parse("2026-06-10T18:05:00+09:00");
+    when(userNotificationService.markAllRead(userId))
+        .thenReturn(new UserNotificationReadAllResponseDto(2, readAt));
+
+    ResponseEntity<UserNotificationReadAllResponseDto> response = controller.markAllRead(userId);
+
+    assertEquals(200, response.getStatusCode().value());
+    assertEquals(2, response.getBody().updatedCount());
+    verify(userNotificationService).markAllRead(userId);
   }
 }

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import {
   getMyNotificationsApi,
+  getUnreadNotificationCountApi,
+  markAllNotificationsReadApi,
   markNotificationReadApi,
 } from "@/features/notification/api/notification-api";
 import type { UserNotificationItem } from "@/features/notification/model/types";
@@ -14,6 +16,7 @@ const NOTIFICATION_TYPE_LABEL: Record<string, string> = {
   REFUND_COMPLETED: "환불 완료",
   GAME_CANCELED: "경기 취소",
   GAME_POSTPONED: "경기 연기",
+  TICKET_ISSUED: "티켓 발권",
 };
 
 function formatDateTime(value: string | null): string {
@@ -33,15 +36,21 @@ function toTypeLabel(type: string): string {
 
 export function MyNotificationsPage() {
   const [notifications, setNotifications] = useState<UserNotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [readingId, setReadingId] = useState<number | null>(null);
+  const [markingAllRead, setMarkingAllRead] = useState(false);
 
   const loadNotifications = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await getMyNotificationsApi();
-      setNotifications(response.notifications);
+      const [notificationResponse, unreadCountResponse] = await Promise.all([
+        getMyNotificationsApi(),
+        getUnreadNotificationCountApi(),
+      ]);
+      setNotifications(notificationResponse.notifications);
+      setUnreadCount(unreadCountResponse.unreadCount);
       setErrorMessage(null);
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "알림 목록 조회 중 오류가 발생했습니다."));
@@ -66,12 +75,38 @@ export function MyNotificationsPage() {
             : notification
         )
       );
+      if (response.read) {
+        setUnreadCount((current) => Math.max(0, current - 1));
+      }
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "알림 읽음 처리 중 오류가 발생했습니다."));
     } finally {
       setReadingId(null);
     }
   }, []);
+
+  const handleMarkAllRead = useCallback(async () => {
+    if (markingAllRead || unreadCount === 0) {
+      return;
+    }
+    setMarkingAllRead(true);
+    setErrorMessage(null);
+    try {
+      const response = await markAllNotificationsReadApi();
+      setNotifications((current) =>
+        current.map((notification) =>
+          notification.read
+            ? notification
+            : { ...notification, read: true, readAt: response.readAt }
+        )
+      );
+      setUnreadCount(0);
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "전체 알림 읽음 처리 중 오류가 발생했습니다."));
+    } finally {
+      setMarkingAllRead(false);
+    }
+  }, [markingAllRead, unreadCount]);
 
   return (
     <main className="app-shell">
@@ -82,6 +117,9 @@ export function MyNotificationsPage() {
         <h1 className="section-title mt-3">내 알림</h1>
         <p className="section-desc">
           결제 완료, 취소/환불, 경기 취소/연기 안내를 한 곳에서 확인합니다.
+        </p>
+        <p className="mt-3 inline-flex rounded-full bg-white px-3 py-1 text-sm font-semibold text-brand-700">
+          미읽음 {unreadCount}개
         </p>
       </header>
 
@@ -98,6 +136,14 @@ export function MyNotificationsPage() {
         </Link>
         <Button type="button" variant="ghost" onClick={() => void loadNotifications()}>
           새로고침
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => void handleMarkAllRead()}
+          disabled={markingAllRead || unreadCount === 0}
+        >
+          {markingAllRead ? "전체 읽음 처리 중..." : "전체 읽음 처리"}
         </Button>
       </div>
 

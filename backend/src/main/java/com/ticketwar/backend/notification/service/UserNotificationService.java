@@ -5,12 +5,15 @@ import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.notification.dto.UserNotificationItemResponseDto;
 import com.ticketwar.backend.notification.dto.UserNotificationListResponseDto;
+import com.ticketwar.backend.notification.dto.UserNotificationReadAllResponseDto;
 import com.ticketwar.backend.notification.dto.UserNotificationReadResponseDto;
+import com.ticketwar.backend.notification.dto.UserNotificationUnreadCountResponseDto;
 import com.ticketwar.backend.notification.entity.NotificationType;
 import com.ticketwar.backend.notification.entity.UserNotification;
 import com.ticketwar.backend.notification.repository.UserNotificationRepository;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.reservation.entity.Reservation;
+import com.ticketwar.backend.ticket.entity.Ticket;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
@@ -40,6 +43,13 @@ public class UserNotificationService {
             .toList());
   }
 
+  @Transactional(readOnly = true)
+  public UserNotificationUnreadCountResponseDto getUnreadCount(Long userId) {
+    validateUserId(userId);
+    return new UserNotificationUnreadCountResponseDto(
+        userNotificationRepository.countByUserIdAndReadFalse(userId));
+  }
+
   @Transactional
   public UserNotificationReadResponseDto markRead(Long userId, Long notificationId) {
     validateUserId(userId);
@@ -50,6 +60,15 @@ public class UserNotificationService {
     notification.markRead(OffsetDateTime.now());
     return new UserNotificationReadResponseDto(
         notification.getId(), notification.isRead(), notification.getReadAt());
+  }
+
+  @Transactional
+  public UserNotificationReadAllResponseDto markAllRead(Long userId) {
+    validateUserId(userId);
+    OffsetDateTime readAt = OffsetDateTime.now();
+    var unreadNotifications = userNotificationRepository.findByUserIdAndReadFalse(userId);
+    unreadNotifications.forEach(notification -> notification.markRead(readAt));
+    return new UserNotificationReadAllResponseDto(unreadNotifications.size(), readAt);
   }
 
   public void notifyPaymentSuccess(Payment payment) {
@@ -122,6 +141,24 @@ public class UserNotificationService {
           String.valueOf(game.getId()),
           "GAME_POSTPONED:" + game.getId() + ":" + userId + ":" + game.getStartsAt());
     }
+  }
+
+  public void notifyTicketIssued(Payment payment, Ticket ticket) {
+    Reservation reservation = payment.getReservation();
+    saveIfAbsent(
+        reservation.getUserId(),
+        NotificationType.TICKET_ISSUED,
+        "티켓이 발권되었습니다",
+        "%s vs %s 경기 %s-%s-%s 좌석 티켓이 발권되었습니다."
+            .formatted(
+                reservation.getGame().getHomeTeam(),
+                reservation.getGame().getAwayTeam(),
+                reservation.getSeat().getSection(),
+                reservation.getSeat().getRowLabel(),
+                reservation.getSeat().getSeatNumber()),
+        "TICKET",
+        ticket.getTicketNumber(),
+        "TICKET_ISSUED:" + payment.getPaymentRequestId());
   }
 
   private void saveIfAbsent(

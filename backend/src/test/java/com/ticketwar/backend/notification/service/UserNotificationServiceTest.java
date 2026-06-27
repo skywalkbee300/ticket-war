@@ -25,6 +25,8 @@ import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import com.ticketwar.backend.ticket.entity.Ticket;
+import com.ticketwar.backend.ticket.entity.TicketStatus;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -136,6 +138,29 @@ class UserNotificationServiceTest {
   }
 
   @Test
+  void notifyTicketIssued_shouldSaveTicketNotification() {
+    Payment payment = paymentFixture(PaymentStatus.SUCCESS);
+    Ticket ticket =
+        com.ticketwar.backend.support.DomainFixtures.ticket(
+            900L,
+            payment.getReservation(),
+            payment,
+            "tk_issued_1",
+            "nonce-issued-1",
+            TicketStatus.ISSUED);
+    when(userNotificationRepository.existsByDedupeKey("TICKET_ISSUED:pay_1")).thenReturn(false);
+
+    service.notifyTicketIssued(payment, ticket);
+
+    ArgumentCaptor<UserNotification> captor = ArgumentCaptor.forClass(UserNotification.class);
+    verify(userNotificationRepository).save(captor.capture());
+    assertEquals(NotificationType.TICKET_ISSUED, captor.getValue().getType());
+    assertEquals("TICKET", captor.getValue().getTargetType());
+    assertEquals("tk_issued_1", captor.getValue().getTargetId());
+    assertEquals("TICKET_ISSUED:pay_1", captor.getValue().getDedupeKey());
+  }
+
+  @Test
   void getMyNotifications_shouldReturnMappedItems() {
     UserNotification notification =
         new UserNotification(
@@ -156,6 +181,15 @@ class UserNotificationServiceTest {
     assertEquals(1, response.notifications().size());
     assertEquals(100L, response.notifications().get(0).notificationId());
     assertEquals("REFUND_COMPLETED", response.notifications().get(0).type());
+  }
+
+  @Test
+  void getUnreadCount_shouldReturnUnreadCount() {
+    when(userNotificationRepository.countByUserIdAndReadFalse(10L)).thenReturn(3L);
+
+    var response = service.getUnreadCount(10L);
+
+    assertEquals(3L, response.unreadCount());
   }
 
   @Test
@@ -187,6 +221,38 @@ class UserNotificationServiceTest {
     assertEquals(100L, response.notificationId());
     assertTrue(response.read());
     assertTrue(notification.isRead());
+  }
+
+  @Test
+  void markAllRead_shouldMarkUnreadNotificationsAsRead() {
+    UserNotification first =
+        new UserNotification(
+            10L,
+            NotificationType.PAYMENT_SUCCESS,
+            "결제 완료",
+            "결제가 완료되었습니다.",
+            "PAYMENT",
+            "pay_1",
+            "PAYMENT_SUCCESS:pay_1",
+            OffsetDateTime.now());
+    UserNotification second =
+        new UserNotification(
+            10L,
+            NotificationType.GAME_POSTPONED,
+            "경기 연기",
+            "경기 일정이 변경되었습니다.",
+            "GAME",
+            "1",
+            "GAME_POSTPONED:1:10:2026-06-03T18:30:00+09:00",
+            OffsetDateTime.now());
+    when(userNotificationRepository.findByUserIdAndReadFalse(10L))
+        .thenReturn(List.of(first, second));
+
+    var response = service.markAllRead(10L);
+
+    assertEquals(2, response.updatedCount());
+    assertTrue(first.isRead());
+    assertTrue(second.isRead());
   }
 
   @Test
