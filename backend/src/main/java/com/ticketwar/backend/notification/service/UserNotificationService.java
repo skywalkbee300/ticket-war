@@ -1,11 +1,13 @@
-package com.ticketwar.backend.notification.service;
+﻿package com.ticketwar.backend.notification.service;
 
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.notification.dto.UserNotificationItemResponseDto;
 import com.ticketwar.backend.notification.dto.UserNotificationListResponseDto;
+import com.ticketwar.backend.notification.dto.UserNotificationReadAllResponseDto;
 import com.ticketwar.backend.notification.dto.UserNotificationReadResponseDto;
+import com.ticketwar.backend.notification.dto.UserNotificationUnreadCountResponseDto;
 import com.ticketwar.backend.notification.entity.NotificationType;
 import com.ticketwar.backend.notification.entity.UserNotification;
 import com.ticketwar.backend.notification.repository.UserNotificationRepository;
@@ -40,6 +42,13 @@ public class UserNotificationService {
             .toList());
   }
 
+  @Transactional(readOnly = true)
+  public UserNotificationUnreadCountResponseDto getUnreadCount(Long userId) {
+    validateUserId(userId);
+    return new UserNotificationUnreadCountResponseDto(
+        userNotificationRepository.countByUserIdAndReadFalse(userId));
+  }
+
   @Transactional
   public UserNotificationReadResponseDto markRead(Long userId, Long notificationId) {
     validateUserId(userId);
@@ -50,6 +59,15 @@ public class UserNotificationService {
     notification.markRead(OffsetDateTime.now());
     return new UserNotificationReadResponseDto(
         notification.getId(), notification.isRead(), notification.getReadAt());
+  }
+
+  @Transactional
+  public UserNotificationReadAllResponseDto markAllRead(Long userId) {
+    validateUserId(userId);
+    OffsetDateTime readAt = OffsetDateTime.now();
+    var unreadNotifications = userNotificationRepository.findByUserIdAndReadFalse(userId);
+    unreadNotifications.forEach(notification -> notification.markRead(readAt));
+    return new UserNotificationReadAllResponseDto(unreadNotifications.size(), readAt);
   }
 
   public void notifyPaymentSuccess(Payment payment) {

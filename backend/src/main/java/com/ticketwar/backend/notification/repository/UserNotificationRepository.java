@@ -9,7 +9,11 @@ public interface UserNotificationRepository extends JpaRepository<UserNotificati
 
   boolean existsByDedupeKey(String dedupeKey);
 
+  long countByUserIdAndReadFalse(Long userId);
+
   List<UserNotification> findByUserIdOrderByCreatedAtDescIdDesc(Long userId);
+
+  List<UserNotification> findByUserIdAndReadFalse(Long userId);
 
   Optional<UserNotification> findByIdAndUserId(Long id, Long userId);
 }

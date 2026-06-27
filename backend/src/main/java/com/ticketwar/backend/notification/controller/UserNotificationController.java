@@ -1,7 +1,9 @@
 package com.ticketwar.backend.notification.controller;
 
 import com.ticketwar.backend.notification.dto.UserNotificationListResponseDto;
+import com.ticketwar.backend.notification.dto.UserNotificationReadAllResponseDto;
 import com.ticketwar.backend.notification.dto.UserNotificationReadResponseDto;
+import com.ticketwar.backend.notification.dto.UserNotificationUnreadCountResponseDto;
 import com.ticketwar.backend.notification.service.UserNotificationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -25,6 +27,18 @@ public class UserNotificationController {
   public ResponseEntity<UserNotificationListResponseDto> getMyNotifications(
       @AuthenticationPrincipal Long userId) {
     return ResponseEntity.ok(userNotificationService.getMyNotifications(userId));
+  }
+
+  @GetMapping("/unread-count")
+  public ResponseEntity<UserNotificationUnreadCountResponseDto> getUnreadCount(
+      @AuthenticationPrincipal Long userId) {
+    return ResponseEntity.ok(userNotificationService.getUnreadCount(userId));
+  }
+
+  @PatchMapping("/read-all")
+  public ResponseEntity<UserNotificationReadAllResponseDto> markAllRead(
+      @AuthenticationPrincipal Long userId) {
+    return ResponseEntity.ok(userNotificationService.markAllRead(userId));
   }
 
   @PatchMapping("/{notificationId}/read")
