@@ -37,3 +37,33 @@ export function giftTicketApi(
     auth: true,
   });
 }
+
+export function acceptTicketGiftApi(ticketNumber: string): Promise<TicketSummary> {
+  return request<TicketSummary>(
+    `/api/v1/tickets/${encodeURIComponent(ticketNumber)}/gift/accept`,
+    {
+      method: "POST",
+      auth: true,
+    }
+  );
+}
+
+export function declineTicketGiftApi(ticketNumber: string): Promise<TicketSummary> {
+  return request<TicketSummary>(
+    `/api/v1/tickets/${encodeURIComponent(ticketNumber)}/gift/decline`,
+    {
+      method: "POST",
+      auth: true,
+    }
+  );
+}
+
+export function revokeTicketGiftApi(ticketNumber: string): Promise<TicketSummary> {
+  return request<TicketSummary>(
+    `/api/v1/tickets/${encodeURIComponent(ticketNumber)}/gift/revoke`,
+    {
+      method: "POST",
+      auth: true,
+    }
+  );
+}

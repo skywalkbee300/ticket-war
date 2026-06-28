@@ -12,16 +12,19 @@ import com.ticketwar.backend.ticket.dto.TicketListResponseDto;
 import com.ticketwar.backend.ticket.dto.TicketResponseDto;
 import com.ticketwar.backend.ticket.dto.TicketVerifyResponseDto;
 import com.ticketwar.backend.ticket.entity.Ticket;
+import com.ticketwar.backend.ticket.entity.TicketGiftStatus;
 import com.ticketwar.backend.ticket.entity.TicketStatus;
 import com.ticketwar.backend.ticket.exception.TicketErrorCode;
 import com.ticketwar.backend.ticket.repository.TicketRepository;
 import com.ticketwar.backend.user.entity.User;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +33,8 @@ public class TicketService {
 
   private static final Logger log = LoggerFactory.getLogger(TicketService.class);
   private static final int TICKET_QR_VERSION = 1;
+  private static final int GIFT_EXPIRE_BATCH_SIZE = 200;
+  private static final long GIFT_REQUEST_TTL_HOURS = 24;
 
   private final TicketRepository ticketRepository;
   private final TicketQrCodec ticketQrCodec;
@@ -106,7 +111,9 @@ public class TicketService {
   public TicketListResponseDto getMyTickets(Long userId) {
     validateUserId(userId);
     List<TicketResponseDto> tickets =
-        ticketRepository.findByUserId(userId).stream().map(this::toTicketResponse).toList();
+        ticketRepository.findByUserId(userId).stream()
+            .map(ticket -> toTicketResponse(ticket, userId))
+            .toList();
     return new TicketListResponseDto(tickets);
   }
 
@@ -117,10 +124,10 @@ public class TicketService {
         ticketRepository
             .findByTicketNumber(ticketNumber)
             .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_NOT_FOUND));
-    if (!ticket.getCurrentOwnerUserId().equals(userId)) {
+    if (!canViewTicket(ticket, userId)) {
       throw new BusinessException(TicketErrorCode.TICKET_NOT_OWNED);
     }
-    return toTicketResponse(ticket);
+    return toTicketResponse(ticket, userId);
   }
 
   @Transactional
@@ -135,12 +142,17 @@ public class TicketService {
         ticketRepository
             .findByTicketNumberForUpdate(ticketNumber)
             .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_NOT_FOUND));
+    OffsetDateTime now = OffsetDateTime.now();
+    expireGiftIfNeeded(ticket, now, true);
     Reservation reservation = ticket.getReservation();
     if (!ticket.getCurrentOwnerUserId().equals(senderUserId)) {
       throw new BusinessException(TicketErrorCode.TICKET_NOT_OWNED);
     }
     if (ticket.getStatus() != TicketStatus.ISSUED) {
       throw new BusinessException(TicketErrorCode.TICKET_NOT_GIFTABLE);
+    }
+    if (ticket.isGiftPending()) {
+      throw new BusinessException(TicketErrorCode.TICKET_GIFT_ALREADY_PENDING);
     }
 
     User recipient =
@@ -152,18 +164,113 @@ public class TicketService {
       throw new BusinessException(TicketErrorCode.TICKET_GIFT_SELF_NOT_ALLOWED);
     }
 
-    ticket.markGifted(senderUserId, recipient.getId(), request.message(), generateQrNonce());
+    ticket.requestGift(
+        senderUserId,
+        recipient.getId(),
+        request.message(),
+        now,
+        now.plusHours(GIFT_REQUEST_TTL_HOURS));
+    userNotificationService.notifyTicketGiftRequested(ticket, senderUserId, recipient.getId());
 
     log.info(
-        "Ticket gifted: ticketNumber={}, fromUserId={}, toUserId={}, gameId={}, seatId={}, traceId={}",
+        "Ticket gift requested: ticketNumber={}, fromUserId={}, toUserId={}, gameId={}, seatId={}, expiresAt={}, traceId={}",
         ticket.getTicketNumber(),
         senderUserId,
         recipient.getId(),
         reservation.getGame().getId(),
         reservation.getSeat().getId(),
+        ticket.getGiftExpiresAt(),
         MDC.get("traceId"));
 
-    return toTicketResponse(ticket, false);
+    return toTicketResponse(ticket, senderUserId, false);
+  }
+
+  @Transactional
+  public TicketResponseDto acceptGift(Long recipientUserId, String ticketNumber) {
+    validateUserId(recipientUserId);
+    Ticket ticket = findTicketForGiftAction(ticketNumber);
+    OffsetDateTime now = OffsetDateTime.now();
+    validatePendingGift(ticket, now);
+    if (!recipientUserId.equals(ticket.getGiftedToUserId())) {
+      throw new BusinessException(TicketErrorCode.TICKET_GIFT_RECIPIENT_ONLY);
+    }
+
+    Long senderUserId = ticket.getGiftedFromUserId();
+    ticket.acceptGift(now, generateQrNonce());
+    userNotificationService.notifyTicketGiftAccepted(ticket, senderUserId, recipientUserId);
+
+    log.info(
+        "Ticket gift accepted: ticketNumber={}, fromUserId={}, toUserId={}, traceId={}",
+        ticket.getTicketNumber(),
+        senderUserId,
+        recipientUserId,
+        MDC.get("traceId"));
+    return toTicketResponse(ticket, recipientUserId);
+  }
+
+  @Transactional
+  public TicketResponseDto declineGift(Long recipientUserId, String ticketNumber) {
+    validateUserId(recipientUserId);
+    Ticket ticket = findTicketForGiftAction(ticketNumber);
+    OffsetDateTime now = OffsetDateTime.now();
+    validatePendingGift(ticket, now);
+    if (!recipientUserId.equals(ticket.getGiftedToUserId())) {
+      throw new BusinessException(TicketErrorCode.TICKET_GIFT_RECIPIENT_ONLY);
+    }
+
+    Long senderUserId = ticket.getGiftedFromUserId();
+    ticket.declineGift(now);
+    userNotificationService.notifyTicketGiftDeclined(ticket, senderUserId, recipientUserId);
+
+    log.info(
+        "Ticket gift declined: ticketNumber={}, fromUserId={}, toUserId={}, traceId={}",
+        ticket.getTicketNumber(),
+        senderUserId,
+        recipientUserId,
+        MDC.get("traceId"));
+    return toTicketResponse(ticket, recipientUserId, false);
+  }
+
+  @Transactional
+  public TicketResponseDto revokeGift(Long senderUserId, String ticketNumber) {
+    validateUserId(senderUserId);
+    Ticket ticket = findTicketForGiftAction(ticketNumber);
+    OffsetDateTime now = OffsetDateTime.now();
+    validatePendingGift(ticket, now);
+    if (!senderUserId.equals(ticket.getGiftedFromUserId())) {
+      throw new BusinessException(TicketErrorCode.TICKET_GIFT_SENDER_ONLY);
+    }
+
+    Long recipientUserId = ticket.getGiftedToUserId();
+    ticket.revokeGift(now);
+    userNotificationService.notifyTicketGiftRevoked(ticket, senderUserId, recipientUserId);
+
+    log.info(
+        "Ticket gift revoked: ticketNumber={}, fromUserId={}, toUserId={}, traceId={}",
+        ticket.getTicketNumber(),
+        senderUserId,
+        recipientUserId,
+        MDC.get("traceId"));
+    return toTicketResponse(ticket, senderUserId);
+  }
+
+  @Transactional
+  public int expireGiftRequests() {
+    OffsetDateTime now = OffsetDateTime.now();
+    List<Long> expiredIds =
+        ticketRepository.findExpiredGiftRequestIds(
+            TicketGiftStatus.PENDING, now, PageRequest.of(0, GIFT_EXPIRE_BATCH_SIZE));
+    int expiredCount = 0;
+    for (Long ticketId : expiredIds) {
+      Ticket ticket =
+          ticketRepository
+              .findByIdForUpdate(ticketId)
+              .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_NOT_FOUND));
+      if (expireGiftIfNeeded(ticket, now, true)) {
+        expiredCount++;
+      }
+    }
+    return expiredCount;
   }
 
   @Transactional
@@ -211,11 +318,48 @@ public class TicketService {
         ticket.getCheckedInAt());
   }
 
-  private TicketResponseDto toTicketResponse(Ticket ticket) {
-    return toTicketResponse(ticket, true);
+  private Ticket findTicketForGiftAction(String ticketNumber) {
+    return ticketRepository
+        .findByTicketNumberForUpdate(ticketNumber)
+        .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_NOT_FOUND));
   }
 
-  private TicketResponseDto toTicketResponse(Ticket ticket, boolean includeQrToken) {
+  private void validatePendingGift(Ticket ticket, OffsetDateTime now) {
+    if (ticket.getStatus() != TicketStatus.ISSUED) {
+      throw new BusinessException(TicketErrorCode.TICKET_NOT_GIFTABLE);
+    }
+    if (!ticket.isGiftPending()) {
+      throw new BusinessException(TicketErrorCode.TICKET_GIFT_NOT_PENDING);
+    }
+    if (expireGiftIfNeeded(ticket, now, true)) {
+      throw new BusinessException(TicketErrorCode.TICKET_GIFT_EXPIRED);
+    }
+  }
+
+  private boolean expireGiftIfNeeded(Ticket ticket, OffsetDateTime now, boolean notify) {
+    if (!ticket.isGiftExpired(now)) {
+      return false;
+    }
+    Long senderUserId = ticket.getGiftedFromUserId();
+    Long recipientUserId = ticket.getGiftedToUserId();
+    ticket.expireGift(now);
+    if (notify) {
+      userNotificationService.notifyTicketGiftExpired(ticket, senderUserId, recipientUserId);
+    }
+    return true;
+  }
+
+  private boolean canViewTicket(Ticket ticket, Long userId) {
+    return ticket.getCurrentOwnerUserId().equals(userId)
+        || (ticket.isGiftPending() && userId.equals(ticket.getGiftedToUserId()));
+  }
+
+  private TicketResponseDto toTicketResponse(Ticket ticket, Long viewerUserId) {
+    return toTicketResponse(ticket, viewerUserId, canExposeQrToken(ticket, viewerUserId));
+  }
+
+  private TicketResponseDto toTicketResponse(
+      Ticket ticket, Long viewerUserId, boolean includeQrToken) {
     Reservation reservation = ticket.getReservation();
     String qrToken = null;
     if (includeQrToken && ticket.getStatus() == TicketStatus.ISSUED) {
@@ -224,6 +368,16 @@ public class TicketService {
               new TicketQrCodec.TicketQrPayload(
                   TICKET_QR_VERSION, ticket.getTicketNumber(), ticket.getQrNonce()));
     }
+    OffsetDateTime now = OffsetDateTime.now();
+    TicketGiftStatus giftStatus =
+        ticket.isGiftExpired(now) ? TicketGiftStatus.EXPIRED : ticket.getGiftStatus();
+    boolean pendingForViewer =
+        ticket.getStatus() == TicketStatus.ISSUED
+            && giftStatus == TicketGiftStatus.PENDING
+            && viewerUserId != null
+            && !ticket.isGiftExpired(now);
+    boolean recipientViewer = pendingForViewer && viewerUserId.equals(ticket.getGiftedToUserId());
+    boolean senderViewer = pendingForViewer && viewerUserId.equals(ticket.getGiftedFromUserId());
     return new TicketResponseDto(
         ticket.getTicketNumber(),
         ticket.getPayment().getPaymentRequestId(),
@@ -244,9 +398,22 @@ public class TicketService {
         ticket.isGifted(),
         ticket.getGiftedFromUserId(),
         ticket.getGiftedToUserId(),
+        giftStatus.name(),
+        ticket.getGiftRequestedAt(),
+        ticket.getGiftRespondedAt(),
+        ticket.getGiftExpiresAt(),
         ticket.getGiftedAt(),
         ticket.getGiftMessage(),
+        recipientViewer,
+        recipientViewer,
+        senderViewer,
         qrToken);
+  }
+
+  private boolean canExposeQrToken(Ticket ticket, Long viewerUserId) {
+    return viewerUserId != null
+        && ticket.getStatus() == TicketStatus.ISSUED
+        && ticket.getCurrentOwnerUserId().equals(viewerUserId);
   }
 
   private void validateUserId(Long userId) {

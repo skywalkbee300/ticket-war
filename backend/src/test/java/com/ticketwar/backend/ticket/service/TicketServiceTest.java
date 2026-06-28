@@ -6,7 +6,6 @@ import static com.ticketwar.backend.support.DomainFixtures.reservation;
 import static com.ticketwar.backend.support.DomainFixtures.seat;
 import static com.ticketwar.backend.support.DomainFixtures.ticket;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -29,6 +28,7 @@ import com.ticketwar.backend.ticket.dto.TicketGiftRequestDto;
 import com.ticketwar.backend.ticket.dto.TicketListResponseDto;
 import com.ticketwar.backend.ticket.dto.TicketVerifyResponseDto;
 import com.ticketwar.backend.ticket.entity.Ticket;
+import com.ticketwar.backend.ticket.entity.TicketGiftStatus;
 import com.ticketwar.backend.ticket.entity.TicketStatus;
 import com.ticketwar.backend.ticket.exception.TicketErrorCode;
 import com.ticketwar.backend.ticket.repository.TicketRepository;
@@ -270,7 +270,7 @@ class TicketServiceTest {
   }
 
   @Test
-  void giftTicket_shouldGiftTicketWithoutTransferringPaymentOwnershipOrReturningQrToken() {
+  void giftTicket_shouldCreatePendingGiftRequestWithoutTransferringOwnershipOrReturningQrToken() {
     Game game = game(1L);
     Seat seat = seat(108L, game, SeatStatus.BOOKED);
     Reservation reservation =
@@ -295,15 +295,21 @@ class TicketServiceTest {
             40L, "tk_gift_1", new TicketGiftRequestDto("friend@example.com", "즐겁게 보고 와!"));
 
     assertEquals(40L, reservation.getUserId());
-    assertEquals(41L, issued.getCurrentOwnerUserId());
-    assertNotEquals("nonce-gift-1", issued.getQrNonce());
-    assertEquals(true, response.gifted());
+    assertEquals(40L, issued.getCurrentOwnerUserId());
+    assertEquals("nonce-gift-1", issued.getQrNonce());
+    assertEquals(false, response.gifted());
     assertEquals(40L, response.giftedFromUserId());
     assertEquals(41L, response.giftedToUserId());
-    assertNotNull(response.giftedAt());
+    assertEquals("PENDING", response.giftStatus());
+    assertEquals(TicketGiftStatus.PENDING, issued.getGiftStatus());
+    assertNotNull(response.giftRequestedAt());
+    assertNotNull(response.giftExpiresAt());
+    assertNull(response.giftedAt());
     assertEquals("즐겁게 보고 와!", response.giftMessage());
+    assertEquals(true, response.canRevokeGift());
     assertNull(response.qrToken());
     verify(ticketQrCodec, never()).encode(any(TicketQrCodec.TicketQrPayload.class));
+    verify(userNotificationService).notifyTicketGiftRequested(issued, 40L, 41L);
   }
 
   @Test
@@ -335,5 +341,135 @@ class TicketServiceTest {
                     40L, "tk_gift_checked", new TicketGiftRequestDto("friend@example.com", "선물")));
 
     assertEquals(TicketErrorCode.TICKET_NOT_GIFTABLE, exception.getErrorCode());
+  }
+
+  @Test
+  void acceptGift_shouldTransferOwnerRotateQrAndNotifySender() {
+    Game game = game(1L);
+    Seat seat = seat(110L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            510L,
+            50L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(
+            710L, reservation, "pay_ticket_10", "idem-ticket-10", 120000, PaymentStatus.SUCCESS);
+    Ticket issued =
+        ticket(909L, reservation, payment, "tk_gift_accept", "nonce-before", TicketStatus.ISSUED);
+    issued.requestGift(50L, 51L, "받아줘", OffsetDateTime.now(), OffsetDateTime.now().plusHours(1));
+
+    when(ticketRepository.findByTicketNumberForUpdate("tk_gift_accept"))
+        .thenReturn(Optional.of(issued));
+    when(ticketQrCodec.encode(any(TicketQrCodec.TicketQrPayload.class)))
+        .thenReturn("accepted-qr-token");
+
+    var response = ticketService.acceptGift(51L, "tk_gift_accept");
+
+    assertEquals(51L, issued.getCurrentOwnerUserId());
+    assertEquals(TicketGiftStatus.ACCEPTED, issued.getGiftStatus());
+    assertNotNull(issued.getGiftedAt());
+    assertEquals("ACCEPTED", response.giftStatus());
+    assertEquals(true, response.gifted());
+    assertEquals("accepted-qr-token", response.qrToken());
+    verify(userNotificationService).notifyTicketGiftAccepted(issued, 50L, 51L);
+  }
+
+  @Test
+  void declineGift_shouldKeepOwnerAndNotifySender() {
+    Game game = game(1L);
+    Seat seat = seat(111L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            511L,
+            52L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(
+            711L, reservation, "pay_ticket_11", "idem-ticket-11", 120000, PaymentStatus.SUCCESS);
+    Ticket issued =
+        ticket(910L, reservation, payment, "tk_gift_decline", "nonce-decline", TicketStatus.ISSUED);
+    issued.requestGift(52L, 53L, "받아줘", OffsetDateTime.now(), OffsetDateTime.now().plusHours(1));
+
+    when(ticketRepository.findByTicketNumberForUpdate("tk_gift_decline"))
+        .thenReturn(Optional.of(issued));
+
+    var response = ticketService.declineGift(53L, "tk_gift_decline");
+
+    assertEquals(52L, issued.getCurrentOwnerUserId());
+    assertEquals(TicketGiftStatus.DECLINED, issued.getGiftStatus());
+    assertEquals("DECLINED", response.giftStatus());
+    assertNull(response.qrToken());
+    verify(userNotificationService).notifyTicketGiftDeclined(issued, 52L, 53L);
+  }
+
+  @Test
+  void revokeGift_shouldKeepOwnerAndNotifyRecipient() {
+    Game game = game(1L);
+    Seat seat = seat(112L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            512L,
+            54L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(
+            712L, reservation, "pay_ticket_12", "idem-ticket-12", 120000, PaymentStatus.SUCCESS);
+    Ticket issued =
+        ticket(911L, reservation, payment, "tk_gift_revoke", "nonce-revoke", TicketStatus.ISSUED);
+    issued.requestGift(54L, 55L, "받아줘", OffsetDateTime.now(), OffsetDateTime.now().plusHours(1));
+
+    when(ticketRepository.findByTicketNumberForUpdate("tk_gift_revoke"))
+        .thenReturn(Optional.of(issued));
+    when(ticketQrCodec.encode(any(TicketQrCodec.TicketQrPayload.class)))
+        .thenReturn("sender-qr-token");
+
+    var response = ticketService.revokeGift(54L, "tk_gift_revoke");
+
+    assertEquals(54L, issued.getCurrentOwnerUserId());
+    assertEquals(TicketGiftStatus.REVOKED, issued.getGiftStatus());
+    assertEquals("REVOKED", response.giftStatus());
+    assertEquals("sender-qr-token", response.qrToken());
+    verify(userNotificationService).notifyTicketGiftRevoked(issued, 54L, 55L);
+  }
+
+  @Test
+  void expireGiftRequests_shouldExpirePendingRequestsAndNotifyUsers() {
+    Game game = game(1L);
+    Seat seat = seat(113L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            513L,
+            56L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(
+            713L, reservation, "pay_ticket_13", "idem-ticket-13", 120000, PaymentStatus.SUCCESS);
+    Ticket issued =
+        ticket(912L, reservation, payment, "tk_gift_expire", "nonce-expire", TicketStatus.ISSUED);
+    issued.requestGift(
+        56L, 57L, "받아줘", OffsetDateTime.now().minusHours(2), OffsetDateTime.now().minusHours(1));
+
+    when(ticketRepository.findExpiredGiftRequestIds(any(), any(), any())).thenReturn(List.of(912L));
+    when(ticketRepository.findByIdForUpdate(912L)).thenReturn(Optional.of(issued));
+
+    int expiredCount = ticketService.expireGiftRequests();
+
+    assertEquals(1, expiredCount);
+    assertEquals(TicketGiftStatus.EXPIRED, issued.getGiftStatus());
+    assertEquals(56L, issued.getCurrentOwnerUserId());
+    verify(userNotificationService).notifyTicketGiftExpired(issued, 56L, 57L);
   }
 }

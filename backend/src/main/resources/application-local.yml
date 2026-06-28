@@ -82,5 +82,6 @@ app:
       dedupe-ttl-seconds: ${PAYMENT_WEBHOOK_DEDUPE_TTL_SECONDS:86400}
       secret: ${PAYMENT_WEBHOOK_SECRET:change-this-payment-webhook-secret}
   ticket:
+    gift-expire-scan-ms: ${TICKET_GIFT_EXPIRE_SCAN_MS:60000}
     qr:
       secret: ${TICKET_QR_SECRET:change-this-ticket-qr-secret}

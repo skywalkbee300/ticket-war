@@ -54,9 +54,21 @@ public class Ticket extends BaseTimeEntity {
 
   @Column private OffsetDateTime cancelledAt;
 
+  @Column private Long ownerUserId;
+
   @Column private Long giftedFromUserId;
 
   @Column private Long giftedToUserId;
+
+  @Enumerated(EnumType.STRING)
+  @Column(length = 30)
+  private TicketGiftStatus giftStatus;
+
+  @Column private OffsetDateTime giftRequestedAt;
+
+  @Column private OffsetDateTime giftRespondedAt;
+
+  @Column private OffsetDateTime giftExpiresAt;
 
   @Column private OffsetDateTime giftedAt;
 
@@ -126,6 +138,22 @@ public class Ticket extends BaseTimeEntity {
     return giftedToUserId;
   }
 
+  public TicketGiftStatus getGiftStatus() {
+    return giftStatus == null ? TicketGiftStatus.NONE : giftStatus;
+  }
+
+  public OffsetDateTime getGiftRequestedAt() {
+    return giftRequestedAt;
+  }
+
+  public OffsetDateTime getGiftRespondedAt() {
+    return giftRespondedAt;
+  }
+
+  public OffsetDateTime getGiftExpiresAt() {
+    return giftExpiresAt;
+  }
+
   public OffsetDateTime getGiftedAt() {
     return giftedAt;
   }
@@ -135,11 +163,19 @@ public class Ticket extends BaseTimeEntity {
   }
 
   public boolean isGifted() {
-    return giftedAt != null;
+    return getGiftStatus() == TicketGiftStatus.ACCEPTED;
+  }
+
+  public boolean isGiftPending() {
+    return getGiftStatus() == TicketGiftStatus.PENDING;
+  }
+
+  public boolean isGiftExpired(OffsetDateTime now) {
+    return isGiftPending() && giftExpiresAt != null && !giftExpiresAt.isAfter(now);
   }
 
   public Long getCurrentOwnerUserId() {
-    return giftedToUserId != null ? giftedToUserId : reservation.getUserId();
+    return ownerUserId != null ? ownerUserId : reservation.getUserId();
   }
 
   public void markCheckedIn(Long adminId, String gate) {
@@ -154,12 +190,50 @@ public class Ticket extends BaseTimeEntity {
     this.cancelledAt = OffsetDateTime.now();
   }
 
-  public void markGifted(Long fromUserId, Long toUserId, String message, String newQrNonce) {
+  public void requestGift(
+      Long fromUserId,
+      Long toUserId,
+      String message,
+      OffsetDateTime requestedAt,
+      OffsetDateTime expiresAt) {
     this.giftedFromUserId = fromUserId;
     this.giftedToUserId = toUserId;
-    this.giftedAt = OffsetDateTime.now();
+    this.giftStatus = TicketGiftStatus.PENDING;
+    this.giftRequestedAt = requestedAt;
+    this.giftRespondedAt = null;
+    this.giftExpiresAt = expiresAt;
+    this.giftedAt = null;
     this.giftMessage = normalizeGiftMessage(message);
+  }
+
+  public void acceptGift(OffsetDateTime acceptedAt, String newQrNonce) {
+    this.ownerUserId = giftedToUserId;
+    this.giftStatus = TicketGiftStatus.ACCEPTED;
+    this.giftRespondedAt = acceptedAt;
+    this.giftExpiresAt = null;
+    this.giftedAt = acceptedAt;
     this.qrNonce = newQrNonce;
+  }
+
+  public void declineGift(OffsetDateTime declinedAt) {
+    this.giftStatus = TicketGiftStatus.DECLINED;
+    this.giftRespondedAt = declinedAt;
+    this.giftExpiresAt = null;
+    this.giftedAt = null;
+  }
+
+  public void revokeGift(OffsetDateTime revokedAt) {
+    this.giftStatus = TicketGiftStatus.REVOKED;
+    this.giftRespondedAt = revokedAt;
+    this.giftExpiresAt = null;
+    this.giftedAt = null;
+  }
+
+  public void expireGift(OffsetDateTime expiredAt) {
+    this.giftStatus = TicketGiftStatus.EXPIRED;
+    this.giftRespondedAt = expiredAt;
+    this.giftExpiresAt = null;
+    this.giftedAt = null;
   }
 
   private String normalizeGiftMessage(String message) {
