@@ -28,6 +28,15 @@ function renderPage(path: string) {
         <Route path="/payments/checkout" element={<PaymentCheckoutPage />} />
         <Route path="/payments/checkout/sandbox" element={<div>샌드박스 화면</div>} />
         <Route
+          path="/payments/complete"
+          element={
+            <>
+              <div>예매 완료 화면</div>
+              <LocationProbe />
+            </>
+          }
+        />
+        <Route
           path="/games/:gameId/seats"
           element={
             <>
@@ -65,7 +74,7 @@ describe("PaymentCheckoutPage", () => {
     ).toBeTruthy();
   });
 
-  it("submits callback outcome and navigates to seat page", async () => {
+  it("submits callback outcome and navigates to complete page", async () => {
     paymentCheckoutCompleteApiMock.mockResolvedValueOnce({
       gameId: 1,
       checkoutResult: "SUCCESS",
@@ -88,8 +97,49 @@ describe("PaymentCheckoutPage", () => {
     });
     expect(storeCheckoutResultMock).toHaveBeenCalledTimes(1);
     await waitFor(() => {
-      expect(screen.getByText("좌석 화면")).toBeTruthy();
-      expect(screen.getByTestId("location").textContent).toContain("/games/1/seats?checkout=done");
+      expect(screen.getByText("예매 완료 화면")).toBeTruthy();
+      expect(screen.getByTestId("location").textContent).toContain("/payments/complete?gameId=1");
+    });
+  });
+
+  it("submits provider status callback without explicit outcome", async () => {
+    paymentCheckoutCompleteApiMock.mockResolvedValueOnce({
+      gameId: 1,
+      checkoutResult: "SUCCESS",
+      allApplied: true,
+      appliedCount: 1,
+      payments: [],
+    });
+
+    renderPage(
+      "/payments/checkout?token=checkout-token-1&gameId=1&status=APPROVED&provider=REAL_PG&txId=tx_approved"
+    );
+
+    await waitFor(() => {
+      expect(paymentCheckoutCompleteApiMock).toHaveBeenCalledWith({
+        checkoutToken: "checkout-token-1",
+        provider: "REAL_PG",
+        providerStatus: "APPROVED",
+        providerTransactionId: "tx_approved",
+      });
+    });
+  });
+
+  it("shows recovery guide when callback processing fails", async () => {
+    paymentCheckoutCompleteApiMock.mockRejectedValueOnce({
+      status: 409,
+      message: "이미 처리된 결제 세션입니다.",
+      code: "PAYMENT_CHECKOUT_TOKEN_REUSED",
+    });
+
+    renderPage(
+      "/payments/checkout?token=checkout-token-1&gameId=1&outcome=SUCCESS&provider=TICKET_WAR_SANDBOX"
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/이미 결제가 반영되었거나 세션이 만료된 경우/)
+      ).toBeTruthy();
     });
   });
 });

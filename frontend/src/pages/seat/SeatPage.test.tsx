@@ -426,6 +426,9 @@ describe("SeatPage", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "결제창 이동 (1석)" })).toBeTruthy();
     });
+    expect(screen.getByText("결제 전 확인 (1/2석 Hold 중)")).toBeTruthy();
+    expect(screen.getByText("총 결제 예정 금액: 120,000원")).toBeTruthy();
+    expect(screen.getByText(/결제창으로 이동하면 좌석 선택방 슬롯은 반환되고/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "결제창 이동 (1석)" }));
 
@@ -511,6 +514,9 @@ describe("SeatPage", () => {
     await waitFor(() => {
       expect(screen.getByText(/최근 결제 완료 좌석 \(1석\)/)).toBeTruthy();
     });
+    expect(screen.getByText("예매가 완료되었습니다")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "내 티켓 확인" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "마이 예매 확인" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "최근 결제 취소/환불" }));
     expect(screen.getByRole("dialog")).toBeTruthy();

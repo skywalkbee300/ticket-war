@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  clearCheckoutResult,
+  clearCheckoutSummary,
   consumeCheckoutResult,
+  readCheckoutResult,
+  readCheckoutSummary,
   storeCheckoutResult,
+  storeCheckoutSummary,
 } from "@/features/payment/model/checkout-result-storage";
 
 describe("checkout result storage", () => {
@@ -28,6 +33,8 @@ describe("checkout result storage", () => {
       ],
     });
 
+    expect(readCheckoutResult(1)?.checkoutResult).toBe("SUCCESS");
+
     const result = consumeCheckoutResult(1);
 
     expect(result?.checkoutResult).toBe("SUCCESS");
@@ -47,10 +54,44 @@ describe("checkout result storage", () => {
     expect(consumeCheckoutResult(2)?.checkoutResult).toBe("FAIL");
   });
 
+  it("clears stored checkout result explicitly", () => {
+    storeCheckoutResult({
+      gameId: 1,
+      checkoutResult: "CANCEL",
+      allApplied: true,
+      appliedCount: 0,
+      payments: [],
+    });
+
+    clearCheckoutResult();
+
+    expect(readCheckoutResult(1)).toBeNull();
+  });
+
   it("clears and returns null when stored value is invalid json", () => {
     window.sessionStorage.setItem("ticket-war:last-payment-checkout-result", "{invalid-json");
 
     expect(consumeCheckoutResult(1)).toBeNull();
     expect(window.sessionStorage.getItem("ticket-war:last-payment-checkout-result")).toBeNull();
+  });
+
+  it("stores and reads checkout summary for matching game", () => {
+    storeCheckoutSummary({
+      gameId: 1,
+      provider: "TICKET_WAR_SANDBOX",
+      checkoutExpiresAt: "2099-01-01T00:00:00.000Z",
+      paymentRequestCount: 1,
+      totalAmount: 120000,
+      refundDeadlineMinutes: 30,
+      seats: [{ seatId: 101, label: "A-1-1", price: 120000 }],
+      storedAt: "2026-06-28T00:00:00.000Z",
+    });
+
+    expect(readCheckoutSummary(1)?.totalAmount).toBe(120000);
+    expect(readCheckoutSummary(2)).toBeNull();
+
+    clearCheckoutSummary();
+
+    expect(readCheckoutSummary(1)).toBeNull();
   });
 });

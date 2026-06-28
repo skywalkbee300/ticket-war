@@ -86,7 +86,7 @@ export function PaymentCheckoutPage() {
   const shouldSubmit = isTokenValid && (isOutcomeValid || hasProviderStatus);
 
   const submitCheckout = useCallback(async () => {
-    if (!outcome || !isTokenValid) {
+    if (!isTokenValid || (!outcome && !hasProviderStatus)) {
       return;
     }
     setProcessing(true);
@@ -109,14 +109,23 @@ export function PaymentCheckoutPage() {
         ...(reason ? { reason } : {}),
       });
       storeCheckoutResult(response);
-      await navigate(`/games/${response.gameId}/seats?checkout=done`, { replace: true });
+      await navigate(`/payments/complete?gameId=${response.gameId}`, { replace: true });
     } catch (exception) {
       setError(getCheckoutErrorMessage(exception));
       hasSubmittedRef.current = false;
     } finally {
       setProcessing(false);
     }
-  }, [checkoutToken, isTokenValid, navigate, outcome, provider, providerStatus, providerTransactionId]);
+  }, [
+    checkoutToken,
+    hasProviderStatus,
+    isTokenValid,
+    navigate,
+    outcome,
+    provider,
+    providerStatus,
+    providerTransactionId,
+  ]);
 
   useEffect(() => {
     if (!shouldSubmit || hasSubmittedRef.current) {
@@ -134,7 +143,8 @@ export function PaymentCheckoutPage() {
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">payment callback</p>
         <h1 className="section-title mt-3">결제 콜백 처리</h1>
         <p className="section-desc">
-          PG 샌드박스 콜백 파라미터를 받아 결제 상태를 서버에 반영합니다.
+          PG 콜백 파라미터를 받아 결제 상태를 서버에 반영합니다. 처리 후 좌석 화면에서 결과와
+          다음 행동을 안내합니다.
         </p>
       </header>
 
@@ -178,6 +188,16 @@ export function PaymentCheckoutPage() {
               {providerTransactionId ? ` · txId: ${providerTransactionId}` : ""}
             </p>
             {error ? <p className="text-sm text-red-600">{error}</p> : null}
+            {error ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                이미 결제가 반영되었거나 세션이 만료된 경우, 마이 예매에서 최신 예약/결제 상태를
+                먼저 확인해 주세요.
+              </div>
+            ) : (
+              <div className="rounded-xl border border-line-200 bg-slate-50 px-3 py-2 text-xs text-ink-700">
+                처리 완료 후 예매 결과 화면으로 이동하며, 내 티켓/마이 예매 확인 버튼이 함께 제공됩니다.
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
