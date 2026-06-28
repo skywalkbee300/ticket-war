@@ -3,14 +3,23 @@ import { Link } from "react-router";
 import {
   cancelAdminGameApi,
   createAdminGameApi,
+  createAdminStadiumSeatTemplateApi,
+  generateAdminSeatTemplateApi,
   getAdminGamesApi,
   getAdminGameSeatsApi,
+  getAdminStadiumSeatTemplatesApi,
   postponeAdminGameApi,
+  previewAdminSeatTemplateApi,
   updateAdminGameApi,
   updateAdminGameSeatPriceApi,
+  updateAdminStadiumSeatTemplateApi,
   upsertAdminGameSeatsApi,
 } from "@/features/admin-game/api/admin-game-api";
-import type { AdminGameItem } from "@/features/admin-game/model/types";
+import type {
+  AdminGameItem,
+  AdminSeatTemplatePreviewResponse,
+  AdminStadiumSeatTemplate,
+} from "@/features/admin-game/model/types";
 import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card, FormField, Input } from "@/shared/ui";
 
@@ -35,6 +44,22 @@ const EMPTY_GAME_FORM: GameFormState = {
   startsAt: "",
   stadiumName: "",
 };
+
+interface TemplateFormState {
+  name: string;
+  stadiumName: string;
+  description: string;
+  active: boolean;
+}
+
+const EMPTY_TEMPLATE_FORM: TemplateFormState = {
+  name: "",
+  stadiumName: "",
+  description: "",
+  active: true,
+};
+
+const DEFAULT_TEMPLATE_RULE_ROWS = "1루,1,3,1,10,R,120000\n3루,1,3,1,10,S,90000";
 
 function toGameStatusLabel(status: string): string {
   return GAME_STATUS_LABEL[status] ?? status;
@@ -80,6 +105,24 @@ function toFormState(game: AdminGameItem): GameFormState {
     startsAt: toLocalDateTimeInputValue(game.startsAt),
     stadiumName: game.stadiumName,
   };
+}
+
+function toTemplateFormState(template: AdminStadiumSeatTemplate): TemplateFormState {
+  return {
+    name: template.name,
+    stadiumName: template.stadiumName,
+    description: template.description ?? "",
+    active: template.active,
+  };
+}
+
+function toTemplateRuleRowsInput(template: AdminStadiumSeatTemplate): string {
+  return template.rules
+    .map(
+      (rule) =>
+        `${rule.section},${rule.rowStart},${rule.rowEnd},${rule.seatStart},${rule.seatEnd},${rule.grade},${rule.price}`
+    )
+    .join("\n");
 }
 
 function parseSeatRows(input: string) {
@@ -159,10 +202,84 @@ function parseSeatRows(input: string) {
   return seats;
 }
 
+function parseTemplateRuleRows(input: string) {
+  const lines = input
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const rules: Array<{
+    section: string;
+    rowStart: number;
+    rowEnd: number;
+    seatStart: number;
+    seatEnd: number;
+    grade: (typeof GRADES)[number];
+    price: number;
+  }> = [];
+
+  for (const line of lines) {
+    const columns = line.split(",").map((item) => item.trim());
+    if (columns.length !== 7) {
+      throw new Error(
+        "템플릿 규칙 형식이 올바르지 않습니다. section,rowStart,rowEnd,seatStart,seatEnd,grade,price 형식으로 입력해 주세요."
+      );
+    }
+
+    const section = columns[0];
+    const rowStart = Number(columns[1]);
+    const rowEnd = Number(columns[2]);
+    const seatStart = Number(columns[3]);
+    const seatEnd = Number(columns[4]);
+    const grade = columns[5] as (typeof GRADES)[number];
+    const price = Number(columns[6]);
+
+    if (!section) {
+      throw new Error("구역(section)은 비워둘 수 없습니다.");
+    }
+    if (
+      !Number.isInteger(rowStart) ||
+      !Number.isInteger(rowEnd) ||
+      rowStart <= 0 ||
+      rowEnd < rowStart
+    ) {
+      throw new Error("행 범위는 1 이상의 정수이며 종료 행은 시작 행보다 크거나 같아야 합니다.");
+    }
+    if (
+      !Number.isInteger(seatStart) ||
+      !Number.isInteger(seatEnd) ||
+      seatStart <= 0 ||
+      seatEnd < seatStart
+    ) {
+      throw new Error("좌석 번호 범위는 1 이상의 정수이며 종료 번호는 시작 번호보다 크거나 같아야 합니다.");
+    }
+    if (!GRADES.includes(grade)) {
+      throw new Error("grade는 VIP, R, S, A, B 중 하나여야 합니다.");
+    }
+    if (!Number.isInteger(price) || price <= 0) {
+      throw new Error("price는 1 이상의 정수여야 합니다.");
+    }
+
+    rules.push({ section, rowStart, rowEnd, seatStart, seatEnd, grade, price });
+  }
+
+  if (rules.length === 0) {
+    throw new Error("템플릿 규칙을 1건 이상 입력해 주세요.");
+  }
+
+  return rules;
+}
+
 export function AdminGameSeatPage() {
   const [games, setGames] = useState<AdminGameItem[]>([]);
   const [selectedGameId, setSelectedGameId] = useState<number | null>(null);
   const [gameForm, setGameForm] = useState<GameFormState>(EMPTY_GAME_FORM);
+  const [templates, setTemplates] = useState<AdminStadiumSeatTemplate[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<number | null>(null);
+  const [templateForm, setTemplateForm] = useState<TemplateFormState>(EMPTY_TEMPLATE_FORM);
+  const [templateRuleRowsInput, setTemplateRuleRowsInput] = useState(DEFAULT_TEMPLATE_RULE_ROWS);
+  const [templatePreview, setTemplatePreview] =
+    useState<AdminSeatTemplatePreviewResponse | null>(null);
 
   const [seatRowsInput, setSeatRowsInput] = useState("");
   const [selectedGrade, setSelectedGrade] = useState<(typeof GRADES)[number]>("R");
@@ -184,6 +301,7 @@ export function AdminGameSeatPage() {
 
   const [loadingGames, setLoadingGames] = useState(false);
   const [loadingSeats, setLoadingSeats] = useState(false);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -191,6 +309,11 @@ export function AdminGameSeatPage() {
   const selectedGame = useMemo(
     () => games.find((game) => game.gameId === selectedGameId) ?? null,
     [games, selectedGameId]
+  );
+
+  const selectedTemplate = useMemo(
+    () => templates.find((template) => template.templateId === selectedTemplateId) ?? null,
+    [selectedTemplateId, templates]
   );
 
   const syncGames = useCallback(async () => {
@@ -222,6 +345,27 @@ export function AdminGameSeatPage() {
     }
   }, []);
 
+  const syncTemplates = useCallback(async (preferredTemplateId?: number | null) => {
+    setLoadingTemplates(true);
+    setErrorMessage(null);
+
+    try {
+      const response = await getAdminStadiumSeatTemplatesApi();
+      setTemplates(response.templates);
+      setSelectedTemplateId((prev) => {
+        const targetId = preferredTemplateId ?? prev;
+        if (targetId && response.templates.some((template) => template.templateId === targetId)) {
+          return targetId;
+        }
+        return response.templates[0]?.templateId ?? null;
+      });
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "좌석 템플릿 목록 조회 중 오류가 발생했습니다."));
+    } finally {
+      setLoadingTemplates(false);
+    }
+  }, []);
+
   const loadSeats = useCallback(async (gameId: number) => {
     setLoadingSeats(true);
     setErrorMessage(null);
@@ -242,12 +386,28 @@ export function AdminGameSeatPage() {
   }, [syncGames]);
 
   useEffect(() => {
+    void syncTemplates();
+  }, [syncTemplates]);
+
+  useEffect(() => {
     if (!selectedGameId) {
       setSeats([]);
       return;
     }
     void loadSeats(selectedGameId);
   }, [loadSeats, selectedGameId]);
+
+  useEffect(() => {
+    if (!selectedTemplate) {
+      setTemplateForm(EMPTY_TEMPLATE_FORM);
+      setTemplateRuleRowsInput(DEFAULT_TEMPLATE_RULE_ROWS);
+      setTemplatePreview(null);
+      return;
+    }
+    setTemplateForm(toTemplateFormState(selectedTemplate));
+    setTemplateRuleRowsInput(toTemplateRuleRowsInput(selectedTemplate));
+    setTemplatePreview(null);
+  }, [selectedTemplate]);
 
   const handleSelectGame = useCallback(
     (gameId: number) => {
@@ -258,11 +418,17 @@ export function AdminGameSeatPage() {
         setPostponeStartsAt(toLocalDateTimeInputValue(game.startsAt));
         setGameOperationReason(game.statusReason ?? "");
       }
-      setNotice(null);
-      setErrorMessage(null);
-    },
-    [games]
+    setNotice(null);
+    setErrorMessage(null);
+  },
+  [games]
   );
+
+  const handleSelectTemplate = useCallback((templateId: number) => {
+    setSelectedTemplateId(templateId);
+    setNotice(null);
+    setErrorMessage(null);
+  }, []);
 
   const handleCreateGame = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
@@ -392,6 +558,136 @@ export function AdminGameSeatPage() {
       setSubmitting(false);
     }
   }, [gradePrice, loadSeats, selectedGameId, selectedGrade]);
+
+  const buildTemplatePayload = useCallback(() => {
+    const rules = parseTemplateRuleRows(templateRuleRowsInput);
+    return {
+      name: templateForm.name.trim(),
+      stadiumName: templateForm.stadiumName.trim(),
+      description: templateForm.description.trim() || null,
+      active: templateForm.active,
+      rules,
+    };
+  }, [templateForm, templateRuleRowsInput]);
+
+  const handleCreateTemplate = useCallback(async () => {
+    let payload: ReturnType<typeof buildTemplatePayload>;
+    try {
+      payload = buildTemplatePayload();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "좌석 템플릿 입력 형식이 올바르지 않습니다."
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMessage(null);
+    setNotice(null);
+
+    try {
+      const created = await createAdminStadiumSeatTemplateApi(payload);
+      setNotice(`좌석 템플릿을 생성했습니다. (${created.name})`);
+      await syncTemplates(created.templateId);
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "좌석 템플릿 생성 중 오류가 발생했습니다."));
+    } finally {
+      setSubmitting(false);
+    }
+  }, [buildTemplatePayload, syncTemplates]);
+
+  const handleUpdateTemplate = useCallback(async () => {
+    if (!selectedTemplateId) {
+      setErrorMessage("수정할 좌석 템플릿을 먼저 선택해 주세요.");
+      return;
+    }
+
+    let payload: ReturnType<typeof buildTemplatePayload>;
+    try {
+      payload = buildTemplatePayload();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "좌석 템플릿 입력 형식이 올바르지 않습니다."
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMessage(null);
+    setNotice(null);
+
+    try {
+      const updated = await updateAdminStadiumSeatTemplateApi(selectedTemplateId, payload);
+      setNotice(`좌석 템플릿을 수정했습니다. (${updated.name})`);
+      await syncTemplates(updated.templateId);
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "좌석 템플릿 수정 중 오류가 발생했습니다."));
+    } finally {
+      setSubmitting(false);
+    }
+  }, [buildTemplatePayload, selectedTemplateId, syncTemplates]);
+
+  const handlePreviewTemplate = useCallback(async () => {
+    if (!selectedGameId) {
+      setErrorMessage("템플릿을 적용할 경기를 먼저 선택해 주세요.");
+      return;
+    }
+    if (!selectedTemplateId) {
+      setErrorMessage("미리보기할 좌석 템플릿을 먼저 선택해 주세요.");
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMessage(null);
+    setNotice(null);
+
+    try {
+      const response = await previewAdminSeatTemplateApi(selectedGameId, {
+        templateId: selectedTemplateId,
+      });
+      setTemplatePreview(response);
+      setNotice(
+        response.blocked
+          ? `좌석 생성 차단: ${response.blockedReason}`
+          : `템플릿 미리보기 완료: ${response.totalSeatCount.toLocaleString()}석 생성 예정`
+      );
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "좌석 템플릿 미리보기 중 오류가 발생했습니다."));
+    } finally {
+      setSubmitting(false);
+    }
+  }, [selectedGameId, selectedTemplateId]);
+
+  const handleGenerateFromTemplate = useCallback(async () => {
+    if (!selectedGameId) {
+      setErrorMessage("좌석을 생성할 경기를 먼저 선택해 주세요.");
+      return;
+    }
+    if (!selectedTemplateId) {
+      setErrorMessage("적용할 좌석 템플릿을 먼저 선택해 주세요.");
+      return;
+    }
+    if (!window.confirm("선택 경기의 좌석을 템플릿 기준으로 생성할까요? 이미 좌석이 있으면 차단됩니다.")) {
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMessage(null);
+    setNotice(null);
+
+    try {
+      const response = await generateAdminSeatTemplateApi(selectedGameId, {
+        templateId: selectedTemplateId,
+      });
+      setSeats(response.seats);
+      setTemplatePreview(null);
+      setNotice(`템플릿 좌석 생성 완료: ${response.createdCount.toLocaleString()}석`);
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "좌석 템플릿 생성 적용 중 오류가 발생했습니다."));
+    } finally {
+      setSubmitting(false);
+    }
+  }, [selectedGameId, selectedTemplateId]);
 
   const handleCancelGame = useCallback(async () => {
     if (!selectedGameId) {
@@ -662,6 +958,189 @@ export function AdminGameSeatPage() {
         </Card>
 
         <div className="grid gap-4">
+          <Card
+            title="경기장 좌석 템플릿"
+            description="경기장별 좌석 구조를 저장하고 선택 경기 좌석을 한 번에 생성합니다."
+          >
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <div className="space-y-3">
+                <FormField label="템플릿 선택" htmlFor="adminSeatTemplateSelect">
+                  <select
+                    id="adminSeatTemplateSelect"
+                    className="h-11 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+                    value={selectedTemplateId ?? ""}
+                    onChange={(event) => handleSelectTemplate(Number(event.target.value))}
+                    disabled={loadingTemplates || templates.length === 0}
+                  >
+                    {templates.length === 0 ? (
+                      <option value="">등록된 템플릿 없음</option>
+                    ) : (
+                      templates.map((template) => (
+                        <option key={template.templateId} value={template.templateId}>
+                          {template.stadiumName} - {template.name}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </FormField>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <FormField label="템플릿 이름" htmlFor="adminTemplateName">
+                    <Input
+                      id="adminTemplateName"
+                      value={templateForm.name}
+                      onChange={(event) =>
+                        setTemplateForm((prev) => ({ ...prev, name: event.target.value }))
+                      }
+                      placeholder="예: 잠실 기본 좌석"
+                    />
+                  </FormField>
+
+                  <FormField label="경기장 이름" htmlFor="adminTemplateStadiumName">
+                    <Input
+                      id="adminTemplateStadiumName"
+                      value={templateForm.stadiumName}
+                      onChange={(event) =>
+                        setTemplateForm((prev) => ({ ...prev, stadiumName: event.target.value }))
+                      }
+                      placeholder="예: 잠실 야구장"
+                    />
+                  </FormField>
+                </div>
+
+                <FormField label="설명" htmlFor="adminTemplateDescription">
+                  <Input
+                    id="adminTemplateDescription"
+                    value={templateForm.description}
+                    onChange={(event) =>
+                      setTemplateForm((prev) => ({ ...prev, description: event.target.value }))
+                    }
+                    placeholder="운영자가 알아볼 수 있는 설명"
+                  />
+                </FormField>
+
+                <label className="flex items-center gap-2 text-sm font-medium text-ink-700">
+                  <input
+                    type="checkbox"
+                    checked={templateForm.active}
+                    onChange={(event) =>
+                      setTemplateForm((prev) => ({ ...prev, active: event.target.checked }))
+                    }
+                  />
+                  활성 템플릿
+                </label>
+
+                <FormField
+                  label="템플릿 규칙"
+                  htmlFor="adminTemplateRuleRows"
+                  helperText="section,rowStart,rowEnd,seatStart,seatEnd,grade,price 형식으로 입력합니다."
+                >
+                  <textarea
+                    id="adminTemplateRuleRows"
+                    className="min-h-32 w-full rounded-xl border border-line-200 bg-white px-3 py-2 text-sm text-ink-900 outline-none transition focus:ring-2 focus:ring-brand-100"
+                    value={templateRuleRowsInput}
+                    onChange={(event) => setTemplateRuleRowsInput(event.target.value)}
+                    placeholder={DEFAULT_TEMPLATE_RULE_ROWS}
+                  />
+                </FormField>
+
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" disabled={submitting} onClick={() => void handleCreateTemplate()}>
+                    템플릿 생성
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={!selectedTemplateId || submitting}
+                    onClick={() => void handleUpdateTemplate()}
+                  >
+                    선택 템플릿 수정
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={loadingTemplates}
+                    onClick={() => void syncTemplates(selectedTemplateId)}
+                  >
+                    템플릿 새로고침
+                  </Button>
+                </div>
+              </div>
+
+              <div className="space-y-3 rounded-2xl border border-line-200 bg-slate-50 p-4">
+                <div>
+                  <p className="text-sm font-semibold text-ink-900">선택 경기 적용</p>
+                  <p className="mt-1 text-xs text-ink-500">
+                    좌석이 이미 있거나 예약/Hold/결제 이력이 있으면 생성이 차단됩니다.
+                  </p>
+                </div>
+
+                {selectedTemplate ? (
+                  <div className="rounded-xl border border-line-200 bg-white p-3 text-sm text-ink-700">
+                    <p className="font-semibold text-ink-900">{selectedTemplate.name}</p>
+                    <p className="mt-1">{selectedTemplate.stadiumName}</p>
+                    <p className="mt-1">
+                      총 {selectedTemplate.totalSeatCount.toLocaleString()}석 / 규칙{" "}
+                      {selectedTemplate.rules.length.toLocaleString()}개 /{" "}
+                      {selectedTemplate.active ? "활성" : "비활성"}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="rounded-xl border border-line-200 bg-white p-3 text-sm text-ink-600">
+                    적용할 좌석 템플릿을 먼저 생성하거나 선택해 주세요.
+                  </p>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={!selectedGameId || !selectedTemplateId || submitting}
+                    onClick={() => void handlePreviewTemplate()}
+                  >
+                    생성 미리보기
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={!selectedGameId || !selectedTemplateId || submitting}
+                    onClick={() => void handleGenerateFromTemplate()}
+                  >
+                    선택 경기 좌석 생성
+                  </Button>
+                </div>
+
+                {templatePreview ? (
+                  <div
+                    className={`rounded-xl border p-3 text-sm ${
+                      templatePreview.blocked
+                        ? "border-red-200 bg-red-50 text-red-700"
+                        : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                    }`}
+                  >
+                    <p className="font-semibold">
+                      {templatePreview.templateName} 미리보기:{" "}
+                      {templatePreview.totalSeatCount.toLocaleString()}석
+                    </p>
+                    {templatePreview.blocked ? (
+                      <p className="mt-1">차단 사유: {templatePreview.blockedReason}</p>
+                    ) : (
+                      <p className="mt-1">생성 가능 상태입니다.</p>
+                    )}
+                    <ul className="mt-2 space-y-1">
+                      {templatePreview.rules.map((rule) => (
+                        <li key={`${rule.section}-${rule.rowStart}-${rule.seatStart}`}>
+                          {rule.section} {rule.rowStart}-{rule.rowEnd}행 / {rule.seatStart}-
+                          {rule.seatEnd}번 / {rule.grade} / {rule.price.toLocaleString()}원 /{" "}
+                          {rule.seatCount.toLocaleString()}석
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </Card>
+
           <Card
             title="좌석 일괄 등록/수정"
             description="한 줄에 한 좌석씩 입력해 좌석을 일괄 반영합니다."

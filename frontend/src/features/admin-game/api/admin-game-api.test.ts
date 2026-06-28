@@ -3,11 +3,16 @@ import { request } from "@/shared/api/http-client";
 import {
   cancelAdminGameApi,
   createAdminGameApi,
+  createAdminStadiumSeatTemplateApi,
+  generateAdminSeatTemplateApi,
   getAdminGameSeatsApi,
   getAdminGamesApi,
+  getAdminStadiumSeatTemplatesApi,
   postponeAdminGameApi,
+  previewAdminSeatTemplateApi,
   updateAdminGameApi,
   updateAdminGameSeatPriceApi,
+  updateAdminStadiumSeatTemplateApi,
   upsertAdminGameSeatsApi,
 } from "./admin-game-api";
 
@@ -144,6 +149,97 @@ describe("admin game api", () => {
         grade: "R",
         price: 100000,
       },
+      auth: true,
+    });
+  });
+
+  it("calls stadium seat template list endpoint", async () => {
+    requestMock.mockResolvedValueOnce({ templates: [] });
+
+    await getAdminStadiumSeatTemplatesApi();
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/admin/stadium-seat-templates", {
+      auth: true,
+    });
+  });
+
+  it("calls create stadium seat template endpoint", async () => {
+    requestMock.mockResolvedValueOnce({});
+    const payload = {
+      name: "잠실 기본 좌석",
+      stadiumName: "잠실 야구장",
+      description: "기본 템플릿",
+      active: true,
+      rules: [
+        {
+          section: "1루",
+          rowStart: 1,
+          rowEnd: 2,
+          seatStart: 1,
+          seatEnd: 10,
+          grade: "R" as const,
+          price: 120000,
+        },
+      ],
+    };
+
+    await createAdminStadiumSeatTemplateApi(payload);
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/admin/stadium-seat-templates", {
+      method: "POST",
+      body: payload,
+      auth: true,
+    });
+  });
+
+  it("calls update stadium seat template endpoint", async () => {
+    requestMock.mockResolvedValueOnce({});
+    const payload = {
+      name: "잠실 수정 좌석",
+      stadiumName: "잠실 야구장",
+      active: false,
+      rules: [
+        {
+          section: "중앙",
+          rowStart: 1,
+          rowEnd: 1,
+          seatStart: 1,
+          seatEnd: 5,
+          grade: "VIP" as const,
+          price: 180000,
+        },
+      ],
+    };
+
+    await updateAdminStadiumSeatTemplateApi(3, payload);
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/admin/stadium-seat-templates/3", {
+      method: "PUT",
+      body: payload,
+      auth: true,
+    });
+  });
+
+  it("calls preview seat template endpoint", async () => {
+    requestMock.mockResolvedValueOnce({});
+
+    await previewAdminSeatTemplateApi(1, { templateId: 3 });
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/admin/games/1/seat-template/preview", {
+      method: "POST",
+      body: { templateId: 3 },
+      auth: true,
+    });
+  });
+
+  it("calls generate seat template endpoint", async () => {
+    requestMock.mockResolvedValueOnce({});
+
+    await generateAdminSeatTemplateApi(1, { templateId: 3 });
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/admin/games/1/seat-template/generate", {
+      method: "POST",
+      body: { templateId: 3 },
       auth: true,
     });
   });
