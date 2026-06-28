@@ -126,6 +126,16 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             """)
   Optional<Long> findSeatIdByReservationId(@Param("reservationId") Long reservationId);
 
+  @Query(
+      """
+            select count(r) > 0
+            from Reservation r
+            where r.game.id = :gameId
+              and r.status in :statuses
+            """)
+  boolean existsByGameIdAndStatuses(
+      @Param("gameId") Long gameId, @Param("statuses") List<ReservationStatus> statuses);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query(
       """
