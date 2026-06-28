@@ -18,6 +18,10 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
 
   List<Seat> findAllByGameIdAndGrade(Long gameId, SeatGrade grade);
 
+  long countByGameId(Long gameId);
+
+  boolean existsByGameId(Long gameId);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select s from Seat s join fetch s.game where s.id = :seatId")
   Optional<Seat> findByIdForUpdate(@Param("seatId") Long seatId);

@@ -11,6 +11,12 @@ import type {
   AdminSeatGradePriceUpdateRequest,
   AdminSeatGradePriceUpdateResponse,
   AdminSeatListResponse,
+  AdminSeatTemplateApplyRequest,
+  AdminSeatTemplateGenerateResponse,
+  AdminSeatTemplatePreviewResponse,
+  AdminStadiumSeatTemplate,
+  AdminStadiumSeatTemplateListResponse,
+  AdminStadiumSeatTemplateUpsertRequest,
 } from "@/features/admin-game/model/types";
 
 export function getAdminGamesApi(): Promise<AdminGameListResponse> {
@@ -85,6 +91,64 @@ export function updateAdminGameSeatPriceApi(
     `/api/v1/admin/games/${gameId}/seat-prices`,
     {
       method: "PUT",
+      body: payload,
+      auth: true,
+    }
+  );
+}
+
+export function getAdminStadiumSeatTemplatesApi(): Promise<AdminStadiumSeatTemplateListResponse> {
+  return request<AdminStadiumSeatTemplateListResponse>("/api/v1/admin/stadium-seat-templates", {
+    auth: true,
+  });
+}
+
+export function createAdminStadiumSeatTemplateApi(
+  payload: AdminStadiumSeatTemplateUpsertRequest
+): Promise<AdminStadiumSeatTemplate> {
+  return request<AdminStadiumSeatTemplate>("/api/v1/admin/stadium-seat-templates", {
+    method: "POST",
+    body: payload,
+    auth: true,
+  });
+}
+
+export function updateAdminStadiumSeatTemplateApi(
+  templateId: number,
+  payload: AdminStadiumSeatTemplateUpsertRequest
+): Promise<AdminStadiumSeatTemplate> {
+  return request<AdminStadiumSeatTemplate>(
+    `/api/v1/admin/stadium-seat-templates/${templateId}`,
+    {
+      method: "PUT",
+      body: payload,
+      auth: true,
+    }
+  );
+}
+
+export function previewAdminSeatTemplateApi(
+  gameId: number,
+  payload: AdminSeatTemplateApplyRequest
+): Promise<AdminSeatTemplatePreviewResponse> {
+  return request<AdminSeatTemplatePreviewResponse>(
+    `/api/v1/admin/games/${gameId}/seat-template/preview`,
+    {
+      method: "POST",
+      body: payload,
+      auth: true,
+    }
+  );
+}
+
+export function generateAdminSeatTemplateApi(
+  gameId: number,
+  payload: AdminSeatTemplateApplyRequest
+): Promise<AdminSeatTemplateGenerateResponse> {
+  return request<AdminSeatTemplateGenerateResponse>(
+    `/api/v1/admin/games/${gameId}/seat-template/generate`,
+    {
+      method: "POST",
       body: payload,
       auth: true,
     }
