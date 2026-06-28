@@ -7,8 +7,12 @@ import {
   paymentBatchEntryApi,
   paymentCheckoutPrepareApi,
 } from "@/features/payment/api/payment-api";
-import { consumeCheckoutResult } from "@/features/payment/model/checkout-result-storage";
+import {
+  consumeCheckoutResult,
+  storeCheckoutSummary,
+} from "@/features/payment/model/checkout-result-storage";
 import { getRefundErrorMessage } from "@/features/payment/model/refund-error-message";
+import type { PaymentCheckoutCompleteResponse } from "@/features/payment/model/types";
 import {
   getQueueStatusApi,
   issueQueueTokenApi,
@@ -28,12 +32,15 @@ import type { SeatItem, SeatStatusEvent } from "@/features/seat/model/types";
 import { ApiError, getApiErrorMessage } from "@/shared/api";
 import { Button, Card } from "@/shared/ui";
 import { AdjacentRecommendationsPanel } from "./components/AdjacentRecommendationsPanel";
+import { BookingFlowPanel } from "./components/BookingFlowPanel";
+import { CheckoutResultPanel } from "./components/CheckoutResultPanel";
 import { QueueStatusPanel } from "./components/QueueStatusPanel";
 import { SeatActionSummaryPanel } from "./components/SeatActionSummaryPanel";
 import { SeatFilterPanel } from "./components/SeatFilterPanel";
 import { SeatMapPanel } from "./components/SeatMapPanel";
 import {
   formatDuration,
+  formatSeatLabel,
   toGameStatusLabel,
   toRemainingSeconds,
 } from "./seat-display";
@@ -206,6 +213,8 @@ export function SeatPage() {
   >([]);
   const [paymentAction, setPaymentAction] = useState<PaymentAction>(null);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+  const [checkoutResultNotice, setCheckoutResultNotice] =
+    useState<PaymentCheckoutCompleteResponse | null>(null);
 
   const myHeldSeatIdsRef = useRef<Set<number>>(new Set());
   const processedEventIdsRef = useRef<Set<string>>(new Set());
@@ -741,6 +750,21 @@ export function SeatPage() {
         paymentRequestIds: response.payments.map((entry) => entry.paymentRequestId),
       });
 
+      storeCheckoutSummary({
+        gameId: parsedGameId,
+        provider: prepareResponse.provider,
+        checkoutExpiresAt: prepareResponse.expiresAt,
+        paymentRequestCount: prepareResponse.paymentRequestCount,
+        totalAmount: prepareResponse.totalAmount,
+        refundDeadlineMinutes,
+        seats: myHeldSeats.map((seat) => ({
+          seatId: seat.seatId,
+          label: formatSeatLabel(seat),
+          price: seat.price,
+        })),
+        storedAt: new Date().toISOString(),
+      });
+
       await releaseQueueSessionApi(parsedGameId).catch(() => undefined);
       setQueueTokenState(null);
       setQueueReentryRequired(false);
@@ -771,6 +795,7 @@ export function SeatPage() {
     parsedGameId,
     paymentAction,
     queueReentrying,
+    refundDeadlineMinutes,
     isGameCanceled,
     selectedSeatIds.length,
   ]);
@@ -896,6 +921,7 @@ export function SeatPage() {
     setRefundablePaymentRequests([]);
     setPaymentAction(null);
     setConfirmDialog(null);
+    setCheckoutResultNotice(null);
   }, [parsedGameId]);
 
   useEffect(() => {
@@ -919,6 +945,7 @@ export function SeatPage() {
       ? ""
       : ` (일부 미반영: ${checkoutResult.payments.length - checkoutResult.appliedCount}건)`;
 
+    setCheckoutResultNotice(checkoutResult);
     setHoldNotice(
       `${baseMessage} (${checkoutResult.appliedCount}/${checkoutResult.payments.length}건)${partialSuffix} · 좌석/결제 상태를 동기화했습니다.`
     );
@@ -1037,6 +1064,13 @@ export function SeatPage() {
         ) : null}
         <p className="mt-2 text-sm text-ink-700">연결 상태: {connected ? "실시간 연결됨" : "연결 대기 중"}</p>
         <p className="mt-1 text-xs text-ink-600">최근 이벤트: {lastEvent}</p>
+        <BookingFlowPanel
+          isSeatRoomAdmitted={isSeatRoomAdmitted}
+          isWaitingForSeatRoom={isWaitingForSeatRoom}
+          selectedSeatCount={selectedSeatIds.length}
+          heldSeatCount={myHeldSeats.length}
+          hasCheckoutResult={checkoutResultNotice !== null}
+        />
         <QueueStatusPanel
           queueStatus={queueStatus}
           queueTokenState={queueTokenState}
@@ -1071,6 +1105,7 @@ export function SeatPage() {
           queueReentryRequired={queueReentryRequired}
           isSeatRoomAdmitted={isSeatRoomAdmitted}
           isGameCanceled={isGameCanceled}
+          refundDeadlineMinutes={refundDeadlineMinutes}
           refundablePaymentRequests={refundablePaymentRequests}
           onBatchHold={() => void handleBatchHold()}
           onReleaseHold={() => void handleReleaseHold()}
@@ -1106,6 +1141,12 @@ export function SeatPage() {
       ) : null}
       {holdNotice ? <p className="mb-2 text-sm text-blue-700">{holdNotice}</p> : null}
       {holdError ? <p className="mb-4 text-sm text-red-600">{holdError}</p> : null}
+      {checkoutResultNotice ? (
+        <CheckoutResultPanel
+          result={checkoutResultNotice}
+          onDismiss={() => setCheckoutResultNotice(null)}
+        />
+      ) : null}
 
       {isSeatRoomAdmitted && !isGameCanceled ? (
         <section className="mb-4 grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
