@@ -410,7 +410,7 @@ class TicketServiceTest {
   }
 
   @Test
-  void expireGiftRequests_shouldExpirePendingRequestsAndNotifyUsers() {
+  void revokeGift_shouldKeepOwnerAndNotifyRecipient() {
     Game game = game(1L);
     Seat seat = seat(112L, game, SeatStatus.BOOKED);
     Reservation reservation =
@@ -425,18 +425,51 @@ class TicketServiceTest {
         payment(
             712L, reservation, "pay_ticket_12", "idem-ticket-12", 120000, PaymentStatus.SUCCESS);
     Ticket issued =
-        ticket(911L, reservation, payment, "tk_gift_expire", "nonce-expire", TicketStatus.ISSUED);
-    issued.requestGift(
-        54L, 55L, "받아줘", OffsetDateTime.now().minusHours(2), OffsetDateTime.now().minusHours(1));
+        ticket(911L, reservation, payment, "tk_gift_revoke", "nonce-revoke", TicketStatus.ISSUED);
+    issued.requestGift(54L, 55L, "받아줘", OffsetDateTime.now(), OffsetDateTime.now().plusHours(1));
 
-    when(ticketRepository.findExpiredGiftRequestIds(any(), any(), any())).thenReturn(List.of(911L));
-    when(ticketRepository.findByIdForUpdate(911L)).thenReturn(Optional.of(issued));
+    when(ticketRepository.findByTicketNumberForUpdate("tk_gift_revoke"))
+        .thenReturn(Optional.of(issued));
+    when(ticketQrCodec.encode(any(TicketQrCodec.TicketQrPayload.class)))
+        .thenReturn("sender-qr-token");
+
+    var response = ticketService.revokeGift(54L, "tk_gift_revoke");
+
+    assertEquals(54L, issued.getCurrentOwnerUserId());
+    assertEquals(TicketGiftStatus.REVOKED, issued.getGiftStatus());
+    assertEquals("REVOKED", response.giftStatus());
+    assertEquals("sender-qr-token", response.qrToken());
+    verify(userNotificationService).notifyTicketGiftRevoked(issued, 54L, 55L);
+  }
+
+  @Test
+  void expireGiftRequests_shouldExpirePendingRequestsAndNotifyUsers() {
+    Game game = game(1L);
+    Seat seat = seat(113L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            513L,
+            56L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(
+            713L, reservation, "pay_ticket_13", "idem-ticket-13", 120000, PaymentStatus.SUCCESS);
+    Ticket issued =
+        ticket(912L, reservation, payment, "tk_gift_expire", "nonce-expire", TicketStatus.ISSUED);
+    issued.requestGift(
+        56L, 57L, "받아줘", OffsetDateTime.now().minusHours(2), OffsetDateTime.now().minusHours(1));
+
+    when(ticketRepository.findExpiredGiftRequestIds(any(), any(), any())).thenReturn(List.of(912L));
+    when(ticketRepository.findByIdForUpdate(912L)).thenReturn(Optional.of(issued));
 
     int expiredCount = ticketService.expireGiftRequests();
 
     assertEquals(1, expiredCount);
     assertEquals(TicketGiftStatus.EXPIRED, issued.getGiftStatus());
-    assertEquals(54L, issued.getCurrentOwnerUserId());
-    verify(userNotificationService).notifyTicketGiftExpired(issued, 54L, 55L);
+    assertEquals(56L, issued.getCurrentOwnerUserId());
+    verify(userNotificationService).notifyTicketGiftExpired(issued, 56L, 57L);
   }
 }

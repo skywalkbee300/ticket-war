@@ -4,6 +4,7 @@ import static com.ticketwar.backend.support.DomainFixtures.game;
 import static com.ticketwar.backend.support.DomainFixtures.payment;
 import static com.ticketwar.backend.support.DomainFixtures.reservation;
 import static com.ticketwar.backend.support.DomainFixtures.seat;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -158,6 +160,90 @@ class UserNotificationServiceTest {
     assertEquals("TICKET", captor.getValue().getTargetType());
     assertEquals("tk_issued_1", captor.getValue().getTargetId());
     assertEquals("TICKET_ISSUED:pay_1", captor.getValue().getDedupeKey());
+  }
+
+  @Test
+  void notifyTicketIssued_shouldIgnoreConcurrentDuplicateDedupeKey() {
+    Payment payment = paymentFixture(PaymentStatus.SUCCESS);
+    Ticket ticket =
+        com.ticketwar.backend.support.DomainFixtures.ticket(
+            900L,
+            payment.getReservation(),
+            payment,
+            "tk_issued_1",
+            "nonce-issued-1",
+            TicketStatus.ISSUED);
+    when(userNotificationRepository.existsByDedupeKey("TICKET_ISSUED:pay_1")).thenReturn(false);
+    when(userNotificationRepository.save(any(UserNotification.class)))
+        .thenThrow(new DataIntegrityViolationException("duplicate"));
+
+    assertDoesNotThrow(() -> service.notifyTicketIssued(payment, ticket));
+
+    verify(userNotificationRepository).save(any(UserNotification.class));
+  }
+
+  @Test
+  void notifyTicketGiftRequested_shouldFallbackToTicketNumberWhenRequestedAtMissing() {
+    Payment payment = paymentFixture(PaymentStatus.SUCCESS);
+    Ticket ticket =
+        com.ticketwar.backend.support.DomainFixtures.ticket(
+            901L,
+            payment.getReservation(),
+            payment,
+            "tk_gift_without_requested_at",
+            "nonce-gift-0",
+            TicketStatus.ISSUED);
+    when(userNotificationRepository.existsByDedupeKey(
+            "TICKET_GIFT_REQUESTED:tk_gift_without_requested_at:20"))
+        .thenReturn(false);
+
+    service.notifyTicketGiftRequested(ticket, 10L, 20L);
+
+    ArgumentCaptor<UserNotification> captor = ArgumentCaptor.forClass(UserNotification.class);
+    verify(userNotificationRepository).save(captor.capture());
+    assertEquals(
+        "TICKET_GIFT_REQUESTED:tk_gift_without_requested_at:20", captor.getValue().getDedupeKey());
+  }
+
+  @Test
+  void notifyTicketGiftEvents_shouldSaveRequestScopedGiftNotifications() {
+    Payment payment = paymentFixture(PaymentStatus.SUCCESS);
+    Ticket ticket =
+        com.ticketwar.backend.support.DomainFixtures.ticket(
+            901L,
+            payment.getReservation(),
+            payment,
+            "tk_gift_1",
+            "nonce-gift-1",
+            TicketStatus.ISSUED);
+    OffsetDateTime requestedAt = OffsetDateTime.parse("2026-06-20T18:00:00+09:00");
+    ticket.requestGift(10L, 20L, "즐겁게 보고 와!", requestedAt, requestedAt.plusHours(24));
+    when(userNotificationRepository.existsByDedupeKey(any())).thenReturn(false);
+
+    service.notifyTicketGiftRequested(ticket, 10L, 20L);
+    service.notifyTicketGiftAccepted(ticket, 10L, 20L);
+    service.notifyTicketGiftDeclined(ticket, 10L, 20L);
+    service.notifyTicketGiftRevoked(ticket, 10L, 20L);
+    service.notifyTicketGiftExpired(ticket, 10L, 20L);
+
+    ArgumentCaptor<UserNotification> captor = ArgumentCaptor.forClass(UserNotification.class);
+    verify(userNotificationRepository, org.mockito.Mockito.times(6)).save(captor.capture());
+    assertEquals(
+        List.of(
+            NotificationType.TICKET_GIFT_REQUESTED,
+            NotificationType.TICKET_GIFT_ACCEPTED,
+            NotificationType.TICKET_GIFT_DECLINED,
+            NotificationType.TICKET_GIFT_REVOKED,
+            NotificationType.TICKET_GIFT_EXPIRED,
+            NotificationType.TICKET_GIFT_EXPIRED),
+        captor.getAllValues().stream().map(UserNotification::getType).toList());
+    assertEquals(
+        List.of(20L, 10L, 10L, 20L, 10L, 20L),
+        captor.getAllValues().stream().map(UserNotification::getUserId).toList());
+    assertTrue(
+        captor.getAllValues().stream()
+            .allMatch(
+                notification -> notification.getDedupeKey().contains(requestedAt.toString())));
   }
 
   @Test
