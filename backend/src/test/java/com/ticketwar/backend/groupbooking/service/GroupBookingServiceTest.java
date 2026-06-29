@@ -1,6 +1,7 @@
 package com.ticketwar.backend.groupbooking.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -13,6 +14,7 @@ import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.groupbooking.dto.AdminGroupBookingAssignRequestDto;
 import com.ticketwar.backend.groupbooking.dto.GroupBookingCreateRequestDto;
 import com.ticketwar.backend.groupbooking.entity.GroupBookingRequest;
@@ -182,6 +184,112 @@ class GroupBookingServiceTest {
 
     assertEquals(GroupBookingErrorCode.GROUP_BOOKING_GAME_NOT_AVAILABLE, exception.getErrorCode());
     verify(specialBookingService, never()).createSpecialBooking(any(), any(), any());
+  }
+
+  @Test
+  void assignAdminRequest_shouldRejectDuplicateSeatIds() {
+    Game game = DomainFixtures.game(1L);
+    GroupBookingRequest request =
+        GroupBookingRequest.create(20L, game, 2, "3루", null, 70000, "담당자", "010-1111-2222", "단체");
+    ReflectionTestUtils.setField(request, "id", 100L);
+    when(groupBookingRequestRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(request));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                service.assignAdminRequest(
+                    1L,
+                    "PAYMENT_ADMIN",
+                    100L,
+                    new AdminGroupBookingAssignRequestDto(List.of(101L, 101L), 65000, "배정")));
+
+    assertEquals(CommonErrorCode.INVALID_REQUEST, exception.getErrorCode());
+    verify(specialBookingService, never()).createSpecialBooking(any(), any(), any());
+  }
+
+  @Test
+  void getMyRequests_shouldReturnUserRequests() {
+    Game game = DomainFixtures.game(1L);
+    GroupBookingRequest request =
+        GroupBookingRequest.create(20L, game, 2, "1루", null, 60000, "담당자", "010-1111-2222", "메모");
+    ReflectionTestUtils.setField(request, "id", 100L);
+    when(userRepository.existsById(20L)).thenReturn(true);
+    when(groupBookingRequestRepository.findByUserIdOrderByIdDesc(20L)).thenReturn(List.of(request));
+
+    var response = service.getMyRequests(20L);
+
+    assertEquals(1, response.requests().size());
+    assertEquals(100L, response.requests().getFirst().requestId());
+    assertEquals("REQUESTED", response.requests().getFirst().status());
+  }
+
+  @Test
+  void getMyRequest_shouldHideOtherUserRequest() {
+    when(userRepository.existsById(20L)).thenReturn(true);
+    when(groupBookingRequestRepository.findByIdAndUserId(100L, 20L)).thenReturn(Optional.empty());
+
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> service.getMyRequest(20L, 100L));
+
+    assertEquals(GroupBookingErrorCode.GROUP_BOOKING_NOT_FOUND, exception.getErrorCode());
+  }
+
+  @Test
+  void cancelMyRequest_shouldCancelOwnRequestedRequest() {
+    Game game = DomainFixtures.game(1L);
+    GroupBookingRequest request =
+        GroupBookingRequest.create(20L, game, 2, null, null, null, "담당자", "010-1111-2222", null);
+    ReflectionTestUtils.setField(request, "id", 100L);
+    when(userRepository.existsById(20L)).thenReturn(true);
+    when(groupBookingRequestRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(request));
+
+    var response = service.cancelMyRequest(20L, 100L, " 신청 취소 ");
+
+    assertEquals("CANCELED", response.status());
+    assertEquals("신청 취소", response.cancelReason());
+    assertNotNull(response.canceledAt());
+  }
+
+  @Test
+  void cancelMyRequest_shouldHideOtherUserRequest() {
+    Game game = DomainFixtures.game(1L);
+    GroupBookingRequest request =
+        GroupBookingRequest.create(21L, game, 2, null, null, null, "담당자", "010-1111-2222", null);
+    ReflectionTestUtils.setField(request, "id", 100L);
+    when(userRepository.existsById(20L)).thenReturn(true);
+    when(groupBookingRequestRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(request));
+
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> service.cancelMyRequest(20L, 100L, "취소"));
+
+    assertEquals(GroupBookingErrorCode.GROUP_BOOKING_NOT_FOUND, exception.getErrorCode());
+  }
+
+  @Test
+  void rejectAdminRequest_shouldRejectRequestedRequestAndRecordAudit() {
+    Game game = DomainFixtures.game(1L);
+    GroupBookingRequest request =
+        GroupBookingRequest.create(20L, game, 2, null, null, null, "담당자", "010-1111-2222", null);
+    ReflectionTestUtils.setField(request, "id", 100L);
+    when(groupBookingRequestRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(request));
+
+    var response = service.rejectAdminRequest(1L, "PAYMENT_ADMIN", 100L, " 좌석 부족 ");
+
+    assertEquals("REJECTED", response.status());
+    assertEquals("좌석 부족", response.rejectionReason());
+    assertNotNull(response.rejectedAt());
+    verify(adminAuditLogService)
+        .record(
+            1L,
+            "PAYMENT_ADMIN",
+            "GROUP_BOOKING_REJECTED",
+            "GROUP_BOOKING_REQUEST",
+            "100",
+            "좌석 부족",
+            "GROUP_BOOKING",
+            "GAME",
+            "1");
   }
 
   @Test
