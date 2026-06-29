@@ -448,11 +448,14 @@ class PaymentServiceTest {
     verify(adminAuditLogService)
         .record(
             adminId,
-            "OPS_ADMIN",
+            "PAYMENT_ADMIN",
             "ADMIN_REFUND_COMPENSATION",
             "PAYMENT",
             "pay-admin-cancel",
-            "웹훅 장애 수동 보상");
+            "웹훅 장애 수동 보상",
+            "ONLINE",
+            "GAME",
+            String.valueOf(game.getId()));
   }
 
   @Test

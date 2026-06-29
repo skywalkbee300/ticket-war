@@ -35,7 +35,7 @@ public class StadiumSeatTemplateAdminController {
   @GetMapping
   public ResponseEntity<AdminStadiumSeatTemplateListResponseDto> getTemplates(
       @AuthenticationPrincipal Long adminId, Authentication authentication) {
-    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
+    adminAuthorizationService.requireAny(authentication, Role.SEAT_ADMIN, Role.POLICY_ADMIN);
     return ResponseEntity.ok(templateAdminService.getTemplates());
   }
 
@@ -44,7 +44,7 @@ public class StadiumSeatTemplateAdminController {
       @AuthenticationPrincipal Long adminId,
       Authentication authentication,
       @Valid @RequestBody AdminStadiumSeatTemplateUpsertRequestDto request) {
-    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
+    adminAuthorizationService.requireAny(authentication, Role.SEAT_ADMIN, Role.POLICY_ADMIN);
     return ResponseEntity.ok(templateAdminService.createTemplate(request));
   }
 
@@ -54,7 +54,7 @@ public class StadiumSeatTemplateAdminController {
       Authentication authentication,
       @PathVariable Long templateId,
       @Valid @RequestBody AdminStadiumSeatTemplateUpsertRequestDto request) {
-    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
+    adminAuthorizationService.requireAny(authentication, Role.SEAT_ADMIN, Role.POLICY_ADMIN);
     return ResponseEntity.ok(templateAdminService.updateTemplate(templateId, request));
   }
 }

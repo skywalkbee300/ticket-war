@@ -36,8 +36,12 @@ public class ReservationAdminController implements ReservationAdminApiDocs {
       Authentication authentication,
       @PathVariable Long reservationId,
       @Valid @RequestBody AdminForceReleaseRequestDto request) {
-    adminAuthorizationService.requireAny(authentication, Role.OPS_ADMIN);
+    adminAuthorizationService.requireAny(authentication, Role.OPS_ADMIN, Role.PAYMENT_ADMIN);
+    String actorRole =
+        adminAuthorizationService.resolveActorRole(
+            authentication, Role.OPS_ADMIN, Role.PAYMENT_ADMIN);
     return ResponseEntity.ok(
-        reservationService.forceReleaseByAdmin(adminId, reservationId, request.reason()));
+        reservationService.forceReleaseByAdmin(
+            adminId, actorRole, reservationId, request.reason()));
   }
 }

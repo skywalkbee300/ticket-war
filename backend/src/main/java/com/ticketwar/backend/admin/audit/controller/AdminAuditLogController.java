@@ -38,7 +38,7 @@ public class AdminAuditLogController {
       @RequestParam(required = false) String keyword,
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "20") int size) {
-    adminAuthorizationService.requireAny(authentication, Role.OPS_ADMIN);
+    adminAuthorizationService.requireAny(authentication, Role.AUDITOR, Role.OPS_ADMIN);
     return ResponseEntity.ok(adminAuditLogService.search(from, to, action, keyword, page, size));
   }
 }

@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 public class AdminAuthorizationService {
 
   private static final String AUTHORITY_PREFIX = "ROLE_";
-  private static final String SUPER_ADMIN_AUTHORITY = toAuthority(Role.ADMIN);
+  private static final String SUPER_ADMIN_AUTHORITY = toAuthority(Role.SUPER_ADMIN);
 
   public void requireAny(Authentication authentication, Role... requiredRoles) {
     if (!hasAnyAuthority(authentication, requiredRoles)) {
@@ -21,15 +21,23 @@ public class AdminAuthorizationService {
     }
   }
 
-  private boolean hasAnyAuthority(Authentication authentication, Role... requiredRoles) {
-    if (authentication == null || authentication.getAuthorities() == null) {
-      return false;
+  public String resolveActorRole(Authentication authentication, Role... preferredRoles) {
+    Set<String> authorities = extractAuthorities(authentication);
+    if (authorities.contains(SUPER_ADMIN_AUTHORITY)) {
+      return Role.SUPER_ADMIN.name();
     }
+    if (preferredRoles != null) {
+      for (Role role : preferredRoles) {
+        if (authorities.contains(toAuthority(role))) {
+          return role.name();
+        }
+      }
+    }
+    return "UNKNOWN_ADMIN";
+  }
 
-    Set<String> authorities =
-        authentication.getAuthorities().stream()
-            .map(GrantedAuthority::getAuthority)
-            .collect(Collectors.toSet());
+  private boolean hasAnyAuthority(Authentication authentication, Role... requiredRoles) {
+    Set<String> authorities = extractAuthorities(authentication);
 
     if (authorities.contains(SUPER_ADMIN_AUTHORITY)) {
       return true;
@@ -42,6 +50,15 @@ public class AdminAuthorizationService {
     return Arrays.stream(requiredRoles)
         .map(AdminAuthorizationService::toAuthority)
         .anyMatch(authorities::contains);
+  }
+
+  private static Set<String> extractAuthorities(Authentication authentication) {
+    if (authentication == null || authentication.getAuthorities() == null) {
+      return Set.of();
+    }
+    return authentication.getAuthorities().stream()
+        .map(GrantedAuthority::getAuthority)
+        .collect(Collectors.toSet());
   }
 
   private static String toAuthority(Role role) {

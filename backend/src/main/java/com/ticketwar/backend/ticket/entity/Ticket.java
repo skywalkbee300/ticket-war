@@ -1,5 +1,7 @@
 package com.ticketwar.backend.ticket.entity;
 
+import com.ticketwar.backend.booking.entity.BookingAudienceType;
+import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.global.entity.BaseTimeEntity;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.reservation.entity.Reservation;
@@ -75,6 +77,14 @@ public class Ticket extends BaseTimeEntity {
   @Column(length = 255)
   private String giftMessage;
 
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 30)
+  private BookingChannel bookingChannel = BookingChannel.ONLINE;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 30)
+  private BookingAudienceType bookingAudienceType = BookingAudienceType.GENERAL;
+
   protected Ticket() {}
 
   public Ticket(Reservation reservation, Payment payment, String ticketNumber, String qrNonce) {
@@ -84,6 +94,8 @@ public class Ticket extends BaseTimeEntity {
     this.qrNonce = qrNonce;
     this.status = TicketStatus.ISSUED;
     this.issuedAt = OffsetDateTime.now();
+    this.bookingChannel = reservation.getBookingChannel();
+    this.bookingAudienceType = reservation.getBookingAudienceType();
   }
 
   public Long getId() {
@@ -160,6 +172,14 @@ public class Ticket extends BaseTimeEntity {
 
   public String getGiftMessage() {
     return giftMessage;
+  }
+
+  public BookingChannel getBookingChannel() {
+    return bookingChannel;
+  }
+
+  public BookingAudienceType getBookingAudienceType() {
+    return bookingAudienceType;
   }
 
   public boolean isGifted() {

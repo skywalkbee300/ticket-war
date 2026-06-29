@@ -18,6 +18,11 @@ describe("jwt role parser", () => {
     expect(getRoleFromAccessToken(token)).toBe("ADMIN");
   });
 
+  it("returns role when token payload has SUPER_ADMIN role", () => {
+    const token = makeToken({ role: "SUPER_ADMIN", sub: "20" });
+    expect(getRoleFromAccessToken(token)).toBe("SUPER_ADMIN");
+  });
+
   it("returns role when token payload has OPS_ADMIN role", () => {
     const token = makeToken({ role: "OPS_ADMIN", sub: "3" });
     expect(getRoleFromAccessToken(token)).toBe("OPS_ADMIN");
@@ -31,6 +36,11 @@ describe("jwt role parser", () => {
   it("returns role when token payload has GATE_ADMIN role", () => {
     const token = makeToken({ role: "GATE_ADMIN", sub: "5" });
     expect(getRoleFromAccessToken(token)).toBe("GATE_ADMIN");
+  });
+
+  it("returns role when token payload has expanded admin role", () => {
+    const token = makeToken({ role: "PAYMENT_ADMIN", sub: "6" });
+    expect(getRoleFromAccessToken(token)).toBe("PAYMENT_ADMIN");
   });
 
   it("returns null for unsupported role", () => {

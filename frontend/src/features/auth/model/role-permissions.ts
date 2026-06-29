@@ -1,13 +1,26 @@
 import type { AuthRole } from "@/features/auth/model/types";
 
-export type AdminDomain = "OPS" | "POLICY" | "GATE";
+const SUPER_ADMIN_ROLE: AuthRole = "SUPER_ADMIN";
 
-const ADMIN_ROLE: AuthRole = "ADMIN";
+export type AdminDomain =
+  | "OPS"
+  | "POLICY"
+  | "GAME"
+  | "SEAT"
+  | "PAYMENT"
+  | "BOX_OFFICE"
+  | "GATE"
+  | "AUDIT";
 
 const DOMAIN_REQUIRED_ROLES: Record<AdminDomain, readonly AuthRole[]> = {
-  OPS: ["OPS_ADMIN"],
+  OPS: ["OPS_ADMIN", "PAYMENT_ADMIN"],
   POLICY: ["POLICY_ADMIN"],
+  GAME: ["GAME_ADMIN", "POLICY_ADMIN"],
+  SEAT: ["SEAT_ADMIN", "POLICY_ADMIN"],
+  PAYMENT: ["PAYMENT_ADMIN", "OPS_ADMIN"],
+  BOX_OFFICE: ["BOX_OFFICE_ADMIN"],
   GATE: ["GATE_ADMIN"],
+  AUDIT: ["AUDITOR", "OPS_ADMIN"],
 };
 
 export function hasAnyRole(
@@ -17,7 +30,7 @@ export function hasAnyRole(
   if (!role) {
     return false;
   }
-  if (role === ADMIN_ROLE) {
+  if (role === SUPER_ADMIN_ROLE) {
     return true;
   }
   return requiredRoles.includes(role);

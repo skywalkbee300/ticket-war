@@ -163,6 +163,8 @@ export function AdminAuditLogPage() {
                     <th className="px-2 py-2 font-medium">actor</th>
                     <th className="px-2 py-2 font-medium">action</th>
                     <th className="px-2 py-2 font-medium">target</th>
+                    <th className="px-2 py-2 font-medium">channel</th>
+                    <th className="px-2 py-2 font-medium">scope</th>
                     <th className="px-2 py-2 font-medium">reason</th>
                     <th className="px-2 py-2 font-medium">traceId</th>
                   </tr>
@@ -174,6 +176,10 @@ export function AdminAuditLogPage() {
                       <td className="px-2 py-2">{log.actor}</td>
                       <td className="px-2 py-2 font-medium text-ink-900">{log.action}</td>
                       <td className="px-2 py-2">{log.target}</td>
+                      <td className="px-2 py-2">{log.channel ?? "-"}</td>
+                      <td className="px-2 py-2">
+                        {log.scopeType && log.scopeId ? `${log.scopeType}:${log.scopeId}` : "-"}
+                      </td>
                       <td className="px-2 py-2">{log.reason ?? "-"}</td>
                       <td className="px-2 py-2 font-mono text-xs">{log.traceId ?? "-"}</td>
                     </tr>

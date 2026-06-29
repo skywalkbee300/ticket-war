@@ -35,6 +35,9 @@ describe("AdminAuditLogPage", () => {
             actor: "OPS_ADMIN#99",
             action: "ADMIN_PAYMENT_CANCELLED",
             target: "PAYMENT:pay_1",
+            channel: "ONLINE",
+            scopeType: "GAME",
+            scopeId: "1",
             reason: "웹훅 장애 보상",
             traceId: "trace-1",
             createdAt: "2026-06-01T12:00:00+09:00",
@@ -57,6 +60,8 @@ describe("AdminAuditLogPage", () => {
 
     expect(await screen.findByText("ADMIN_PAYMENT_CANCELLED")).toBeTruthy();
     expect(screen.getByText("PAYMENT:pay_1")).toBeTruthy();
+    expect(screen.getByText("ONLINE")).toBeTruthy();
+    expect(screen.getByText("GAME:1")).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("키워드"), {
       target: { value: "trace-1" },

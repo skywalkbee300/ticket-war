@@ -28,7 +28,10 @@ export function HomePage() {
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
 
   const canAccessPolicyAdmin = canAccessAdminDomain(role, "POLICY");
+  const canAccessGameAdmin = canAccessAdminDomain(role, "GAME");
+  const canAccessSeatAdmin = canAccessAdminDomain(role, "SEAT");
   const canAccessOpsAdmin = canAccessAdminDomain(role, "OPS");
+  const canAccessAuditAdmin = canAccessAdminDomain(role, "AUDIT");
   const canAccessGateAdmin = canAccessAdminDomain(role, "GATE");
 
   useEffect(() => {
@@ -108,25 +111,35 @@ export function HomePage() {
                 관리자 정책 페이지 이동
               </Link>
             ) : null}
+            {canAccessGameAdmin || canAccessSeatAdmin ? (
+              <Link to="/admin/games" className="inline-block text-sm font-semibold text-brand-700">
+                경기/좌석 운영 페이지 이동
+              </Link>
+            ) : null}
             {canAccessOpsAdmin ? (
-              <>
-                <Link to="/admin/ops" className="inline-block text-sm font-semibold text-brand-700">
-                  운영 수동조치 콘솔 이동
-                </Link>
-                <Link
-                  to="/admin/audit-logs"
-                  className="inline-block text-sm font-semibold text-brand-700"
-                >
-                  운영 감사로그 이동
-                </Link>
-              </>
+              <Link to="/admin/ops" className="inline-block text-sm font-semibold text-brand-700">
+                운영 수동조치 콘솔 이동
+              </Link>
+            ) : null}
+            {canAccessAuditAdmin ? (
+              <Link
+                to="/admin/audit-logs"
+                className="inline-block text-sm font-semibold text-brand-700"
+              >
+                운영 감사로그 이동
+              </Link>
             ) : null}
             {canAccessGateAdmin ? (
               <Link to="/admin/tickets/check-in" className="inline-block text-sm font-semibold text-brand-700">
                 티켓 검표 콘솔 이동
               </Link>
             ) : null}
-            {!canAccessPolicyAdmin && !canAccessOpsAdmin && !canAccessGateAdmin ? (
+            {!canAccessPolicyAdmin &&
+            !canAccessGameAdmin &&
+            !canAccessSeatAdmin &&
+            !canAccessOpsAdmin &&
+            !canAccessAuditAdmin &&
+            !canAccessGateAdmin ? (
               <p className="text-sm text-ink-600">접근 가능한 관리자 메뉴가 없습니다.</p>
             ) : null}
           </div>

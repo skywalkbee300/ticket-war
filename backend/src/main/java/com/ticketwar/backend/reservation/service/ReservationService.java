@@ -212,6 +212,12 @@ public class ReservationService {
   @Transactional
   public AdminForceReleaseResponseDto forceReleaseByAdmin(
       Long adminId, Long reservationId, String reason) {
+    return forceReleaseByAdmin(adminId, "OPS_ADMIN", reservationId, reason);
+  }
+
+  @Transactional
+  public AdminForceReleaseResponseDto forceReleaseByAdmin(
+      Long adminId, String actorRole, Long reservationId, String reason) {
     if (adminId == null) {
       throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
     }
@@ -264,11 +270,14 @@ public class ReservationService {
         executedAt);
     adminAuditLogService.record(
         adminId,
-        "OPS_ADMIN",
+        actorRole == null ? "OPS_ADMIN" : actorRole,
         "ADMIN_RESERVATION_FORCE_RELEASE",
         "RESERVATION",
         String.valueOf(reservation.getId()),
-        normalizedReason);
+        normalizedReason,
+        reservation.getBookingChannel().name(),
+        "GAME",
+        String.valueOf(reservation.getGame().getId()));
 
     return new AdminForceReleaseResponseDto(
         adminId,
