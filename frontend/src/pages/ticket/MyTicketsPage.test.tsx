@@ -23,6 +23,13 @@ function createTicket(overrides: Partial<TicketSummary> = {}): TicketSummary {
     section: "R",
     rowLabel: "A",
     seatNumber: 12,
+    bookingChannel: "ONLINE",
+    bookingChannelLabel: "일반 예매",
+    bookingChannelGuide: "온라인 예매로 발급된 티켓입니다.",
+    paymentDisplayText: "결제 완료",
+    deliveryMethod: "MOBILE_QR",
+    deliveryMethodLabel: "모바일 QR",
+    deliveryMethodGuide: "모바일 QR로만 입장할 수 있습니다. 현장 종이 티켓 출력은 지원하지 않습니다.",
     status: "ISSUED",
     issuedAt: "2026-05-10T18:20:00+09:00",
     checkedInAt: null,
@@ -97,6 +104,7 @@ describe("MyTicketsPage", () => {
     });
     expect(screen.getByText("두산 vs LG")).toBeTruthy();
     expect(screen.getByText("티켓 번호: tk_1")).toBeTruthy();
+    expect(screen.getByText("모바일 QR")).toBeTruthy();
     expect(screen.getByText("선물 받은 티켓 · 보낸 사용자 #20")).toBeTruthy();
     expect(screen.getByText("선물 메시지: 좋은 경기 보고 와!")).toBeTruthy();
     expect(screen.getByRole("link", { name: "상세 보기" })).toBeTruthy();

@@ -24,6 +24,10 @@ public record TicketResponseDto(
     @Schema(description = "예매 채널 표시명", example = "초청 티켓") String bookingChannelLabel,
     @Schema(description = "예매 채널 안내 문구", example = "구단 초청으로 발급된 티켓입니다.") String bookingChannelGuide,
     @Schema(description = "결제/발급 표시 문구", example = "초청 발급") String paymentDisplayText,
+    @Schema(description = "티켓 수령 방식", example = "MOBILE_QR") String deliveryMethod,
+    @Schema(description = "티켓 수령 방식 표시명", example = "모바일 QR") String deliveryMethodLabel,
+    @Schema(description = "티켓 수령 방식 안내 문구", example = "모바일 QR로만 입장할 수 있습니다.")
+        String deliveryMethodGuide,
     @Schema(description = "티켓 상태", example = "ISSUED") String status,
     @Schema(description = "발권 시각", example = "2026-05-10T18:20:00+09:00") OffsetDateTime issuedAt,
     @Schema(description = "검표 시각", example = "2026-05-10T18:28:00+09:00")
@@ -80,6 +84,9 @@ public record TicketResponseDto(
         "일반 예매",
         "온라인 예매로 발급된 티켓입니다.",
         "결제 정보 없음",
+        "MOBILE_QR",
+        "모바일 QR",
+        "모바일 QR로만 입장할 수 있습니다. 현장 종이 티켓 출력은 지원하지 않습니다.",
         status,
         issuedAt,
         checkedInAt,

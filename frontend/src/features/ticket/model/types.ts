@@ -26,6 +26,9 @@ export interface TicketSummary {
   bookingChannelLabel?: string;
   bookingChannelGuide?: string;
   paymentDisplayText?: string;
+  deliveryMethod: "MOBILE_QR" | "PAPER_PICKUP" | "BOX_OFFICE_PAPER" | string;
+  deliveryMethodLabel: string;
+  deliveryMethodGuide: string;
   status: TicketStatus;
   issuedAt: string;
   checkedInAt: string | null;

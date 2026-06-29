@@ -36,6 +36,10 @@ const GIFT_STATUS_LABEL: Record<string, string> = {
   EXPIRED: "만료됨",
 };
 
+function isMobileQrTicket(ticket: TicketSummary): boolean {
+  return ticket.deliveryMethod === "MOBILE_QR";
+}
+
 function formatDateTime(value: string | null): string {
   if (!value) {
     return "-";
@@ -182,7 +186,10 @@ export function TicketDetailPage() {
   }, [refundLoading, ticket]);
 
   const canGiftTicket =
-    ticket?.status === "ISSUED" && Boolean(ticket.qrToken) && ticket.giftStatus !== "PENDING";
+    ticket?.status === "ISSUED"
+    && isMobileQrTicket(ticket)
+    && Boolean(ticket.qrToken)
+    && ticket.giftStatus !== "PENDING";
 
   const handleGiftTicket = useCallback(async () => {
     if (!ticket || giftActionLoading !== null) {
@@ -273,7 +280,7 @@ export function TicketDetailPage() {
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">ticket</p>
         <h1 className="section-title mt-3">티켓 상세</h1>
-        <p className="section-desc">티켓 상태와 검표용 QR 토큰 정보를 확인합니다.</p>
+        <p className="section-desc">티켓 상태와 수령/검표 방식을 확인합니다.</p>
       </header>
 
       <div className="mb-4 flex flex-wrap gap-3">
@@ -341,6 +348,10 @@ export function TicketDetailPage() {
               </li>
               <li>
                 <span className="font-medium text-ink-900">상태:</span> {toStatusLabel(ticket.status)}
+              </li>
+              <li>
+                <span className="font-medium text-ink-900">수령 방식:</span>{" "}
+                {ticket.deliveryMethodLabel}
               </li>
               <li>
                 <span className="font-medium text-ink-900">발권 시각:</span> {formatDateTime(ticket.issuedAt)}
@@ -411,7 +422,7 @@ export function TicketDetailPage() {
             <div className="mt-5 rounded-2xl border border-line-200 bg-slate-50 p-4">
               <h3 className="text-sm font-semibold text-ink-900">티켓 선물하기</h3>
               <p className="mt-1 text-xs text-ink-700">
-                발권 완료 상태의 사용 전 티켓만 선물할 수 있습니다. 받는 사용자가 수락하기 전까지
+                모바일 QR 방식의 사용 전 티켓만 선물할 수 있습니다. 받는 사용자가 수락하기 전까지
                 소유권과 QR 토큰은 이동하지 않습니다.
               </p>
               {ticket.giftStatus !== "NONE" ? (
@@ -484,17 +495,17 @@ export function TicketDetailPage() {
                 </div>
               ) : (
                 <p className="mt-3 text-sm text-ink-700">
-                  현재 상태에서는 선물할 수 없습니다. 취소/환불/검표 완료 티켓은 선물 대상에서 제외됩니다.
+                  현재 상태에서는 선물할 수 없습니다. 종이 티켓, 취소/환불/검표 완료 티켓은 선물 대상에서 제외됩니다.
                 </p>
               )}
             </div>
           ) : null}
         </Card>
 
-        <Card title="검표용 QR 토큰" description="검표 화면에서 이 토큰(QR 데이터)을 제출해 검증합니다.">
+        <Card title="검표 방식" description={ticket?.deliveryMethodGuide ?? "티켓 수령/검표 방식을 확인합니다."}>
           {!loading && !errorMessage && ticket ? (
             <>
-              {ticket.qrToken ? (
+              {ticket.qrToken && isMobileQrTicket(ticket) ? (
                 <>
                   <textarea
                     readOnly
@@ -510,7 +521,9 @@ export function TicketDetailPage() {
                 </>
               ) : (
                 <p className="text-sm text-ink-700">
-                  현재 상태에서는 QR 토큰이 없습니다. (취소/검표 완료 티켓이거나 선물 수락 전 상태일 수 있습니다.)
+                  {isMobileQrTicket(ticket)
+                    ? "현재 상태에서는 QR 토큰이 없습니다. (취소/검표 완료 티켓이거나 선물 수락 전 상태일 수 있습니다.)"
+                    : "이 티켓은 종이 티켓 수령/현장 판매 방식입니다. 모바일 QR 토큰은 발급되지 않습니다."}
                 </p>
               )}
             </>
