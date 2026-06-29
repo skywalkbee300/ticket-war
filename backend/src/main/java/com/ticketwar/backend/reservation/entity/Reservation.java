@@ -1,5 +1,7 @@
 package com.ticketwar.backend.reservation.entity;
 
+import com.ticketwar.backend.booking.entity.BookingAudienceType;
+import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.global.entity.BaseTimeEntity;
@@ -49,15 +51,60 @@ public class Reservation extends BaseTimeEntity {
 
   @Column private String failureReason;
 
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 30)
+  private BookingChannel bookingChannel = BookingChannel.ONLINE;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 30)
+  private BookingAudienceType bookingAudienceType = BookingAudienceType.GENERAL;
+
+  @Column private Integer priceSnapshot;
+
   protected Reservation() {}
 
   public Reservation(
       Long userId, Game game, Seat seat, ReservationStatus status, OffsetDateTime holdExpiresAt) {
+    this(userId, game, seat, status, holdExpiresAt, BookingChannel.ONLINE, seat.getPrice());
+  }
+
+  public Reservation(
+      Long userId,
+      Game game,
+      Seat seat,
+      ReservationStatus status,
+      OffsetDateTime holdExpiresAt,
+      BookingChannel bookingChannel,
+      Integer priceSnapshot) {
+    this(
+        userId,
+        game,
+        seat,
+        status,
+        holdExpiresAt,
+        bookingChannel,
+        BookingAudienceType.GENERAL,
+        priceSnapshot);
+  }
+
+  public Reservation(
+      Long userId,
+      Game game,
+      Seat seat,
+      ReservationStatus status,
+      OffsetDateTime holdExpiresAt,
+      BookingChannel bookingChannel,
+      BookingAudienceType bookingAudienceType,
+      Integer priceSnapshot) {
     this.userId = userId;
     this.game = game;
     this.seat = seat;
     this.status = status;
     this.holdExpiresAt = holdExpiresAt;
+    this.bookingChannel = bookingChannel == null ? BookingChannel.ONLINE : bookingChannel;
+    this.bookingAudienceType =
+        bookingAudienceType == null ? BookingAudienceType.GENERAL : bookingAudienceType;
+    this.priceSnapshot = priceSnapshot;
   }
 
   public Long getId() {
@@ -94,6 +141,18 @@ public class Reservation extends BaseTimeEntity {
 
   public String getFailureReason() {
     return failureReason;
+  }
+
+  public BookingChannel getBookingChannel() {
+    return bookingChannel;
+  }
+
+  public BookingAudienceType getBookingAudienceType() {
+    return bookingAudienceType;
+  }
+
+  public Integer getPriceSnapshot() {
+    return priceSnapshot;
   }
 
   public void markPaymentPending() {

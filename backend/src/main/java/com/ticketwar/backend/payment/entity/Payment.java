@@ -1,5 +1,7 @@
 package com.ticketwar.backend.payment.entity;
 
+import com.ticketwar.backend.booking.entity.BookingAudienceType;
+import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.global.entity.BaseTimeEntity;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import jakarta.persistence.Column;
@@ -13,106 +15,121 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-
 import java.time.OffsetDateTime;
 
 @Entity
 @Table(name = "payments")
 public class Payment extends BaseTimeEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "reservation_id", nullable = false)
-    private Reservation reservation;
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "reservation_id", nullable = false)
+  private Reservation reservation;
 
-    @Column(nullable = false, length = 100, unique = true)
-    private String paymentRequestId;
+  @Column(nullable = false, length = 100, unique = true)
+  private String paymentRequestId;
 
-    @Column(nullable = false, length = 120, unique = true)
-    private String idempotencyKey;
+  @Column(nullable = false, length = 120, unique = true)
+  private String idempotencyKey;
 
-    @Column(nullable = false)
-    private Integer amount;
+  @Column(nullable = false)
+  private Integer amount;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
-    private PaymentStatus status;
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 30)
+  private PaymentStatus status;
 
-    @Column(nullable = false)
-    private OffsetDateTime requestedAt;
+  @Column(nullable = false)
+  private OffsetDateTime requestedAt;
 
-    @Column
-    private OffsetDateTime respondedAt;
+  @Column private OffsetDateTime respondedAt;
 
-    @Column
-    private String failReason;
+  @Column private String failReason;
 
-    protected Payment() {
-    }
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 30)
+  private BookingChannel bookingChannel = BookingChannel.ONLINE;
 
-    public Payment(Reservation reservation, String paymentRequestId, String idempotencyKey, Integer amount) {
-        this.reservation = reservation;
-        this.paymentRequestId = paymentRequestId;
-        this.idempotencyKey = idempotencyKey;
-        this.amount = amount;
-        this.status = PaymentStatus.READY;
-        this.requestedAt = OffsetDateTime.now();
-    }
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 30)
+  private BookingAudienceType bookingAudienceType = BookingAudienceType.GENERAL;
 
-    public Long getId() {
-        return id;
-    }
+  protected Payment() {}
 
-    public Reservation getReservation() {
-        return reservation;
-    }
+  public Payment(
+      Reservation reservation, String paymentRequestId, String idempotencyKey, Integer amount) {
+    this.reservation = reservation;
+    this.paymentRequestId = paymentRequestId;
+    this.idempotencyKey = idempotencyKey;
+    this.amount = amount;
+    this.status = PaymentStatus.READY;
+    this.requestedAt = OffsetDateTime.now();
+    this.bookingChannel = reservation.getBookingChannel();
+    this.bookingAudienceType = reservation.getBookingAudienceType();
+  }
 
-    public String getPaymentRequestId() {
-        return paymentRequestId;
-    }
+  public Long getId() {
+    return id;
+  }
 
-    public String getIdempotencyKey() {
-        return idempotencyKey;
-    }
+  public Reservation getReservation() {
+    return reservation;
+  }
 
-    public Integer getAmount() {
-        return amount;
-    }
+  public String getPaymentRequestId() {
+    return paymentRequestId;
+  }
 
-    public PaymentStatus getStatus() {
-        return status;
-    }
+  public String getIdempotencyKey() {
+    return idempotencyKey;
+  }
 
-    public OffsetDateTime getRequestedAt() {
-        return requestedAt;
-    }
+  public Integer getAmount() {
+    return amount;
+  }
 
-    public OffsetDateTime getRespondedAt() {
-        return respondedAt;
-    }
+  public PaymentStatus getStatus() {
+    return status;
+  }
 
-    public String getFailReason() {
-        return failReason;
-    }
+  public OffsetDateTime getRequestedAt() {
+    return requestedAt;
+  }
 
-    public void markSuccess() {
-        this.status = PaymentStatus.SUCCESS;
-        this.respondedAt = OffsetDateTime.now();
-        this.failReason = null;
-    }
+  public OffsetDateTime getRespondedAt() {
+    return respondedAt;
+  }
 
-    public void markFailed(String reason) {
-        this.status = PaymentStatus.FAILED;
-        this.respondedAt = OffsetDateTime.now();
-        this.failReason = reason;
-    }
+  public String getFailReason() {
+    return failReason;
+  }
 
-    public void markCancelled(String reason) {
-        this.status = PaymentStatus.CANCELLED;
-        this.respondedAt = OffsetDateTime.now();
-        this.failReason = reason;
-    }
+  public BookingChannel getBookingChannel() {
+    return bookingChannel;
+  }
+
+  public BookingAudienceType getBookingAudienceType() {
+    return bookingAudienceType;
+  }
+
+  public void markSuccess() {
+    this.status = PaymentStatus.SUCCESS;
+    this.respondedAt = OffsetDateTime.now();
+    this.failReason = null;
+  }
+
+  public void markFailed(String reason) {
+    this.status = PaymentStatus.FAILED;
+    this.respondedAt = OffsetDateTime.now();
+    this.failReason = reason;
+  }
+
+  public void markCancelled(String reason) {
+    this.status = PaymentStatus.CANCELLED;
+    this.respondedAt = OffsetDateTime.now();
+    this.failReason = reason;
+  }
 }
