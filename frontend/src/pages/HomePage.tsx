@@ -111,6 +111,11 @@ export function HomePage() {
                 관리자 정책 페이지 이동
               </Link>
             ) : null}
+            {canAccessPolicyAdmin || canAccessGameAdmin ? (
+              <Link to="/admin/pricing" className="inline-block text-sm font-semibold text-brand-700">
+                가격/권종 정책 페이지 이동
+              </Link>
+            ) : null}
             {canAccessGameAdmin || canAccessSeatAdmin ? (
               <Link to="/admin/games" className="inline-block text-sm font-semibold text-brand-700">
                 경기/좌석 운영 페이지 이동
@@ -153,6 +158,14 @@ export function HomePage() {
         <Card title="마이 예매" description="예약, 결제, 티켓, 취소/환불 상태를 한 번에 확인합니다.">
           <Link to="/bookings" className="inline-block text-sm font-semibold text-brand-700">
             마이 예매 페이지 이동
+          </Link>
+        </Card>
+      </section>
+
+      <section className="mt-8">
+        <Card title="멤버십 센터" description="선예매, 선선예매, 시즌권자 예매 자격을 확인합니다.">
+          <Link to="/memberships" className="inline-block text-sm font-semibold text-brand-700">
+            멤버십 센터 이동
           </Link>
         </Card>
       </section>

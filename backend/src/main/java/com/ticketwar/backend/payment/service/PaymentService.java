@@ -377,10 +377,11 @@ public class PaymentService {
       return new EntryResult(idempotentPayment, false);
     }
 
-    Reservation reservation = reservationService.holdForPayment(userId, gameId, seatId);
+    Reservation reservation = reservationService.holdForPayment(userId, gameId, seatId, amount);
     String paymentRequestId = "pay_" + UUID.randomUUID().toString().replace("-", "");
 
-    Payment payment = new Payment(reservation, paymentRequestId, idempotencyKey, amount);
+    Payment payment =
+        new Payment(reservation, paymentRequestId, idempotencyKey, reservation.getPriceSnapshot());
 
     Payment saved = paymentRepository.save(payment);
     log.info(

@@ -198,7 +198,7 @@ class PaymentServiceTest {
             OffsetDateTime.now().plusMinutes(5));
 
     when(paymentRepository.findByIdempotencyKey("idem-new")).thenReturn(Optional.empty());
-    when(reservationService.holdForPayment(userId, 1L, 101L)).thenReturn(reservation);
+    when(reservationService.holdForPayment(userId, 1L, 101L, 100000)).thenReturn(reservation);
     when(paymentRepository.save(any(Payment.class)))
         .thenAnswer(
             invocation -> {
@@ -208,13 +208,33 @@ class PaymentServiceTest {
             });
 
     PaymentEntryResponseDto response =
-        paymentService.entry(userId, new PaymentEntryRequestDto(1L, 101L, 130000, "idem-new"));
+        paymentService.entry(userId, new PaymentEntryRequestDto(1L, 101L, 100000, "idem-new"));
 
     assertNotNull(response.paymentRequestId());
     assertEquals("READY", response.paymentStatus());
     assertEquals("PAYMENT_PENDING", response.reservationStatus());
     assertEquals("HELD", response.seatStatus());
-    verify(paymentRepository).save(any(Payment.class));
+    ArgumentCaptor<Payment> paymentCaptor = ArgumentCaptor.forClass(Payment.class);
+    verify(paymentRepository).save(paymentCaptor.capture());
+    assertEquals(100000, paymentCaptor.getValue().getAmount());
+  }
+
+  @Test
+  void entry_shouldPropagatePriceChanged_whenRequestedAmountMismatchesSnapshot() {
+    Long userId = 10L;
+    when(paymentRepository.findByIdempotencyKey("idem-mismatch")).thenReturn(Optional.empty());
+    when(reservationService.holdForPayment(userId, 1L, 101L, 90000))
+        .thenThrow(new BusinessException(ReservationErrorCode.RESERVATION_PRICE_CHANGED));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                paymentService.entry(
+                    userId, new PaymentEntryRequestDto(1L, 101L, 90000, "idem-mismatch")));
+
+    assertEquals(ReservationErrorCode.RESERVATION_PRICE_CHANGED, exception.getErrorCode());
+    verify(paymentRepository, never()).save(any(Payment.class));
   }
 
   @Test
@@ -567,8 +587,8 @@ class PaymentServiceTest {
 
     when(paymentRepository.findByIdempotencyKey("idem-101")).thenReturn(Optional.empty());
     when(paymentRepository.findByIdempotencyKey("idem-102")).thenReturn(Optional.empty());
-    when(reservationService.holdForPayment(userId, 1L, 101L)).thenReturn(firstReservation);
-    when(reservationService.holdForPayment(userId, 1L, 102L))
+    when(reservationService.holdForPayment(userId, 1L, 101L, 100000)).thenReturn(firstReservation);
+    when(reservationService.holdForPayment(userId, 1L, 102L, 100000))
         .thenThrow(new BusinessException(ReservationErrorCode.SEAT_ALREADY_HELD));
     final Payment[] createdPayment = new Payment[1];
     when(paymentRepository.save(any(Payment.class)))
@@ -584,8 +604,8 @@ class PaymentServiceTest {
         new PaymentBatchEntryRequestDto(
             1L,
             List.of(
-                new PaymentBatchEntryItemRequestDto(101L, 120000, "idem-101"),
-                new PaymentBatchEntryItemRequestDto(102L, 120000, "idem-102")));
+                new PaymentBatchEntryItemRequestDto(101L, 100000, "idem-101"),
+                new PaymentBatchEntryItemRequestDto(102L, 100000, "idem-102")));
 
     BusinessException exception =
         assertThrows(BusinessException.class, () -> paymentService.entryBatch(userId, request));

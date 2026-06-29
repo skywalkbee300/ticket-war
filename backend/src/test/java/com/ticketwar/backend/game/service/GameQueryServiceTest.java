@@ -17,6 +17,10 @@ import com.ticketwar.backend.game.exception.GameErrorCode;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.pricing.entity.DiscountType;
+import com.ticketwar.backend.pricing.entity.TicketType;
+import com.ticketwar.backend.pricing.service.PricingPolicyService;
+import com.ticketwar.backend.pricing.service.PricingQuote;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
@@ -39,6 +43,7 @@ class GameQueryServiceTest {
   @Mock private SeatRepository seatRepository;
   @Mock private ReservationRepository reservationRepository;
   @Mock private ReservationPolicyService reservationPolicyService;
+  @Mock private PricingPolicyService pricingPolicyService;
 
   private GameQueryService gameQueryService;
 
@@ -46,7 +51,11 @@ class GameQueryServiceTest {
   void setUp() {
     gameQueryService =
         new GameQueryService(
-            gameRepository, seatRepository, reservationRepository, reservationPolicyService);
+            gameRepository,
+            seatRepository,
+            reservationRepository,
+            reservationPolicyService,
+            pricingPolicyService);
   }
 
   @Test
@@ -68,6 +77,11 @@ class GameQueryServiceTest {
         .thenReturn(List.of(reservation));
     when(seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(gameId))
         .thenReturn(List.of(seat));
+    when(pricingPolicyService.getActivePolicies()).thenReturn(List.of());
+    when(pricingPolicyService.quoteDefaultWithPolicies(game, seat, List.of()))
+        .thenReturn(
+            new PricingQuote(
+                120000, 20000, 100000, TicketType.ADULT, DiscountType.FIXED_AMOUNT, "주말 할인", 1L));
 
     SeatListResponseDto response = gameQueryService.getSeats(gameId, userId);
 
@@ -79,6 +93,11 @@ class GameQueryServiceTest {
     SeatResponseDto seatResponse = response.seats().get(0);
     assertEquals(101L, seatResponse.seatId());
     assertEquals("HELD", seatResponse.status());
+    assertEquals(100000, seatResponse.price());
+    assertEquals(120000, seatResponse.basePrice());
+    assertEquals(20000, seatResponse.discountAmount());
+    assertEquals("ADULT", seatResponse.ticketType());
+    assertEquals("주말 할인", seatResponse.pricingPolicyName());
     assertEquals(true, seatResponse.heldByMe());
     assertEquals(1001L, seatResponse.holdReservationId());
     assertEquals(holdExpiresAt, seatResponse.holdExpiresAt());
@@ -93,6 +112,7 @@ class GameQueryServiceTest {
         assertThrows(BusinessException.class, () -> gameQueryService.getSeats(gameId, 7L));
 
     assertEquals(GameErrorCode.GAME_NOT_FOUND, exception.getErrorCode());
-    verifyNoInteractions(seatRepository, reservationRepository, reservationPolicyService);
+    verifyNoInteractions(
+        seatRepository, reservationRepository, reservationPolicyService, pricingPolicyService);
   }
 }

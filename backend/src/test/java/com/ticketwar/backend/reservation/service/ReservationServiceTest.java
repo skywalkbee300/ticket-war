@@ -19,12 +19,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
+import com.ticketwar.backend.booking.entity.BookingAudienceType;
+import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.security.Role;
+import com.ticketwar.backend.pricing.entity.DiscountType;
+import com.ticketwar.backend.pricing.entity.TicketType;
+import com.ticketwar.backend.pricing.service.BookingAccessGrantService;
+import com.ticketwar.backend.pricing.service.PricingPolicyService;
+import com.ticketwar.backend.pricing.service.PricingQuote;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
@@ -60,6 +67,8 @@ class ReservationServiceTest {
   @Mock private SeatEventPublisher seatEventPublisher;
   @Mock private ReservationBatchHoldLockService reservationBatchHoldLockService;
   @Mock private AdminAuditLogService adminAuditLogService;
+  @Mock private PricingPolicyService pricingPolicyService;
+  @Mock private BookingAccessGrantService bookingAccessGrantService;
 
   private ReservationProperties reservationProperties;
   private ReservationService reservationService;
@@ -84,7 +93,9 @@ class ReservationServiceTest {
             reservationPolicyService,
             seatEventPublisher,
             reservationBatchHoldLockService,
-            adminAuditLogService);
+            adminAuditLogService,
+            pricingPolicyService,
+            bookingAccessGrantService);
 
     lenient()
         .when(userRepository.findByIdForUpdate(anyLong()))
@@ -95,6 +106,25 @@ class ReservationServiceTest {
     lenient()
         .when(reservationPolicyService.resolveForGame(any(Game.class)))
         .thenReturn(new ReservationPolicySnapshot(2, 10080, 10, 30));
+    lenient()
+        .when(bookingAccessGrantService.resolveAudienceType(anyLong(), any(Game.class), any()))
+        .thenReturn(BookingAudienceType.GENERAL);
+    lenient()
+        .when(
+            pricingPolicyService.quote(
+                any(Game.class), any(Seat.class), any(BookingChannel.class), any(TicketType.class)))
+        .thenAnswer(
+            invocation -> {
+              Seat seat = invocation.getArgument(1);
+              return new PricingQuote(
+                  seat.getPrice(),
+                  0,
+                  seat.getPrice(),
+                  TicketType.ADULT,
+                  DiscountType.NONE,
+                  null,
+                  null);
+            });
   }
 
   @Test
@@ -319,6 +349,46 @@ class ReservationServiceTest {
   }
 
   @Test
+  void hold_shouldStorePricingSnapshot_whenPricingPolicyApplies() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.AVAILABLE);
+
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
+    when(reservationRepository.findActiveSeatHolds(anyLong(), anyList(), any()))
+        .thenReturn(List.of());
+    when(reservationRepository.countActiveHoldsByUserId(anyLong(), anyList(), any()))
+        .thenReturn(0L);
+    when(reservationRepository.countTicketUsageByUserAndGame(
+            anyLong(), anyLong(), anyList(), any(), any()))
+        .thenReturn(0L);
+    when(bookingAccessGrantService.resolveAudienceType(
+            eq(userId), eq(game), any(OffsetDateTime.class)))
+        .thenReturn(BookingAudienceType.SEASON_TICKET_HOLDER);
+    when(pricingPolicyService.quote(game, seat, BookingChannel.ONLINE, TicketType.ADULT))
+        .thenReturn(
+            new PricingQuote(
+                120000, 20000, 100000, TicketType.ADULT, DiscountType.FIXED_AMOUNT, "시즌권 할인", 1L));
+    when(reservationRepository.save(any(Reservation.class)))
+        .thenAnswer(
+            invocation -> {
+              Reservation saved = invocation.getArgument(0);
+              ReflectionTestUtils.setField(saved, "id", 1002L);
+              return saved;
+            });
+
+    reservationService.hold(userId, new HoldSeatRequestDto(game.getId(), seat.getId()));
+
+    ArgumentCaptor<Reservation> reservationCaptor = ArgumentCaptor.forClass(Reservation.class);
+    verify(reservationRepository).save(reservationCaptor.capture());
+    Reservation savedReservation = reservationCaptor.getValue();
+    assertEquals(100000, savedReservation.getPriceSnapshot());
+    assertEquals(120000, savedReservation.getBasePriceSnapshot());
+    assertEquals(20000, savedReservation.getDiscountAmountSnapshot());
+    assertEquals("시즌권 할인", savedReservation.getPricingPolicyName());
+  }
+
+  @Test
   void holdForPayment_shouldUseMinimumOneSecondGrace_whenConfiguredZero() {
     Long userId = 10L;
     Game game = game(1L);
@@ -347,6 +417,35 @@ class ReservationServiceTest {
     assertEquals(ReservationStatus.PAYMENT_PENDING, result.getStatus());
     assertTrue(result.getHoldExpiresAt().isAfter(before));
     assertTrue(result.getHoldExpiresAt().isBefore(before.plusSeconds(5)));
+  }
+
+  @Test
+  void holdForPayment_shouldThrowPriceChanged_withoutChangingSeat_whenExpectedPriceDiffers() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(104L, game, SeatStatus.AVAILABLE);
+
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
+    when(reservationRepository.findActiveSeatHolds(anyLong(), anyList(), any()))
+        .thenReturn(List.of());
+    when(reservationRepository.countActiveHoldsByUserId(anyLong(), anyList(), any()))
+        .thenReturn(0L);
+    when(reservationRepository.countTicketUsageByUserAndGame(
+            anyLong(), anyLong(), anyList(), any(), any()))
+        .thenReturn(0L);
+    when(pricingPolicyService.quote(game, seat, BookingChannel.ONLINE, TicketType.ADULT))
+        .thenReturn(
+            new PricingQuote(
+                120000, 20000, 100000, TicketType.ADULT, DiscountType.FIXED_AMOUNT, "가격 정책", 1L));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () -> reservationService.holdForPayment(userId, game.getId(), seat.getId(), 90000));
+
+    assertEquals(ReservationErrorCode.RESERVATION_PRICE_CHANGED, exception.getErrorCode());
+    assertEquals(SeatStatus.AVAILABLE, seat.getStatus());
+    verify(reservationRepository, never()).save(any(Reservation.class));
   }
 
   @Test

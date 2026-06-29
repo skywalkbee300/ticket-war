@@ -6,6 +6,8 @@ import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.global.entity.BaseTimeEntity;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.pricing.entity.TicketType;
+import com.ticketwar.backend.pricing.service.PricingQuote;
 import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -61,6 +63,19 @@ public class Reservation extends BaseTimeEntity {
 
   @Column private Integer priceSnapshot;
 
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 30)
+  private TicketType ticketType = TicketType.ADULT;
+
+  @Column(nullable = false)
+  private Integer basePriceSnapshot;
+
+  @Column(nullable = false)
+  private Integer discountAmountSnapshot = 0;
+
+  @Column(length = 120)
+  private String pricingPolicyName;
+
   protected Reservation() {}
 
   public Reservation(
@@ -96,6 +111,58 @@ public class Reservation extends BaseTimeEntity {
       BookingChannel bookingChannel,
       BookingAudienceType bookingAudienceType,
       Integer priceSnapshot) {
+    this(
+        userId,
+        game,
+        seat,
+        status,
+        holdExpiresAt,
+        bookingChannel,
+        bookingAudienceType,
+        priceSnapshot,
+        priceSnapshot,
+        0,
+        TicketType.ADULT,
+        null);
+  }
+
+  public Reservation(
+      Long userId,
+      Game game,
+      Seat seat,
+      ReservationStatus status,
+      OffsetDateTime holdExpiresAt,
+      BookingChannel bookingChannel,
+      BookingAudienceType bookingAudienceType,
+      PricingQuote pricingQuote) {
+    this(
+        userId,
+        game,
+        seat,
+        status,
+        holdExpiresAt,
+        bookingChannel,
+        bookingAudienceType,
+        pricingQuote.finalPrice(),
+        pricingQuote.basePrice(),
+        pricingQuote.discountAmount(),
+        pricingQuote.ticketType(),
+        pricingQuote.policyName());
+  }
+
+  public Reservation(
+      Long userId,
+      Game game,
+      Seat seat,
+      ReservationStatus status,
+      OffsetDateTime holdExpiresAt,
+      BookingChannel bookingChannel,
+      BookingAudienceType bookingAudienceType,
+      Integer priceSnapshot,
+      Integer basePriceSnapshot,
+      Integer discountAmountSnapshot,
+      TicketType ticketType,
+      String pricingPolicyName) {
     this.userId = userId;
     this.game = game;
     this.seat = seat;
@@ -104,7 +171,11 @@ public class Reservation extends BaseTimeEntity {
     this.bookingChannel = bookingChannel == null ? BookingChannel.ONLINE : bookingChannel;
     this.bookingAudienceType =
         bookingAudienceType == null ? BookingAudienceType.GENERAL : bookingAudienceType;
-    this.priceSnapshot = priceSnapshot;
+    this.priceSnapshot = priceSnapshot == null ? seat.getPrice() : priceSnapshot;
+    this.basePriceSnapshot = basePriceSnapshot == null ? this.priceSnapshot : basePriceSnapshot;
+    this.discountAmountSnapshot = discountAmountSnapshot == null ? 0 : discountAmountSnapshot;
+    this.ticketType = ticketType == null ? TicketType.ADULT : ticketType;
+    this.pricingPolicyName = pricingPolicyName;
   }
 
   public Long getId() {
@@ -153,6 +224,22 @@ public class Reservation extends BaseTimeEntity {
 
   public Integer getPriceSnapshot() {
     return priceSnapshot;
+  }
+
+  public TicketType getTicketType() {
+    return ticketType;
+  }
+
+  public Integer getBasePriceSnapshot() {
+    return basePriceSnapshot;
+  }
+
+  public Integer getDiscountAmountSnapshot() {
+    return discountAmountSnapshot;
+  }
+
+  public String getPricingPolicyName() {
+    return pricingPolicyName;
   }
 
   public void markPaymentPending() {

@@ -20,6 +20,8 @@ public enum ReservationErrorCode implements ErrorCode {
       "취소 가능 시간을 지나 예약을 해제할 수 없습니다."),
   RESERVATION_INVALID_STATE_TRANSITION(
       "RESERVATION_INVALID_STATE_TRANSITION", HttpStatus.CONFLICT, "허용되지 않은 예약 상태 전이입니다."),
+  RESERVATION_PRICE_CHANGED(
+      "RESERVATION_PRICE_CHANGED", HttpStatus.CONFLICT, "좌석 가격이 변경되었습니다. 다시 확인해 주세요."),
 
   SEAT_NOT_FOUND("RESERVATION_SEAT_NOT_FOUND", HttpStatus.NOT_FOUND, "좌석을 찾을 수 없습니다."),
   SEAT_GAME_MISMATCH(

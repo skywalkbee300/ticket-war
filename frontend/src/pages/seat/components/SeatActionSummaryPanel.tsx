@@ -54,6 +54,11 @@ export function SeatActionSummaryPanel({
   onOpenPaymentRefundConfirm,
 }: SeatActionSummaryPanelProps) {
   const heldSeatTotalPrice = myHeldSeats.reduce((sum, seat) => sum + seat.price, 0);
+  const selectedDiscountTotal = selectedSeatSummary.seats.reduce(
+    (sum, seat) => sum + (seat.discountAmount ?? 0),
+    0
+  );
+  const heldDiscountTotal = myHeldSeats.reduce((sum, seat) => sum + (seat.discountAmount ?? 0), 0);
   const nearestHoldRemainingSeconds =
     myHeldSeats.length > 0
       ? Math.min(...myHeldSeats.map((seat) => toRemainingSeconds(seat.holdExpiresAt)))
@@ -77,6 +82,11 @@ export function SeatActionSummaryPanel({
             <p className="mt-1 text-xs font-semibold text-brand-700">
               결제 예정 금액: {formatCurrency(selectedSeatSummary.totalPrice)}
             </p>
+            {selectedDiscountTotal > 0 ? (
+              <p className="mt-1 text-xs text-emerald-700">
+                가격 정책 할인 반영: -{formatCurrency(selectedDiscountTotal)}
+              </p>
+            ) : null}
           </div>
           <Button
             type="button"
@@ -113,6 +123,9 @@ export function SeatActionSummaryPanel({
               <div className="mt-3 grid gap-1 text-xs text-ink-700 sm:grid-cols-2">
                 <p>결제 대상 좌석: {myHeldSeats.map(formatSeatLabel).join(", ")}</p>
                 <p>총 결제 예정 금액: {formatCurrency(heldSeatTotalPrice)}</p>
+                {heldDiscountTotal > 0 ? (
+                  <p>가격 정책 할인 반영: -{formatCurrency(heldDiscountTotal)}</p>
+                ) : null}
                 <p>
                   가장 짧은 Hold 남은 시간:{" "}
                   <span className={isHoldExpiringSoon ? "font-semibold text-red-700" : "font-semibold text-blue-800"}>

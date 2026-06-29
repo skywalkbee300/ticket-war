@@ -1,11 +1,17 @@
 package com.ticketwar.backend.reservation.service;
 
 import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
+import com.ticketwar.backend.booking.entity.BookingAudienceType;
+import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.pricing.entity.TicketType;
+import com.ticketwar.backend.pricing.service.BookingAccessGrantService;
+import com.ticketwar.backend.pricing.service.PricingPolicyService;
+import com.ticketwar.backend.pricing.service.PricingQuote;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
@@ -52,6 +58,8 @@ public class ReservationService {
   private final SeatEventPublisher seatEventPublisher;
   private final ReservationBatchHoldLockService reservationBatchHoldLockService;
   private final AdminAuditLogService adminAuditLogService;
+  private final PricingPolicyService pricingPolicyService;
+  private final BookingAccessGrantService bookingAccessGrantService;
 
   public ReservationService(
       SeatRepository seatRepository,
@@ -61,7 +69,9 @@ public class ReservationService {
       ReservationPolicyService reservationPolicyService,
       SeatEventPublisher seatEventPublisher,
       ReservationBatchHoldLockService reservationBatchHoldLockService,
-      AdminAuditLogService adminAuditLogService) {
+      AdminAuditLogService adminAuditLogService,
+      PricingPolicyService pricingPolicyService,
+      BookingAccessGrantService bookingAccessGrantService) {
     this.seatRepository = seatRepository;
     this.reservationRepository = reservationRepository;
     this.userRepository = userRepository;
@@ -70,6 +80,8 @@ public class ReservationService {
     this.seatEventPublisher = seatEventPublisher;
     this.reservationBatchHoldLockService = reservationBatchHoldLockService;
     this.adminAuditLogService = adminAuditLogService;
+    this.pricingPolicyService = pricingPolicyService;
+    this.bookingAccessGrantService = bookingAccessGrantService;
   }
 
   @Transactional
@@ -80,7 +92,13 @@ public class ReservationService {
 
   @Transactional
   public Reservation holdForPayment(Long userId, Long gameId, Long seatId) {
-    return holdInternal(userId, gameId, seatId, true);
+    return holdForPayment(userId, gameId, seatId, null);
+  }
+
+  @Transactional
+  public Reservation holdForPayment(
+      Long userId, Long gameId, Long seatId, Integer expectedPriceSnapshot) {
+    return holdInternal(userId, gameId, seatId, true, expectedPriceSnapshot);
   }
 
   @Transactional
@@ -106,9 +124,11 @@ public class ReservationService {
     validateBatchSeatGameMatch(request.gameId(), lockedSeats);
 
     OffsetDateTime now = OffsetDateTime.now();
-    ReservationPolicySnapshot policy =
-        reservationPolicyService.resolveForGame(lockedSeats.getFirst().getGame());
-    validateBookingWindow(lockedSeats.getFirst().getGame().getStartsAt(), now, policy);
+    Seat firstSeat = lockedSeats.getFirst();
+    BookingAudienceType audienceType =
+        bookingAccessGrantService.resolveAudienceType(userId, firstSeat.getGame(), now);
+    ReservationPolicySnapshot policy = reservationPolicyService.resolveForGame(firstSeat.getGame());
+    validateBookingWindow(firstSeat.getGame().getStartsAt(), now, policy, audienceType);
 
     Map<Long, Reservation> reservationBySeatId = new HashMap<>();
     List<Seat> seatsToCreateReservation = new ArrayList<>();
@@ -156,9 +176,19 @@ public class ReservationService {
     OffsetDateTime eventOccurredAt = OffsetDateTime.now();
     for (Seat seat : seatsToCreateReservation) {
       seat.markHeld();
+      PricingQuote pricingQuote =
+          pricingPolicyService.quote(seat.getGame(), seat, BookingChannel.ONLINE, TicketType.ADULT);
       Reservation reservation =
           saveHoldReservation(
-              new Reservation(userId, seat.getGame(), seat, ReservationStatus.HOLDING, expiresAt));
+              new Reservation(
+                  userId,
+                  seat.getGame(),
+                  seat,
+                  ReservationStatus.HOLDING,
+                  expiresAt,
+                  BookingChannel.ONLINE,
+                  audienceType,
+                  pricingQuote));
       reservationBySeatId.put(seat.getId(), reservation);
       publishSeatHeldEvent(reservation, eventOccurredAt);
     }
@@ -309,6 +339,11 @@ public class ReservationService {
   }
 
   private Reservation holdInternal(Long userId, Long gameId, Long seatId, boolean paymentEntry) {
+    return holdInternal(userId, gameId, seatId, paymentEntry, null);
+  }
+
+  private Reservation holdInternal(
+      Long userId, Long gameId, Long seatId, boolean paymentEntry, Integer expectedPriceSnapshot) {
     if (userId == null) {
       throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
     }
@@ -327,8 +362,10 @@ public class ReservationService {
     }
 
     OffsetDateTime now = OffsetDateTime.now();
+    BookingAudienceType audienceType =
+        bookingAccessGrantService.resolveAudienceType(userId, seat.getGame(), now);
     ReservationPolicySnapshot policy = reservationPolicyService.resolveForGame(seat.getGame());
-    validateBookingWindow(seat.getGame().getStartsAt(), now, policy);
+    validateBookingWindow(seat.getGame().getStartsAt(), now, policy, audienceType);
     Optional<Reservation> activeSeatHold =
         reservationRepository.findActiveSeatHolds(seat.getId(), ACTIVE_HOLD_STATUSES, now).stream()
             .findFirst();
@@ -338,6 +375,7 @@ public class ReservationService {
       if (!reservation.getUserId().equals(userId)) {
         throw new BusinessException(ReservationErrorCode.SEAT_ALREADY_HELD);
       }
+      validateExpectedPriceSnapshot(expectedPriceSnapshot, reservation.getPriceSnapshot());
       if (paymentEntry && reservation.getStatus() == ReservationStatus.HOLDING) {
         reservation.markPaymentPending(resolveCheckoutExpiresAt(now));
       }
@@ -369,6 +407,9 @@ public class ReservationService {
         paymentEntry
             ? resolveCheckoutExpiresAt(now)
             : now.plusSeconds(reservationProperties.getHoldSeconds());
+    PricingQuote pricingQuote =
+        pricingPolicyService.quote(seat.getGame(), seat, BookingChannel.ONLINE, TicketType.ADULT);
+    validateExpectedPriceSnapshot(expectedPriceSnapshot, pricingQuote.finalPrice());
     seat.markHeld();
 
     Reservation reservation =
@@ -377,11 +418,20 @@ public class ReservationService {
             seat.getGame(),
             seat,
             paymentEntry ? ReservationStatus.PAYMENT_PENDING : ReservationStatus.HOLDING,
-            expiresAt);
+            expiresAt,
+            BookingChannel.ONLINE,
+            audienceType,
+            pricingQuote);
 
     Reservation saved = saveHoldReservation(reservation);
     publishSeatHeldEvent(saved, OffsetDateTime.now());
     return saved;
+  }
+
+  private void validateExpectedPriceSnapshot(Integer expectedPriceSnapshot, Integer priceSnapshot) {
+    if (expectedPriceSnapshot != null && !expectedPriceSnapshot.equals(priceSnapshot)) {
+      throw new BusinessException(ReservationErrorCode.RESERVATION_PRICE_CHANGED);
+    }
   }
 
   private OffsetDateTime resolveCheckoutExpiresAt(OffsetDateTime now) {
@@ -456,11 +506,15 @@ public class ReservationService {
   }
 
   private void validateBookingWindow(
-      OffsetDateTime gameStartsAt, OffsetDateTime now, ReservationPolicySnapshot policy) {
+      OffsetDateTime gameStartsAt,
+      OffsetDateTime now,
+      ReservationPolicySnapshot policy,
+      BookingAudienceType audienceType) {
     OffsetDateTime openAt = gameStartsAt.minusMinutes(policy.openMinutesBeforeGame());
     OffsetDateTime closeAt = gameStartsAt.minusMinutes(policy.closeMinutesBeforeGame());
 
-    if (now.isBefore(openAt)) {
+    boolean hasPriorityAccess = audienceType != null && audienceType != BookingAudienceType.GENERAL;
+    if (now.isBefore(openAt) && !hasPriorityAccess) {
       throw new BusinessException(ReservationErrorCode.RESERVATION_BOOKING_NOT_OPEN);
     }
     if (!now.isBefore(closeAt)) {
