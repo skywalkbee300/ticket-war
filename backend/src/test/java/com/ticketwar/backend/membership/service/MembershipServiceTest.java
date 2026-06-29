@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.booking.entity.BookingAudienceType;
+import com.ticketwar.backend.global.security.Role;
 import com.ticketwar.backend.membership.dto.MembershipPlanListResponseDto;
 import com.ticketwar.backend.membership.dto.MembershipSubscriptionResponseDto;
 import com.ticketwar.backend.membership.entity.MembershipBenefit;
@@ -17,6 +18,7 @@ import com.ticketwar.backend.membership.entity.MembershipSubscriptionStatus;
 import com.ticketwar.backend.membership.repository.MembershipBenefitRepository;
 import com.ticketwar.backend.membership.repository.MembershipPlanRepository;
 import com.ticketwar.backend.membership.repository.MembershipSubscriptionRepository;
+import com.ticketwar.backend.user.entity.User;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -78,7 +80,7 @@ class MembershipServiceTest {
     MembershipPlan plan = plan(1L, "EARLY_PRESALE_PREMIUM");
     MembershipBenefit benefit =
         MembershipBenefit.create(plan, BookingAudienceType.EARLY_PRESALE, null, null, null, true);
-    when(userRepository.existsById(userId)).thenReturn(true);
+    when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user(userId)));
     when(membershipPlanRepository.findByCodeAndActiveTrue(plan.getCode()))
         .thenReturn(Optional.of(plan));
     when(membershipSubscriptionRepository.findActiveByUserIdAndPlanCode(
@@ -104,7 +106,7 @@ class MembershipServiceTest {
     MembershipSubscription subscription =
         MembershipSubscription.create(
             userId, plan, OffsetDateTime.now().minusDays(1), OffsetDateTime.now().plusDays(364));
-    when(userRepository.existsById(userId)).thenReturn(true);
+    when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user(userId)));
     when(membershipPlanRepository.findByCodeAndActiveTrue(plan.getCode()))
         .thenReturn(Optional.of(plan));
     when(membershipSubscriptionRepository.findActiveByUserIdAndPlanCode(
@@ -120,9 +122,53 @@ class MembershipServiceTest {
     verify(membershipSubscriptionRepository, never()).save(any(MembershipSubscription.class));
   }
 
+  @Test
+  void getMyMemberships_shouldLoadBenefitsInBatch() {
+    Long userId = 10L;
+    MembershipPlan presalePlan = plan(1L, "PRESALE_BASIC");
+    MembershipPlan earlyPlan = plan(2L, "EARLY_PRESALE_PREMIUM");
+    MembershipSubscription presaleSubscription =
+        MembershipSubscription.create(
+            userId,
+            presalePlan,
+            OffsetDateTime.now().minusDays(1),
+            OffsetDateTime.now().plusDays(364));
+    MembershipSubscription earlySubscription =
+        MembershipSubscription.create(
+            userId,
+            earlyPlan,
+            OffsetDateTime.now().minusDays(1),
+            OffsetDateTime.now().plusDays(364));
+    MembershipBenefit presaleBenefit =
+        MembershipBenefit.create(presalePlan, BookingAudienceType.PRESALE, null, null, null, true);
+    MembershipBenefit earlyBenefit =
+        MembershipBenefit.create(
+            earlyPlan, BookingAudienceType.EARLY_PRESALE, null, null, null, true);
+    when(userRepository.existsById(userId)).thenReturn(true);
+    when(membershipSubscriptionRepository.findActiveByUserId(
+            any(), any(), any(MembershipSubscriptionStatus.class)))
+        .thenReturn(List.of(presaleSubscription, earlySubscription));
+    when(membershipBenefitRepository.findByPlanIdInAndActiveTrueOrderByIdAsc(List.of(1L, 2L)))
+        .thenReturn(List.of(presaleBenefit, earlyBenefit));
+
+    var response = membershipService.getMyMemberships(userId);
+
+    assertEquals(2, response.memberships().size());
+    assertEquals(List.of(BookingAudienceType.PRESALE), response.memberships().get(0).benefits());
+    assertEquals(
+        List.of(BookingAudienceType.EARLY_PRESALE), response.memberships().get(1).benefits());
+    verify(membershipBenefitRepository).findByPlanIdInAndActiveTrueOrderByIdAsc(List.of(1L, 2L));
+  }
+
   private MembershipPlan plan(Long id, String code) {
     MembershipPlan plan = MembershipPlan.create(code, code, code, 0, 365, true);
     ReflectionTestUtils.setField(plan, "id", id);
     return plan;
+  }
+
+  private User user(Long id) {
+    User user = new User("user" + id + "@example.com", "password", Role.USER);
+    ReflectionTestUtils.setField(user, "id", id);
+    return user;
   }
 }

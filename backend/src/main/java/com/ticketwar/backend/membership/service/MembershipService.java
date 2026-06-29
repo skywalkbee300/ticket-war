@@ -73,17 +73,25 @@ public class MembershipService {
   public MyMembershipListResponseDto getMyMemberships(Long userId) {
     validateUser(userId);
     OffsetDateTime now = OffsetDateTime.now();
+    List<MembershipSubscription> subscriptions =
+        membershipSubscriptionRepository.findActiveByUserId(
+            userId, now, MembershipSubscriptionStatus.ACTIVE);
+    Map<Long, List<MembershipBenefit>> benefitsByPlanId =
+        findBenefitsByPlanId(subscriptions.stream().map(MembershipSubscription::getPlan).toList());
+
     return new MyMembershipListResponseDto(
-        membershipSubscriptionRepository
-            .findActiveByUserId(userId, now, MembershipSubscriptionStatus.ACTIVE)
-            .stream()
-            .map(this::toSubscriptionResponse)
+        subscriptions.stream()
+            .map(
+                subscription ->
+                    toSubscriptionResponse(
+                        subscription,
+                        benefitsByPlanId.getOrDefault(subscription.getPlan().getId(), List.of())))
             .toList());
   }
 
   @Transactional
   public MembershipSubscriptionResponseDto subscribe(Long userId, String planCode) {
-    validateUser(userId);
+    lockUserForSubscription(userId);
     OffsetDateTime now = OffsetDateTime.now();
     MembershipPlan plan =
         membershipPlanRepository
@@ -105,6 +113,12 @@ public class MembershipService {
 
   private void validateUser(Long userId) {
     if (userId == null || !userRepository.existsById(userId)) {
+      throw new BusinessException(CommonErrorCode.NOT_FOUND);
+    }
+  }
+
+  private void lockUserForSubscription(Long userId) {
+    if (userId == null || userRepository.findByIdForUpdate(userId).isEmpty()) {
       throw new BusinessException(CommonErrorCode.NOT_FOUND);
     }
   }
@@ -144,6 +158,19 @@ public class MembershipService {
             ? List.of()
             : membershipBenefitRepository.findByPlanIdInAndActiveTrueOrderByIdAsc(
                 List.of(plan.getId()));
+    return new MembershipSubscriptionResponseDto(
+        subscription.getId(),
+        plan.getCode(),
+        plan.getName(),
+        subscription.getStartsAt(),
+        subscription.getEndsAt(),
+        subscription.getStatus(),
+        toAudienceTypes(benefits));
+  }
+
+  private MembershipSubscriptionResponseDto toSubscriptionResponse(
+      MembershipSubscription subscription, List<MembershipBenefit> benefits) {
+    MembershipPlan plan = subscription.getPlan();
     return new MembershipSubscriptionResponseDto(
         subscription.getId(),
         plan.getCode(),

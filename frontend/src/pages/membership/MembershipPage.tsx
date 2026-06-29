@@ -93,8 +93,17 @@ export function MembershipPage() {
 
     try {
       const subscription = await subscribeMembershipApi({ planCode: plan.code });
-      await loadMemberships();
       setMessage(`${subscription.planName} 가입이 반영되었습니다.`);
+      try {
+        await loadMemberships();
+      } catch (reloadError) {
+        setError(
+          getApiErrorMessage(
+            reloadError,
+            "가입은 완료됐지만 최신 멤버십 상태를 다시 불러오지 못했습니다. 새로고침해 주세요."
+          )
+        );
+      }
     } catch (subscribeError) {
       setError(getApiErrorMessage(subscribeError, "멤버십 가입 처리 중 오류가 발생했습니다."));
     } finally {
