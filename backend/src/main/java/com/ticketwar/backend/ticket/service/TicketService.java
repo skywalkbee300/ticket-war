@@ -292,6 +292,9 @@ public class TicketService {
     if (!ticket.getQrNonce().equals(payload.qrNonce()) || payload.version() != TICKET_QR_VERSION) {
       throw new BusinessException(TicketErrorCode.TICKET_QR_INVALID);
     }
+    if (!ticket.supportsMobileQr()) {
+      throw new BusinessException(TicketErrorCode.TICKET_QR_INVALID);
+    }
     if (ticket.getStatus() == TicketStatus.CANCELLED) {
       throw new BusinessException(TicketErrorCode.TICKET_CANCELLED);
     }
@@ -330,6 +333,9 @@ public class TicketService {
 
   private void validatePendingGift(Ticket ticket, OffsetDateTime now) {
     if (ticket.getStatus() != TicketStatus.ISSUED) {
+      throw new BusinessException(TicketErrorCode.TICKET_NOT_GIFTABLE);
+    }
+    if (!ticket.supportsMobileQr()) {
       throw new BusinessException(TicketErrorCode.TICKET_NOT_GIFTABLE);
     }
     if (!ticket.isGiftPending()) {

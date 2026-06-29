@@ -217,6 +217,52 @@ class TicketServiceTest {
   }
 
   @Test
+  void verifyAndCheckIn_shouldRejectPaperTicketEvenWhenQrPayloadMatches() {
+    Game game = game(1L);
+    Seat seat = seat(121L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        new Reservation(
+            20L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            null,
+            BookingChannel.BOX_OFFICE,
+            BookingAudienceType.GENERAL,
+            120000);
+    org.springframework.test.util.ReflectionTestUtils.setField(reservation, "id", 521L);
+    Payment payment =
+        payment(
+            721L,
+            reservation,
+            "pay_ticket_paper_verify",
+            "idem-ticket-paper-verify",
+            120000,
+            PaymentStatus.SUCCESS);
+    Ticket paperTicket =
+        ticket(
+            921L,
+            reservation,
+            payment,
+            "tk_paper_verify",
+            "nonce-paper-verify",
+            TicketStatus.ISSUED);
+
+    when(ticketQrCodec.decodeAndValidate("paper-qr-token"))
+        .thenReturn(new TicketQrCodec.TicketQrPayload(1, "tk_paper_verify", "nonce-paper-verify"));
+    when(ticketRepository.findByTicketNumberForUpdate("tk_paper_verify"))
+        .thenReturn(Optional.of(paperTicket));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () -> ticketService.verifyAndCheckIn(99L, "paper-qr-token", "GATE-A"));
+
+    assertEquals(TicketErrorCode.TICKET_QR_INVALID, exception.getErrorCode());
+    assertEquals(TicketStatus.ISSUED, paperTicket.getStatus());
+  }
+
+  @Test
   void cancelIssuedTicketByPayment_shouldMarkCancelled_whenTicketExists() {
     Game game = game(1L);
     Seat seat = seat(105L, game, SeatStatus.BOOKED);
