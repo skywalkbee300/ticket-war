@@ -74,6 +74,12 @@ export function SeatMapPanel({
 
               const canSelect = canToggleMyHold || canHoldNewSeat;
               const isDisabled = !canSelect;
+              const pricingTitle =
+                seat.discountAmount && seat.discountAmount > 0
+                  ? `, basePrice=${seat.basePrice ?? seat.price}, discount=${seat.discountAmount}, policy=${
+                      seat.pricingPolicyName ?? "-"
+                    }`
+                  : "";
 
               const disabledReason = batchHolding
                 ? "Batch Hold 처리 중"
@@ -104,7 +110,7 @@ export function SeatMapPanel({
                       ? "ring-2 ring-blue-600 ring-offset-2 ring-offset-white"
                       : ""
                   } ${isDisabled ? "cursor-not-allowed opacity-70" : "hover:opacity-90"}`}
-                  title={`status=${toSeatStatusLabel(seat.status)}, grade=${seat.grade}, price=${seat.price}${
+                  title={`status=${toSeatStatusLabel(seat.status)}, grade=${seat.grade}, price=${seat.price}${pricingTitle}${
                     disabledReason ? `, reason=${disabledReason}` : ""
                   }`}
                   onClick={() => onSeatClick(seat)}

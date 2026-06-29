@@ -58,6 +58,7 @@ const ERROR_CODE_USER_MESSAGES: Record<string, string> = {
   RESERVATION_BOOKING_CLOSED: "예매 가능 시간이 종료되었습니다.",
   RESERVATION_CANCELLATION_DEADLINE_PASSED: "취소 가능 시간을 지나 처리할 수 없습니다.",
   RESERVATION_PURCHASE_LIMIT_EXCEEDED: "예매 가능 수량을 초과했습니다.",
+  RESERVATION_PRICE_CHANGED: "좌석 가격이 변경되었습니다. 좌석을 다시 확인해 주세요.",
   SEAT_ALREADY_HELD: "이미 다른 사용자가 선점한 좌석입니다.",
   SEAT_ALREADY_BOOKED: "이미 예매 완료된 좌석입니다.",
   SEAT_NOT_HOLDABLE: "현재 선택할 수 없는 좌석입니다.",

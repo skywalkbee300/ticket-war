@@ -291,6 +291,11 @@ export function AdminPolicyPage() {
             경기/좌석 운영 관리
           </Button>
         </Link>
+        <Link to="/admin/pricing">
+          <Button type="button" variant="ghost">
+            가격/권종 정책 관리
+          </Button>
+        </Link>
         <Link to="/admin/tickets/check-in">
           <Button type="button" variant="ghost">
             티켓 검표 콘솔

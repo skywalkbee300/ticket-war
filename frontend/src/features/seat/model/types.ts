@@ -19,6 +19,10 @@ export interface SeatItem {
   seatNumber: number;
   grade: string;
   price: number;
+  basePrice?: number | null;
+  discountAmount?: number | null;
+  ticketType?: string | null;
+  pricingPolicyName?: string | null;
   status: string;
   heldByMe: boolean;
   holdReservationId: number | null;

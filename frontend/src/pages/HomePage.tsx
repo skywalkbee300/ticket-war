@@ -111,6 +111,11 @@ export function HomePage() {
                 관리자 정책 페이지 이동
               </Link>
             ) : null}
+            {canAccessPolicyAdmin || canAccessGameAdmin ? (
+              <Link to="/admin/pricing" className="inline-block text-sm font-semibold text-brand-700">
+                가격/권종 정책 페이지 이동
+              </Link>
+            ) : null}
             {canAccessGameAdmin || canAccessSeatAdmin ? (
               <Link to="/admin/games" className="inline-block text-sm font-semibold text-brand-700">
                 경기/좌석 운영 페이지 이동

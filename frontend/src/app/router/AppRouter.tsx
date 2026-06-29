@@ -7,6 +7,7 @@ import { AdminGameSeatPage } from "@/pages/admin/AdminGameSeatPage";
 import { AdminAuditLogPage } from "@/pages/admin/AdminAuditLogPage";
 import { AdminOpsPage } from "@/pages/admin/AdminOpsPage";
 import { AdminPolicyPage } from "@/pages/admin/AdminPolicyPage";
+import { AdminPricingPage } from "@/pages/admin/AdminPricingPage";
 import { TicketCheckInPage } from "@/pages/admin/TicketCheckInPage";
 import { LoginPage } from "@/pages/auth/LoginPage";
 import { SignupPage } from "@/pages/auth/SignupPage";
@@ -40,6 +41,9 @@ export function AppRouter() {
           <Route path="/tickets/:ticketNumber" element={<TicketDetailPage />} />
           <Route element={<AdminRoute requiredRoles={["POLICY_ADMIN"]} />}>
             <Route path="/admin/policies" element={<AdminPolicyPage />} />
+          </Route>
+          <Route element={<AdminRoute requiredRoles={["POLICY_ADMIN", "GAME_ADMIN"]} />}>
+            <Route path="/admin/pricing" element={<AdminPricingPage />} />
           </Route>
           <Route element={<AdminRoute requiredRoles={["GAME_ADMIN", "POLICY_ADMIN", "SEAT_ADMIN"]} />}>
             <Route path="/admin/games" element={<AdminGameSeatPage />} />
