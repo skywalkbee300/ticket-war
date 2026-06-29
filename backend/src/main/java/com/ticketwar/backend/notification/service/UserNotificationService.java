@@ -12,6 +12,7 @@ import com.ticketwar.backend.notification.entity.NotificationType;
 import com.ticketwar.backend.notification.entity.UserNotification;
 import com.ticketwar.backend.notification.repository.UserNotificationRepository;
 import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.resale.entity.ResaleOffer;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.ticket.entity.Ticket;
 import java.time.OffsetDateTime;
@@ -234,6 +235,57 @@ public class UserNotificationService {
         "TICKET",
         ticket.getTicketNumber(),
         "TICKET_GIFT_EXPIRED:RECIPIENT:" + giftRequestKey + ":" + recipientUserId);
+  }
+
+  public void notifyResaleOfferIssued(ResaleOffer offer) {
+    saveIfAbsent(
+        offer.getUserId(),
+        NotificationType.RESALE_OFFERED,
+        "취소표 구매 기회가 도착했습니다",
+        "%s vs %s 경기 %s-%s-%s 좌석 취소표 구매 기회가 배정되었습니다. %s까지 수락할 수 있습니다."
+            .formatted(
+                offer.getGame().getHomeTeam(),
+                offer.getGame().getAwayTeam(),
+                offer.getSeat().getSection(),
+                offer.getSeat().getRowLabel(),
+                offer.getSeat().getSeatNumber(),
+                offer.getExpiresAt().format(DATE_TIME_FORMATTER)),
+        "RESALE_OFFER",
+        String.valueOf(offer.getId()),
+        "RESALE_OFFERED:" + offer.getId());
+  }
+
+  public void notifyResaleOfferAccepted(ResaleOffer offer) {
+    saveIfAbsent(
+        offer.getUserId(),
+        NotificationType.RESALE_OFFER_ACCEPTED,
+        "취소표 offer를 수락했습니다",
+        "취소표 offer를 수락했습니다. 결제를 완료하면 예매가 확정됩니다.",
+        "RESALE_OFFER",
+        String.valueOf(offer.getId()),
+        "RESALE_OFFER_ACCEPTED:" + offer.getId());
+  }
+
+  public void notifyResaleOfferDeclined(ResaleOffer offer) {
+    saveIfAbsent(
+        offer.getUserId(),
+        NotificationType.RESALE_OFFER_DECLINED,
+        "취소표 offer를 거절했습니다",
+        "취소표 offer를 거절했습니다. 해당 좌석 구매 기회는 다음 대기자에게 넘어갑니다.",
+        "RESALE_OFFER",
+        String.valueOf(offer.getId()),
+        "RESALE_OFFER_DECLINED:" + offer.getId());
+  }
+
+  public void notifyResaleOfferExpired(ResaleOffer offer) {
+    saveIfAbsent(
+        offer.getUserId(),
+        NotificationType.RESALE_OFFER_EXPIRED,
+        "취소표 offer가 만료되었습니다",
+        "취소표 offer 수락 시간이 지나 구매 기회가 만료되었습니다.",
+        "RESALE_OFFER",
+        String.valueOf(offer.getId()),
+        "RESALE_OFFER_EXPIRED:" + offer.getId());
   }
 
   private void saveIfAbsent(

@@ -50,6 +50,10 @@ app:
     batch-hold-lock-seconds: ${RESERVATION_BATCH_HOLD_LOCK_SECONDS:5}
     expire-scan-ms: ${RESERVATION_EXPIRE_SCAN_MS:5000}
     expire-batch-size: ${RESERVATION_EXPIRE_BATCH_SIZE:200}
+  resale:
+    offer-ttl-seconds: ${RESALE_OFFER_TTL_SECONDS:7200}
+    offer-expire-scan-ms: ${RESALE_OFFER_EXPIRE_SCAN_MS:60000}
+    offer-expire-batch-size: ${RESALE_OFFER_EXPIRE_BATCH_SIZE:100}
   traffic:
     enabled: ${TRAFFIC_GUARD_ENABLED:false}
     queue-token-header: ${TRAFFIC_QUEUE_TOKEN_HEADER:X-Queue-Token}

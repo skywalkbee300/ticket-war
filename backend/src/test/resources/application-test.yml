@@ -23,6 +23,10 @@ app:
     open-minutes-before-game: 10080
     close-minutes-before-game: 10
     cancellation-deadline-minutes-before-game: 30
+  resale:
+    offer-ttl-seconds: 7200
+    offer-expire-scan-ms: 60000
+    offer-expire-batch-size: 100
   traffic:
     enabled: false
     bot-protection-enabled: false
