@@ -1,6 +1,7 @@
 package com.ticketwar.backend.payment.service;
 
 import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
+import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
@@ -22,6 +23,9 @@ import com.ticketwar.backend.payment.repository.PaymentRepository;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
+import com.ticketwar.backend.resale.exception.ResaleErrorCode;
+import com.ticketwar.backend.resale.service.ResaleService;
+import com.ticketwar.backend.reservation.config.ReservationProperties;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.service.ReservationPolicyService;
@@ -56,26 +60,32 @@ public class PaymentService {
   private final PaymentRepository paymentRepository;
   private final ReservationService reservationService;
   private final ReservationPolicyService reservationPolicyService;
+  private final ReservationProperties reservationProperties;
   private final SeatEventPublisher seatEventPublisher;
   private final TicketService ticketService;
   private final AdminAuditLogService adminAuditLogService;
   private final UserNotificationService userNotificationService;
+  private final ResaleService resaleService;
 
   public PaymentService(
       PaymentRepository paymentRepository,
       ReservationService reservationService,
       ReservationPolicyService reservationPolicyService,
+      ReservationProperties reservationProperties,
       SeatEventPublisher seatEventPublisher,
       TicketService ticketService,
       AdminAuditLogService adminAuditLogService,
-      UserNotificationService userNotificationService) {
+      UserNotificationService userNotificationService,
+      ResaleService resaleService) {
     this.paymentRepository = paymentRepository;
     this.reservationService = reservationService;
     this.reservationPolicyService = reservationPolicyService;
+    this.reservationProperties = reservationProperties;
     this.seatEventPublisher = seatEventPublisher;
     this.ticketService = ticketService;
     this.adminAuditLogService = adminAuditLogService;
     this.userNotificationService = userNotificationService;
+    this.resaleService = resaleService;
   }
 
   @Transactional
@@ -111,6 +121,13 @@ public class PaymentService {
 
     return new PaymentBatchEntryResponseDto(
         entryPayments.stream().map(this::toEntryResponse).toList());
+  }
+
+  @Transactional
+  public PaymentEntryResponseDto entryFromResaleOffer(
+      Long userId, Long offerId, String idempotencyKey) {
+    EntryResult result = entryFromResaleOfferInternal(userId, offerId, idempotencyKey);
+    return toEntryResponse(result.payment());
   }
 
   @Transactional
@@ -376,6 +393,49 @@ public class PaymentService {
     return new EntryResult(saved, true);
   }
 
+  private EntryResult entryFromResaleOfferInternal(
+      Long userId, Long offerId, String idempotencyKey) {
+    if (userId == null) {
+      throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+    }
+
+    Payment idempotentPayment = paymentRepository.findByIdempotencyKey(idempotencyKey).orElse(null);
+    if (idempotentPayment != null) {
+      validateOwner(userId, idempotentPayment);
+      return new EntryResult(idempotentPayment, false);
+    }
+
+    Reservation reservation;
+    try {
+      reservation =
+          resaleService.acceptOfferForPayment(
+              userId, offerId, resolveCheckoutExpiresAt(OffsetDateTime.now()));
+    } catch (BusinessException exception) {
+      if (exception.getErrorCode() == ResaleErrorCode.RESALE_OFFER_EXPIRED) {
+        resaleService.expireOfferForAcceptanceAttempt(userId, offerId);
+      }
+      throw exception;
+    }
+    String paymentRequestId = "pay_" + UUID.randomUUID().toString().replace("-", "");
+    Payment payment =
+        new Payment(reservation, paymentRequestId, idempotencyKey, reservation.getPriceSnapshot());
+    Payment saved = paymentRepository.save(payment);
+    log.info(
+        "Resale payment entry created: userId={}, offerId={}, paymentRequestId={}, reservationId={}, seatId={}, traceId={}",
+        userId,
+        offerId,
+        saved.getPaymentRequestId(),
+        reservation.getId(),
+        reservation.getSeat().getId(),
+        MDC.get("traceId"));
+    return new EntryResult(saved, true);
+  }
+
+  private OffsetDateTime resolveCheckoutExpiresAt(OffsetDateTime now) {
+    long checkoutGraceSeconds = Math.max(1, reservationProperties.getCheckoutGraceSeconds());
+    return now.plusSeconds(checkoutGraceSeconds);
+  }
+
   private void confirmPayment(Payment payment) {
     Reservation reservation = payment.getReservation();
     Seat seat = reservation.getSeat();
@@ -421,9 +481,10 @@ public class PaymentService {
       }
       reservation.expire();
       payment.markCancelled("Hold expired before payment success");
+      boolean resaleOfferIssued = releaseResaleOfferIfPaymentAbandoned(payment);
       seatEventPublisher.publish(
           new SeatStatusEvent(
-              SeatEventType.SEAT_HOLD_EXPIRED,
+              resaleOfferIssued ? SeatEventType.SEAT_HELD : SeatEventType.SEAT_HOLD_EXPIRED,
               null,
               reservation.getGame().getId(),
               seat.getId(),
@@ -484,6 +545,7 @@ public class PaymentService {
     if (seat.getStatus() == SeatStatus.HELD) {
       seat.markAvailable();
     }
+    boolean resaleOfferIssued = releaseResaleOfferIfPaymentAbandoned(payment);
 
     log.info(
         "Reservation released by payment failure: paymentRequestId={}, reservationId={}, seatId={}, reason={}, traceId={}",
@@ -494,7 +556,7 @@ public class PaymentService {
         MDC.get("traceId"));
     seatEventPublisher.publish(
         new SeatStatusEvent(
-            SeatEventType.PAYMENT_FAILED,
+            resaleOfferIssued ? SeatEventType.SEAT_HELD : SeatEventType.PAYMENT_FAILED,
             null,
             reservation.getGame().getId(),
             seat.getId(),
@@ -603,16 +665,19 @@ public class PaymentService {
     if (seat.getStatus() == SeatStatus.HELD || seat.getStatus() == SeatStatus.BOOKED) {
       seat.markAvailable();
     }
+    boolean resaleOfferIssued = false;
     if (previousStatus == PaymentStatus.SUCCESS) {
       ticketService.cancelIssuedTicketByPayment(payment, normalizedReason, actorType, actorId);
       userNotificationService.notifyRefundCompleted(payment, normalizedReason);
+      resaleOfferIssued = resaleService.issueOfferForReleasedSeat(seat);
     } else {
       userNotificationService.notifyPaymentCancelled(payment, normalizedReason);
+      resaleOfferIssued = releaseResaleOfferIfPaymentAbandoned(payment);
     }
 
     seatEventPublisher.publish(
         new SeatStatusEvent(
-            SeatEventType.SEAT_RELEASED,
+            resaleOfferIssued ? SeatEventType.SEAT_HELD : SeatEventType.SEAT_RELEASED,
             null,
             reservation.getGame().getId(),
             seat.getId(),
@@ -655,6 +720,13 @@ public class PaymentService {
       return fallback;
     }
     return reason.trim();
+  }
+
+  private boolean releaseResaleOfferIfPaymentAbandoned(Payment payment) {
+    if (payment.getBookingChannel() != BookingChannel.RESALE) {
+      return false;
+    }
+    return resaleService.releaseAcceptedOfferForPaymentAbandonment(payment.getReservation());
   }
 
   private String validateAndNormalizeAdminReason(String reason) {

@@ -6,5 +6,6 @@ public enum BookingChannel {
   SEASON_TICKET,
   INVITATION,
   ADMIN_HOLD,
-  GROUP_BOOKING
+  GROUP_BOOKING,
+  RESALE
 }

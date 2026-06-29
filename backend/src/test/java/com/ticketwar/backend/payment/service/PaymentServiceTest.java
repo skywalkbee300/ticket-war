@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
+import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
@@ -34,6 +35,8 @@ import com.ticketwar.backend.payment.repository.PaymentRepository;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
+import com.ticketwar.backend.resale.service.ResaleService;
+import com.ticketwar.backend.reservation.config.ReservationProperties;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
@@ -58,10 +61,12 @@ class PaymentServiceTest {
   @Mock private PaymentRepository paymentRepository;
   @Mock private ReservationService reservationService;
   @Mock private ReservationPolicyService reservationPolicyService;
+  @Mock private ReservationProperties reservationProperties;
   @Mock private SeatEventPublisher seatEventPublisher;
   @Mock private TicketService ticketService;
   @Mock private AdminAuditLogService adminAuditLogService;
   @Mock private UserNotificationService userNotificationService;
+  @Mock private ResaleService resaleService;
 
   private PaymentService paymentService;
 
@@ -72,10 +77,12 @@ class PaymentServiceTest {
             paymentRepository,
             reservationService,
             reservationPolicyService,
+            reservationProperties,
             seatEventPublisher,
             ticketService,
             adminAuditLogService,
-            userNotificationService);
+            userNotificationService,
+            resaleService);
   }
 
   @Test
@@ -211,6 +218,42 @@ class PaymentServiceTest {
   }
 
   @Test
+  void entryFromResaleOffer_shouldCreatePaymentFromAcceptedOffer() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            502L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(5));
+
+    when(paymentRepository.findByIdempotencyKey("idem-resale")).thenReturn(Optional.empty());
+    when(resaleService.acceptOfferForPayment(any(), any(), any())).thenReturn(reservation);
+    when(paymentRepository.save(any(Payment.class)))
+        .thenAnswer(
+            invocation -> {
+              Payment saved = invocation.getArgument(0);
+              org.springframework.test.util.ReflectionTestUtils.setField(saved, "id", 901L);
+              return saved;
+            });
+
+    PaymentEntryResponseDto response =
+        paymentService.entryFromResaleOffer(userId, 900L, "idem-resale");
+
+    assertNotNull(response.paymentRequestId());
+    assertEquals(502L, response.reservationId());
+    assertEquals("READY", response.paymentStatus());
+    verify(resaleService).acceptOfferForPayment(any(), any(), any());
+    ArgumentCaptor<Payment> paymentCaptor = ArgumentCaptor.forClass(Payment.class);
+    verify(paymentRepository).save(paymentCaptor.capture());
+    assertEquals(seat.getPrice(), paymentCaptor.getValue().getAmount());
+  }
+
+  @Test
   void success_shouldConfirmReservation_whenPaymentIsReady() {
     Long userId = 10L;
     Game game = game(1L);
@@ -304,6 +347,44 @@ class PaymentServiceTest {
   }
 
   @Test
+  void fail_shouldReleaseAcceptedResaleOffer_whenResalePaymentFails() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    Reservation reservation =
+        new Reservation(
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now().plusMinutes(5),
+            BookingChannel.RESALE,
+            seat.getPrice());
+    ReflectionTestUtils.setField(reservation, "id", 506L);
+    Payment payment =
+        payment(
+            705L, reservation, "pay_resale_fail", "idem-resale-fail", 100000, PaymentStatus.READY);
+
+    when(paymentRepository.findByPaymentRequestIdForUpdate("pay_resale_fail"))
+        .thenReturn(Optional.of(payment));
+    when(resaleService.releaseAcceptedOfferForPaymentAbandonment(reservation))
+        .thenAnswer(
+            invocation -> {
+              seat.markAdminHeld();
+              return true;
+            });
+
+    PaymentResultResponseDto response = paymentService.fail(userId, "pay_resale_fail", "pg fail");
+
+    assertEquals("FAILED", response.paymentStatus());
+    assertEquals("ADMIN_HELD", response.seatStatus());
+    verify(resaleService).releaseAcceptedOfferForPaymentAbandonment(reservation);
+    ArgumentCaptor<SeatStatusEvent> eventCaptor = ArgumentCaptor.forClass(SeatStatusEvent.class);
+    verify(seatEventPublisher).publish(eventCaptor.capture());
+    assertEquals(SeatEventType.SEAT_HELD, eventCaptor.getValue().eventType());
+  }
+
+  @Test
   void fail_shouldReturnExistingResult_whenPaymentAlreadyFailed() {
     Long userId = 10L;
     Game game = game(1L);
@@ -368,6 +449,7 @@ class PaymentServiceTest {
     verify(seatEventPublisher).publish(eventCaptor.capture());
     assertEquals(SeatEventType.SEAT_RELEASED, eventCaptor.getValue().eventType());
     verify(userNotificationService).notifyPaymentCancelled(payment, "Payment cancelled by user");
+    verify(resaleService, never()).issueOfferForReleasedSeat(any(Seat.class));
   }
 
   @Test
@@ -445,6 +527,7 @@ class PaymentServiceTest {
     verify(reservationPolicyService, never()).resolveForGame(game);
     verify(ticketService).cancelIssuedTicketByPayment(payment, "웹훅 장애 수동 보상", "ADMIN", adminId);
     verify(userNotificationService).notifyRefundCompleted(payment, "웹훅 장애 수동 보상");
+    verify(resaleService).issueOfferForReleasedSeat(seat);
     verify(adminAuditLogService)
         .record(
             adminId,
