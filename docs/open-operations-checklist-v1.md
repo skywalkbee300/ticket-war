@@ -56,3 +56,13 @@
 - [ ] 권한 없는 관리자 세부 역할은 해당 메뉴에서 403 안내 확인
 - [ ] 관리자 결제 취소/환불, 예약 강제해제 후 감사로그 row 생성 확인
 - [ ] 감사로그 검색 조건(기간/유형/키워드) 기본 동작 확인
+
+## 로컬 운영 검증 데이터
+
+오픈 전 기능 검증을 반복할 때는 로컬 시뮬레이션 seed를 사용합니다.
+
+- 문서: `docs/ops-validation-simulation-v1.md`
+- Seed: `scripts/ops-simulation/seed-local-simulation.ps1`
+- Smoke check: `scripts/ops-simulation/smoke-check.ps1`
+
+검증 대상은 일반 예매, 다중 좌석, 환불 완료, 티켓 선물, 취소표 offer, 특수 예매 채널, 검표, 운영 감사로그입니다.

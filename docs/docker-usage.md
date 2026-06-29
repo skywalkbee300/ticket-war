@@ -203,3 +203,16 @@ docker compose --env-file compose.local.env -f docker-compose.yml -f docker-comp
 해결:
 1. Docker 모드: `DB_HOST=postgres`
 2. 로컬 직접 실행: `DB_HOST=localhost`
+
+## 운영 검증/시뮬레이션 데이터
+
+로컬에서 예매 완료, 환불, 티켓 선물, 취소표 offer, 특수 예매 채널, 감사로그를 한 번에 확인하려면 다음 문서를 참고합니다.
+
+- `docs/ops-validation-simulation-v1.md`
+
+빠른 실행 예시는 다음과 같습니다.
+
+```powershell
+.\scripts\ops-simulation\seed-local-simulation.ps1
+.\scripts\ops-simulation\smoke-check.ps1
+```
