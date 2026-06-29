@@ -163,6 +163,14 @@ export function HomePage() {
       </section>
 
       <section className="mt-8">
+        <Card title="멤버십 센터" description="선예매, 선선예매, 시즌권자 예매 자격을 확인합니다.">
+          <Link to="/memberships" className="inline-block text-sm font-semibold text-brand-700">
+            멤버십 센터 이동
+          </Link>
+        </Card>
+      </section>
+
+      <section className="mt-8">
         <Card title="내 알림" description="결제, 취소/환불, 경기 취소/연기 안내를 확인합니다.">
           <Link
             to="/notifications"

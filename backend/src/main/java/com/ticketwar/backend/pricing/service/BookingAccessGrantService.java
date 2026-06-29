@@ -2,6 +2,7 @@ package com.ticketwar.backend.pricing.service;
 
 import com.ticketwar.backend.booking.entity.BookingAudienceType;
 import com.ticketwar.backend.game.entity.Game;
+import com.ticketwar.backend.membership.service.MembershipEligibilityService;
 import com.ticketwar.backend.pricing.entity.BookingAccessGrant;
 import com.ticketwar.backend.pricing.repository.BookingAccessGrantRepository;
 import java.time.OffsetDateTime;
@@ -12,9 +13,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class BookingAccessGrantService {
 
   private final BookingAccessGrantRepository bookingAccessGrantRepository;
+  private final MembershipEligibilityService membershipEligibilityService;
 
-  public BookingAccessGrantService(BookingAccessGrantRepository bookingAccessGrantRepository) {
+  public BookingAccessGrantService(
+      BookingAccessGrantRepository bookingAccessGrantRepository,
+      MembershipEligibilityService membershipEligibilityService) {
     this.bookingAccessGrantRepository = bookingAccessGrantRepository;
+    this.membershipEligibilityService = membershipEligibilityService;
   }
 
   @Transactional(readOnly = true)
@@ -23,11 +28,16 @@ public class BookingAccessGrantService {
       return BookingAudienceType.GENERAL;
     }
 
-    return bookingAccessGrantRepository.findByUserIdAndActiveTrue(userId).stream()
-        .filter(grant -> grant.isActiveAt(game.getId(), now))
-        .findFirst()
-        .map(BookingAccessGrant::getAudienceType)
-        .orElse(BookingAudienceType.GENERAL);
+    BookingAudienceType manualAudienceType =
+        bookingAccessGrantRepository.findByUserIdAndActiveTrue(userId).stream()
+            .filter(grant -> grant.isActiveAt(game.getId(), now))
+            .map(BookingAccessGrant::getAudienceType)
+            .reduce(BookingAudienceType.GENERAL, membershipEligibilityService::pickHigherPriority);
+    BookingAudienceType membershipAudienceType =
+        membershipEligibilityService.resolveAudienceType(userId, game, now);
+
+    return membershipEligibilityService.pickHigherPriority(
+        manualAudienceType, membershipAudienceType);
   }
 
   @Transactional(readOnly = true)
