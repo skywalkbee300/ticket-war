@@ -3,6 +3,7 @@ package com.ticketwar.backend.groupbooking.service;
 import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
 import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Game;
+import com.ticketwar.backend.game.entity.GameStatus;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
@@ -53,6 +54,7 @@ public class GroupBookingService {
         gameRepository
             .findById(request.gameId())
             .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+    validateGameAvailableForGroupBooking(game);
 
     GroupBookingRequest saved =
         groupBookingRequestRepository.save(
@@ -139,6 +141,7 @@ public class GroupBookingService {
     validateAdminId(adminId);
     GroupBookingRequest request = lockRequest(requestId);
     validateRequestedState(request);
+    validateGameAvailableForGroupBooking(request.getGame());
     List<Long> seatIds = normalizeSeatIds(assignRequest.seatIds());
     if (seatIds.size() != request.getRequestedSeatCount()) {
       throw new BusinessException(GroupBookingErrorCode.GROUP_BOOKING_SEAT_COUNT_MISMATCH);
@@ -178,6 +181,14 @@ public class GroupBookingService {
   private void validateRequestedState(GroupBookingRequest request) {
     if (request.getStatus() != GroupBookingRequestStatus.REQUESTED) {
       throw new BusinessException(GroupBookingErrorCode.GROUP_BOOKING_INVALID_STATE);
+    }
+  }
+
+  private void validateGameAvailableForGroupBooking(Game game) {
+    if (game.getStatus() == GameStatus.CANCELED
+        || game.getStartsAt() == null
+        || !game.getStartsAt().isAfter(OffsetDateTime.now())) {
+      throw new BusinessException(GroupBookingErrorCode.GROUP_BOOKING_GAME_NOT_AVAILABLE);
     }
   }
 

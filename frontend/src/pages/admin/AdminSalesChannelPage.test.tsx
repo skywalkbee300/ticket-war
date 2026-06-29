@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AuthRole } from "@/features/auth/model";
 import { AdminSalesChannelPage } from "./AdminSalesChannelPage";
 
+const authState = vi.hoisted(() => ({ role: "OPS_ADMIN" as AuthRole | null }));
 const assignAdminGroupBookingRequestApiMock = vi.fn();
 const cancelAdminSpecialBookingApiMock = vi.fn();
 const createAdminSpecialBookingApiMock = vi.fn();
@@ -21,6 +23,10 @@ vi.mock("@/features/sales-channel/api/sales-channel-api", () => ({
   getAdminSpecialBookingsApi: (...args: unknown[]) => getAdminSpecialBookingsApiMock(...args),
   rejectAdminGroupBookingRequestApi: (...args: unknown[]) =>
     rejectAdminGroupBookingRequestApiMock(...args),
+}));
+
+vi.mock("@/features/auth/model", () => ({
+  useAuth: () => ({ role: authState.role }),
 }));
 
 function renderPage() {
@@ -69,6 +75,7 @@ function mockPageData() {
 
 describe("AdminSalesChannelPage", () => {
   beforeEach(() => {
+    authState.role = "OPS_ADMIN";
     assignAdminGroupBookingRequestApiMock.mockReset();
     cancelAdminSpecialBookingApiMock.mockReset();
     createAdminSpecialBookingApiMock.mockReset();
@@ -140,5 +147,18 @@ describe("AdminSalesChannelPage", () => {
         reason: "현장 취소",
       });
     });
+  });
+
+  it("hides group booking write actions from box office admin", async () => {
+    authState.role = "BOX_OFFICE_ADMIN";
+    mockPageData();
+
+    renderPage();
+
+    expect(await screen.findByText("판매 채널 운영 콘솔")).toBeTruthy();
+    expect(screen.queryByText("단체 좌석 배정")).toBeNull();
+    expect(screen.queryByRole("button", { name: "신청 거절" })).toBeNull();
+    expect(screen.getByText("단체 관람 관리 권한 안내")).toBeTruthy();
+    expect(screen.getByText("현장 예매/매표소 발권")).toBeTruthy();
   });
 });

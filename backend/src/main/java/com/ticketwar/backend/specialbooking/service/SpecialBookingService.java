@@ -4,6 +4,7 @@ import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
 import com.ticketwar.backend.booking.entity.BookingAudienceType;
 import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Game;
+import com.ticketwar.backend.game.entity.GameStatus;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.repository.SeatRepository;
@@ -26,6 +27,7 @@ import com.ticketwar.backend.ticket.entity.TicketStatus;
 import com.ticketwar.backend.ticket.repository.TicketRepository;
 import com.ticketwar.backend.ticket.service.TicketService;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -92,6 +94,7 @@ public class SpecialBookingService {
     if (!game.getId().equals(request.gameId())) {
       throw new BusinessException(ReservationErrorCode.SEAT_GAME_MISMATCH);
     }
+    validateGameAssignable(game);
     validateSeatAssignable(seat);
 
     if (channel == BookingChannel.ADMIN_HOLD) {
@@ -239,6 +242,14 @@ public class SpecialBookingService {
     }
     if (reservationRepository.existsBySeatIdAndStatuses(seat.getId(), ACTIVE_SEAT_STATUSES)) {
       throw new BusinessException(SpecialBookingErrorCode.SPECIAL_BOOKING_SEAT_ALREADY_ASSIGNED);
+    }
+  }
+
+  private void validateGameAssignable(Game game) {
+    if (game.getStatus() == GameStatus.CANCELED
+        || game.getStartsAt() == null
+        || !game.getStartsAt().isAfter(OffsetDateTime.now())) {
+      throw new BusinessException(SpecialBookingErrorCode.SPECIAL_BOOKING_GAME_NOT_AVAILABLE);
     }
   }
 

@@ -3,6 +3,7 @@ package com.ticketwar.backend.groupbooking.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -23,6 +24,7 @@ import com.ticketwar.backend.specialbooking.dto.AdminSpecialBookingResponseDto;
 import com.ticketwar.backend.specialbooking.service.SpecialBookingService;
 import com.ticketwar.backend.support.DomainFixtures;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,6 +80,26 @@ class GroupBookingServiceTest {
     assertEquals("REQUESTED", response.status());
     assertEquals(12, response.requestedSeatCount());
     assertEquals("1루", response.preferredSection());
+  }
+
+  @Test
+  void createRequest_shouldRejectUnavailableGame() {
+    Game game = DomainFixtures.game(1L);
+    game.cancel("경기 취소");
+    when(userRepository.existsById(20L)).thenReturn(true);
+    when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                service.createRequest(
+                    20L,
+                    new GroupBookingCreateRequestDto(
+                        1L, 12, "1루", null, 50000, "홍길동", "010-0000-0000", null)));
+
+    assertEquals(GroupBookingErrorCode.GROUP_BOOKING_GAME_NOT_AVAILABLE, exception.getErrorCode());
+    verify(groupBookingRequestRepository, never()).save(any());
   }
 
   @Test
@@ -137,6 +159,29 @@ class GroupBookingServiceTest {
                     new AdminGroupBookingAssignRequestDto(List.of(101L, 102L), null, "배정")));
 
     assertEquals(GroupBookingErrorCode.GROUP_BOOKING_SEAT_COUNT_MISMATCH, exception.getErrorCode());
+  }
+
+  @Test
+  void assignAdminRequest_shouldRejectPastGameBeforeIssuing() {
+    Game game = DomainFixtures.game(1L);
+    ReflectionTestUtils.setField(game, "startsAt", OffsetDateTime.now().minusMinutes(1));
+    GroupBookingRequest request =
+        GroupBookingRequest.create(20L, game, 2, "3루", null, 70000, "담당자", "010-1111-2222", "단체");
+    ReflectionTestUtils.setField(request, "id", 100L);
+    when(groupBookingRequestRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(request));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                service.assignAdminRequest(
+                    1L,
+                    "PAYMENT_ADMIN",
+                    100L,
+                    new AdminGroupBookingAssignRequestDto(List.of(101L, 102L), 65000, "단체 좌석 배정")));
+
+    assertEquals(GroupBookingErrorCode.GROUP_BOOKING_GAME_NOT_AVAILABLE, exception.getErrorCode());
+    verify(specialBookingService, never()).createSpecialBooking(any(), any(), any());
   }
 
   @Test

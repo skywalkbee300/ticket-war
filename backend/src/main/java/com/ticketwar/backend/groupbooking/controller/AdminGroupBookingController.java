@@ -27,9 +27,7 @@ public class AdminGroupBookingController {
   private static final Role[] READ_ROLES = {
     Role.OPS_ADMIN, Role.PAYMENT_ADMIN, Role.BOX_OFFICE_ADMIN, Role.AUDITOR
   };
-  private static final Role[] WRITE_ROLES = {
-    Role.OPS_ADMIN, Role.PAYMENT_ADMIN, Role.BOX_OFFICE_ADMIN
-  };
+  private static final Role[] WRITE_ROLES = {Role.OPS_ADMIN, Role.PAYMENT_ADMIN};
 
   private final GroupBookingService groupBookingService;
   private final AdminAuthorizationService adminAuthorizationService;
