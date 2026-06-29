@@ -77,14 +77,20 @@ public class AdminSpecialBookingController {
       @PathVariable Long reservationId,
       @Valid @RequestBody AdminSpecialBookingCancelRequestDto request) {
     adminAuthorizationService.requireAny(
-        authentication, Role.OPS_ADMIN, Role.SEAT_ADMIN, Role.PAYMENT_ADMIN, Role.BOX_OFFICE_ADMIN);
+        authentication,
+        Role.OPS_ADMIN,
+        Role.SEAT_ADMIN,
+        Role.PAYMENT_ADMIN,
+        Role.BOX_OFFICE_ADMIN,
+        Role.POLICY_ADMIN);
     String actorRole =
         adminAuthorizationService.resolveActorRole(
             authentication,
             Role.OPS_ADMIN,
             Role.SEAT_ADMIN,
             Role.PAYMENT_ADMIN,
-            Role.BOX_OFFICE_ADMIN);
+            Role.BOX_OFFICE_ADMIN,
+            Role.POLICY_ADMIN);
     return ResponseEntity.ok(
         specialBookingService.cancelSpecialBooking(
             adminId, actorRole, reservationId, request.reason()));

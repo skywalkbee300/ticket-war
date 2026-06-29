@@ -9,6 +9,7 @@ import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.global.security.Role;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
@@ -130,7 +131,7 @@ public class SpecialBookingService {
             .findById(reservationId)
             .orElseThrow(
                 () -> new BusinessException(SpecialBookingErrorCode.SPECIAL_BOOKING_NOT_FOUND));
-    validateSpecialChannel(reservation.getBookingChannel());
+    validateExistingSpecialBooking(reservation);
     Payment payment = findLatestPayment(reservation.getId()).orElse(null);
     Ticket ticket = findLatestTicket(reservation.getId()).orElse(null);
     return toResponse(reservation, payment, ticket);
@@ -145,7 +146,8 @@ public class SpecialBookingService {
             .findByIdForUpdate(reservationId)
             .orElseThrow(
                 () -> new BusinessException(SpecialBookingErrorCode.SPECIAL_BOOKING_NOT_FOUND));
-    validateSpecialChannel(reservation.getBookingChannel());
+    validateExistingSpecialBooking(reservation);
+    validateActorCanCancel(actorRole, reservation.getBookingChannel());
 
     Payment payment = findLatestPayment(reservation.getId()).orElse(null);
     Ticket ticket = findLatestTicket(reservation.getId()).orElse(null);
@@ -259,6 +261,39 @@ public class SpecialBookingService {
     return channel;
   }
 
+  private void validateExistingSpecialBooking(Reservation reservation) {
+    if (!SPECIAL_CHANNELS.contains(reservation.getBookingChannel())) {
+      throw new BusinessException(SpecialBookingErrorCode.SPECIAL_BOOKING_NOT_FOUND);
+    }
+  }
+
+  private void validateActorCanCancel(String actorRole, BookingChannel channel) {
+    Role role = parseRole(actorRole);
+    if (role == Role.SUPER_ADMIN || role == Role.OPS_ADMIN) {
+      return;
+    }
+
+    boolean allowed =
+        switch (channel) {
+          case BOX_OFFICE -> role == Role.BOX_OFFICE_ADMIN || role == Role.PAYMENT_ADMIN;
+          case GROUP_BOOKING -> role == Role.PAYMENT_ADMIN;
+          case SEASON_TICKET -> role == Role.POLICY_ADMIN || role == Role.SEAT_ADMIN;
+          case INVITATION, ADMIN_HOLD -> role == Role.SEAT_ADMIN;
+          default -> false;
+        };
+    if (!allowed) {
+      throw new BusinessException(CommonErrorCode.FORBIDDEN);
+    }
+  }
+
+  private Role parseRole(String actorRole) {
+    try {
+      return Role.valueOf(actorRole);
+    } catch (RuntimeException exception) {
+      throw new BusinessException(CommonErrorCode.FORBIDDEN);
+    }
+  }
+
   private BookingAudienceType resolveAudienceType(BookingChannel channel) {
     return switch (channel) {
       case SEASON_TICKET -> BookingAudienceType.SEASON_TICKET_HOLDER;
@@ -284,6 +319,9 @@ public class SpecialBookingService {
 
   private Integer resolveAmount(
       AdminSpecialBookingCreateRequestDto request, Seat seat, BookingChannel channel) {
+    if (channel == BookingChannel.INVITATION || channel == BookingChannel.SEASON_TICKET) {
+      return 0;
+    }
     return resolvePrice(request, seat, channel);
   }
 
