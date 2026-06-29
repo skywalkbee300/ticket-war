@@ -1,0 +1,144 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AdminSalesChannelPage } from "./AdminSalesChannelPage";
+
+const assignAdminGroupBookingRequestApiMock = vi.fn();
+const cancelAdminSpecialBookingApiMock = vi.fn();
+const createAdminSpecialBookingApiMock = vi.fn();
+const getAdminGroupBookingRequestsApiMock = vi.fn();
+const getAdminSpecialBookingsApiMock = vi.fn();
+const rejectAdminGroupBookingRequestApiMock = vi.fn();
+
+vi.mock("@/features/sales-channel/api/sales-channel-api", () => ({
+  assignAdminGroupBookingRequestApi: (...args: unknown[]) =>
+    assignAdminGroupBookingRequestApiMock(...args),
+  cancelAdminSpecialBookingApi: (...args: unknown[]) =>
+    cancelAdminSpecialBookingApiMock(...args),
+  createAdminSpecialBookingApi: (...args: unknown[]) => createAdminSpecialBookingApiMock(...args),
+  getAdminGroupBookingRequestsApi: (...args: unknown[]) =>
+    getAdminGroupBookingRequestsApiMock(...args),
+  getAdminSpecialBookingsApi: (...args: unknown[]) => getAdminSpecialBookingsApiMock(...args),
+  rejectAdminGroupBookingRequestApi: (...args: unknown[]) =>
+    rejectAdminGroupBookingRequestApiMock(...args),
+}));
+
+function renderPage() {
+  render(
+    <MemoryRouter initialEntries={["/admin/sales-channels"]}>
+      <Routes>
+        <Route path="/admin/sales-channels" element={<AdminSalesChannelPage />} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+function mockPageData() {
+  getAdminGroupBookingRequestsApiMock.mockResolvedValue({
+    requests: [
+      {
+        requestId: 10,
+        userId: 20,
+        gameId: 1,
+        homeTeam: "두산 베어스",
+        awayTeam: "LG 트윈스",
+        startsAt: "2026-05-01T18:30:00+09:00",
+        stadiumName: "잠실 야구장",
+        requestedSeatCount: 2,
+        preferredSection: "1루",
+        preferredGrade: "R",
+        budgetPerSeat: 50000,
+        contactName: "홍길동",
+        contactPhone: "010-0000-0000",
+        memo: null,
+        status: "REQUESTED",
+        assignedReservationIds: [],
+        assignedAt: null,
+        assignedByAdminId: null,
+        expiresAt: null,
+        rejectedAt: null,
+        rejectionReason: null,
+        canceledAt: null,
+        cancelReason: null,
+        createdAt: "2026-06-01T00:00:00",
+      },
+    ],
+  });
+  getAdminSpecialBookingsApiMock.mockResolvedValue({ bookings: [] });
+}
+
+describe("AdminSalesChannelPage", () => {
+  beforeEach(() => {
+    assignAdminGroupBookingRequestApiMock.mockReset();
+    cancelAdminSpecialBookingApiMock.mockReset();
+    createAdminSpecialBookingApiMock.mockReset();
+    getAdminGroupBookingRequestsApiMock.mockReset();
+    getAdminSpecialBookingsApiMock.mockReset();
+    rejectAdminGroupBookingRequestApiMock.mockReset();
+  });
+
+  it("assigns group booking seats", async () => {
+    mockPageData();
+    assignAdminGroupBookingRequestApiMock.mockResolvedValueOnce({});
+
+    renderPage();
+
+    expect(await screen.findByText("판매 채널 운영 콘솔")).toBeTruthy();
+    fireEvent.change(screen.getAllByLabelText("신청 ID")[0], { target: { value: "10" } });
+    fireEvent.change(screen.getByLabelText("좌석 ID 목록"), { target: { value: "101\n102" } });
+    fireEvent.change(screen.getByLabelText("좌석당 가격"), { target: { value: "65000" } });
+    fireEvent.change(screen.getByLabelText("배정 사유"), { target: { value: "단체 좌석 배정" } });
+    fireEvent.click(screen.getByRole("button", { name: "단체 좌석 배정/발권" }));
+
+    await waitFor(() => {
+      expect(assignAdminGroupBookingRequestApiMock).toHaveBeenCalledWith(10, {
+        seatIds: [101, 102],
+        price: 65000,
+        reason: "단체 좌석 배정",
+      });
+    });
+  });
+
+  it("issues box office booking", async () => {
+    mockPageData();
+    createAdminSpecialBookingApiMock.mockResolvedValueOnce({});
+
+    renderPage();
+
+    expect(await screen.findByText("현장 예매/매표소 발권")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("경기 ID"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("좌석 ID"), { target: { value: "101" } });
+    fireEvent.change(screen.getByLabelText("사용자 ID"), { target: { value: "20" } });
+    fireEvent.change(screen.getByLabelText("발권 사유"), { target: { value: "현장 판매" } });
+    fireEvent.click(screen.getByRole("button", { name: "현장 발권" }));
+
+    await waitFor(() => {
+      expect(createAdminSpecialBookingApiMock).toHaveBeenCalledWith({
+        gameId: 1,
+        seatId: 101,
+        userId: 20,
+        channel: "BOX_OFFICE",
+        price: null,
+        reason: "현장 판매",
+      });
+    });
+  });
+
+  it("cancels special booking", async () => {
+    mockPageData();
+    cancelAdminSpecialBookingApiMock.mockResolvedValueOnce({});
+
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "현장/특수 예매 취소" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("예약 ID"), { target: { value: "1001" } });
+    fireEvent.change(screen.getByLabelText("취소 사유"), { target: { value: "현장 취소" } });
+    fireEvent.click(screen.getByRole("button", { name: "현장/특수 예매 취소" }));
+
+    await waitFor(() => {
+      expect(cancelAdminSpecialBookingApiMock).toHaveBeenCalledWith(1001, {
+        reason: "현장 취소",
+      });
+    });
+  });
+});

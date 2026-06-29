@@ -187,6 +187,11 @@ export function AdminOpsPage() {
             경기/좌석 운영 관리
           </Button>
         </Link>
+        <Link to="/admin/sales-channels">
+          <Button type="button" variant="ghost">
+            판매 채널 운영
+          </Button>
+        </Link>
         <Link to="/admin/tickets/check-in">
           <Button type="button" variant="ghost">
             티켓 검표 콘솔
