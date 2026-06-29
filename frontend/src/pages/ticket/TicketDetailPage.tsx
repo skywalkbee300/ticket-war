@@ -303,6 +303,24 @@ export function TicketDetailPage() {
               <li>
                 <span className="font-medium text-ink-900">결제 요청 ID:</span> {ticket.paymentRequestId}
               </li>
+              {ticket.bookingChannelLabel ? (
+                <li>
+                  <span className="font-medium text-ink-900">발급 구분:</span>{" "}
+                  {ticket.bookingChannelLabel}
+                </li>
+              ) : null}
+              {ticket.paymentDisplayText ? (
+                <li>
+                  <span className="font-medium text-ink-900">결제/발급:</span>{" "}
+                  {ticket.paymentDisplayText}
+                </li>
+              ) : null}
+              {ticket.bookingChannelGuide ? (
+                <li>
+                  <span className="font-medium text-ink-900">안내:</span>{" "}
+                  {ticket.bookingChannelGuide}
+                </li>
+              ) : null}
               <li>
                 <span className="font-medium text-ink-900">경기:</span> {ticket.homeTeam} vs {ticket.awayTeam}
               </li>

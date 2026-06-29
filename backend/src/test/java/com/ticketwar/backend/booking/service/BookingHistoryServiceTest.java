@@ -10,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.booking.dto.BookingHistoryListResponseDto;
+import com.ticketwar.backend.booking.entity.BookingAudienceType;
+import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
@@ -117,6 +119,46 @@ class BookingHistoryServiceTest {
     assertEquals(1, response.bookings().size());
     assertEquals("REFUNDED", response.bookings().get(0).bookingStatus());
     assertEquals(false, response.bookings().get(0).refundable());
+  }
+
+  @Test
+  void getMyBookingHistory_shouldReturnSeasonTicketDisplayTextInsteadOfZeroAmountCopy() {
+    Long userId = 10L;
+    Game game = game(1L);
+    ReflectionTestUtils.setField(game, "startsAt", OffsetDateTime.now().plusHours(3));
+    Seat seat = seat(101L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        new Reservation(
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            null,
+            BookingChannel.SEASON_TICKET,
+            BookingAudienceType.SEASON_TICKET_HOLDER,
+            120000);
+    ReflectionTestUtils.setField(reservation, "id", 1002L);
+    reservation.confirm();
+    Payment payment =
+        payment(2002L, reservation, "pay_season", "idem_season", 0, PaymentStatus.SUCCESS);
+    Ticket ticket =
+        ticket(3002L, reservation, payment, "tk_season", "nonce_season", TicketStatus.ISSUED);
+
+    when(reservationRepository.findHistoryByUserId(userId)).thenReturn(List.of(reservation));
+    when(paymentRepository.findHistoryByReservationIds(List.of(1002L)))
+        .thenReturn(List.of(payment));
+    when(ticketRepository.findHistoryByReservationIds(List.of(1002L))).thenReturn(List.of(ticket));
+    when(reservationPolicyService.resolveForGame(game))
+        .thenReturn(new ReservationPolicySnapshot(2, 10080, 10, 30));
+
+    BookingHistoryListResponseDto response =
+        bookingHistoryService.getMyBookingHistory(userId, "CONFIRMED");
+
+    assertEquals(1, response.bookings().size());
+    assertEquals("SEASON_TICKET", response.bookings().get(0).bookingChannel());
+    assertEquals("시즌권", response.bookings().get(0).bookingChannelLabel());
+    assertEquals("시즌권 혜택으로 발급된 티켓입니다.", response.bookings().get(0).bookingChannelGuide());
+    assertEquals("시즌권 발급", response.bookings().get(0).paymentDisplayText());
   }
 
   @Test

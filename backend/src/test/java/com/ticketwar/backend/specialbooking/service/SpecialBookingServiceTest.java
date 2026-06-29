@@ -1,0 +1,318 @@
+package com.ticketwar.backend.specialbooking.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
+import com.ticketwar.backend.booking.entity.BookingAudienceType;
+import com.ticketwar.backend.booking.entity.BookingChannel;
+import com.ticketwar.backend.game.entity.Game;
+import com.ticketwar.backend.game.entity.Seat;
+import com.ticketwar.backend.game.entity.SeatStatus;
+import com.ticketwar.backend.game.repository.SeatRepository;
+import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.payment.entity.PaymentStatus;
+import com.ticketwar.backend.payment.repository.PaymentRepository;
+import com.ticketwar.backend.reservation.entity.Reservation;
+import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import com.ticketwar.backend.reservation.repository.ReservationRepository;
+import com.ticketwar.backend.specialbooking.dto.AdminSpecialBookingCreateRequestDto;
+import com.ticketwar.backend.specialbooking.exception.SpecialBookingErrorCode;
+import com.ticketwar.backend.support.DomainFixtures;
+import com.ticketwar.backend.ticket.entity.Ticket;
+import com.ticketwar.backend.ticket.entity.TicketStatus;
+import com.ticketwar.backend.ticket.repository.TicketRepository;
+import com.ticketwar.backend.ticket.service.TicketService;
+import com.ticketwar.backend.user.repository.UserRepository;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+@ExtendWith(MockitoExtension.class)
+class SpecialBookingServiceTest {
+
+  @Mock private SeatRepository seatRepository;
+  @Mock private UserRepository userRepository;
+  @Mock private ReservationRepository reservationRepository;
+  @Mock private PaymentRepository paymentRepository;
+  @Mock private TicketRepository ticketRepository;
+  @Mock private TicketService ticketService;
+  @Mock private AdminAuditLogService adminAuditLogService;
+
+  private SpecialBookingService service;
+
+  @BeforeEach
+  void setUp() {
+    service =
+        new SpecialBookingService(
+            seatRepository,
+            userRepository,
+            reservationRepository,
+            paymentRepository,
+            ticketRepository,
+            ticketService,
+            adminAuditLogService);
+  }
+
+  @Test
+  void createSpecialBooking_shouldIssueInvitationTicketWithoutPaidAmount() {
+    Game game = DomainFixtures.game(1L);
+    Seat seat = DomainFixtures.seat(10L, game, SeatStatus.AVAILABLE);
+    AdminSpecialBookingCreateRequestDto request =
+        new AdminSpecialBookingCreateRequestDto(
+            1L, 10L, 20L, BookingChannel.INVITATION, null, "구단 초대권 발급");
+    when(userRepository.existsById(20L)).thenReturn(true);
+    when(seatRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(seat));
+    when(reservationRepository.existsBySeatIdAndStatuses(any(), anyList())).thenReturn(false);
+    when(reservationRepository.save(any(Reservation.class)))
+        .thenAnswer(
+            invocation -> {
+              Reservation reservation = invocation.getArgument(0);
+              ReflectionTestUtils.setField(reservation, "id", 100L);
+              return reservation;
+            });
+    when(paymentRepository.save(any(Payment.class)))
+        .thenAnswer(
+            invocation -> {
+              Payment payment = invocation.getArgument(0);
+              ReflectionTestUtils.setField(payment, "id", 200L);
+              return payment;
+            });
+    when(ticketService.issueForPaymentSuccess(any(Payment.class)))
+        .thenAnswer(
+            invocation -> {
+              Payment payment = invocation.getArgument(0);
+              return DomainFixtures.ticket(
+                  300L,
+                  payment.getReservation(),
+                  payment,
+                  "tk_special",
+                  "nonce",
+                  TicketStatus.ISSUED);
+            });
+
+    var response = service.createSpecialBooking(1L, "SEAT_ADMIN", request);
+
+    assertEquals("CONFIRMED", response.reservationStatus());
+    assertEquals("SUCCESS", response.paymentStatus());
+    assertEquals("tk_special", response.ticketNumber());
+    assertEquals("BOOKED", response.seatStatus());
+    assertEquals("INVITATION", response.channel());
+    assertEquals(0, response.amount());
+    verify(adminAuditLogService)
+        .record(
+            1L,
+            "SEAT_ADMIN",
+            "SPECIAL_BOOKING_ISSUED",
+            "SPECIAL_BOOKING",
+            "100",
+            "구단 초대권 발급",
+            "INVITATION",
+            "GAME",
+            "1");
+  }
+
+  @Test
+  void createSpecialBooking_shouldCreateAdminHoldWithoutPaymentAndTicket() {
+    Game game = DomainFixtures.game(1L);
+    Seat seat = DomainFixtures.seat(10L, game, SeatStatus.AVAILABLE);
+    AdminSpecialBookingCreateRequestDto request =
+        new AdminSpecialBookingCreateRequestDto(
+            1L, 10L, 20L, BookingChannel.ADMIN_HOLD, null, "운영 보류");
+    when(userRepository.existsById(20L)).thenReturn(true);
+    when(seatRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(seat));
+    when(reservationRepository.existsBySeatIdAndStatuses(any(), anyList())).thenReturn(false);
+    when(reservationRepository.save(any(Reservation.class)))
+        .thenAnswer(
+            invocation -> {
+              Reservation reservation = invocation.getArgument(0);
+              ReflectionTestUtils.setField(reservation, "id", 101L);
+              return reservation;
+            });
+
+    var response = service.createSpecialBooking(1L, "SEAT_ADMIN", request);
+
+    assertEquals("HOLDING", response.reservationStatus());
+    assertEquals("ADMIN_HELD", response.seatStatus());
+    assertEquals("ADMIN_HOLD", response.channel());
+    assertEquals("RESERVED_SEAT_HOLDER", response.audienceType());
+    assertEquals(null, response.paymentRequestId());
+    assertEquals(null, response.ticketNumber());
+    verifyNoInteractions(paymentRepository, ticketService);
+  }
+
+  @Test
+  void createSpecialBooking_shouldKeepSeasonTicketPaymentAmountZeroEvenWhenPriceProvided() {
+    Game game = DomainFixtures.game(1L);
+    Seat seat = DomainFixtures.seat(10L, game, SeatStatus.AVAILABLE);
+    AdminSpecialBookingCreateRequestDto request =
+        new AdminSpecialBookingCreateRequestDto(
+            1L, 10L, 20L, BookingChannel.SEASON_TICKET, 120000, "시즌권 좌석 배정");
+    when(userRepository.existsById(20L)).thenReturn(true);
+    when(seatRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(seat));
+    when(reservationRepository.existsBySeatIdAndStatuses(any(), anyList())).thenReturn(false);
+    when(reservationRepository.save(any(Reservation.class)))
+        .thenAnswer(
+            invocation -> {
+              Reservation reservation = invocation.getArgument(0);
+              ReflectionTestUtils.setField(reservation, "id", 102L);
+              return reservation;
+            });
+    when(paymentRepository.save(any(Payment.class)))
+        .thenAnswer(
+            invocation -> {
+              Payment payment = invocation.getArgument(0);
+              ReflectionTestUtils.setField(payment, "id", 202L);
+              return payment;
+            });
+    when(ticketService.issueForPaymentSuccess(any(Payment.class)))
+        .thenAnswer(
+            invocation -> {
+              Payment payment = invocation.getArgument(0);
+              return DomainFixtures.ticket(
+                  302L,
+                  payment.getReservation(),
+                  payment,
+                  "tk_season",
+                  "nonce",
+                  TicketStatus.ISSUED);
+            });
+
+    var response = service.createSpecialBooking(1L, "POLICY_ADMIN", request);
+
+    assertEquals(120000, response.priceSnapshot());
+    assertEquals(0, response.amount());
+    assertEquals("SEASON_TICKET_HOLDER", response.audienceType());
+  }
+
+  @Test
+  void createSpecialBooking_shouldRejectAlreadyAssignedSeat() {
+    Game game = DomainFixtures.game(1L);
+    Seat seat = DomainFixtures.seat(10L, game, SeatStatus.BOOKED);
+    AdminSpecialBookingCreateRequestDto request =
+        new AdminSpecialBookingCreateRequestDto(
+            1L, 10L, 20L, BookingChannel.SEASON_TICKET, null, "시즌권 좌석 배정");
+    when(userRepository.existsById(20L)).thenReturn(true);
+    when(seatRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(seat));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class, () -> service.createSpecialBooking(1L, "SEAT_ADMIN", request));
+
+    assertEquals(
+        SpecialBookingErrorCode.SPECIAL_BOOKING_SEAT_ALREADY_ASSIGNED, exception.getErrorCode());
+    verify(reservationRepository, never()).save(any());
+  }
+
+  @Test
+  void cancelSpecialBooking_shouldCancelTicketPaymentReservationAndReleaseSeat() {
+    Game game = DomainFixtures.game(1L);
+    Seat seat = DomainFixtures.seat(10L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        new Reservation(
+            20L,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            null,
+            BookingChannel.GROUP_BOOKING,
+            BookingAudienceType.GROUP_BOOKING_MANAGER,
+            50000);
+    ReflectionTestUtils.setField(reservation, "id", 100L);
+    reservation.confirm();
+    Payment payment =
+        DomainFixtures.payment(
+            200L,
+            reservation,
+            "pay_special_group",
+            "idem_special_group",
+            50000,
+            PaymentStatus.SUCCESS);
+    Ticket ticket =
+        DomainFixtures.ticket(300L, reservation, payment, "tk_group", "nonce", TicketStatus.ISSUED);
+    when(reservationRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(reservation));
+    when(paymentRepository.findHistoryByReservationIds(List.of(100L))).thenReturn(List.of(payment));
+    when(ticketRepository.findHistoryByReservationIds(List.of(100L))).thenReturn(List.of(ticket));
+    doAnswer(
+            invocation -> {
+              ticket.markCancelled();
+              return null;
+            })
+        .when(ticketService)
+        .cancelIssuedTicketByPayment(payment, "단체 관람 취소", "ADMIN", 1L);
+
+    var response = service.cancelSpecialBooking(1L, "PAYMENT_ADMIN", 100L, "단체 관람 취소");
+
+    assertEquals("CANCELLED", response.reservationStatus());
+    assertEquals("CANCELLED", response.paymentStatus());
+    assertEquals("CANCELLED", response.ticketStatus());
+    assertEquals("AVAILABLE", response.seatStatus());
+    verify(adminAuditLogService)
+        .record(
+            1L,
+            "PAYMENT_ADMIN",
+            "SPECIAL_BOOKING_CANCELLED",
+            "SPECIAL_BOOKING",
+            "100",
+            "단체 관람 취소",
+            "GROUP_BOOKING",
+            "GAME",
+            "1");
+  }
+
+  @Test
+  void cancelSpecialBooking_shouldDenyActorRoleThatCannotManageChannel() {
+    Game game = DomainFixtures.game(1L);
+    Seat seat = DomainFixtures.seat(10L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        new Reservation(
+            20L,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            null,
+            BookingChannel.SEASON_TICKET,
+            BookingAudienceType.SEASON_TICKET_HOLDER,
+            120000);
+    ReflectionTestUtils.setField(reservation, "id", 103L);
+    reservation.confirm();
+    when(reservationRepository.findByIdForUpdate(103L)).thenReturn(Optional.of(reservation));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () -> service.cancelSpecialBooking(1L, "BOX_OFFICE_ADMIN", 103L, "권한 불일치"));
+
+    assertEquals(CommonErrorCode.FORBIDDEN, exception.getErrorCode());
+    verifyNoInteractions(paymentRepository, ticketRepository, ticketService);
+  }
+
+  @Test
+  void getSpecialBooking_shouldHideNonSpecialReservationAsNotFound() {
+    Game game = DomainFixtures.game(1L);
+    Seat seat = DomainFixtures.seat(10L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        DomainFixtures.reservation(104L, 20L, game, seat, ReservationStatus.CONFIRMED, null);
+    when(reservationRepository.findById(104L)).thenReturn(Optional.of(reservation));
+
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> service.getSpecialBooking(104L));
+
+    assertEquals(SpecialBookingErrorCode.SPECIAL_BOOKING_NOT_FOUND, exception.getErrorCode());
+    verifyNoInteractions(paymentRepository, ticketRepository);
+  }
+}

@@ -1,5 +1,6 @@
 package com.ticketwar.backend.reservation.repository;
 
+import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import jakarta.persistence.LockModeType;
@@ -135,6 +136,36 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             """)
   boolean existsByGameIdAndStatuses(
       @Param("gameId") Long gameId, @Param("statuses") List<ReservationStatus> statuses);
+
+  @Query(
+      """
+            select count(r) > 0
+            from Reservation r
+            where r.seat.id = :seatId
+              and r.status in :statuses
+            """)
+  boolean existsBySeatIdAndStatuses(
+      @Param("seatId") Long seatId, @Param("statuses") List<ReservationStatus> statuses);
+
+  @Query(
+      """
+            select r
+            from Reservation r
+            join fetch r.game g
+            join fetch r.seat s
+            where r.bookingChannel in :specialChannels
+              and (:gameId is null or g.id = :gameId)
+              and (:channel is null or r.bookingChannel = :channel)
+              and (:status is null or r.status = :status)
+              and (:userId is null or r.userId = :userId)
+            order by r.id desc
+            """)
+  List<Reservation> findSpecialBookings(
+      @Param("specialChannels") List<BookingChannel> specialChannels,
+      @Param("gameId") Long gameId,
+      @Param("channel") BookingChannel channel,
+      @Param("status") ReservationStatus status,
+      @Param("userId") Long userId);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query(

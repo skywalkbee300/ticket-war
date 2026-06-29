@@ -22,6 +22,10 @@ export interface TicketSummary {
   section: string;
   rowLabel: string;
   seatNumber: number;
+  bookingChannel?: string;
+  bookingChannelLabel?: string;
+  bookingChannelGuide?: string;
+  paymentDisplayText?: string;
   status: TicketStatus;
   issuedAt: string;
   checkedInAt: string | null;

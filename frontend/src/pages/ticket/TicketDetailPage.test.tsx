@@ -86,6 +86,10 @@ describe("TicketDetailPage", () => {
 
   it("renders ticket detail and qr token", async () => {
     getMyTicketApiMock.mockResolvedValueOnce(createTicket({
+      bookingChannel: "SEASON_TICKET",
+      bookingChannelLabel: "시즌권",
+      bookingChannelGuide: "시즌권 혜택으로 발급된 티켓입니다.",
+      paymentDisplayText: "시즌권 발급",
       gifted: true,
       giftedFromUserId: 20,
       giftedToUserId: 10,
@@ -111,6 +115,9 @@ describe("TicketDetailPage", () => {
       expect(getMyTicketApiMock).toHaveBeenCalledWith("tk_1");
     });
     expect(screen.getByText("티켓 번호:")).toBeTruthy();
+    expect(screen.getByText("시즌권")).toBeTruthy();
+    expect(screen.getByText("시즌권 발급")).toBeTruthy();
+    expect(screen.getByText("시즌권 혜택으로 발급된 티켓입니다.")).toBeTruthy();
     expect(screen.getAllByText(/수락 완료/).length).toBeGreaterThan(0);
     expect(screen.getByText(/좋은 경기 보고 와!/)).toBeTruthy();
     expect(screen.getByDisplayValue("signed-qr-token")).toBeTruthy();

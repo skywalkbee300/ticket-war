@@ -102,6 +102,26 @@ describe("MyTicketsPage", () => {
     expect(screen.getByRole("link", { name: "상세 보기" })).toBeTruthy();
   });
 
+  it("renders special booking channel guide without zero amount wording", async () => {
+    getMyTicketsApiMock.mockResolvedValueOnce({
+      tickets: [
+        createTicket({
+          bookingChannel: "INVITATION",
+          bookingChannelLabel: "초청 티켓",
+          bookingChannelGuide: "구단 초청으로 발급된 티켓입니다.",
+          paymentDisplayText: "초청 발급",
+        }),
+      ],
+    });
+    getRefundablePaymentsApiMock.mockResolvedValueOnce({ payments: [] });
+
+    renderPage();
+
+    expect(await screen.findByText("초청 티켓")).toBeTruthy();
+    expect(screen.getByText("구단 초청으로 발급된 티켓입니다.")).toBeTruthy();
+    expect(screen.queryByText(/0원 발권/)).toBeNull();
+  });
+
   it("shows empty message when no tickets exist", async () => {
     getMyTicketsApiMock.mockResolvedValueOnce({ tickets: [] });
     getRefundablePaymentsApiMock.mockResolvedValueOnce({ payments: [] });

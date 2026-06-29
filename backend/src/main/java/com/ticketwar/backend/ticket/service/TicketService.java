@@ -1,5 +1,6 @@
 package com.ticketwar.backend.ticket.service;
 
+import com.ticketwar.backend.booking.service.BookingChannelDisplay;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.notification.service.UserNotificationService;
@@ -392,6 +393,11 @@ public class TicketService {
         reservation.getSeat().getSection(),
         reservation.getSeat().getRowLabel(),
         reservation.getSeat().getSeatNumber(),
+        reservation.getBookingChannel().name(),
+        BookingChannelDisplay.label(reservation.getBookingChannel()),
+        BookingChannelDisplay.guide(reservation.getBookingChannel()),
+        BookingChannelDisplay.paymentDisplayText(
+            reservation.getBookingChannel(), ticket.getPayment().getAmount()),
         ticket.getStatus().name(),
         ticket.getIssuedAt(),
         ticket.getCheckedInAt(),

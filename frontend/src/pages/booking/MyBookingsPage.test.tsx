@@ -90,6 +90,28 @@ describe("MyBookingsPage", () => {
     expect(screen.getByRole("button", { name: "티켓 상세" })).toBeTruthy();
   });
 
+  it("renders special booking payment display text instead of zero amount", async () => {
+    getMyBookingsApiMock.mockResolvedValueOnce({
+      bookings: [
+        bookingFixture({
+          bookingChannel: "SEASON_TICKET",
+          bookingChannelLabel: "시즌권",
+          bookingChannelGuide: "시즌권 혜택으로 발급된 티켓입니다.",
+          paymentDisplayText: "시즌권 발급",
+          paymentAmount: 0,
+          refundable: false,
+        }),
+      ],
+    });
+
+    renderPage();
+
+    expect(await screen.findByText("시즌권")).toBeTruthy();
+    expect(screen.getByText("시즌권 혜택으로 발급된 티켓입니다.")).toBeTruthy();
+    expect(screen.getByText("결제/발급: 시즌권 발급")).toBeTruthy();
+    expect(screen.queryByText("결제 금액: 0원")).toBeNull();
+  });
+
   it("renders game cancellation guide", async () => {
     getMyBookingsApiMock.mockResolvedValueOnce({
       bookings: [

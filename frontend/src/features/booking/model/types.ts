@@ -29,6 +29,10 @@ export interface BookingHistoryItem {
   seatNumber: number;
   seatGrade: string;
   price: number;
+  bookingChannel?: string;
+  bookingChannelLabel?: string;
+  bookingChannelGuide?: string;
+  paymentDisplayText?: string;
   reservationStatus: string;
   holdExpiresAt: string | null;
   reservedAt: string | null;
