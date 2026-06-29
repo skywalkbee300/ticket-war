@@ -27,6 +27,13 @@ function createTicket(overrides: Partial<TicketSummary> = {}): TicketSummary {
     section: "R",
     rowLabel: "A",
     seatNumber: 12,
+    bookingChannel: "ONLINE",
+    bookingChannelLabel: "일반 예매",
+    bookingChannelGuide: "온라인 예매로 발급된 티켓입니다.",
+    paymentDisplayText: "결제 완료",
+    deliveryMethod: "MOBILE_QR",
+    deliveryMethodLabel: "모바일 QR",
+    deliveryMethodGuide: "모바일 QR로만 입장할 수 있습니다. 현장 종이 티켓 출력은 지원하지 않습니다.",
     status: "ISSUED",
     issuedAt: "2026-05-10T18:20:00+09:00",
     checkedInAt: null,
@@ -149,6 +156,31 @@ describe("TicketDetailPage", () => {
         )
       ).toBeTruthy();
     });
+  });
+
+  it("shows paper ticket guide without qr token", async () => {
+    getMyTicketApiMock.mockResolvedValueOnce(createTicket({
+      ticketNumber: "tk_paper",
+      paymentRequestId: "pay_paper",
+      bookingChannel: "BOX_OFFICE",
+      bookingChannelLabel: "현장 판매",
+      bookingChannelGuide: "매표소에서 현장 판매로 발급된 티켓입니다.",
+      deliveryMethod: "BOX_OFFICE_PAPER",
+      deliveryMethodLabel: "현장 판매 종이 티켓",
+      deliveryMethodGuide: "매표소 현장 판매로 발급된 종이 티켓입니다.",
+      qrToken: null,
+    }));
+    getRefundablePaymentsApiMock.mockResolvedValueOnce({ payments: [] });
+
+    renderPage("/tickets/tk_paper");
+
+    await waitFor(() => {
+      expect(screen.getByText("현장 판매 종이 티켓")).toBeTruthy();
+    });
+    expect(
+      screen.getByText("이 티켓은 종이 티켓 수령/현장 판매 방식입니다. 모바일 QR 토큰은 발급되지 않습니다.")
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "QR 토큰 복사" })).toBeNull();
   });
 
   it("shows refund button when payment is refundable and submits cancel", async () => {

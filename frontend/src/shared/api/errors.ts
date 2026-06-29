@@ -102,6 +102,15 @@ const ERROR_CODE_USER_MESSAGES: Record<string, string> = {
   TICKET_GIFT_EXPIRED: "선물 요청이 만료되었습니다.",
   TICKET_GIFT_RECIPIENT_NOT_FOUND: "선물 받을 사용자를 찾을 수 없습니다.",
   TICKET_GIFT_SELF_NOT_ALLOWED: "본인에게는 티켓을 선물할 수 없습니다.",
+  GROUP_BOOKING_NOT_FOUND: "단체 관람 신청을 찾을 수 없습니다.",
+  GROUP_BOOKING_INVALID_STATE: "현재 상태에서는 단체 관람 신청을 처리할 수 없습니다.",
+  GROUP_BOOKING_GAME_NOT_AVAILABLE: "현재 단체 관람 신청/배정을 처리할 수 없는 경기입니다.",
+  GROUP_BOOKING_SEAT_COUNT_MISMATCH: "배정 좌석 수가 신청 좌석 수와 일치하지 않습니다.",
+  SPECIAL_BOOKING_CHANNEL_NOT_ALLOWED: "지원하지 않는 특수 예매 채널입니다.",
+  SPECIAL_BOOKING_SEAT_ALREADY_ASSIGNED: "이미 배정되었거나 점유 중인 좌석입니다.",
+  SPECIAL_BOOKING_GAME_NOT_AVAILABLE: "현재 특수/현장 예매를 처리할 수 없는 경기입니다.",
+  SPECIAL_BOOKING_NOT_FOUND: "특수 예매를 찾을 수 없습니다.",
+  SPECIAL_BOOKING_INVALID_STATE: "현재 상태에서는 특수 예매를 처리할 수 없습니다.",
 };
 
 export function toApiError(status: number, payload: unknown): ApiError {

@@ -152,6 +152,9 @@ public class TicketService {
     if (ticket.getStatus() != TicketStatus.ISSUED) {
       throw new BusinessException(TicketErrorCode.TICKET_NOT_GIFTABLE);
     }
+    if (!ticket.supportsMobileQr()) {
+      throw new BusinessException(TicketErrorCode.TICKET_NOT_GIFTABLE);
+    }
     if (ticket.isGiftPending()) {
       throw new BusinessException(TicketErrorCode.TICKET_GIFT_ALREADY_PENDING);
     }
@@ -289,6 +292,9 @@ public class TicketService {
     if (!ticket.getQrNonce().equals(payload.qrNonce()) || payload.version() != TICKET_QR_VERSION) {
       throw new BusinessException(TicketErrorCode.TICKET_QR_INVALID);
     }
+    if (!ticket.supportsMobileQr()) {
+      throw new BusinessException(TicketErrorCode.TICKET_QR_INVALID);
+    }
     if (ticket.getStatus() == TicketStatus.CANCELLED) {
       throw new BusinessException(TicketErrorCode.TICKET_CANCELLED);
     }
@@ -329,6 +335,9 @@ public class TicketService {
     if (ticket.getStatus() != TicketStatus.ISSUED) {
       throw new BusinessException(TicketErrorCode.TICKET_NOT_GIFTABLE);
     }
+    if (!ticket.supportsMobileQr()) {
+      throw new BusinessException(TicketErrorCode.TICKET_NOT_GIFTABLE);
+    }
     if (!ticket.isGiftPending()) {
       throw new BusinessException(TicketErrorCode.TICKET_GIFT_NOT_PENDING);
     }
@@ -363,7 +372,7 @@ public class TicketService {
       Ticket ticket, Long viewerUserId, boolean includeQrToken) {
     Reservation reservation = ticket.getReservation();
     String qrToken = null;
-    if (includeQrToken && ticket.getStatus() == TicketStatus.ISSUED) {
+    if (includeQrToken && ticket.getStatus() == TicketStatus.ISSUED && ticket.supportsMobileQr()) {
       qrToken =
           ticketQrCodec.encode(
               new TicketQrCodec.TicketQrPayload(
@@ -398,6 +407,9 @@ public class TicketService {
         BookingChannelDisplay.guide(reservation.getBookingChannel()),
         BookingChannelDisplay.paymentDisplayText(
             reservation.getBookingChannel(), ticket.getPayment().getAmount()),
+        ticket.getDeliveryMethod().name(),
+        ticket.getDeliveryMethod().getLabel(),
+        ticket.getDeliveryMethod().getGuide(),
         ticket.getStatus().name(),
         ticket.getIssuedAt(),
         ticket.getCheckedInAt(),
@@ -419,6 +431,7 @@ public class TicketService {
   private boolean canExposeQrToken(Ticket ticket, Long viewerUserId) {
     return viewerUserId != null
         && ticket.getStatus() == TicketStatus.ISSUED
+        && ticket.supportsMobileQr()
         && ticket.getCurrentOwnerUserId().equals(viewerUserId);
   }
 

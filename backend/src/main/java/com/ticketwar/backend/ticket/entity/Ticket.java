@@ -85,6 +85,10 @@ public class Ticket extends BaseTimeEntity {
   @Column(nullable = false, length = 30)
   private BookingAudienceType bookingAudienceType = BookingAudienceType.GENERAL;
 
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 30)
+  private TicketDeliveryMethod deliveryMethod = TicketDeliveryMethod.MOBILE_QR;
+
   protected Ticket() {}
 
   public Ticket(Reservation reservation, Payment payment, String ticketNumber, String qrNonce) {
@@ -96,6 +100,7 @@ public class Ticket extends BaseTimeEntity {
     this.issuedAt = OffsetDateTime.now();
     this.bookingChannel = reservation.getBookingChannel();
     this.bookingAudienceType = reservation.getBookingAudienceType();
+    this.deliveryMethod = TicketDeliveryMethod.defaultFor(this.bookingChannel);
   }
 
   public Long getId() {
@@ -180,6 +185,14 @@ public class Ticket extends BaseTimeEntity {
 
   public BookingAudienceType getBookingAudienceType() {
     return bookingAudienceType;
+  }
+
+  public TicketDeliveryMethod getDeliveryMethod() {
+    return deliveryMethod == null ? TicketDeliveryMethod.MOBILE_QR : deliveryMethod;
+  }
+
+  public boolean supportsMobileQr() {
+    return getDeliveryMethod().supportsMobileQr();
   }
 
   public boolean isGifted() {

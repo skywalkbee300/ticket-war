@@ -14,6 +14,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.ticketwar.backend.booking.entity.BookingAudienceType;
+import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
@@ -28,6 +30,7 @@ import com.ticketwar.backend.ticket.dto.TicketGiftRequestDto;
 import com.ticketwar.backend.ticket.dto.TicketListResponseDto;
 import com.ticketwar.backend.ticket.dto.TicketVerifyResponseDto;
 import com.ticketwar.backend.ticket.entity.Ticket;
+import com.ticketwar.backend.ticket.entity.TicketDeliveryMethod;
 import com.ticketwar.backend.ticket.entity.TicketGiftStatus;
 import com.ticketwar.backend.ticket.entity.TicketStatus;
 import com.ticketwar.backend.ticket.exception.TicketErrorCode;
@@ -87,6 +90,7 @@ class TicketServiceTest {
 
     assertNotNull(issued.getId());
     assertNotNull(issued.getTicketNumber());
+    assertEquals(TicketDeliveryMethod.MOBILE_QR, issued.getDeliveryMethod());
     assertEquals(TicketStatus.ISSUED, issued.getStatus());
     verify(ticketRepository).save(any(Ticket.class));
     verify(userNotificationService).notifyTicketIssued(payment, issued);
@@ -118,21 +122,55 @@ class TicketServiceTest {
   }
 
   @Test
-  void verifyAndCheckIn_shouldMarkCheckedIn_whenTokenValid() {
+  void issueForPaymentSuccess_shouldCreatePaperTicketForBoxOfficeReservation() {
     Game game = game(1L);
     Seat seat = seat(103L, game, SeatStatus.BOOKED);
     Reservation reservation =
+        new Reservation(
+            10L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            null,
+            BookingChannel.BOX_OFFICE,
+            BookingAudienceType.GENERAL,
+            120000);
+    org.springframework.test.util.ReflectionTestUtils.setField(reservation, "id", 503L);
+    Payment payment =
+        payment(
+            703L, reservation, "pay_ticket_box", "idem-ticket-box", 120000, PaymentStatus.SUCCESS);
+
+    when(ticketRepository.findByPaymentId(703L)).thenReturn(Optional.empty());
+    when(ticketRepository.save(any(Ticket.class)))
+        .thenAnswer(
+            invocation -> {
+              Ticket saved = invocation.getArgument(0);
+              org.springframework.test.util.ReflectionTestUtils.setField(saved, "id", 902L);
+              return saved;
+            });
+
+    Ticket issued = ticketService.issueForPaymentSuccess(payment);
+
+    assertEquals(TicketDeliveryMethod.BOX_OFFICE_PAPER, issued.getDeliveryMethod());
+    assertEquals(false, issued.supportsMobileQr());
+  }
+
+  @Test
+  void verifyAndCheckIn_shouldMarkCheckedIn_whenTokenValid() {
+    Game game = game(1L);
+    Seat seat = seat(104L, game, SeatStatus.BOOKED);
+    Reservation reservation =
         reservation(
-            503L,
+            504L,
             20L,
             game,
             seat,
             ReservationStatus.CONFIRMED,
             OffsetDateTime.now().plusMinutes(5));
     Payment payment =
-        payment(703L, reservation, "pay_ticket_3", "idem-ticket-3", 120000, PaymentStatus.SUCCESS);
+        payment(704L, reservation, "pay_ticket_3", "idem-ticket-3", 120000, PaymentStatus.SUCCESS);
     Ticket issued =
-        ticket(902L, reservation, payment, "tk_issue_1", "nonce-issue-1", TicketStatus.ISSUED);
+        ticket(903L, reservation, payment, "tk_issue_1", "nonce-issue-1", TicketStatus.ISSUED);
 
     when(ticketQrCodec.decodeAndValidate("qr-token"))
         .thenReturn(new TicketQrCodec.TicketQrPayload(1, "tk_issue_1", "nonce-issue-1"));
@@ -179,6 +217,52 @@ class TicketServiceTest {
   }
 
   @Test
+  void verifyAndCheckIn_shouldRejectPaperTicketEvenWhenQrPayloadMatches() {
+    Game game = game(1L);
+    Seat seat = seat(121L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        new Reservation(
+            20L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            null,
+            BookingChannel.BOX_OFFICE,
+            BookingAudienceType.GENERAL,
+            120000);
+    org.springframework.test.util.ReflectionTestUtils.setField(reservation, "id", 521L);
+    Payment payment =
+        payment(
+            721L,
+            reservation,
+            "pay_ticket_paper_verify",
+            "idem-ticket-paper-verify",
+            120000,
+            PaymentStatus.SUCCESS);
+    Ticket paperTicket =
+        ticket(
+            921L,
+            reservation,
+            payment,
+            "tk_paper_verify",
+            "nonce-paper-verify",
+            TicketStatus.ISSUED);
+
+    when(ticketQrCodec.decodeAndValidate("paper-qr-token"))
+        .thenReturn(new TicketQrCodec.TicketQrPayload(1, "tk_paper_verify", "nonce-paper-verify"));
+    when(ticketRepository.findByTicketNumberForUpdate("tk_paper_verify"))
+        .thenReturn(Optional.of(paperTicket));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () -> ticketService.verifyAndCheckIn(99L, "paper-qr-token", "GATE-A"));
+
+    assertEquals(TicketErrorCode.TICKET_QR_INVALID, exception.getErrorCode());
+    assertEquals(TicketStatus.ISSUED, paperTicket.getStatus());
+  }
+
+  @Test
   void cancelIssuedTicketByPayment_shouldMarkCancelled_whenTicketExists() {
     Game game = game(1L);
     Seat seat = seat(105L, game, SeatStatus.BOOKED);
@@ -204,7 +288,7 @@ class TicketServiceTest {
   }
 
   @Test
-  void getMyTickets_shouldReturnSignedTokenOnlyForIssuedStatus() {
+  void getMyTickets_shouldReturnSignedTokenOnlyForIssuedMobileQrTicket() {
     Game game = game(1L);
     Seat issuedSeat = seat(106L, game, SeatStatus.BOOKED);
     Reservation issuedReservation =
@@ -258,15 +342,46 @@ class TicketServiceTest {
             "nonce-list-2",
             TicketStatus.CHECKED_IN);
 
-    when(ticketRepository.findByUserId(30L)).thenReturn(List.of(issued, checked));
+    Seat paperSeat = seat(108L, game, SeatStatus.BOOKED);
+    Reservation paperReservation =
+        new Reservation(
+            30L,
+            game,
+            paperSeat,
+            ReservationStatus.CONFIRMED,
+            null,
+            BookingChannel.BOX_OFFICE,
+            BookingAudienceType.GENERAL,
+            120000);
+    org.springframework.test.util.ReflectionTestUtils.setField(paperReservation, "id", 508L);
+    Payment paperPayment =
+        payment(
+            708L,
+            paperReservation,
+            "pay_ticket_paper",
+            "idem-ticket-paper",
+            120000,
+            PaymentStatus.SUCCESS);
+    Ticket paper =
+        ticket(
+            907L,
+            paperReservation,
+            paperPayment,
+            "tk_list_paper",
+            "nonce-list-paper",
+            TicketStatus.ISSUED);
+
+    when(ticketRepository.findByUserId(30L)).thenReturn(List.of(issued, checked, paper));
     when(ticketQrCodec.encode(any(TicketQrCodec.TicketQrPayload.class)))
         .thenReturn("signed-qr-token");
 
     TicketListResponseDto response = ticketService.getMyTickets(30L);
 
-    assertEquals(2, response.tickets().size());
+    assertEquals(3, response.tickets().size());
     assertEquals("signed-qr-token", response.tickets().get(0).qrToken());
     assertNull(response.tickets().get(1).qrToken());
+    assertEquals("BOX_OFFICE_PAPER", response.tickets().get(2).deliveryMethod());
+    assertNull(response.tickets().get(2).qrToken());
   }
 
   @Test
@@ -341,6 +456,47 @@ class TicketServiceTest {
                     40L, "tk_gift_checked", new TicketGiftRequestDto("friend@example.com", "선물")));
 
     assertEquals(TicketErrorCode.TICKET_NOT_GIFTABLE, exception.getErrorCode());
+  }
+
+  @Test
+  void giftTicket_shouldRejectPaperTicket() {
+    Game game = game(1L);
+    Seat seat = seat(120L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        new Reservation(
+            40L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            null,
+            BookingChannel.BOX_OFFICE,
+            BookingAudienceType.GENERAL,
+            120000);
+    org.springframework.test.util.ReflectionTestUtils.setField(reservation, "id", 520L);
+    Payment payment =
+        payment(
+            720L,
+            reservation,
+            "pay_ticket_paper_gift",
+            "idem-ticket-paper-gift",
+            120000,
+            PaymentStatus.SUCCESS);
+    Ticket paperTicket =
+        ticket(
+            920L, reservation, payment, "tk_paper_gift", "nonce-paper-gift", TicketStatus.ISSUED);
+
+    when(ticketRepository.findByTicketNumberForUpdate("tk_paper_gift"))
+        .thenReturn(Optional.of(paperTicket));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                ticketService.giftTicket(
+                    40L, "tk_paper_gift", new TicketGiftRequestDto("friend@example.com", "선물")));
+
+    assertEquals(TicketErrorCode.TICKET_NOT_GIFTABLE, exception.getErrorCode());
+    verify(userRepository, never()).findByEmail(any());
   }
 
   @Test

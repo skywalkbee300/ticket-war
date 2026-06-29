@@ -31,6 +31,8 @@ export function HomePage() {
   const canAccessGameAdmin = canAccessAdminDomain(role, "GAME");
   const canAccessSeatAdmin = canAccessAdminDomain(role, "SEAT");
   const canAccessOpsAdmin = canAccessAdminDomain(role, "OPS");
+  const canAccessPaymentAdmin = canAccessAdminDomain(role, "PAYMENT");
+  const canAccessBoxOfficeAdmin = canAccessAdminDomain(role, "BOX_OFFICE");
   const canAccessAuditAdmin = canAccessAdminDomain(role, "AUDIT");
   const canAccessGateAdmin = canAccessAdminDomain(role, "GATE");
 
@@ -126,6 +128,14 @@ export function HomePage() {
                 운영 수동조치 콘솔 이동
               </Link>
             ) : null}
+            {canAccessOpsAdmin || canAccessPaymentAdmin || canAccessBoxOfficeAdmin ? (
+              <Link
+                to="/admin/sales-channels"
+                className="inline-block text-sm font-semibold text-brand-700"
+              >
+                판매 채널 운영 콘솔 이동
+              </Link>
+            ) : null}
             {canAccessAuditAdmin ? (
               <Link
                 to="/admin/audit-logs"
@@ -143,6 +153,8 @@ export function HomePage() {
             !canAccessGameAdmin &&
             !canAccessSeatAdmin &&
             !canAccessOpsAdmin &&
+            !canAccessPaymentAdmin &&
+            !canAccessBoxOfficeAdmin &&
             !canAccessAuditAdmin &&
             !canAccessGateAdmin ? (
               <p className="text-sm text-ink-600">접근 가능한 관리자 메뉴가 없습니다.</p>
@@ -151,6 +163,14 @@ export function HomePage() {
           <p className="mt-2 text-xs text-ink-600">
             관리자 권한이 없으면 조회/저장이 거절될 수 있습니다.
           </p>
+        </Card>
+      </section>
+
+      <section className="mt-8">
+        <Card title="단체 관람 신청" description="단체 좌석 배정과 운영자 검토가 필요한 예매를 신청합니다.">
+          <Link to="/group-bookings" className="inline-block text-sm font-semibold text-brand-700">
+            단체 관람 신청 페이지 이동
+          </Link>
         </Card>
       </section>
 

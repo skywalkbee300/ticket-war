@@ -232,6 +232,10 @@ export function MyTicketsPage() {
                     ) : null}
                   </div>
                 ) : null}
+                <div className="mt-2 rounded-xl border border-line-200 bg-white px-3 py-2 text-xs text-ink-700">
+                  <p className="font-semibold text-ink-900">{ticket.deliveryMethodLabel}</p>
+                  <p className="mt-1">{ticket.deliveryMethodGuide}</p>
+                </div>
                 {ticket.giftMessage ? (
                   <p className="mt-2 rounded-xl border border-brand-100 bg-white px-3 py-2 text-xs text-ink-700">
                     선물 메시지: {ticket.giftMessage}

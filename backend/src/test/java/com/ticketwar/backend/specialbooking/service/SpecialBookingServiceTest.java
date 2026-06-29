@@ -219,6 +219,28 @@ class SpecialBookingServiceTest {
   }
 
   @Test
+  void createSpecialBooking_shouldRejectUnavailableGame() {
+    Game game = DomainFixtures.game(1L);
+    game.cancel("경기 취소");
+    Seat seat = DomainFixtures.seat(10L, game, SeatStatus.AVAILABLE);
+    AdminSpecialBookingCreateRequestDto request =
+        new AdminSpecialBookingCreateRequestDto(
+            1L, 10L, 20L, BookingChannel.BOX_OFFICE, null, "현장 발권");
+    when(userRepository.existsById(20L)).thenReturn(true);
+    when(seatRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(seat));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () -> service.createSpecialBooking(1L, "BOX_OFFICE_ADMIN", request));
+
+    assertEquals(
+        SpecialBookingErrorCode.SPECIAL_BOOKING_GAME_NOT_AVAILABLE, exception.getErrorCode());
+    verify(reservationRepository, never()).save(any());
+    verifyNoInteractions(paymentRepository, ticketService);
+  }
+
+  @Test
   void cancelSpecialBooking_shouldCancelTicketPaymentReservationAndReleaseSeat() {
     Game game = DomainFixtures.game(1L);
     Seat seat = DomainFixtures.seat(10L, game, SeatStatus.BOOKED);
