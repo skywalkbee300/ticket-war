@@ -20,11 +20,24 @@ class AdminAuthorizationServiceTest {
   void requireAny_shouldAllowSuperAdminForAnyAdminDomain() {
     Authentication authentication =
         new UsernamePasswordAuthenticationToken(
-            1L, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+            1L, null, List.of(new SimpleGrantedAuthority("ROLE_SUPER_ADMIN")));
 
     assertDoesNotThrow(() -> service.requireAny(authentication, Role.OPS_ADMIN));
     assertDoesNotThrow(() -> service.requireAny(authentication, Role.POLICY_ADMIN));
     assertDoesNotThrow(() -> service.requireAny(authentication, Role.GATE_ADMIN));
+  }
+
+  @Test
+  void requireAny_shouldDenyLegacyAdminWhenSpecificRoleIsRequired() {
+    Authentication authentication =
+        new UsernamePasswordAuthenticationToken(
+            1L, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class, () -> service.requireAny(authentication, Role.PAYMENT_ADMIN));
+
+    assertEquals(CommonErrorCode.FORBIDDEN, exception.getErrorCode());
   }
 
   @Test
@@ -47,5 +60,30 @@ class AdminAuthorizationServiceTest {
             BusinessException.class, () -> service.requireAny(authentication, Role.GATE_ADMIN));
 
     assertEquals(CommonErrorCode.FORBIDDEN, exception.getErrorCode());
+  }
+
+  @Test
+  void resolveActorRole_shouldPreferSuperAdminWhenPresent() {
+    Authentication authentication =
+        new UsernamePasswordAuthenticationToken(
+            4L,
+            null,
+            List.of(
+                new SimpleGrantedAuthority("ROLE_SUPER_ADMIN"),
+                new SimpleGrantedAuthority("ROLE_OPS_ADMIN")));
+
+    assertEquals(
+        "SUPER_ADMIN",
+        service.resolveActorRole(authentication, Role.PAYMENT_ADMIN, Role.OPS_ADMIN));
+  }
+
+  @Test
+  void resolveActorRole_shouldReturnFirstMatchingPreferredRole() {
+    Authentication authentication =
+        new UsernamePasswordAuthenticationToken(
+            5L, null, List.of(new SimpleGrantedAuthority("ROLE_OPS_ADMIN")));
+
+    assertEquals(
+        "OPS_ADMIN", service.resolveActorRole(authentication, Role.PAYMENT_ADMIN, Role.OPS_ADMIN));
   }
 }

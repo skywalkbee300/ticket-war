@@ -40,11 +40,15 @@ export function AppRouter() {
           <Route path="/tickets/:ticketNumber" element={<TicketDetailPage />} />
           <Route element={<AdminRoute requiredRoles={["POLICY_ADMIN"]} />}>
             <Route path="/admin/policies" element={<AdminPolicyPage />} />
+          </Route>
+          <Route element={<AdminRoute requiredRoles={["GAME_ADMIN", "POLICY_ADMIN", "SEAT_ADMIN"]} />}>
             <Route path="/admin/games" element={<AdminGameSeatPage />} />
           </Route>
-          <Route element={<AdminRoute requiredRoles={["OPS_ADMIN"]} />}>
-            <Route path="/admin/audit-logs" element={<AdminAuditLogPage />} />
+          <Route element={<AdminRoute requiredRoles={["OPS_ADMIN", "PAYMENT_ADMIN"]} />}>
             <Route path="/admin/ops" element={<AdminOpsPage />} />
+          </Route>
+          <Route element={<AdminRoute requiredRoles={["AUDITOR", "OPS_ADMIN"]} />}>
+            <Route path="/admin/audit-logs" element={<AdminAuditLogPage />} />
           </Route>
           <Route element={<AdminRoute requiredRoles={["GATE_ADMIN"]} />}>
             <Route path="/admin/tickets/check-in" element={<TicketCheckInPage />} />

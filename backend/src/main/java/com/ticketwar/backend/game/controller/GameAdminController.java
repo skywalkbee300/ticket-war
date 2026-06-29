@@ -42,7 +42,7 @@ public class GameAdminController {
   @GetMapping
   public ResponseEntity<AdminGameListResponseDto> getGames(
       @AuthenticationPrincipal Long adminId, Authentication authentication) {
-    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
+    adminAuthorizationService.requireAny(authentication, Role.GAME_ADMIN, Role.POLICY_ADMIN);
     return ResponseEntity.ok(gameAdminService.getGames());
   }
 
@@ -51,7 +51,7 @@ public class GameAdminController {
       @AuthenticationPrincipal Long adminId,
       Authentication authentication,
       @Valid @RequestBody AdminGameUpsertRequestDto request) {
-    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
+    adminAuthorizationService.requireAny(authentication, Role.GAME_ADMIN, Role.POLICY_ADMIN);
     return ResponseEntity.ok(gameAdminService.createGame(request));
   }
 
@@ -61,7 +61,7 @@ public class GameAdminController {
       Authentication authentication,
       @PathVariable Long gameId,
       @Valid @RequestBody AdminGameUpsertRequestDto request) {
-    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
+    adminAuthorizationService.requireAny(authentication, Role.GAME_ADMIN, Role.POLICY_ADMIN);
     return ResponseEntity.ok(gameAdminService.updateGame(gameId, request));
   }
 
@@ -71,7 +71,8 @@ public class GameAdminController {
       Authentication authentication,
       @PathVariable Long gameId,
       @Valid @RequestBody AdminGameCancelRequestDto request) {
-    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN, Role.OPS_ADMIN);
+    adminAuthorizationService.requireAny(
+        authentication, Role.GAME_ADMIN, Role.POLICY_ADMIN, Role.OPS_ADMIN);
     return ResponseEntity.ok(gameAdminService.cancelGame(adminId, gameId, request));
   }
 
@@ -81,7 +82,8 @@ public class GameAdminController {
       Authentication authentication,
       @PathVariable Long gameId,
       @Valid @RequestBody AdminGamePostponeRequestDto request) {
-    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN, Role.OPS_ADMIN);
+    adminAuthorizationService.requireAny(
+        authentication, Role.GAME_ADMIN, Role.POLICY_ADMIN, Role.OPS_ADMIN);
     return ResponseEntity.ok(gameAdminService.postponeGame(adminId, gameId, request));
   }
 
@@ -90,7 +92,7 @@ public class GameAdminController {
       @AuthenticationPrincipal Long adminId,
       Authentication authentication,
       @PathVariable Long gameId) {
-    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
+    adminAuthorizationService.requireAny(authentication, Role.SEAT_ADMIN, Role.POLICY_ADMIN);
     return ResponseEntity.ok(gameAdminService.getSeats(gameId));
   }
 
@@ -100,7 +102,7 @@ public class GameAdminController {
       Authentication authentication,
       @PathVariable Long gameId,
       @Valid @RequestBody AdminSeatBatchUpsertRequestDto request) {
-    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
+    adminAuthorizationService.requireAny(authentication, Role.SEAT_ADMIN, Role.POLICY_ADMIN);
     return ResponseEntity.ok(gameAdminService.upsertSeats(gameId, request));
   }
 
@@ -110,7 +112,7 @@ public class GameAdminController {
       Authentication authentication,
       @PathVariable Long gameId,
       @Valid @RequestBody AdminSeatGradePriceUpdateRequestDto request) {
-    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
+    adminAuthorizationService.requireAny(authentication, Role.SEAT_ADMIN, Role.POLICY_ADMIN);
     return ResponseEntity.ok(gameAdminService.updateSeatPriceByGrade(gameId, request));
   }
 }

@@ -51,7 +51,8 @@ class PaymentAdminControllerTest {
             "CANCELLED",
             "AVAILABLE",
             OffsetDateTime.parse("2026-04-05T22:00:00+09:00"));
-    when(paymentService.cancelByAdmin(adminId, "pay_admin_1", "웹훅 실패 보상")).thenReturn(responseDto);
+    when(paymentService.cancelByAdmin(adminId, "OPS_ADMIN", "pay_admin_1", "웹훅 실패 보상"))
+        .thenReturn(responseDto);
 
     ResponseEntity<PaymentResultResponseDto> response =
         controller.cancelByAdmin(
@@ -59,7 +60,7 @@ class PaymentAdminControllerTest {
 
     assertEquals(200, response.getStatusCode().value());
     assertEquals("CANCELLED", response.getBody().paymentStatus());
-    verify(paymentService).cancelByAdmin(adminId, "pay_admin_1", "웹훅 실패 보상");
+    verify(paymentService).cancelByAdmin(adminId, "OPS_ADMIN", "pay_admin_1", "웹훅 실패 보상");
   }
 
   @Test
@@ -85,7 +86,8 @@ class PaymentAdminControllerTest {
                     "CANCELLED",
                     "AVAILABLE",
                     OffsetDateTime.parse("2026-04-05T22:00:01+09:00"))));
-    when(paymentService.cancelBatchByAdmin(adminId, request.paymentRequestIds(), request.reason()))
+    when(paymentService.cancelBatchByAdmin(
+            adminId, "OPS_ADMIN", request.paymentRequestIds(), request.reason()))
         .thenReturn(responseDto);
 
     ResponseEntity<PaymentBatchResultResponseDto> response =
@@ -94,7 +96,7 @@ class PaymentAdminControllerTest {
     assertEquals(200, response.getStatusCode().value());
     assertEquals(2, response.getBody().payments().size());
     verify(paymentService)
-        .cancelBatchByAdmin(adminId, request.paymentRequestIds(), request.reason());
+        .cancelBatchByAdmin(adminId, "OPS_ADMIN", request.paymentRequestIds(), request.reason());
   }
 
   @Test

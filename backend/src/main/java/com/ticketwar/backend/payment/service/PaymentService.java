@@ -224,6 +224,12 @@ public class PaymentService {
   @Transactional
   public PaymentResultResponseDto cancelByAdmin(
       Long adminId, String paymentRequestId, String reason) {
+    return cancelByAdmin(adminId, "PAYMENT_ADMIN", paymentRequestId, reason);
+  }
+
+  @Transactional
+  public PaymentResultResponseDto cancelByAdmin(
+      Long adminId, String actorRole, String paymentRequestId, String reason) {
     if (adminId == null) {
       throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
     }
@@ -238,6 +244,7 @@ public class PaymentService {
         false,
         adminId,
         "ADMIN",
+        actorRole,
         DEFAULT_ADMIN_CANCEL_REASON,
         payment.getStatus() == PaymentStatus.SUCCESS
             ? "ADMIN_REFUND_COMPENSATION"
@@ -248,6 +255,12 @@ public class PaymentService {
   @Transactional
   public PaymentBatchResultResponseDto cancelBatchByAdmin(
       Long adminId, List<String> paymentRequestIds, String reason) {
+    return cancelBatchByAdmin(adminId, "PAYMENT_ADMIN", paymentRequestIds, reason);
+  }
+
+  @Transactional
+  public PaymentBatchResultResponseDto cancelBatchByAdmin(
+      Long adminId, String actorRole, List<String> paymentRequestIds, String reason) {
     if (adminId == null) {
       throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
     }
@@ -260,6 +273,7 @@ public class PaymentService {
           false,
           adminId,
           "ADMIN",
+          actorRole,
           DEFAULT_ADMIN_CANCEL_REASON,
           payment.getStatus() == PaymentStatus.SUCCESS
               ? "ADMIN_REFUND_COMPENSATION"
@@ -552,6 +566,19 @@ public class PaymentService {
       String actorType,
       String defaultReason,
       String action) {
+    cancelPaymentWithCompensation(
+        payment, reason, enforceRefundDeadline, actorId, actorType, null, defaultReason, action);
+  }
+
+  private void cancelPaymentWithCompensation(
+      Payment payment,
+      String reason,
+      boolean enforceRefundDeadline,
+      Long actorId,
+      String actorType,
+      String actorRole,
+      String defaultReason,
+      String action) {
     if (payment.getStatus() == PaymentStatus.CANCELLED
         || payment.getStatus() == PaymentStatus.FAILED
         || payment.getStatus() == PaymentStatus.TIMEOUT) {
@@ -611,7 +638,15 @@ public class PaymentService {
         MDC.get("traceId"));
     if ("ADMIN".equals(actorType)) {
       adminAuditLogService.record(
-          actorId, "OPS_ADMIN", action, "PAYMENT", payment.getPaymentRequestId(), normalizedReason);
+          actorId,
+          actorRole == null ? "PAYMENT_ADMIN" : actorRole,
+          action,
+          "PAYMENT",
+          payment.getPaymentRequestId(),
+          normalizedReason,
+          payment.getBookingChannel().name(),
+          "GAME",
+          String.valueOf(reservation.getGame().getId()));
     }
   }
 

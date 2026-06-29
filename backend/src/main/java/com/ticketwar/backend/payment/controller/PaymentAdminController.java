@@ -38,9 +38,12 @@ public class PaymentAdminController implements PaymentAdminApiDocs {
       Authentication authentication,
       @PathVariable String paymentRequestId,
       @Valid @RequestBody AdminPaymentCancelRequestDto request) {
-    adminAuthorizationService.requireAny(authentication, Role.OPS_ADMIN);
+    adminAuthorizationService.requireAny(authentication, Role.PAYMENT_ADMIN, Role.OPS_ADMIN);
+    String actorRole =
+        adminAuthorizationService.resolveActorRole(
+            authentication, Role.PAYMENT_ADMIN, Role.OPS_ADMIN);
     return ResponseEntity.ok(
-        paymentService.cancelByAdmin(adminId, paymentRequestId, request.reason()));
+        paymentService.cancelByAdmin(adminId, actorRole, paymentRequestId, request.reason()));
   }
 
   @PostMapping("/cancel/batch")
@@ -49,8 +52,12 @@ public class PaymentAdminController implements PaymentAdminApiDocs {
       @AuthenticationPrincipal Long adminId,
       Authentication authentication,
       @Valid @RequestBody AdminPaymentBatchCancelRequestDto request) {
-    adminAuthorizationService.requireAny(authentication, Role.OPS_ADMIN);
+    adminAuthorizationService.requireAny(authentication, Role.PAYMENT_ADMIN, Role.OPS_ADMIN);
+    String actorRole =
+        adminAuthorizationService.resolveActorRole(
+            authentication, Role.PAYMENT_ADMIN, Role.OPS_ADMIN);
     return ResponseEntity.ok(
-        paymentService.cancelBatchByAdmin(adminId, request.paymentRequestIds(), request.reason()));
+        paymentService.cancelBatchByAdmin(
+            adminId, actorRole, request.paymentRequestIds(), request.reason()));
   }
 }

@@ -36,7 +36,7 @@ public class GameSeatTemplateAdminController {
       Authentication authentication,
       @PathVariable Long gameId,
       @Valid @RequestBody AdminSeatTemplateApplyRequestDto request) {
-    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
+    adminAuthorizationService.requireAny(authentication, Role.SEAT_ADMIN, Role.POLICY_ADMIN);
     return ResponseEntity.ok(templateAdminService.previewTemplate(gameId, request));
   }
 
@@ -46,7 +46,7 @@ public class GameSeatTemplateAdminController {
       Authentication authentication,
       @PathVariable Long gameId,
       @Valid @RequestBody AdminSeatTemplateApplyRequestDto request) {
-    adminAuthorizationService.requireAny(authentication, Role.POLICY_ADMIN);
+    adminAuthorizationService.requireAny(authentication, Role.SEAT_ADMIN, Role.POLICY_ADMIN);
     return ResponseEntity.ok(templateAdminService.generateSeats(gameId, request));
   }
 }

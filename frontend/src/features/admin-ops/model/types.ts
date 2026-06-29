@@ -32,6 +32,9 @@ export interface AdminAuditLogItem {
   actor: string;
   action: string;
   target: string;
+  channel: string | null;
+  scopeType: string | null;
+  scopeId: string | null;
   reason: string | null;
   traceId: string | null;
   createdAt: string;

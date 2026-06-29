@@ -623,7 +623,10 @@ class ReservationServiceTest {
             "ADMIN_RESERVATION_FORCE_RELEASE",
             "RESERVATION",
             String.valueOf(reservationId),
-            "운영자 수동 해제");
+            "운영자 수동 해제",
+            "ONLINE",
+            "GAME",
+            String.valueOf(game.getId()));
   }
 
   @Test

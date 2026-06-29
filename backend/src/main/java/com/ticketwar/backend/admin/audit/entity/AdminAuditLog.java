@@ -36,6 +36,15 @@ public class AdminAuditLog {
   @Column(length = 80)
   private String traceId;
 
+  @Column(length = 30)
+  private String channel;
+
+  @Column(length = 40)
+  private String scopeType;
+
+  @Column(length = 120)
+  private String scopeId;
+
   @Column(nullable = false)
   private OffsetDateTime createdAt;
 
@@ -50,6 +59,32 @@ public class AdminAuditLog {
       String reason,
       String traceId,
       OffsetDateTime createdAt) {
+    this(
+        actorId,
+        actorRole,
+        action,
+        targetType,
+        targetId,
+        reason,
+        traceId,
+        null,
+        null,
+        null,
+        createdAt);
+  }
+
+  public AdminAuditLog(
+      Long actorId,
+      String actorRole,
+      String action,
+      String targetType,
+      String targetId,
+      String reason,
+      String traceId,
+      String channel,
+      String scopeType,
+      String scopeId,
+      OffsetDateTime createdAt) {
     this.actorId = actorId;
     this.actorRole = actorRole;
     this.action = action;
@@ -57,6 +92,9 @@ public class AdminAuditLog {
     this.targetId = targetId;
     this.reason = reason;
     this.traceId = traceId;
+    this.channel = channel;
+    this.scopeType = scopeType;
+    this.scopeId = scopeId;
     this.createdAt = createdAt;
   }
 
@@ -90,6 +128,18 @@ public class AdminAuditLog {
 
   public String getTraceId() {
     return traceId;
+  }
+
+  public String getChannel() {
+    return channel;
+  }
+
+  public String getScopeType() {
+    return scopeType;
+  }
+
+  public String getScopeId() {
+    return scopeId;
   }
 
   public OffsetDateTime getCreatedAt() {

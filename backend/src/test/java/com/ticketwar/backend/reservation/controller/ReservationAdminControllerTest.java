@@ -55,7 +55,7 @@ class ReservationAdminControllerTest {
             "AVAILABLE",
             "결제 실패 복구",
             OffsetDateTime.parse("2026-04-05T12:40:00+09:00"));
-    when(reservationService.forceReleaseByAdmin(adminId, reservationId, "결제 실패 복구"))
+    when(reservationService.forceReleaseByAdmin(adminId, "OPS_ADMIN", reservationId, "결제 실패 복구"))
         .thenReturn(responseDto);
 
     ResponseEntity<AdminForceReleaseResponseDto> response =
@@ -64,7 +64,7 @@ class ReservationAdminControllerTest {
 
     assertEquals(200, response.getStatusCode().value());
     assertEquals("AVAILABLE", response.getBody().seatStatus());
-    verify(reservationService).forceReleaseByAdmin(adminId, reservationId, "결제 실패 복구");
+    verify(reservationService).forceReleaseByAdmin(adminId, "OPS_ADMIN", reservationId, "결제 실패 복구");
   }
 
   @Test

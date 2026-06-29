@@ -30,6 +30,20 @@ public class AdminAuditLogService {
       String targetType,
       String targetId,
       String reason) {
+    record(actorId, actorRole, action, targetType, targetId, reason, null, null, null);
+  }
+
+  @Transactional
+  public void record(
+      Long actorId,
+      String actorRole,
+      String action,
+      String targetType,
+      String targetId,
+      String reason,
+      String channel,
+      String scopeType,
+      String scopeId) {
     adminAuditLogRepository.save(
         new AdminAuditLog(
             actorId,
@@ -39,6 +53,9 @@ public class AdminAuditLogService {
             normalizeRequired(targetId, "UNKNOWN"),
             normalizeOptional(reason),
             normalizeOptional(MDC.get("traceId")),
+            normalizeOptional(channel),
+            normalizeOptional(scopeType),
+            normalizeOptional(scopeId),
             OffsetDateTime.now()));
   }
 
@@ -66,6 +83,9 @@ public class AdminAuditLogService {
         log.getActorRole() + "#" + (log.getActorId() == null ? "-" : log.getActorId()),
         log.getAction(),
         log.getTargetType() + ":" + log.getTargetId(),
+        log.getChannel(),
+        log.getScopeType(),
+        log.getScopeId(),
         log.getReason(),
         log.getTraceId(),
         log.getCreatedAt());
