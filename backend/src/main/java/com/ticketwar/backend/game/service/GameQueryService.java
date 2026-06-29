@@ -10,6 +10,9 @@ import com.ticketwar.backend.game.exception.GameErrorCode;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.pricing.entity.PricingPolicy;
+import com.ticketwar.backend.pricing.service.PricingPolicyService;
+import com.ticketwar.backend.pricing.service.PricingQuote;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
@@ -33,16 +36,19 @@ public class GameQueryService {
   private final SeatRepository seatRepository;
   private final ReservationRepository reservationRepository;
   private final ReservationPolicyService reservationPolicyService;
+  private final PricingPolicyService pricingPolicyService;
 
   public GameQueryService(
       GameRepository gameRepository,
       SeatRepository seatRepository,
       ReservationRepository reservationRepository,
-      ReservationPolicyService reservationPolicyService) {
+      ReservationPolicyService reservationPolicyService,
+      PricingPolicyService pricingPolicyService) {
     this.gameRepository = gameRepository;
     this.seatRepository = seatRepository;
     this.reservationRepository = reservationRepository;
     this.reservationPolicyService = reservationPolicyService;
+    this.pricingPolicyService = pricingPolicyService;
   }
 
   public GameListResponseDto getGames() {
@@ -67,10 +73,14 @@ public class GameQueryService {
                     reservation -> reservation.getSeat().getId(),
                     Function.identity(),
                     (first, ignored) -> first));
+    List<PricingPolicy> activePricingPolicies = pricingPolicyService.getActivePolicies();
 
     List<SeatResponseDto> seats =
         seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(gameId).stream()
-            .map(seat -> toSeatResponse(seat, userId, activeHoldBySeatId.get(seat.getId())))
+            .map(
+                seat ->
+                    toSeatResponse(
+                        seat, userId, activeHoldBySeatId.get(seat.getId()), activePricingPolicies))
             .toList();
 
     return new SeatListResponseDto(
@@ -92,9 +102,12 @@ public class GameQueryService {
         game.getStatusReason());
   }
 
-  private SeatResponseDto toSeatResponse(Seat seat, Long userId, Reservation activeHold) {
+  private SeatResponseDto toSeatResponse(
+      Seat seat, Long userId, Reservation activeHold, List<PricingPolicy> activePricingPolicies) {
     boolean heldByMe =
         activeHold != null && userId != null && activeHold.getUserId().equals(userId);
+    PricingQuote pricingQuote =
+        pricingPolicyService.quoteDefaultWithPolicies(seat.getGame(), seat, activePricingPolicies);
 
     return new SeatResponseDto(
         seat.getId(),
@@ -102,7 +115,11 @@ public class GameQueryService {
         seat.getRowLabel(),
         seat.getSeatNumber(),
         seat.getGrade().name(),
-        seat.getPrice(),
+        pricingQuote.finalPrice(),
+        pricingQuote.basePrice(),
+        pricingQuote.discountAmount(),
+        pricingQuote.ticketType().name(),
+        pricingQuote.policyName(),
         seat.getStatus().name(),
         heldByMe,
         activeHold == null ? null : activeHold.getId(),
