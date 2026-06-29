@@ -37,7 +37,9 @@ cd C:\Users\son\Desktop\project\ticket-war
 .\scripts\ops-simulation\seed-local-simulation.ps1
 ```
 
-`psql`이 설치되어 있지 않으면 스크립트가 Docker compose의 `postgres` 서비스로 우회합니다. Docker 우회를 강제하려면 다음처럼 실행합니다.
+`psql`이 설치되어 있지 않으면 스크립트가 Docker compose의 `postgres` 서비스로 우회합니다.
+이때 `compose.local.env`가 없으면 `compose.local.env.example`을 사용합니다.
+Docker 우회를 강제하려면 다음처럼 실행합니다.
 
 ```powershell
 .\scripts\ops-simulation\seed-local-simulation.ps1 -PreferDocker

@@ -336,16 +336,31 @@ INSERT INTO resale_offers (waitlist_entry_id, user_id, game_id, seat_id, status,
 SELECT w.id, w.user_id, w.game_id, w.seat_id, 'OFFERED', NOW() - INTERVAL '5 minutes', NOW() + INTERVAL '2 hours', NOW() - INTERVAL '5 minutes', NOW() - INTERVAL '5 minutes'
 FROM w;
 
-UPDATE seats
+UPDATE seats s
 SET status = CASE
-    WHEN section = 'SIM-A' AND row_label = 'C' AND seat_number = 1 THEN 'ADMIN_HELD'
-    WHEN section = 'SIM-A' AND row_label = 'C' AND seat_number = 2 THEN 'AVAILABLE'
-    WHEN section = 'SIM-R' AND row_label = 'A' AND seat_number = 4 THEN 'AVAILABLE'
-    WHEN section = 'SIM-A' AND row_label = 'C' THEN 'AVAILABLE'
-    ELSE 'BOOKED'
+    WHEN EXISTS (
+      SELECT 1
+      FROM reservations r
+      WHERE r.seat_id = s.id
+        AND r.status = 'HOLDING'
+        AND r.booking_channel = 'ADMIN_HOLD'
+    ) THEN 'ADMIN_HELD'
+    WHEN EXISTS (
+      SELECT 1
+      FROM reservations r
+      WHERE r.seat_id = s.id
+        AND r.status = 'HOLDING'
+    ) THEN 'HELD'
+    WHEN EXISTS (
+      SELECT 1
+      FROM reservations r
+      WHERE r.seat_id = s.id
+        AND r.status IN ('PAYMENT_PENDING', 'CONFIRMED')
+    ) THEN 'BOOKED'
+    ELSE 'AVAILABLE'
   END,
   updated_at = NOW()
-WHERE game_id = (
+WHERE s.game_id = (
   SELECT id
   FROM games
   WHERE home_team = 'Simulation Bears'
@@ -356,7 +371,14 @@ WHERE game_id = (
 WITH u AS (SELECT id FROM users WHERE email = 'sim-user@example.com'),
      recipient AS (SELECT id FROM users WHERE email = 'sim-gift-recipient@example.com'),
      resale_user AS (SELECT id FROM users WHERE email = 'sim-resale-user@example.com'),
-     game_row AS (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park')
+     game_row AS (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park'),
+     resale_offer AS (
+       SELECT ro.id
+       FROM resale_offers ro
+       JOIN resale_user ON resale_user.id = ro.user_id
+       ORDER BY ro.id DESC
+       LIMIT 1
+     )
 INSERT INTO user_notifications (user_id, type, title, body, target_type, target_id, dedupe_key, read, created_at)
 SELECT u.id, 'PAYMENT_SUCCESS', 'Booking completed', 'Simulation Bears booking has been completed.', 'TICKET', 'sim_tk_online_1', 'sim_payment_success_1', FALSE, NOW() - INTERVAL '1 day' FROM u
 UNION ALL
@@ -366,7 +388,7 @@ SELECT u.id, 'GAME_POSTPONED', 'Game schedule changed', 'Simulation game schedul
 UNION ALL
 SELECT recipient.id, 'TICKET_GIFT_REQUESTED', 'Ticket gift received', 'Simulation gift flow ticket gift has arrived.', 'TICKET', 'sim_tk_gift_pending_1', 'sim_gift_requested_1', FALSE, NOW() - INTERVAL '4 hours' FROM recipient
 UNION ALL
-SELECT resale_user.id, 'RESALE_OFFERED', 'Resale offer received', 'Accept the resale offer within 2 hours.', 'RESALE_OFFER', 'sim_resale_offer_1', 'sim_resale_offered_1', FALSE, NOW() - INTERVAL '5 minutes' FROM resale_user;
+SELECT resale_user.id, 'RESALE_OFFERED', 'Resale offer received', 'Accept the resale offer within 2 hours.', 'RESALE_OFFER', resale_offer.id::TEXT, 'sim_resale_offered_1', FALSE, NOW() - INTERVAL '5 minutes' FROM resale_user, resale_offer;
 
 WITH ops AS (SELECT id FROM users WHERE email = 'sim-ops@example.com'),
      policy AS (SELECT id FROM users WHERE email = 'sim-policy@example.com'),

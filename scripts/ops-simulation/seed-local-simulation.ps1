@@ -12,6 +12,10 @@ $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = Resolve-Path (Join-Path $ScriptDir "..\..")
 $SqlPath = Join-Path $ScriptDir "seed-local-simulation.sql"
+$ComposeEnvPath = Join-Path $RepoRoot "compose.local.env"
+if (-not (Test-Path $ComposeEnvPath)) {
+  $ComposeEnvPath = Join-Path $RepoRoot "compose.local.env.example"
+}
 
 if (-not (Test-Path $SqlPath)) {
   throw "Seed SQL not found: $SqlPath"
@@ -44,10 +48,13 @@ function Invoke-WithDockerCompose {
   }
 
   Write-Host "Running simulation seed through docker compose postgres service..." -ForegroundColor Cyan
+  if (-not (Test-Path $ComposeEnvPath)) {
+    throw "compose.local.env or compose.local.env.example was not found."
+  }
   Push-Location $RepoRoot
   try {
     Get-Content -Raw $SqlPath |
-      & $docker.Source compose --env-file compose.local.env -f docker-compose.yml exec -T postgres psql -U $Username -d $Database -v ON_ERROR_STOP=1
+      & $docker.Source compose --env-file $ComposeEnvPath -f docker-compose.yml exec -T postgres psql -U $Username -d $Database -v ON_ERROR_STOP=1
     if ($LASTEXITCODE -ne 0) {
       throw "docker compose psql exited with code $LASTEXITCODE"
     }
