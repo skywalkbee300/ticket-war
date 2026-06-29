@@ -12,20 +12,23 @@ import type {
   GroupBookingStatus,
 } from "@/features/sales-channel/model/types";
 
-interface AdminGroupBookingSearchParams {
+type QueryParamValue = string | number | null | undefined;
+type QueryParams = Record<string, QueryParamValue>;
+
+interface AdminGroupBookingSearchParams extends QueryParams {
   gameId?: number | null;
   status?: GroupBookingStatus | null;
   userId?: number | null;
 }
 
-interface AdminSpecialBookingSearchParams {
+interface AdminSpecialBookingSearchParams extends QueryParams {
   gameId?: number | null;
   channel?: string | null;
   status?: string | null;
   userId?: number | null;
 }
 
-function toQuery(params: Record<string, string | number | null | undefined>): string {
+function toQuery(params: QueryParams): string {
   const searchParams = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
     if (value !== null && value !== undefined && value !== "") {
