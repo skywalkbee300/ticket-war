@@ -150,6 +150,11 @@ public class BookingHistoryService {
         reservation.getSeat().getSeatNumber(),
         reservation.getSeat().getGrade().name(),
         reservation.getSeat().getPrice(),
+        reservation.getBookingChannel().name(),
+        BookingChannelDisplay.label(reservation.getBookingChannel()),
+        BookingChannelDisplay.guide(reservation.getBookingChannel()),
+        BookingChannelDisplay.paymentDisplayText(
+            reservation.getBookingChannel(), payment == null ? null : payment.getAmount()),
         reservation.getStatus().name(),
         reservation.getHoldExpiresAt(),
         reservation.getCreatedAt(),

@@ -70,6 +70,14 @@ function toGameStatusGuide(booking: BookingHistoryItem): string | null {
   return null;
 }
 
+function paymentInfoText(booking: BookingHistoryItem): string {
+  return booking.paymentDisplayText ?? formatCurrency(booking.paymentAmount);
+}
+
+function shouldShowBookingChannel(booking: BookingHistoryItem): boolean {
+  return Boolean(booking.bookingChannel && booking.bookingChannel !== "ONLINE");
+}
+
 export function MyBookingsPage() {
   const [status, setStatus] = useState("ALL");
   const [bookings, setBookings] = useState<BookingHistoryItem[]>([]);
@@ -211,6 +219,16 @@ export function MyBookingsPage() {
                       좌석: {booking.section}-{booking.rowLabel}-{booking.seatNumber} ·{" "}
                       {booking.seatGrade}석 · {formatCurrency(booking.price)}
                     </p>
+                    {shouldShowBookingChannel(booking) ? (
+                      <div className="mt-2 rounded-xl border border-brand-100 bg-white px-3 py-2 text-xs text-ink-700">
+                        <p className="font-semibold text-brand-700">
+                          {booking.bookingChannelLabel ?? booking.bookingChannel}
+                        </p>
+                        {booking.bookingChannelGuide ? (
+                          <p className="mt-1">{booking.bookingChannelGuide}</p>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
                   <span className="rounded-full border border-line-200 bg-white px-2 py-1 text-xs font-medium text-ink-700">
                     {toStatusLabel(booking.bookingStatus)}
@@ -220,7 +238,7 @@ export function MyBookingsPage() {
                 <div className="mt-3 grid gap-2 text-xs text-ink-700 md:grid-cols-2">
                   <p>예약 상태: {booking.reservationStatus}</p>
                   <p>결제 상태: {booking.paymentStatus ?? "-"}</p>
-                  <p>결제 금액: {formatCurrency(booking.paymentAmount)}</p>
+                  <p>결제/발급: {paymentInfoText(booking)}</p>
                   <p>티켓 상태: {booking.ticketStatus ?? "-"}</p>
                   <p>환불 가능 시각: {formatDateTime(booking.refundableUntil)}</p>
                   <p>안내: {booking.actionMessage}</p>

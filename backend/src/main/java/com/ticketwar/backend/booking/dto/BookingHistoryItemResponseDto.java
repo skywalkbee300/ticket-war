@@ -22,6 +22,11 @@ public record BookingHistoryItemResponseDto(
     @Schema(description = "좌석 번호", example = "12") Integer seatNumber,
     @Schema(description = "좌석 등급", example = "R") String seatGrade,
     @Schema(description = "좌석 가격", example = "120000") Integer price,
+    @Schema(description = "예매 채널", example = "SEASON_TICKET") String bookingChannel,
+    @Schema(description = "예매 채널 표시명", example = "시즌권") String bookingChannelLabel,
+    @Schema(description = "예매 채널 안내 문구", example = "시즌권 혜택으로 발급된 티켓입니다.")
+        String bookingChannelGuide,
+    @Schema(description = "결제/발급 표시 문구", example = "시즌권 발급") String paymentDisplayText,
     @Schema(description = "예약 상태", example = "CONFIRMED") String reservationStatus,
     @Schema(description = "Hold 만료 시각", example = "2026-05-10T18:20:00+09:00")
         OffsetDateTime holdExpiresAt,
@@ -92,6 +97,10 @@ public record BookingHistoryItemResponseDto(
         seatNumber,
         seatGrade,
         price,
+        "ONLINE",
+        "일반 예매",
+        "온라인 예매로 발급된 티켓입니다.",
+        paymentAmount == null ? "결제 정보 없음" : "결제 완료 " + String.format("%,d원", paymentAmount),
         reservationStatus,
         holdExpiresAt,
         reservedAt,

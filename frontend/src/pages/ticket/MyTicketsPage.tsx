@@ -75,6 +75,10 @@ function toGiftBadge(ticket: TicketSummary): string | null {
   return GIFT_STATUS_LABEL[ticket.giftStatus] ?? ticket.giftStatus;
 }
 
+function shouldShowBookingChannel(ticket: TicketSummary): boolean {
+  return Boolean(ticket.bookingChannel && ticket.bookingChannel !== "ONLINE");
+}
+
 export function MyTicketsPage() {
   const [tickets, setTickets] = useState<TicketSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -217,6 +221,16 @@ export function MyTicketsPage() {
                   <p className="mt-2 w-fit rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
                     {toGiftBadge(ticket)}
                   </p>
+                ) : null}
+                {shouldShowBookingChannel(ticket) ? (
+                  <div className="mt-2 rounded-xl border border-brand-100 bg-white px-3 py-2 text-xs text-ink-700">
+                    <p className="font-semibold text-brand-700">
+                      {ticket.bookingChannelLabel ?? ticket.bookingChannel}
+                    </p>
+                    {ticket.bookingChannelGuide ? (
+                      <p className="mt-1">{ticket.bookingChannelGuide}</p>
+                    ) : null}
+                  </div>
                 ) : null}
                 {ticket.giftMessage ? (
                   <p className="mt-2 rounded-xl border border-brand-100 bg-white px-3 py-2 text-xs text-ink-700">
