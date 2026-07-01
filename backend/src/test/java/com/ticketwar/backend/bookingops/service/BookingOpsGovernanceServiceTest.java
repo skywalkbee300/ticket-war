@@ -16,7 +16,6 @@ import com.ticketwar.backend.bookingops.dto.AdminBookingOpsNoticeRequestDto;
 import com.ticketwar.backend.bookingops.dto.AdminCsvPreviewRequestDto;
 import com.ticketwar.backend.bookingops.entity.BookingOpsApprovalRequest;
 import com.ticketwar.backend.bookingops.entity.BookingOpsApprovalRequestType;
-import com.ticketwar.backend.bookingops.entity.BookingOpsApprovalStatus;
 import com.ticketwar.backend.bookingops.entity.BookingOpsCsvJob;
 import com.ticketwar.backend.bookingops.entity.BookingOpsNotice;
 import com.ticketwar.backend.bookingops.entity.BookingOpsNoticeTargetScreen;
@@ -74,11 +73,7 @@ class BookingOpsGovernanceServiceTest {
   @Test
   void getBookingCalendar_shouldCalculateOpenWindowsFromPolicy() {
     Game game =
-        Game.create(
-            "두산",
-            "LG",
-            OffsetDateTime.parse("2026-07-10T18:30:00+09:00"),
-            "잠실 야구장");
+        Game.create("두산", "LG", OffsetDateTime.parse("2026-07-10T18:30:00+09:00"), "잠실 야구장");
     ReflectionTestUtils.setField(game, "id", 10L);
     when(gameRepository.findAllByOrderByStartsAtAsc()).thenReturn(List.of(game));
     when(reservationPolicyService.resolveForGame(game))
@@ -98,11 +93,7 @@ class BookingOpsGovernanceServiceTest {
   @Test
   void updateBookingSchedule_shouldUpdateGameAndWriteAuditLog() {
     Game game =
-        Game.create(
-            "두산",
-            "LG",
-            OffsetDateTime.parse("2026-07-10T18:30:00+09:00"),
-            "잠실 야구장");
+        Game.create("두산", "LG", OffsetDateTime.parse("2026-07-10T18:30:00+09:00"), "잠실 야구장");
     ReflectionTestUtils.setField(game, "id", 10L);
     when(gameRepository.findById(10L)).thenReturn(Optional.of(game));
     when(reservationPolicyService.resolveForGame(game))
@@ -195,12 +186,11 @@ class BookingOpsGovernanceServiceTest {
             1L,
             OffsetDateTime.parse("2026-07-01T00:00:00+09:00"));
     ReflectionTestUtils.setField(notice, "id", 9L);
-    when(
-            noticeRepository
-                .findAllByActiveTrueAndTargetScreenInAndStartsAtLessThanEqualAndEndsAtGreaterThanEqualOrderByPriorityDescIdDesc(
-                    eq(List.of(BookingOpsNoticeTargetScreen.GLOBAL, BookingOpsNoticeTargetScreen.SEAT)),
-                    any(),
-                    any()))
+    when(noticeRepository
+            .findAllByActiveTrueAndTargetScreenInAndStartsAtLessThanEqualAndEndsAtGreaterThanEqualOrderByPriorityDescIdDesc(
+                eq(List.of(BookingOpsNoticeTargetScreen.GLOBAL, BookingOpsNoticeTargetScreen.SEAT)),
+                any(),
+                any()))
         .thenReturn(List.of(notice));
 
     var response = service.getActiveNotices("SEAT");
@@ -224,8 +214,7 @@ class BookingOpsGovernanceServiceTest {
     when(approvalRequestRepository.findById(30L)).thenReturn(Optional.of(approval));
 
     var approved =
-        service.approve(
-            2L, "POLICY_ADMIN", 30L, new AdminApprovalDecisionRequestDto("운영 승인"));
+        service.approve(2L, "POLICY_ADMIN", 30L, new AdminApprovalDecisionRequestDto("운영 승인"));
     var applied = service.apply(2L, "POLICY_ADMIN", 30L);
 
     assertEquals("APPROVED", approved.status());

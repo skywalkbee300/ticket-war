@@ -91,10 +91,7 @@ public class BookingOpsGovernanceService {
 
   @Transactional
   public AdminBookingCalendarItemResponseDto updateBookingSchedule(
-      Long adminId,
-      String actorRole,
-      Long gameId,
-      AdminBookingCalendarUpdateRequestDto request) {
+      Long adminId, String actorRole, Long gameId, AdminBookingCalendarUpdateRequestDto request) {
     Game game = getGame(gameId);
     game.updateBasicInfo(
         game.getHomeTeam(), game.getAwayTeam(), request.startsAt(), game.getStadiumName());
@@ -200,7 +197,8 @@ public class BookingOpsGovernanceService {
             ? approvalRequestRepository.findAllByOrderByCreatedAtDescIdDesc()
             : approvalRequestRepository.findAllByStatusOrderByCreatedAtDescIdDesc(
                 parseApprovalStatus(status));
-    return new AdminApprovalListResponseDto(approvals.stream().map(this::toApprovalResponse).toList());
+    return new AdminApprovalListResponseDto(
+        approvals.stream().map(this::toApprovalResponse).toList());
   }
 
   @Transactional
@@ -288,7 +286,9 @@ public class BookingOpsGovernanceService {
     BookingOpsCsvJobType jobType = parseCsvJobType(request.jobType());
     CsvPreviewPayload payload = parseCsv(request.content());
     BookingOpsCsvJobStatus status =
-        payload.invalidRows() == 0 ? BookingOpsCsvJobStatus.VALIDATED : BookingOpsCsvJobStatus.FAILED;
+        payload.invalidRows() == 0
+            ? BookingOpsCsvJobStatus.VALIDATED
+            : BookingOpsCsvJobStatus.FAILED;
     BookingOpsCsvJob job =
         BookingOpsCsvJob.create(
             jobType,
@@ -333,7 +333,8 @@ public class BookingOpsGovernanceService {
     StringBuilder builder = new StringBuilder();
     builder.append(String.join(",", payload.headers())).append(",valid,error\n");
     for (AdminCsvRowPreviewDto row : payload.previewRows()) {
-      builder.append(String.join(",", row.values()))
+      builder
+          .append(String.join(",", row.values()))
           .append(",")
           .append(row.valid())
           .append(",")
@@ -362,7 +363,8 @@ public class BookingOpsGovernanceService {
         resolveOpenStatus(game, generalOpenAt, closeAt));
   }
 
-  private String resolveOpenStatus(Game game, OffsetDateTime generalOpenAt, OffsetDateTime closeAt) {
+  private String resolveOpenStatus(
+      Game game, OffsetDateTime generalOpenAt, OffsetDateTime closeAt) {
     if (game.getStatus() == GameStatus.CANCELED) {
       return "CANCELED";
     }

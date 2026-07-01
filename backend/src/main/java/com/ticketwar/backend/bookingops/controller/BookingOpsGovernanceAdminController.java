@@ -61,7 +61,8 @@ public class BookingOpsGovernanceAdminController {
       @Valid @RequestBody AdminBookingCalendarUpdateRequestDto request) {
     adminAuthorizationService.requireAny(authentication, Role.GAME_ADMIN, Role.POLICY_ADMIN);
     String actorRole =
-        adminAuthorizationService.resolveActorRole(authentication, Role.GAME_ADMIN, Role.POLICY_ADMIN);
+        adminAuthorizationService.resolveActorRole(
+            authentication, Role.GAME_ADMIN, Role.POLICY_ADMIN);
     return ResponseEntity.ok(
         bookingOpsGovernanceService.updateBookingSchedule(adminId, actorRole, gameId, request));
   }
@@ -132,7 +133,8 @@ public class BookingOpsGovernanceAdminController {
       @Valid @RequestBody AdminApprovalDecisionRequestDto request) {
     adminAuthorizationService.requireAny(authentication, Role.OPS_ADMIN, Role.POLICY_ADMIN);
     String actorRole =
-        adminAuthorizationService.resolveActorRole(authentication, Role.OPS_ADMIN, Role.POLICY_ADMIN);
+        adminAuthorizationService.resolveActorRole(
+            authentication, Role.OPS_ADMIN, Role.POLICY_ADMIN);
     return ResponseEntity.ok(
         bookingOpsGovernanceService.approve(adminId, actorRole, approvalId, request));
   }
@@ -145,7 +147,8 @@ public class BookingOpsGovernanceAdminController {
       @Valid @RequestBody AdminApprovalDecisionRequestDto request) {
     adminAuthorizationService.requireAny(authentication, Role.OPS_ADMIN, Role.POLICY_ADMIN);
     String actorRole =
-        adminAuthorizationService.resolveActorRole(authentication, Role.OPS_ADMIN, Role.POLICY_ADMIN);
+        adminAuthorizationService.resolveActorRole(
+            authentication, Role.OPS_ADMIN, Role.POLICY_ADMIN);
     return ResponseEntity.ok(
         bookingOpsGovernanceService.reject(adminId, actorRole, approvalId, request));
   }
@@ -157,7 +160,8 @@ public class BookingOpsGovernanceAdminController {
       @PathVariable Long approvalId) {
     adminAuthorizationService.requireAny(authentication, Role.OPS_ADMIN, Role.POLICY_ADMIN);
     String actorRole =
-        adminAuthorizationService.resolveActorRole(authentication, Role.OPS_ADMIN, Role.POLICY_ADMIN);
+        adminAuthorizationService.resolveActorRole(
+            authentication, Role.OPS_ADMIN, Role.POLICY_ADMIN);
     return ResponseEntity.ok(bookingOpsGovernanceService.apply(adminId, actorRole, approvalId));
   }
 
@@ -199,7 +203,8 @@ public class BookingOpsGovernanceAdminController {
     String csv = bookingOpsGovernanceService.downloadCsvJobReport(jobId);
     return ResponseEntity.ok()
         .contentType(MediaType.parseMediaType("text/csv"))
-        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"booking-ops-csv-report.csv\"")
+        .header(
+            HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"booking-ops-csv-report.csv\"")
         .body(csv);
   }
 }
