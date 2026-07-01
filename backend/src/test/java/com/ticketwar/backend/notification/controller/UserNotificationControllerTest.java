@@ -9,6 +9,7 @@ import com.ticketwar.backend.notification.dto.UserNotificationListResponseDto;
 import com.ticketwar.backend.notification.dto.UserNotificationReadAllResponseDto;
 import com.ticketwar.backend.notification.dto.UserNotificationReadResponseDto;
 import com.ticketwar.backend.notification.dto.UserNotificationUnreadCountResponseDto;
+import com.ticketwar.backend.notification.preference.service.NotificationPreferenceService;
 import com.ticketwar.backend.notification.service.UserNotificationService;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -23,12 +24,14 @@ import org.springframework.http.ResponseEntity;
 class UserNotificationControllerTest {
 
   @Mock private UserNotificationService userNotificationService;
+  @Mock private NotificationPreferenceService notificationPreferenceService;
 
   private UserNotificationController controller;
 
   @BeforeEach
   void setUp() {
-    controller = new UserNotificationController(userNotificationService);
+    controller =
+        new UserNotificationController(userNotificationService, notificationPreferenceService);
   }
 
   @Test

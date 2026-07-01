@@ -11,6 +11,7 @@ import { AdminOpsReportPage } from "@/pages/admin/AdminOpsReportPage";
 import { AdminPolicyPage } from "@/pages/admin/AdminPolicyPage";
 import { AdminPricingPage } from "@/pages/admin/AdminPricingPage";
 import { AdminSalesChannelPage } from "@/pages/admin/AdminSalesChannelPage";
+import { AdminSupportPage } from "@/pages/admin/AdminSupportPage";
 import { TicketCheckInPage } from "@/pages/admin/TicketCheckInPage";
 import { LoginPage } from "@/pages/auth/LoginPage";
 import { SignupPage } from "@/pages/auth/SignupPage";
@@ -23,6 +24,7 @@ import { PaymentCheckoutPage } from "@/pages/payment/PaymentCheckoutPage";
 import { PaymentCompletePage } from "@/pages/payment/PaymentCompletePage";
 import { PaymentCheckoutSandboxPage } from "@/pages/payment/PaymentCheckoutSandboxPage";
 import { SeatPage } from "@/pages/seat/SeatPage";
+import { SupportPage } from "@/pages/support/SupportPage";
 import { MyTicketsPage } from "@/pages/ticket/MyTicketsPage";
 import { TicketDetailPage } from "@/pages/ticket/TicketDetailPage";
 import { TransactionsPage } from "@/pages/transaction/TransactionsPage";
@@ -48,6 +50,7 @@ export function AppRouter() {
           <Route path="/group-bookings" element={<GroupBookingPage />} />
           <Route path="/memberships" element={<MembershipPage />} />
           <Route path="/notifications" element={<MyNotificationsPage />} />
+          <Route path="/support" element={<SupportPage />} />
           <Route path="/tickets" element={<MyTicketsPage />} />
           <Route path="/tickets/:ticketNumber" element={<TicketDetailPage />} />
           <Route element={<AdminRoute requiredRoles={["POLICY_ADMIN"]} />}>
@@ -61,6 +64,9 @@ export function AppRouter() {
           </Route>
           <Route element={<AdminRoute requiredRoles={["OPS_ADMIN", "PAYMENT_ADMIN"]} />}>
             <Route path="/admin/ops" element={<AdminOpsPage />} />
+          </Route>
+          <Route element={<AdminRoute requiredRoles={["OPS_ADMIN", "AUDITOR"]} />}>
+            <Route path="/admin/support" element={<AdminSupportPage />} />
           </Route>
           <Route element={<AdminRoute requiredRoles={["OPS_ADMIN", "PAYMENT_ADMIN", "AUDITOR"]} />}>
             <Route path="/admin/reports/ops" element={<AdminOpsReportPage />} />

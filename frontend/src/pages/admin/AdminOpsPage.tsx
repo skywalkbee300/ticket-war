@@ -197,6 +197,11 @@ export function AdminOpsPage() {
             운영 통계/정산 리포트
           </Button>
         </Link>
+        <Link to="/admin/support">
+          <Button type="button" variant="ghost">
+            고객지원/알림 운영
+          </Button>
+        </Link>
         <Link to="/admin/tickets/check-in">
           <Button type="button" variant="ghost">
             티켓 검표 콘솔

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -13,6 +14,7 @@ import com.ticketwar.backend.notification.config.NotificationEmailProperties;
 import com.ticketwar.backend.notification.entity.NotificationEmailStatus;
 import com.ticketwar.backend.notification.entity.NotificationType;
 import com.ticketwar.backend.notification.entity.UserNotification;
+import com.ticketwar.backend.notification.preference.service.NotificationPreferenceService;
 import com.ticketwar.backend.notification.repository.UserNotificationRepository;
 import com.ticketwar.backend.user.entity.User;
 import com.ticketwar.backend.user.repository.UserRepository;
@@ -36,6 +38,7 @@ class NotificationEmailDeliveryServiceTest {
   @Mock private UserNotificationRepository userNotificationRepository;
   @Mock private UserRepository userRepository;
   @Mock private NotificationEmailSender notificationEmailSender;
+  @Mock private NotificationPreferenceService notificationPreferenceService;
 
   private NotificationEmailProperties emailProperties;
   private NotificationEmailDeliveryService service;
@@ -51,7 +54,9 @@ class NotificationEmailDeliveryServiceTest {
             userRepository,
             notificationEmailSender,
             emailProperties,
+            notificationPreferenceService,
             clock);
+    lenient().when(notificationPreferenceService.allowsEmail(any(), any())).thenReturn(true);
   }
 
   @Test
@@ -86,6 +91,22 @@ class NotificationEmailDeliveryServiceTest {
     assertEquals("user@test.com", messageCaptor.getValue().to());
     assertEquals("[TW] 결제가 완료되었습니다", messageCaptor.getValue().subject());
     assertTrue(messageCaptor.getValue().body().contains("Ticket War 서비스 알림"));
+  }
+
+  @Test
+  void deliver_shouldSkipWhenPreferenceDisallowsEmail() {
+    emailProperties.setEnabled(true);
+    UserNotification notification = notification();
+    when(userNotificationRepository.findByIdForEmailDelivery(100L))
+        .thenReturn(Optional.of(notification));
+    when(notificationPreferenceService.allowsEmail(10L, NotificationType.PAYMENT_SUCCESS))
+        .thenReturn(false);
+
+    service.deliver(100L);
+
+    assertEquals(NotificationEmailStatus.SKIPPED, notification.getEmailStatus());
+    verify(userRepository, never()).findById(any());
+    verify(notificationEmailSender, never()).send(any());
   }
 
   @Test
