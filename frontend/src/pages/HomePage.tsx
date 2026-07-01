@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import type { ChangeEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { secureProbeApi } from "@/features/auth/api/secure-probe-api";
 import { useAuth } from "@/features/auth/model";
@@ -27,6 +28,11 @@ export function HomePage() {
   const [games, setGames] = useState<GameSummary[]>([]);
   const [gamesError, setGamesError] = useState<string | null>(null);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [gameSearch, setGameSearch] = useState("");
+  const [gameStatusFilter, setGameStatusFilter] = useState("ALL");
+  const [stadiumFilter, setStadiumFilter] = useState("ALL");
+  const [teamFilter, setTeamFilter] = useState("ALL");
+  const [dateFilter, setDateFilter] = useState("");
 
   const canAccessPolicyAdmin = canAccessAdminDomain(role, "POLICY");
   const canAccessGameAdmin = canAccessAdminDomain(role, "GAME");
@@ -85,26 +91,75 @@ export function HomePage() {
     };
   }, []);
 
+  const stadiumOptions = useMemo(
+    () => Array.from(new Set(games.map((game) => game.stadiumName))).sort(),
+    [games]
+  );
+
+  const teamOptions = useMemo(
+    () =>
+      Array.from(new Set(games.flatMap((game) => [game.homeTeam, game.awayTeam]))).sort(),
+    [games]
+  );
+
+  const filteredGames = useMemo(() => {
+    const normalizedSearch = gameSearch.trim().toLowerCase();
+    return games.filter((game) => {
+      const gameDate = game.startsAt.slice(0, 10);
+      const searchableText = `${game.homeTeam} ${game.awayTeam} ${game.stadiumName}`.toLowerCase();
+      if (normalizedSearch && !searchableText.includes(normalizedSearch)) {
+        return false;
+      }
+      if (gameStatusFilter !== "ALL" && game.status !== gameStatusFilter) {
+        return false;
+      }
+      if (stadiumFilter !== "ALL" && game.stadiumName !== stadiumFilter) {
+        return false;
+      }
+      if (teamFilter !== "ALL" && game.homeTeam !== teamFilter && game.awayTeam !== teamFilter) {
+        return false;
+      }
+      if (dateFilter && gameDate !== dateFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [dateFilter, gameSearch, gameStatusFilter, games, stadiumFilter, teamFilter]);
+
+  function resetGameFilters() {
+    setGameSearch("");
+    setGameStatusFilter("ALL");
+    setStadiumFilter("ALL");
+    setTeamFilter("ALL");
+    setDateFilter("");
+  }
+
+  function handleStatusFilterChange(event: ChangeEvent<HTMLSelectElement>) {
+    setGameStatusFilter(event.target.value);
+  }
+
   return (
     <main className="app-shell">
       <NoticeBanner screen="HOME" />
 
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">ticket-war</p>
-        <h1 className="section-title mt-3">인증 상태 확인</h1>
-        <p className="section-desc">로그인 상태와 보호 API 호출 결과를 확인하는 임시 화면입니다.</p>
+        <h1 className="section-title mt-3">경기 탐색</h1>
+        <p className="section-desc">
+          원하는 경기와 좌석을 빠르게 찾고, 예매 후에는 마이페이지에서 상태를 이어서 확인합니다.
+        </p>
       </header>
 
       <section className="grid gap-4 md:grid-cols-2">
-        <Card title="인증 상태" description="AuthProvider 기준 로그인 상태를 표시합니다.">
+        <Card title="로그인 상태" description="현재 계정으로 예매와 티켓 확인이 가능합니다.">
           <p className="text-sm text-ink-900">현재 상태: {isAuthenticated ? "로그인됨" : "로그아웃"}</p>
           <Button type="button" variant="ghost" className="mt-4" onClick={() => void logout()}>
             로그아웃
           </Button>
         </Card>
 
-        <Card title="보호 API 응답" description="GET /api/v1/secure/probe 호출 결과입니다.">
-          <p className="text-sm text-ink-900">응답: {probeMessage}</p>
+        <Card title="서비스 연결 상태" description="보호 API 연결 상태를 확인합니다.">
+          <p className="text-sm text-ink-900">상태: {probeMessage}</p>
           {probeError ? <p className="mt-2 text-xs text-red-600">{probeError}</p> : null}
         </Card>
       </section>
@@ -180,6 +235,14 @@ export function HomePage() {
       </section>
 
       <section className="mt-8">
+        <Card title="마이페이지" description="내 예매, 티켓, 거래내역, 멤버십, 알림 설정을 한 곳에서 확인합니다.">
+          <Link to="/my" className="inline-block text-sm font-semibold text-brand-700">
+            마이페이지 이동
+          </Link>
+        </Card>
+      </section>
+
+      <section className="mt-8">
         <Card title="단체 관람 신청" description="단체 좌석 배정과 운영자 검토가 필요한 예매를 신청합니다.">
           <Link to="/group-bookings" className="inline-block text-sm font-semibold text-brand-700">
             단체 관람 신청 페이지 이동
@@ -229,9 +292,83 @@ export function HomePage() {
 
       <section className="mt-8">
         <Card title="경기 목록" description="경기를 선택하면 좌석 실시간 화면으로 이동합니다.">
+          <div className="mb-5 grid gap-3 rounded-2xl border border-line-200 bg-slate-50 p-4 md:grid-cols-5">
+            <label className="text-sm font-medium text-ink-800 md:col-span-2">
+              경기 검색
+              <input
+                className="mt-1 h-10 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+                value={gameSearch}
+                onChange={(event) => setGameSearch(event.target.value)}
+                placeholder="팀, 구장 검색"
+              />
+            </label>
+            <label className="text-sm font-medium text-ink-800">
+              상태
+              <select
+                className="mt-1 h-10 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+                value={gameStatusFilter}
+                onChange={handleStatusFilterChange}
+              >
+                <option value="ALL">전체</option>
+                <option value="SCHEDULED">예매 가능/예정</option>
+                <option value="POSTPONED">연기</option>
+                <option value="CANCELED">취소</option>
+              </select>
+            </label>
+            <label className="text-sm font-medium text-ink-800">
+              구장
+              <select
+                className="mt-1 h-10 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+                value={stadiumFilter}
+                onChange={(event) => setStadiumFilter(event.target.value)}
+              >
+                <option value="ALL">전체 구장</option>
+                {stadiumOptions.map((stadium) => (
+                  <option key={stadium} value={stadium}>
+                    {stadium}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm font-medium text-ink-800">
+              팀
+              <select
+                className="mt-1 h-10 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+                value={teamFilter}
+                onChange={(event) => setTeamFilter(event.target.value)}
+              >
+                <option value="ALL">전체 팀</option>
+                {teamOptions.map((team) => (
+                  <option key={team} value={team}>
+                    {team}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm font-medium text-ink-800">
+              날짜
+              <input
+                type="date"
+                className="mt-1 h-10 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+                value={dateFilter}
+                onChange={(event) => setDateFilter(event.target.value)}
+              />
+            </label>
+            <div className="flex items-end gap-2 md:col-span-4">
+              <Button type="button" variant="ghost" onClick={resetGameFilters}>
+                필터 초기화
+              </Button>
+              <p className="text-xs text-ink-600">
+                표시 {filteredGames.length}경기 / 전체 {games.length}경기
+              </p>
+            </div>
+          </div>
           {gamesError ? <p className="mb-3 text-sm text-red-600">{gamesError}</p> : null}
+          {!gamesError && filteredGames.length === 0 ? (
+            <p className="text-sm text-ink-700">조건에 맞는 경기가 없습니다.</p>
+          ) : null}
           <ul className="space-y-2">
-            {games.map((game) => (
+            {filteredGames.map((game) => (
               <li key={game.gameId} className="rounded-xl border border-ink-200 px-3 py-2">
                 <p className="text-sm font-semibold text-ink-900">
                   {game.homeTeam} vs {game.awayTeam}

@@ -7,6 +7,8 @@ export interface SeatFilterState {
   grade: string;
   availableOnly: boolean;
   priceSort: SeatPriceSort;
+  minPrice: string;
+  maxPrice: string;
 }
 
 export interface SeatGroup {
@@ -43,6 +45,14 @@ export function filterAndSortSeats(seats: SeatItem[], filters: SeatFilterState):
       return false;
     }
     if (filters.availableOnly && (seat.status !== "AVAILABLE" || seat.heldByMe)) {
+      return false;
+    }
+    const minPrice = Number(filters.minPrice);
+    if (filters.minPrice.trim() && !Number.isNaN(minPrice) && seat.price < minPrice) {
+      return false;
+    }
+    const maxPrice = Number(filters.maxPrice);
+    if (filters.maxPrice.trim() && !Number.isNaN(maxPrice) && seat.price > maxPrice) {
       return false;
     }
     return true;
