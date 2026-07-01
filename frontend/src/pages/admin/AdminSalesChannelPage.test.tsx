@@ -115,9 +115,11 @@ describe("AdminSalesChannelPage", () => {
     renderPage();
 
     expect(await screen.findByText("판매 채널 운영 콘솔")).toBeTruthy();
-    fireEvent.change(screen.getAllByLabelText("신청 ID")[0], { target: { value: "10" } });
-    fireEvent.change(screen.getByLabelText("좌석 ID 목록"), { target: { value: "101\n102" } });
-    fireEvent.change(screen.getByLabelText("좌석당 가격"), { target: { value: "65000" } });
+    fireEvent.change(screen.getAllByLabelText("신청 ID")[1], { target: { value: "10" } });
+    fireEvent.change(screen.getAllByLabelText("좌석 ID 목록")[1], {
+      target: { value: "101\n102" },
+    });
+    fireEvent.change(screen.getAllByLabelText("좌석당 가격")[1], { target: { value: "65000" } });
     fireEvent.change(screen.getByLabelText("배정 사유"), { target: { value: "단체 좌석 배정" } });
     fireEvent.click(screen.getByRole("button", { name: "단체 좌석 즉시 배정/발권" }));
 
