@@ -16,6 +16,8 @@ public class ResaleProperties {
 
   @Positive private int offerExpireBatchSize = 100;
 
+  @Positive private int acceptedOfferPaymentRetryLimit = 1;
+
   public long getOfferTtlSeconds() {
     return offerTtlSeconds;
   }
@@ -38,5 +40,13 @@ public class ResaleProperties {
 
   public void setOfferExpireBatchSize(int offerExpireBatchSize) {
     this.offerExpireBatchSize = offerExpireBatchSize;
+  }
+
+  public int getAcceptedOfferPaymentRetryLimit() {
+    return acceptedOfferPaymentRetryLimit;
+  }
+
+  public void setAcceptedOfferPaymentRetryLimit(int acceptedOfferPaymentRetryLimit) {
+    this.acceptedOfferPaymentRetryLimit = acceptedOfferPaymentRetryLimit;
   }
 }

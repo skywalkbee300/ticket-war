@@ -20,7 +20,10 @@ public interface ResaleWaitlistEntryRepository extends JpaRepository<ResaleWaitl
             from ResaleWaitlistEntry e
             where e.userId = :userId
               and e.game.id = :gameId
-              and ((:seatId is null and e.seat is null) or e.seat.id = :seatId)
+              and (
+                  (:seatId is not null and e.seat.id = :seatId)
+                  or (:seatId is null and e.seat is null)
+              )
               and e.status in :statuses
             """)
   boolean existsActiveByUserAndScope(
@@ -49,13 +52,25 @@ public interface ResaleWaitlistEntryRepository extends JpaRepository<ResaleWaitl
             join fetch e.game g
             where g.id = :gameId
               and e.status = com.ticketwar.backend.resale.entity.ResaleWaitlistStatus.WAITING
-              and (entrySeat is null or entrySeat.id = :seatId)
+              and (
+                  entrySeat.id = :seatId
+                  or (
+                      entrySeat is null
+                      and (e.preferredSection is null or e.preferredSection = :section)
+                      and (e.preferredGrade is null or e.preferredGrade = :grade)
+                  )
+              )
             order by
               case when entrySeat.id = :seatId then 0 else 1 end,
+              e.priorityScore desc,
               e.id asc
             """)
   List<ResaleWaitlistEntry> findNextWaitingForSeat(
-      @Param("gameId") Long gameId, @Param("seatId") Long seatId, Pageable pageable);
+      @Param("gameId") Long gameId,
+      @Param("seatId") Long seatId,
+      @Param("section") String section,
+      @Param("grade") com.ticketwar.backend.game.entity.SeatGrade grade,
+      Pageable pageable);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query(
