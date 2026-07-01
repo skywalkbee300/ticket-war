@@ -259,7 +259,7 @@ describe("AdminBookingOpsPage", () => {
         value: originalCreateObjectUrl,
       });
     } else {
-      delete URL.createObjectURL;
+      delete (URL as Partial<typeof URL>).createObjectURL;
     }
     if (hasRevokeObjectUrl) {
       Object.defineProperty(URL, "revokeObjectURL", {
@@ -267,7 +267,7 @@ describe("AdminBookingOpsPage", () => {
         value: originalRevokeObjectUrl,
       });
     } else {
-      delete URL.revokeObjectURL;
+      delete (URL as Partial<typeof URL>).revokeObjectURL;
     }
   });
 });
