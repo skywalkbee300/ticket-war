@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -19,6 +20,7 @@ import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.notification.entity.NotificationEmailStatus;
 import com.ticketwar.backend.notification.entity.NotificationType;
 import com.ticketwar.backend.notification.entity.UserNotification;
 import com.ticketwar.backend.notification.repository.UserNotificationRepository;
@@ -39,17 +41,21 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @ExtendWith(MockitoExtension.class)
 class UserNotificationServiceTest {
 
   @Mock private UserNotificationRepository userNotificationRepository;
+  @Mock private NotificationEmailDeliveryService notificationEmailDeliveryService;
 
   private UserNotificationService service;
 
   @BeforeEach
   void setUp() {
-    service = new UserNotificationService(userNotificationRepository);
+    service =
+        new UserNotificationService(userNotificationRepository, notificationEmailDeliveryService);
   }
 
   @Test
@@ -66,6 +72,7 @@ class UserNotificationServiceTest {
     assertEquals("PAYMENT", captor.getValue().getTargetType());
     assertEquals("pay_1", captor.getValue().getTargetId());
     assertFalse(captor.getValue().isRead());
+    assertEquals(NotificationEmailStatus.SKIPPED, captor.getValue().getEmailStatus());
   }
 
   @Test
@@ -180,6 +187,48 @@ class UserNotificationServiceTest {
     assertDoesNotThrow(() -> service.notifyTicketIssued(payment, ticket));
 
     verify(userNotificationRepository).save(any(UserNotification.class));
+  }
+
+  @Test
+  void notifyPaymentSuccess_shouldScheduleEmailDeliveryAfterCommit() {
+    Payment payment = paymentFixture(PaymentStatus.SUCCESS);
+    when(userNotificationRepository.existsByDedupeKey("PAYMENT_SUCCESS:pay_1")).thenReturn(false);
+    when(userNotificationRepository.save(any(UserNotification.class)))
+        .thenAnswer(
+            invocation -> {
+              UserNotification notification = invocation.getArgument(0);
+              ReflectionTestUtils.setField(notification, "id", 700L);
+              return notification;
+            });
+
+    TransactionSynchronizationManager.initSynchronization();
+    try {
+      service.notifyPaymentSuccess(payment);
+
+      verify(notificationEmailDeliveryService, never()).deliver(anyLong());
+      TransactionSynchronizationManager.getSynchronizations().stream()
+          .forEach(TransactionSynchronization::afterCommit);
+      verify(notificationEmailDeliveryService).deliver(700L);
+    } finally {
+      TransactionSynchronizationManager.clearSynchronization();
+    }
+  }
+
+  @Test
+  void notifyPaymentSuccess_shouldDeliverImmediatelyWhenSynchronizationIsNotActive() {
+    Payment payment = paymentFixture(PaymentStatus.SUCCESS);
+    when(userNotificationRepository.existsByDedupeKey("PAYMENT_SUCCESS:pay_1")).thenReturn(false);
+    when(userNotificationRepository.save(any(UserNotification.class)))
+        .thenAnswer(
+            invocation -> {
+              UserNotification notification = invocation.getArgument(0);
+              ReflectionTestUtils.setField(notification, "id", 701L);
+              return notification;
+            });
+
+    service.notifyPaymentSuccess(payment);
+
+    verify(notificationEmailDeliveryService).deliver(701L);
   }
 
   @Test

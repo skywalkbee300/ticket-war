@@ -22,17 +22,24 @@ import java.util.LinkedHashSet;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
+@Transactional
 public class UserNotificationService {
 
   private static final DateTimeFormatter DATE_TIME_FORMATTER =
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
   private final UserNotificationRepository userNotificationRepository;
+  private final NotificationEmailDeliveryService notificationEmailDeliveryService;
 
-  public UserNotificationService(UserNotificationRepository userNotificationRepository) {
+  public UserNotificationService(
+      UserNotificationRepository userNotificationRepository,
+      NotificationEmailDeliveryService notificationEmailDeliveryService) {
     this.userNotificationRepository = userNotificationRepository;
+    this.notificationEmailDeliveryService = notificationEmailDeliveryService;
   }
 
   @Transactional(readOnly = true)
@@ -301,12 +308,34 @@ public class UserNotificationService {
     }
 
     try {
-      userNotificationRepository.save(
+      UserNotification notification =
           new UserNotification(
-              userId, type, title, body, targetType, targetId, dedupeKey, OffsetDateTime.now()));
+              userId, type, title, body, targetType, targetId, dedupeKey, OffsetDateTime.now());
+      userNotificationRepository.save(notification);
+      scheduleEmailDeliveryAfterCommit(notification);
     } catch (DataIntegrityViolationException ignored) {
       // Duplicate event delivery is safe: the dedupe key already represents the user-visible event.
     }
+  }
+
+  private void scheduleEmailDeliveryAfterCommit(UserNotification notification) {
+    Long notificationId = notification.getId();
+    if (notificationId == null) {
+      return;
+    }
+
+    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+      notificationEmailDeliveryService.deliver(notificationId);
+      return;
+    }
+
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            notificationEmailDeliveryService.deliver(notificationId);
+          }
+        });
   }
 
   private LinkedHashSet<Long> uniqueUserIds(Collection<Long> userIds) {
