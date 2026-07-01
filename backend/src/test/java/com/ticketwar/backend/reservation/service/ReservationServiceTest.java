@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -32,6 +33,8 @@ import com.ticketwar.backend.pricing.entity.TicketType;
 import com.ticketwar.backend.pricing.service.BookingAccessGrantService;
 import com.ticketwar.backend.pricing.service.PricingPolicyService;
 import com.ticketwar.backend.pricing.service.PricingQuote;
+import com.ticketwar.backend.pricing.service.PromotionCodeService;
+import com.ticketwar.backend.pricing.service.PromotionDiscount;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
@@ -44,6 +47,7 @@ import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
+import com.ticketwar.backend.ticket.entity.TicketDeliveryMethod;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -68,6 +72,7 @@ class ReservationServiceTest {
   @Mock private ReservationBatchHoldLockService reservationBatchHoldLockService;
   @Mock private AdminAuditLogService adminAuditLogService;
   @Mock private PricingPolicyService pricingPolicyService;
+  @Mock private PromotionCodeService promotionCodeService;
   @Mock private BookingAccessGrantService bookingAccessGrantService;
 
   private ReservationProperties reservationProperties;
@@ -95,6 +100,7 @@ class ReservationServiceTest {
             reservationBatchHoldLockService,
             adminAuditLogService,
             pricingPolicyService,
+            promotionCodeService,
             bookingAccessGrantService);
 
     lenient()
@@ -125,6 +131,19 @@ class ReservationServiceTest {
                   null,
                   null);
             });
+    lenient().when(promotionCodeService.normalizeCode(any())).thenCallRealMethod();
+    lenient()
+        .when(
+            promotionCodeService.quotePromotion(
+                anyLong(),
+                any(Game.class),
+                any(Seat.class),
+                any(BookingChannel.class),
+                any(TicketType.class),
+                anyInt(),
+                any(),
+                any()))
+        .thenReturn(PromotionDiscount.none());
   }
 
   @Test
@@ -157,6 +176,76 @@ class ReservationServiceTest {
     assertNotNull(response.holdExpiresAt());
     assertEquals(SeatStatus.HELD, seat.getStatus());
     verify(seatEventPublisher).publish(any(SeatStatusEvent.class));
+  }
+
+  @Test
+  void hold_shouldStoreTicketTypePromotionAndDeliverySnapshots() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.AVAILABLE);
+    HoldSeatRequestDto request =
+        new HoldSeatRequestDto(
+            game.getId(),
+            seat.getId(),
+            TicketType.YOUTH,
+            "opening10",
+            TicketDeliveryMethod.PAPER_PICKUP);
+
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
+    when(reservationRepository.findActiveSeatHolds(anyLong(), anyList(), any()))
+        .thenReturn(List.of());
+    when(reservationRepository.countActiveHoldsByUserId(anyLong(), anyList(), any()))
+        .thenReturn(0L);
+    when(reservationRepository.countTicketUsageByUserAndGame(
+            anyLong(), anyLong(), anyList(), any(), any()))
+        .thenReturn(0L);
+    when(pricingPolicyService.quote(
+            any(Game.class), any(Seat.class), eq(BookingChannel.ONLINE), eq(TicketType.YOUTH)))
+        .thenReturn(
+            new PricingQuote(
+                seat.getPrice(),
+                10_000,
+                seat.getPrice() - 10_000,
+                TicketType.YOUTH,
+                DiscountType.FIXED_AMOUNT,
+                "청소년 할인",
+                7L));
+    when(promotionCodeService.quotePromotion(
+            eq(userId),
+            eq(game),
+            eq(seat),
+            eq(BookingChannel.ONLINE),
+            eq(TicketType.YOUTH),
+            eq(seat.getPrice() - 10_000),
+            eq("OPENING10"),
+            any()))
+        .thenReturn(new PromotionDiscount("OPENING10", 5_000));
+    when(reservationRepository.save(any(Reservation.class)))
+        .thenAnswer(
+            invocation -> {
+              Reservation saved = invocation.getArgument(0);
+              ReflectionTestUtils.setField(saved, "id", 999L);
+              return saved;
+            });
+
+    HoldSeatResponseDto response = reservationService.hold(userId, request);
+
+    assertEquals(85_000, response.price());
+    assertEquals(100_000, response.basePrice());
+    assertEquals(15_000, response.discountAmount());
+    assertEquals("YOUTH", response.ticketType());
+    assertEquals("청소년 할인", response.pricingPolicyName());
+    assertEquals("OPENING10", response.promotionCode());
+    assertEquals(5_000, response.promotionDiscountAmount());
+    assertEquals("PAPER_PICKUP", response.deliveryMethod());
+
+    ArgumentCaptor<Reservation> captor = ArgumentCaptor.forClass(Reservation.class);
+    verify(reservationRepository).save(captor.capture());
+    Reservation saved = captor.getValue();
+    assertEquals(TicketType.YOUTH, saved.getTicketType());
+    assertEquals("OPENING10", saved.getPromotionCode());
+    assertEquals(5_000, saved.getPromotionDiscountAmountSnapshot());
+    assertEquals(TicketDeliveryMethod.PAPER_PICKUP, saved.getDeliveryMethod());
   }
 
   @Test

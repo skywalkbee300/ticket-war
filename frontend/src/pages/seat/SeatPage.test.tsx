@@ -210,7 +210,13 @@ describe("SeatPage", () => {
 
     await waitFor(() => {
       expect(holdSeatBatchApiMock).toHaveBeenCalledWith(
-        { gameId: 1, seatIds: [101, 102] },
+        {
+          gameId: 1,
+          seatIds: [101, 102],
+          ticketType: "ADULT",
+          promotionCode: null,
+          deliveryMethod: "MOBILE_QR",
+        },
         { queueToken: "queue-token-1" }
       );
     });
@@ -317,7 +323,7 @@ describe("SeatPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /추천 좌석 선택/ }));
 
     expect(screen.getByText("A-1-11, A-1-12")).toBeTruthy();
-    expect(screen.getByText("결제 예정 금액: 240,000원")).toBeTruthy();
+    expect(screen.getByText("기본 예상 금액: 240,000원")).toBeTruthy();
     expect(screen.getByRole("button", { name: "선택 좌석 Hold 확정 (2석)" })).toBeTruthy();
   });
 
@@ -442,6 +448,9 @@ describe("SeatPage", () => {
           seatId: 101,
           amount: 120000,
           idempotencyKey: "checkout-1-9001-101",
+          ticketType: "ADULT",
+          promotionCode: null,
+          deliveryMethod: "MOBILE_QR",
         },
       ],
     });
