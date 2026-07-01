@@ -4,6 +4,7 @@ import type {
   MembershipSubscribeRequest,
   MembershipSubscription,
   MyMembershipListResponse,
+  SeasonPassPortalResponse,
 } from "@/features/membership/model/types";
 
 export function getMembershipPlansApi(): Promise<MembershipPlanListResponse> {
@@ -24,6 +25,12 @@ export function subscribeMembershipApi(
   return request<MembershipSubscription>("/api/v1/memberships/subscriptions", {
     method: "POST",
     body: payload,
+    auth: true,
+  });
+}
+
+export function getSeasonPassPortalApi(): Promise<SeasonPassPortalResponse> {
+  return request<SeasonPassPortalResponse>("/api/v1/memberships/season-pass/tickets", {
     auth: true,
   });
 }

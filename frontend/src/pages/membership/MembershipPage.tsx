@@ -212,6 +212,13 @@ export function MembershipPage() {
           <Link to="/" className="mt-4 inline-block text-sm font-semibold text-brand-700">
             경기 목록으로 돌아가기
           </Link>
+          <br />
+          <Link
+            to="/memberships/season-pass"
+            className="mt-2 inline-block text-sm font-semibold text-brand-700"
+          >
+            시즌권 포털 보기
+          </Link>
         </Card>
       </section>
     </main>

@@ -18,6 +18,7 @@ import { SignupPage } from "@/pages/auth/SignupPage";
 import { MyBookingsPage } from "@/pages/booking/MyBookingsPage";
 import { GroupBookingPage } from "@/pages/group-booking/GroupBookingPage";
 import { MembershipPage } from "@/pages/membership/MembershipPage";
+import { SeasonPassPortalPage } from "@/pages/membership/SeasonPassPortalPage";
 import { MyPage } from "@/pages/my/MyPage";
 import { MyNotificationsPage } from "@/pages/notification/MyNotificationsPage";
 import { PaymentCheckoutPage } from "@/pages/payment/PaymentCheckoutPage";
@@ -49,6 +50,7 @@ export function AppRouter() {
           <Route path="/transactions" element={<TransactionsPage />} />
           <Route path="/group-bookings" element={<GroupBookingPage />} />
           <Route path="/memberships" element={<MembershipPage />} />
+          <Route path="/memberships/season-pass" element={<SeasonPassPortalPage />} />
           <Route path="/notifications" element={<MyNotificationsPage />} />
           <Route path="/support" element={<SupportPage />} />
           <Route path="/tickets" element={<MyTicketsPage />} />

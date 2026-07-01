@@ -60,6 +60,22 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
             join fetch r.game g
             join fetch r.seat s
             join fetch t.payment p
+            where (coalesce(t.ownerUserId, r.userId) = :userId
+              or (t.giftStatus = com.ticketwar.backend.ticket.entity.TicketGiftStatus.PENDING
+                  and t.giftedToUserId = :userId))
+              and t.bookingChannel = com.ticketwar.backend.booking.entity.BookingChannel.SEASON_TICKET
+            order by g.startsAt asc, t.id asc
+            """)
+  List<Ticket> findSeasonPassTicketsByUserId(@Param("userId") Long userId);
+
+  @Query(
+      """
+            select t
+            from Ticket t
+            join fetch t.reservation r
+            join fetch r.game g
+            join fetch r.seat s
+            join fetch t.payment p
             where t.ticketNumber = :ticketNumber
             """)
   Optional<Ticket> findByTicketNumber(@Param("ticketNumber") String ticketNumber);
