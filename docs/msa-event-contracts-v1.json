@@ -1,0 +1,125 @@
+﻿{
+  "version": 1,
+  "commonEnvelope": [
+    "eventId",
+    "eventType",
+    "eventVersion",
+    "occurredAt",
+    "producer",
+    "aggregateType",
+    "aggregateId",
+    "dedupeKey",
+    "traceId",
+    "payload"
+  ],
+  "events": [
+    {
+      "eventType": "payment.succeeded.v1",
+      "eventVersion": 1,
+      "producer": "Payment",
+      "aggregateType": "PAYMENT",
+      "dedupeKeyPattern": "payment:{paymentRequestId}:succeeded:v1",
+      "consumers": ["Ticket", "Notification", "Reporting"],
+      "requiredPayloadFields": [
+        "paymentRequestId",
+        "reservationId",
+        "userId",
+        "gameId",
+        "seatIds",
+        "amount",
+        "bookingChannel",
+        "paidAt"
+      ]
+    },
+    {
+      "eventType": "ticket.issued.v1",
+      "eventVersion": 1,
+      "producer": "Ticket",
+      "aggregateType": "TICKET",
+      "dedupeKeyPattern": "ticket:{ticketNumber}:issued:v1",
+      "consumers": ["Notification", "Reporting"],
+      "requiredPayloadFields": [
+        "ticketNumber",
+        "paymentRequestId",
+        "reservationId",
+        "ownerUserId",
+        "gameId",
+        "seatId",
+        "deliveryMethod",
+        "issuedAt"
+      ]
+    },
+    {
+      "eventType": "payment.refund.completed.v1",
+      "eventVersion": 1,
+      "producer": "Payment",
+      "aggregateType": "PAYMENT",
+      "dedupeKeyPattern": "payment:{paymentRequestId}:refund-completed:v1",
+      "consumers": ["Ticket", "Notification", "Resale", "Reporting"],
+      "requiredPayloadFields": [
+        "paymentRequestId",
+        "reservationId",
+        "userId",
+        "gameId",
+        "seatIds",
+        "refundAmount",
+        "reason",
+        "refundedAt"
+      ]
+    },
+    {
+      "eventType": "game.changed.v1",
+      "eventVersion": 1,
+      "producer": "Game",
+      "aggregateType": "GAME",
+      "dedupeKeyPattern": "game:{gameId}:changed:{changeSequence}:v1",
+      "consumers": ["Reservation", "Notification", "Reporting"],
+      "requiredPayloadFields": [
+        "gameId",
+        "changeSequence",
+        "previousStatus",
+        "nextStatus",
+        "previousStartsAt",
+        "nextStartsAt",
+        "reason",
+        "changedAt"
+      ]
+    },
+    {
+      "eventType": "resale.offer.issued.v1",
+      "eventVersion": 1,
+      "producer": "Resale",
+      "aggregateType": "RESALE_OFFER",
+      "dedupeKeyPattern": "resale-offer:{offerId}:issued:v1",
+      "consumers": ["Notification", "Payment", "Reporting"],
+      "requiredPayloadFields": [
+        "offerId",
+        "waitlistEntryId",
+        "userId",
+        "gameId",
+        "seatId",
+        "offerExpiresAt",
+        "issuedAt"
+      ]
+    },
+    {
+      "eventType": "notification.send.requested.v1",
+      "eventVersion": 1,
+      "producer": "AnyDomain",
+      "aggregateType": "NOTIFICATION_REQUEST",
+      "dedupeKeyPattern": "notification:{userId}:{sourceEventType}:{sourceEventId}:v1",
+      "consumers": ["Notification"],
+      "requiredPayloadFields": [
+        "userId",
+        "notificationType",
+        "sourceEventId",
+        "sourceEventType",
+        "required",
+        "channels",
+        "title",
+        "message",
+        "requestedAt"
+      ]
+    }
+  ]
+}
