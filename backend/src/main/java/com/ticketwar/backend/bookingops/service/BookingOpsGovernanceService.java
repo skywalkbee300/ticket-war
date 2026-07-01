@@ -60,7 +60,7 @@ public class BookingOpsGovernanceService {
   private final BookingOpsApprovalRequestRepository approvalRequestRepository;
   private final BookingOpsCsvJobRepository csvJobRepository;
   private final AdminAuditLogService adminAuditLogService;
-  private final ObjectMapper objectMapper;
+  private final ObjectMapper objectMapper = new ObjectMapper();
   private final Clock clock;
 
   public BookingOpsGovernanceService(
@@ -70,7 +70,6 @@ public class BookingOpsGovernanceService {
       BookingOpsApprovalRequestRepository approvalRequestRepository,
       BookingOpsCsvJobRepository csvJobRepository,
       AdminAuditLogService adminAuditLogService,
-      ObjectMapper objectMapper,
       Clock clock) {
     this.gameRepository = gameRepository;
     this.reservationPolicyService = reservationPolicyService;
@@ -78,7 +77,6 @@ public class BookingOpsGovernanceService {
     this.approvalRequestRepository = approvalRequestRepository;
     this.csvJobRepository = csvJobRepository;
     this.adminAuditLogService = adminAuditLogService;
-    this.objectMapper = objectMapper;
     this.clock = clock;
   }
 

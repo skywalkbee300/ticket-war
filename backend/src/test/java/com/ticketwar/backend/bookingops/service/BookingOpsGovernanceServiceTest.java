@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
 import com.ticketwar.backend.bookingops.dto.AdminApprovalDecisionRequestDto;
 import com.ticketwar.backend.bookingops.dto.AdminApprovalRequestDto;
@@ -66,7 +65,6 @@ class BookingOpsGovernanceServiceTest {
             approvalRequestRepository,
             csvJobRepository,
             adminAuditLogService,
-            new ObjectMapper().findAndRegisterModules(),
             CLOCK);
   }
 
