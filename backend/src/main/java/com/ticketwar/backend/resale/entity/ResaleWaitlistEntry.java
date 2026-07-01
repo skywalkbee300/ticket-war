@@ -2,6 +2,7 @@ package com.ticketwar.backend.resale.entity;
 
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
+import com.ticketwar.backend.game.entity.SeatGrade;
 import com.ticketwar.backend.global.entity.BaseTimeEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -35,6 +36,19 @@ public class ResaleWaitlistEntry extends BaseTimeEntity {
   @JoinColumn(name = "seat_id")
   private Seat seat;
 
+  @Column(length = 30)
+  private String preferredSection;
+
+  @Enumerated(EnumType.STRING)
+  @Column(length = 30)
+  private SeatGrade preferredGrade;
+
+  @Column(nullable = false)
+  private Integer priorityScore = 0;
+
+  @Column(nullable = false)
+  private Integer paymentRetryCount = 0;
+
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 30)
   private ResaleWaitlistStatus status;
@@ -47,10 +61,19 @@ public class ResaleWaitlistEntry extends BaseTimeEntity {
 
   protected ResaleWaitlistEntry() {}
 
-  public ResaleWaitlistEntry(Long userId, Game game, Seat seat) {
+  public ResaleWaitlistEntry(
+      Long userId,
+      Game game,
+      Seat seat,
+      String preferredSection,
+      SeatGrade preferredGrade,
+      Integer priorityScore) {
     this.userId = userId;
     this.game = game;
     this.seat = seat;
+    this.preferredSection = normalize(preferredSection);
+    this.preferredGrade = preferredGrade;
+    this.priorityScore = priorityScore == null ? 0 : priorityScore;
     this.status = ResaleWaitlistStatus.WAITING;
   }
 
@@ -68,6 +91,22 @@ public class ResaleWaitlistEntry extends BaseTimeEntity {
 
   public Seat getSeat() {
     return seat;
+  }
+
+  public String getPreferredSection() {
+    return preferredSection;
+  }
+
+  public SeatGrade getPreferredGrade() {
+    return preferredGrade;
+  }
+
+  public Integer getPriorityScore() {
+    return priorityScore;
+  }
+
+  public Integer getPaymentRetryCount() {
+    return paymentRetryCount;
   }
 
   public ResaleWaitlistStatus getStatus() {
@@ -103,6 +142,18 @@ public class ResaleWaitlistEntry extends BaseTimeEntity {
     this.fulfilledAt = fulfilledAt;
   }
 
+  public boolean canRetryPayment(int retryLimit) {
+    return paymentRetryCount < retryLimit;
+  }
+
+  public void reopenForPaymentRetry() {
+    this.status = ResaleWaitlistStatus.WAITING;
+    this.paymentRetryCount++;
+    this.fulfilledAt = null;
+    this.expiredAt = null;
+    this.canceledAt = null;
+  }
+
   public void cancel(OffsetDateTime canceledAt) {
     this.status = ResaleWaitlistStatus.CANCELED;
     this.canceledAt = canceledAt;
@@ -111,5 +162,12 @@ public class ResaleWaitlistEntry extends BaseTimeEntity {
   public void expire(OffsetDateTime expiredAt) {
     this.status = ResaleWaitlistStatus.EXPIRED;
     this.expiredAt = expiredAt;
+  }
+
+  private String normalize(String value) {
+    if (value == null || value.isBlank()) {
+      return null;
+    }
+    return value.trim();
   }
 }

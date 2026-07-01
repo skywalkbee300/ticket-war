@@ -1,5 +1,6 @@
 package com.ticketwar.backend.resale.service;
 
+import com.ticketwar.backend.booking.entity.BookingAudienceType;
 import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
@@ -10,6 +11,7 @@ import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.notification.service.UserNotificationService;
+import com.ticketwar.backend.pricing.service.BookingAccessGrantService;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
@@ -57,6 +59,7 @@ public class ResaleService {
   private final SeatRepository seatRepository;
   private final ReservationRepository reservationRepository;
   private final ReservationPolicyService reservationPolicyService;
+  private final BookingAccessGrantService bookingAccessGrantService;
   private final ResaleWaitlistEntryRepository waitlistEntryRepository;
   private final ResaleOfferRepository resaleOfferRepository;
   private final ResaleProperties resaleProperties;
@@ -68,6 +71,7 @@ public class ResaleService {
       SeatRepository seatRepository,
       ReservationRepository reservationRepository,
       ReservationPolicyService reservationPolicyService,
+      BookingAccessGrantService bookingAccessGrantService,
       ResaleWaitlistEntryRepository waitlistEntryRepository,
       ResaleOfferRepository resaleOfferRepository,
       ResaleProperties resaleProperties,
@@ -77,6 +81,7 @@ public class ResaleService {
     this.seatRepository = seatRepository;
     this.reservationRepository = reservationRepository;
     this.reservationPolicyService = reservationPolicyService;
+    this.bookingAccessGrantService = bookingAccessGrantService;
     this.waitlistEntryRepository = waitlistEntryRepository;
     this.resaleOfferRepository = resaleOfferRepository;
     this.resaleProperties = resaleProperties;
@@ -108,8 +113,16 @@ public class ResaleService {
       throw new BusinessException(ResaleErrorCode.RESALE_WAITLIST_ALREADY_EXISTS);
     }
 
+    OffsetDateTime now = OffsetDateTime.now();
     ResaleWaitlistEntry saved =
-        waitlistEntryRepository.save(new ResaleWaitlistEntry(userId, game, seat));
+        waitlistEntryRepository.save(
+            new ResaleWaitlistEntry(
+                userId,
+                game,
+                seat,
+                seat == null ? request.preferredSection() : null,
+                seat == null ? request.preferredGrade() : null,
+                resolvePriorityScore(userId, game, now)));
     return toWaitlistItem(saved, null);
   }
 
@@ -248,7 +261,13 @@ public class ResaleService {
     }
     OffsetDateTime now = OffsetDateTime.now();
     offer.cancel(now);
-    offer.getWaitlistEntry().cancel(now);
+    if (offer
+        .getWaitlistEntry()
+        .canRetryPayment(resaleProperties.getAcceptedOfferPaymentRetryLimit())) {
+      offer.getWaitlistEntry().reopenForPaymentRetry();
+    } else {
+      offer.getWaitlistEntry().cancel(now);
+    }
     return issueOfferForReleasedSeat(reservation.getSeat(), now).isPresent();
   }
 
@@ -289,7 +308,11 @@ public class ResaleService {
   private Optional<ResaleOffer> issueOfferForReleasedSeat(Seat seat, OffsetDateTime now) {
     List<ResaleWaitlistEntry> nextEntries =
         waitlistEntryRepository.findNextWaitingForSeat(
-            seat.getGame().getId(), seat.getId(), PageRequest.of(0, 1));
+            seat.getGame().getId(),
+            seat.getId(),
+            seat.getSection(),
+            seat.getGrade(),
+            PageRequest.of(0, 1));
     if (nextEntries.isEmpty()) {
       return Optional.empty();
     }
@@ -377,10 +400,26 @@ public class ResaleService {
         entry.getId(),
         entry.getGame().getId(),
         entry.getSeat() == null ? null : entry.getSeat().getId(),
+        entry.getPreferredSection(),
+        entry.getPreferredGrade() == null ? null : entry.getPreferredGrade().name(),
+        entry.getPriorityScore(),
+        entry.getPaymentRetryCount(),
         entry.getStatus().name(),
         offer == null ? null : offer.getId(),
         offer == null ? null : offer.getStatus().name(),
         offer == null ? null : offer.getExpiresAt());
+  }
+
+  private int resolvePriorityScore(Long userId, Game game, OffsetDateTime now) {
+    BookingAudienceType audienceType =
+        bookingAccessGrantService.resolveAudienceType(userId, game, now);
+    return switch (audienceType) {
+      case SEASON_TICKET_HOLDER -> 40;
+      case EARLY_PRESALE -> 30;
+      case PRESALE -> 20;
+      case RESERVED_SEAT_HOLDER, GROUP_BOOKING_MANAGER -> 10;
+      default -> 0;
+    };
   }
 
   private ResaleOfferResponseDto toOfferResponse(ResaleOffer offer) {

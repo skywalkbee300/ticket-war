@@ -6,21 +6,39 @@ import { AdminSalesChannelPage } from "./AdminSalesChannelPage";
 
 const authState = vi.hoisted(() => ({ role: "OPS_ADMIN" as AuthRole | null }));
 const assignAdminGroupBookingRequestApiMock = vi.fn();
+const blockAdminGroupBookingRequestApiMock = vi.fn();
 const cancelAdminSpecialBookingApiMock = vi.fn();
+const confirmAdminGroupBookingPaymentApiMock = vi.fn();
 const createAdminSpecialBookingApiMock = vi.fn();
+const expireAdminGroupBookingPaymentRequestsApiMock = vi.fn();
+const extendAdminGroupBookingBlockApiMock = vi.fn();
 const getAdminGroupBookingRequestsApiMock = vi.fn();
 const getAdminSpecialBookingsApiMock = vi.fn();
+const recommendAdminGroupBookingSeatsApiMock = vi.fn();
+const releaseAdminGroupBookingBlockApiMock = vi.fn();
 const rejectAdminGroupBookingRequestApiMock = vi.fn();
 
 vi.mock("@/features/sales-channel/api/sales-channel-api", () => ({
   assignAdminGroupBookingRequestApi: (...args: unknown[]) =>
     assignAdminGroupBookingRequestApiMock(...args),
+  blockAdminGroupBookingRequestApi: (...args: unknown[]) =>
+    blockAdminGroupBookingRequestApiMock(...args),
   cancelAdminSpecialBookingApi: (...args: unknown[]) =>
     cancelAdminSpecialBookingApiMock(...args),
+  confirmAdminGroupBookingPaymentApi: (...args: unknown[]) =>
+    confirmAdminGroupBookingPaymentApiMock(...args),
   createAdminSpecialBookingApi: (...args: unknown[]) => createAdminSpecialBookingApiMock(...args),
+  expireAdminGroupBookingPaymentRequestsApi: (...args: unknown[]) =>
+    expireAdminGroupBookingPaymentRequestsApiMock(...args),
+  extendAdminGroupBookingBlockApi: (...args: unknown[]) =>
+    extendAdminGroupBookingBlockApiMock(...args),
   getAdminGroupBookingRequestsApi: (...args: unknown[]) =>
     getAdminGroupBookingRequestsApiMock(...args),
   getAdminSpecialBookingsApi: (...args: unknown[]) => getAdminSpecialBookingsApiMock(...args),
+  recommendAdminGroupBookingSeatsApi: (...args: unknown[]) =>
+    recommendAdminGroupBookingSeatsApiMock(...args),
+  releaseAdminGroupBookingBlockApi: (...args: unknown[]) =>
+    releaseAdminGroupBookingBlockApiMock(...args),
   rejectAdminGroupBookingRequestApi: (...args: unknown[]) =>
     rejectAdminGroupBookingRequestApiMock(...args),
 }));
@@ -77,10 +95,16 @@ describe("AdminSalesChannelPage", () => {
   beforeEach(() => {
     authState.role = "OPS_ADMIN";
     assignAdminGroupBookingRequestApiMock.mockReset();
+    blockAdminGroupBookingRequestApiMock.mockReset();
     cancelAdminSpecialBookingApiMock.mockReset();
+    confirmAdminGroupBookingPaymentApiMock.mockReset();
     createAdminSpecialBookingApiMock.mockReset();
+    expireAdminGroupBookingPaymentRequestsApiMock.mockReset();
+    extendAdminGroupBookingBlockApiMock.mockReset();
     getAdminGroupBookingRequestsApiMock.mockReset();
     getAdminSpecialBookingsApiMock.mockReset();
+    recommendAdminGroupBookingSeatsApiMock.mockReset();
+    releaseAdminGroupBookingBlockApiMock.mockReset();
     rejectAdminGroupBookingRequestApiMock.mockReset();
   });
 
@@ -91,17 +115,60 @@ describe("AdminSalesChannelPage", () => {
     renderPage();
 
     expect(await screen.findByText("판매 채널 운영 콘솔")).toBeTruthy();
-    fireEvent.change(screen.getAllByLabelText("신청 ID")[0], { target: { value: "10" } });
-    fireEvent.change(screen.getByLabelText("좌석 ID 목록"), { target: { value: "101\n102" } });
-    fireEvent.change(screen.getByLabelText("좌석당 가격"), { target: { value: "65000" } });
+    fireEvent.change(screen.getAllByLabelText("신청 ID")[1], { target: { value: "10" } });
+    fireEvent.change(screen.getAllByLabelText("좌석 ID 목록")[1], {
+      target: { value: "101\n102" },
+    });
+    fireEvent.change(screen.getAllByLabelText("좌석당 가격")[1], { target: { value: "65000" } });
     fireEvent.change(screen.getByLabelText("배정 사유"), { target: { value: "단체 좌석 배정" } });
-    fireEvent.click(screen.getByRole("button", { name: "단체 좌석 배정/발권" }));
+    fireEvent.click(screen.getByRole("button", { name: "단체 좌석 즉시 배정/발권" }));
 
     await waitFor(() => {
       expect(assignAdminGroupBookingRequestApiMock).toHaveBeenCalledWith(10, {
         seatIds: [101, 102],
         price: 65000,
         reason: "단체 좌석 배정",
+      });
+    });
+  });
+
+  it("recommends and blocks group booking seats", async () => {
+    mockPageData();
+    recommendAdminGroupBookingSeatsApiMock.mockResolvedValueOnce({
+      requestId: 10,
+      requestedSeatCount: 2,
+      options: [
+        {
+          optionId: "101-102",
+          summary: "연속 좌석 추천",
+          split: false,
+          totalPrice: 100000,
+          seats: [
+            { seatId: 101, section: "A", rowLabel: "1", seatNumber: 1, grade: "R", price: 50000 },
+            { seatId: 102, section: "A", rowLabel: "1", seatNumber: 2, grade: "R", price: 50000 },
+          ],
+        },
+      ],
+    });
+    blockAdminGroupBookingRequestApiMock.mockResolvedValueOnce({});
+
+    renderPage();
+
+    expect(await screen.findByText("단체 좌석 추천/임시 블록")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("추천 조회 신청 ID"), { target: { value: "10" } });
+    fireEvent.click(screen.getByRole("button", { name: "추천안 조회" }));
+
+    expect(await screen.findByText("연속 좌석 추천 (연속)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "이 추천안으로 블록 준비" }));
+    fireEvent.change(screen.getByLabelText("블록 사유"), { target: { value: "단체 결제 요청" } });
+    fireEvent.click(screen.getByRole("button", { name: "단체 좌석 임시 블록" }));
+
+    await waitFor(() => {
+      expect(blockAdminGroupBookingRequestApiMock).toHaveBeenCalledWith(10, {
+        seatIds: [101, 102],
+        price: null,
+        expiresInMinutes: 120,
+        reason: "단체 결제 요청",
       });
     });
   });

@@ -1,6 +1,10 @@
 import { request } from "@/shared/api/http-client";
 import type {
   AdminGroupBookingAssignPayload,
+  AdminGroupBookingActionReasonPayload,
+  AdminGroupBookingBlockExtendPayload,
+  AdminGroupBookingBlockPayload,
+  AdminGroupBookingRecommendationResponse,
   AdminGroupBookingRejectPayload,
   AdminSpecialBookingCancelPayload,
   AdminSpecialBookingCreatePayload,
@@ -68,6 +72,75 @@ export function assignAdminGroupBookingRequestApi(
   return request<GroupBookingRequestItem>(`/api/v1/admin/group-bookings/${requestId}/assign`, {
     method: "POST",
     body: payload,
+    auth: true,
+  });
+}
+
+export function recommendAdminGroupBookingSeatsApi(
+  requestId: number
+): Promise<AdminGroupBookingRecommendationResponse> {
+  return request<AdminGroupBookingRecommendationResponse>(
+    `/api/v1/admin/group-bookings/${requestId}/recommendations`,
+    { auth: true }
+  );
+}
+
+export function blockAdminGroupBookingRequestApi(
+  requestId: number,
+  payload: AdminGroupBookingBlockPayload
+): Promise<GroupBookingRequestItem> {
+  return request<GroupBookingRequestItem>(`/api/v1/admin/group-bookings/${requestId}/block`, {
+    method: "POST",
+    body: payload,
+    auth: true,
+  });
+}
+
+export function extendAdminGroupBookingBlockApi(
+  requestId: number,
+  payload: AdminGroupBookingBlockExtendPayload
+): Promise<GroupBookingRequestItem> {
+  return request<GroupBookingRequestItem>(
+    `/api/v1/admin/group-bookings/${requestId}/block/extend`,
+    {
+      method: "POST",
+      body: payload,
+      auth: true,
+    }
+  );
+}
+
+export function releaseAdminGroupBookingBlockApi(
+  requestId: number,
+  payload: AdminGroupBookingActionReasonPayload
+): Promise<GroupBookingRequestItem> {
+  return request<GroupBookingRequestItem>(
+    `/api/v1/admin/group-bookings/${requestId}/block/release`,
+    {
+      method: "POST",
+      body: payload,
+      auth: true,
+    }
+  );
+}
+
+export function confirmAdminGroupBookingPaymentApi(
+  requestId: number,
+  payload: AdminGroupBookingActionReasonPayload
+): Promise<GroupBookingRequestItem> {
+  return request<GroupBookingRequestItem>(
+    `/api/v1/admin/group-bookings/${requestId}/payment/confirm`,
+    {
+      method: "POST",
+      body: payload,
+      auth: true,
+    }
+  );
+}
+
+export function expireAdminGroupBookingPaymentRequestsApi(): Promise<number> {
+  return request<number>("/api/v1/admin/group-bookings/payment-requests/expire", {
+    method: "POST",
     auth: true,
   });
 }

@@ -65,6 +65,7 @@ app:
     offer-ttl-seconds: ${RESALE_OFFER_TTL_SECONDS:7200}
     offer-expire-scan-ms: ${RESALE_OFFER_EXPIRE_SCAN_MS:60000}
     offer-expire-batch-size: ${RESALE_OFFER_EXPIRE_BATCH_SIZE:100}
+    accepted-offer-payment-retry-limit: ${RESALE_ACCEPTED_OFFER_PAYMENT_RETRY_LIMIT:1}
   notification:
     email:
       enabled: ${NOTIFICATION_EMAIL_ENABLED:false}

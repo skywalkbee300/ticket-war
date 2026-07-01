@@ -187,6 +187,35 @@ public class GroupBookingRequest extends BaseTimeEntity {
     this.assignedReservationIds = joinIds(reservationIds);
   }
 
+  public void assignBlock(
+      Long adminId,
+      List<Long> reservationIds,
+      OffsetDateTime assignedAt,
+      OffsetDateTime expiresAt) {
+    this.status = GroupBookingRequestStatus.ASSIGNED;
+    this.assignedByAdminId = adminId;
+    this.assignedAt = assignedAt;
+    this.expiresAt = expiresAt;
+    this.assignedReservationIds = joinIds(reservationIds);
+  }
+
+  public void extendBlock(OffsetDateTime expiresAt) {
+    this.expiresAt = expiresAt;
+  }
+
+  public void releaseBlock() {
+    this.status = GroupBookingRequestStatus.REQUESTED;
+    this.assignedByAdminId = null;
+    this.assignedAt = null;
+    this.expiresAt = null;
+    this.assignedReservationIds = null;
+  }
+
+  public void expireBlock(OffsetDateTime expiredAt) {
+    this.status = GroupBookingRequestStatus.EXPIRED;
+    this.expiresAt = expiredAt;
+  }
+
   public void reject(String reason, OffsetDateTime rejectedAt) {
     this.status = GroupBookingRequestStatus.REJECTED;
     this.rejectionReason = reason;

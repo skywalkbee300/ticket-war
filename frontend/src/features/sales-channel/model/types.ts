@@ -59,9 +59,48 @@ export interface GroupBookingListResponse {
   requests: GroupBookingRequestItem[];
 }
 
+export interface AdminGroupBookingSeatCandidate {
+  seatId: number;
+  section: string;
+  rowLabel: string;
+  seatNumber: number;
+  grade: string;
+  price: number;
+}
+
+export interface AdminGroupBookingRecommendationOption {
+  optionId: string;
+  summary: string;
+  split: boolean;
+  totalPrice: number;
+  seats: AdminGroupBookingSeatCandidate[];
+}
+
+export interface AdminGroupBookingRecommendationResponse {
+  requestId: number;
+  requestedSeatCount: number;
+  options: AdminGroupBookingRecommendationOption[];
+}
+
 export interface AdminGroupBookingAssignPayload {
   seatIds: number[];
   price?: number | null;
+  reason: string;
+}
+
+export interface AdminGroupBookingBlockPayload {
+  seatIds: number[];
+  price?: number | null;
+  expiresInMinutes?: number | null;
+  reason: string;
+}
+
+export interface AdminGroupBookingBlockExtendPayload {
+  expiresInMinutes?: number | null;
+  reason: string;
+}
+
+export interface AdminGroupBookingActionReasonPayload {
   reason: string;
 }
 
