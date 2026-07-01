@@ -12,6 +12,9 @@ public class NotificationEmailProperties {
   private String replyTo;
   private String subjectPrefix = "[Ticket War]";
   private String brandName = "Ticket War";
+  private int retryBatchSize = 50;
+  private int maxRetryCount = 3;
+  private long retryDelaySeconds = 300;
 
   public boolean isEnabled() {
     return enabled;
@@ -51,5 +54,29 @@ public class NotificationEmailProperties {
 
   public void setBrandName(String brandName) {
     this.brandName = brandName;
+  }
+
+  public int getRetryBatchSize() {
+    return retryBatchSize;
+  }
+
+  public void setRetryBatchSize(int retryBatchSize) {
+    this.retryBatchSize = retryBatchSize;
+  }
+
+  public int getMaxRetryCount() {
+    return maxRetryCount;
+  }
+
+  public void setMaxRetryCount(int maxRetryCount) {
+    this.maxRetryCount = maxRetryCount;
+  }
+
+  public long getRetryDelaySeconds() {
+    return retryDelaySeconds;
+  }
+
+  public void setRetryDelaySeconds(long retryDelaySeconds) {
+    this.retryDelaySeconds = retryDelaySeconds;
   }
 }

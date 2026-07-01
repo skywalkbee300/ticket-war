@@ -35,7 +35,10 @@ import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +52,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class ResaleServiceTest {
+
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-06-01T12:00:00Z"), ZoneOffset.UTC);
+  private static final OffsetDateTime NOW = OffsetDateTime.now(FIXED_CLOCK);
 
   @Mock private GameRepository gameRepository;
   @Mock private SeatRepository seatRepository;
@@ -78,7 +85,8 @@ class ResaleServiceTest {
             resaleOfferRepository,
             resaleProperties,
             userNotificationService,
-            seatEventPublisher);
+            seatEventPublisher,
+            FIXED_CLOCK);
   }
 
   @Test
@@ -135,6 +143,8 @@ class ResaleServiceTest {
     verify(resaleOfferRepository).save(offerCaptor.capture());
     assertEquals(20L, offerCaptor.getValue().getUserId());
     assertEquals(ResaleOfferStatus.OFFERED, offerCaptor.getValue().getStatus());
+    assertEquals(NOW, offerCaptor.getValue().getOfferedAt());
+    assertEquals(NOW.plusHours(2), offerCaptor.getValue().getExpiresAt());
     verify(userNotificationService).notifyResaleOfferIssued(offerCaptor.getValue());
   }
 

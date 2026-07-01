@@ -15,6 +15,7 @@ import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.resale.entity.ResaleOffer;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.ticket.entity.Ticket;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
@@ -34,12 +35,15 @@ public class UserNotificationService {
 
   private final UserNotificationRepository userNotificationRepository;
   private final NotificationEmailDeliveryService notificationEmailDeliveryService;
+  private final Clock clock;
 
   public UserNotificationService(
       UserNotificationRepository userNotificationRepository,
-      NotificationEmailDeliveryService notificationEmailDeliveryService) {
+      NotificationEmailDeliveryService notificationEmailDeliveryService,
+      Clock clock) {
     this.userNotificationRepository = userNotificationRepository;
     this.notificationEmailDeliveryService = notificationEmailDeliveryService;
+    this.clock = clock;
   }
 
   @Transactional(readOnly = true)
@@ -65,7 +69,7 @@ public class UserNotificationService {
         userNotificationRepository
             .findByIdAndUserId(notificationId, userId)
             .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
-    notification.markRead(OffsetDateTime.now());
+    notification.markRead(now());
     return new UserNotificationReadResponseDto(
         notification.getId(), notification.isRead(), notification.getReadAt());
   }
@@ -73,7 +77,7 @@ public class UserNotificationService {
   @Transactional
   public UserNotificationReadAllResponseDto markAllRead(Long userId) {
     validateUserId(userId);
-    OffsetDateTime readAt = OffsetDateTime.now();
+    OffsetDateTime readAt = now();
     var unreadNotifications = userNotificationRepository.findByUserIdAndReadFalse(userId);
     unreadNotifications.forEach(notification -> notification.markRead(readAt));
     return new UserNotificationReadAllResponseDto(unreadNotifications.size(), readAt);
@@ -309,8 +313,7 @@ public class UserNotificationService {
 
     try {
       UserNotification notification =
-          new UserNotification(
-              userId, type, title, body, targetType, targetId, dedupeKey, OffsetDateTime.now());
+          new UserNotification(userId, type, title, body, targetType, targetId, dedupeKey, now());
       userNotificationRepository.save(notification);
       scheduleEmailDeliveryAfterCommit(notification);
     } catch (DataIntegrityViolationException ignored) {
@@ -369,6 +372,10 @@ public class UserNotificationService {
     if (userId == null) {
       throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
     }
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock);
   }
 
   private UserNotificationItemResponseDto toItemResponse(UserNotification notification) {

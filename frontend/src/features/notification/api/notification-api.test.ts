@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "@/shared/api/http-client";
 import {
+  getAdminNotificationEmailFailuresApi,
   getMyNotificationsApi,
   getUnreadNotificationCountApi,
   markAllNotificationsReadApi,
   markNotificationReadApi,
+  retryAdminNotificationEmailApi,
 } from "./notification-api";
 
 vi.mock("@/shared/api/http-client", () => ({
@@ -65,5 +67,32 @@ describe("notification api", () => {
       method: "PATCH",
       auth: true,
     });
+  });
+
+  it("calls admin email failure endpoint", async () => {
+    requestMock.mockResolvedValueOnce({ notifications: [] });
+
+    await getAdminNotificationEmailFailuresApi(25);
+
+    expect(requestMock).toHaveBeenCalledWith(
+      "/api/v1/admin/notifications/emails/failures?size=25",
+      {
+        auth: true,
+      }
+    );
+  });
+
+  it("calls admin email retry endpoint", async () => {
+    requestMock.mockResolvedValueOnce({ retried: true });
+
+    await retryAdminNotificationEmailApi(100);
+
+    expect(requestMock).toHaveBeenCalledWith(
+      "/api/v1/admin/notifications/emails/100/retry",
+      {
+        method: "POST",
+        auth: true,
+      }
+    );
   });
 });

@@ -1,5 +1,7 @@
 import { request } from "@/shared/api/http-client";
 import type {
+  AdminNotificationEmailFailureListResponse,
+  AdminNotificationEmailRetryResponse,
   UserNotificationListResponse,
   UserNotificationReadAllResponse,
   UserNotificationReadResponse,
@@ -32,4 +34,28 @@ export function markAllNotificationsReadApi(): Promise<UserNotificationReadAllRe
     method: "PATCH",
     auth: true,
   });
+}
+
+export function getAdminNotificationEmailFailuresApi(
+  size = 50
+): Promise<AdminNotificationEmailFailureListResponse> {
+  const query = new URLSearchParams({ size: String(size) }).toString();
+  return request<AdminNotificationEmailFailureListResponse>(
+    `/api/v1/admin/notifications/emails/failures?${query}`,
+    {
+      auth: true,
+    }
+  );
+}
+
+export function retryAdminNotificationEmailApi(
+  notificationId: number
+): Promise<AdminNotificationEmailRetryResponse> {
+  return request<AdminNotificationEmailRetryResponse>(
+    `/api/v1/admin/notifications/emails/${notificationId}/retry`,
+    {
+      method: "POST",
+      auth: true,
+    }
+  );
 }

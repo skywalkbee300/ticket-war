@@ -30,7 +30,10 @@ import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.ticket.entity.Ticket;
 import com.ticketwar.backend.ticket.entity.TicketStatus;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,11 +54,14 @@ class UserNotificationServiceTest {
   @Mock private NotificationEmailDeliveryService notificationEmailDeliveryService;
 
   private UserNotificationService service;
+  private Clock clock;
 
   @BeforeEach
   void setUp() {
+    clock = Clock.fixed(Instant.parse("2026-06-01T00:00:00Z"), ZoneOffset.UTC);
     service =
-        new UserNotificationService(userNotificationRepository, notificationEmailDeliveryService);
+        new UserNotificationService(
+            userNotificationRepository, notificationEmailDeliveryService, clock);
   }
 
   @Test
@@ -72,7 +78,8 @@ class UserNotificationServiceTest {
     assertEquals("PAYMENT", captor.getValue().getTargetType());
     assertEquals("pay_1", captor.getValue().getTargetId());
     assertFalse(captor.getValue().isRead());
-    assertEquals(NotificationEmailStatus.SKIPPED, captor.getValue().getEmailStatus());
+    assertEquals(NotificationEmailStatus.PENDING, captor.getValue().getEmailStatus());
+    assertEquals(OffsetDateTime.parse("2026-06-01T00:00:00Z"), captor.getValue().getCreatedAt());
   }
 
   @Test

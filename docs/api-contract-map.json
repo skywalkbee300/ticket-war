@@ -1,0 +1,58 @@
+[
+  {
+    "name": "payment checkout prepare",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/payment/dto/PaymentCheckoutPrepareResponseDto.java",
+    "backendIdentifier": "PaymentCheckoutPrepareResponseDto",
+    "frontendTypeFile": "frontend/src/features/payment/model/types.ts",
+    "frontendIdentifier": "PaymentCheckoutPrepareResponse",
+    "frontendApiFile": "frontend/src/features/payment/api/payment-api.ts"
+  },
+  {
+    "name": "ticket list",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/ticket/dto/TicketListResponseDto.java",
+    "backendIdentifier": "TicketListResponseDto",
+    "frontendTypeFile": "frontend/src/features/ticket/model/types.ts",
+    "frontendIdentifier": "TicketListResponse",
+    "frontendApiFile": "frontend/src/features/ticket/api/ticket-api.ts"
+  },
+  {
+    "name": "group booking request",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/groupbooking/dto/GroupBookingResponseDto.java",
+    "backendIdentifier": "GroupBookingResponseDto",
+    "frontendTypeFile": "frontend/src/features/sales-channel/model/types.ts",
+    "frontendIdentifier": "GroupBookingRequestItem",
+    "frontendApiFile": "frontend/src/features/sales-channel/api/sales-channel-api.ts"
+  },
+  {
+    "name": "admin ops report",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/reporting/dto/AdminOpsReportResponseDto.java",
+    "backendIdentifier": "AdminOpsReportResponseDto",
+    "frontendTypeFile": "frontend/src/features/admin-report/model/types.ts",
+    "frontendIdentifier": "AdminOpsReportResponse",
+    "frontendApiFile": "frontend/src/features/admin-report/api/admin-report-api.ts"
+  },
+  {
+    "name": "pricing policy",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/pricing/dto/AdminPricingPolicyResponseDto.java",
+    "backendIdentifier": "AdminPricingPolicyResponseDto",
+    "frontendTypeFile": "frontend/src/features/admin-pricing/model/types.ts",
+    "frontendIdentifier": "AdminPricingPolicy",
+    "frontendApiFile": "frontend/src/features/admin-pricing/api/admin-pricing-api.ts"
+  },
+  {
+    "name": "membership plan",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/membership/dto/MembershipPlanResponseDto.java",
+    "backendIdentifier": "MembershipPlanResponseDto",
+    "frontendTypeFile": "frontend/src/features/membership/model/types.ts",
+    "frontendIdentifier": "MembershipPlan",
+    "frontendApiFile": "frontend/src/features/membership/api/membership-api.ts"
+  },
+  {
+    "name": "admin notification email failure",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/notification/dto/AdminNotificationEmailFailureListResponseDto.java",
+    "backendIdentifier": "AdminNotificationEmailFailureListResponseDto",
+    "frontendTypeFile": "frontend/src/features/notification/model/types.ts",
+    "frontendIdentifier": "AdminNotificationEmailFailureListResponse",
+    "frontendApiFile": "frontend/src/features/notification/api/notification-api.ts"
+  }
+]

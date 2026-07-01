@@ -257,6 +257,17 @@ jobs:
             sys.exit(1)
           PY
 
+  contract-check:
+    name: API DTO Contract Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Check API DTO sync map
+        shell: pwsh
+        run: ./scripts/spec/check-api-dto-sync.ps1
+
   secret-scan:
     name: Secret Scan (gitleaks)
     runs-on: ubuntu-latest

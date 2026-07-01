@@ -16,7 +16,11 @@ import com.ticketwar.backend.notification.entity.UserNotification;
 import com.ticketwar.backend.notification.repository.UserNotificationRepository;
 import com.ticketwar.backend.user.entity.User;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +28,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
 
 @ExtendWith(MockitoExtension.class)
 class NotificationEmailDeliveryServiceTest {
@@ -34,19 +39,26 @@ class NotificationEmailDeliveryServiceTest {
 
   private NotificationEmailProperties emailProperties;
   private NotificationEmailDeliveryService service;
+  private Clock clock;
 
   @BeforeEach
   void setUp() {
     emailProperties = new NotificationEmailProperties();
+    clock = Clock.fixed(Instant.parse("2026-06-01T00:00:00Z"), ZoneOffset.UTC);
     service =
         new NotificationEmailDeliveryService(
-            userNotificationRepository, userRepository, notificationEmailSender, emailProperties);
+            userNotificationRepository,
+            userRepository,
+            notificationEmailSender,
+            emailProperties,
+            clock);
   }
 
   @Test
   void deliver_shouldSkipWhenEmailDeliveryDisabled() {
     UserNotification notification = notification();
-    when(userNotificationRepository.findById(100L)).thenReturn(Optional.of(notification));
+    when(userNotificationRepository.findByIdForEmailDelivery(100L))
+        .thenReturn(Optional.of(notification));
 
     service.deliver(100L);
 
@@ -60,7 +72,8 @@ class NotificationEmailDeliveryServiceTest {
     emailProperties.setEnabled(true);
     emailProperties.setSubjectPrefix("[TW]");
     UserNotification notification = notification();
-    when(userNotificationRepository.findById(100L)).thenReturn(Optional.of(notification));
+    when(userNotificationRepository.findByIdForEmailDelivery(100L))
+        .thenReturn(Optional.of(notification));
     when(userRepository.findById(10L))
         .thenReturn(Optional.of(new User("user@test.com", "encoded", Role.USER)));
 
@@ -76,10 +89,11 @@ class NotificationEmailDeliveryServiceTest {
   }
 
   @Test
-  void deliver_shouldMarkFailedWithoutThrowingWhenSenderFails() {
+  void deliver_shouldMarkRetryingWithoutThrowingWhenSenderFails() {
     emailProperties.setEnabled(true);
     UserNotification notification = notification();
-    when(userNotificationRepository.findById(100L)).thenReturn(Optional.of(notification));
+    when(userNotificationRepository.findByIdForEmailDelivery(100L))
+        .thenReturn(Optional.of(notification));
     when(userRepository.findById(10L))
         .thenReturn(Optional.of(new User("user@test.com", "encoded", Role.USER)));
     org.mockito.Mockito.doThrow(new IllegalStateException("smtp unavailable"))
@@ -88,14 +102,17 @@ class NotificationEmailDeliveryServiceTest {
 
     service.deliver(100L);
 
-    assertEquals(NotificationEmailStatus.FAILED, notification.getEmailStatus());
+    assertEquals(NotificationEmailStatus.RETRYING, notification.getEmailStatus());
+    assertEquals(1, notification.getEmailRetryCount());
     assertEquals("smtp unavailable", notification.getEmailFailureMessage());
     assertNull(notification.getEmailSentAt());
+    assertEquals(
+        OffsetDateTime.parse("2026-06-01T00:05:00Z"), notification.getEmailNextAttemptAt());
   }
 
   @Test
   void deliver_shouldReturnWhenNotificationIsMissing() {
-    when(userNotificationRepository.findById(100L)).thenReturn(Optional.empty());
+    when(userNotificationRepository.findByIdForEmailDelivery(100L)).thenReturn(Optional.empty());
 
     service.deliver(100L);
 
@@ -107,7 +124,8 @@ class NotificationEmailDeliveryServiceTest {
     emailProperties.setEnabled(true);
     UserNotification notification = notification();
     notification.markEmailSent(OffsetDateTime.now());
-    when(userNotificationRepository.findById(100L)).thenReturn(Optional.of(notification));
+    when(userNotificationRepository.findByIdForEmailDelivery(100L))
+        .thenReturn(Optional.of(notification));
 
     service.deliver(100L);
 
@@ -119,23 +137,105 @@ class NotificationEmailDeliveryServiceTest {
   @Test
   void deliver_shouldNotOverwriteFailedStatusWhenEmailDeliveryDisabled() {
     UserNotification notification = notification();
-    notification.markEmailFailed("smtp unavailable");
-    when(userNotificationRepository.findById(100L)).thenReturn(Optional.of(notification));
+    notification.markEmailFailed(
+        "smtp unavailable", OffsetDateTime.parse("2026-06-01T00:00:00Z"), 3, 300);
+    when(userNotificationRepository.findByIdForEmailDelivery(100L))
+        .thenReturn(Optional.of(notification));
 
     service.deliver(100L);
 
     verify(userRepository, never()).findById(any());
     verify(notificationEmailSender, never()).send(any());
-    assertEquals(NotificationEmailStatus.FAILED, notification.getEmailStatus());
+    assertEquals(NotificationEmailStatus.RETRYING, notification.getEmailStatus());
     assertEquals("smtp unavailable", notification.getEmailFailureMessage());
   }
 
   @Test
   void deliver_shouldSwallowRepositoryException() {
-    when(userNotificationRepository.findById(100L)).thenThrow(new IllegalStateException("db down"));
+    when(userNotificationRepository.findByIdForEmailDelivery(100L))
+        .thenThrow(new IllegalStateException("db down"));
 
     service.deliver(100L);
 
+    verify(notificationEmailSender, never()).send(any());
+  }
+
+  @Test
+  void deliver_shouldMarkPermanentlyFailedWhenRetryLimitReached() {
+    emailProperties.setEnabled(true);
+    emailProperties.setMaxRetryCount(1);
+    UserNotification notification = notification();
+    when(userNotificationRepository.findByIdForEmailDelivery(100L))
+        .thenReturn(Optional.of(notification));
+    when(userRepository.findById(10L))
+        .thenReturn(Optional.of(new User("user@test.com", "encoded", Role.USER)));
+    org.mockito.Mockito.doThrow(new IllegalStateException("smtp unavailable"))
+        .when(notificationEmailSender)
+        .send(any(EmailNotificationMessage.class));
+
+    service.deliver(100L);
+
+    assertEquals(NotificationEmailStatus.PERMANENTLY_FAILED, notification.getEmailStatus());
+    assertNull(notification.getEmailNextAttemptAt());
+  }
+
+  @Test
+  void retryDueEmails_shouldDeliverRetryableNotifications() {
+    emailProperties.setEnabled(true);
+    when(userNotificationRepository.findRetryableEmailIds(
+            List.of(
+                NotificationEmailStatus.PENDING,
+                NotificationEmailStatus.RETRYING,
+                NotificationEmailStatus.FAILED),
+            OffsetDateTime.parse("2026-06-01T00:00:00Z"),
+            PageRequest.of(0, 50)))
+        .thenReturn(List.of(100L, 101L));
+    when(userNotificationRepository.findByIdForEmailDelivery(100L))
+        .thenReturn(Optional.of(notification()));
+    UserNotification second = notification();
+    when(userNotificationRepository.findByIdForEmailDelivery(101L)).thenReturn(Optional.of(second));
+
+    int retryCount = service.retryDueEmails();
+
+    assertEquals(2, retryCount);
+    verify(userNotificationRepository).findByIdForEmailDelivery(100L);
+    verify(userNotificationRepository).findByIdForEmailDelivery(101L);
+  }
+
+  @Test
+  void retryDueEmails_shouldSkipWhenEmailDeliveryDisabled() {
+    int retryCount = service.retryDueEmails();
+
+    assertEquals(0, retryCount);
+    verify(userNotificationRepository, never())
+        .findRetryableEmailIds(any(), any(OffsetDateTime.class), any(PageRequest.class));
+    verify(notificationEmailSender, never()).send(any());
+  }
+
+  @Test
+  void requestManualRetry_shouldRequeueAndDeliverNotification() {
+    emailProperties.setEnabled(true);
+    UserNotification notification = notification();
+    notification.markEmailFailed(
+        "smtp unavailable", OffsetDateTime.parse("2026-06-01T00:00:00Z"), 1, 300);
+    when(userNotificationRepository.findByIdForEmailDelivery(100L))
+        .thenReturn(Optional.of(notification));
+    when(userRepository.findById(10L))
+        .thenReturn(Optional.of(new User("user@test.com", "encoded", Role.USER)));
+
+    boolean retried = service.requestManualRetry(100L);
+
+    assertTrue(retried);
+    assertEquals(NotificationEmailStatus.SENT, notification.getEmailStatus());
+    assertNull(notification.getEmailNextAttemptAt());
+  }
+
+  @Test
+  void requestManualRetry_shouldReturnFalseWhenEmailDeliveryDisabled() {
+    boolean retried = service.requestManualRetry(100L);
+
+    assertEquals(false, retried);
+    verify(userNotificationRepository, never()).findByIdForEmailDelivery(any());
     verify(notificationEmailSender, never()).send(any());
   }
 
