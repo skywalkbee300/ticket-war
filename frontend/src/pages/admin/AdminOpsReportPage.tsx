@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { getAdminOpsReportApi } from "@/features/admin-report/api/admin-report-api";
 import type {
@@ -38,6 +38,20 @@ const GRADE_LABEL: Record<SeatGrade, string> = {
   B: "B",
 };
 
+function addDays(date: Date, days: number): Date {
+  const nextDate = new Date(date);
+  nextDate.setDate(nextDate.getDate() + days);
+  return nextDate;
+}
+
+function toDateTimeLocalInputValue(date: Date): string {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
+}
+
+const DEFAULT_REPORT_FROM = toDateTimeLocalInputValue(addDays(new Date(), -30));
+const DEFAULT_REPORT_TO = toDateTimeLocalInputValue(addDays(new Date(), 90));
+
 function toIsoDateTime(value: string): string | undefined {
   if (!value) {
     return undefined;
@@ -75,30 +89,42 @@ function getGradeLabel(grade: SeatGrade): string {
 }
 
 export function AdminOpsReportPage() {
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const requestSequenceRef = useRef(0);
+  const [from, setFrom] = useState(DEFAULT_REPORT_FROM);
+  const [to, setTo] = useState(DEFAULT_REPORT_TO);
   const [status, setStatus] = useState<"" | GameStatus>("");
   const [report, setReport] = useState<AdminOpsReportResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const loadReport = useCallback(async (params: AdminOpsReportSearchParams = {}) => {
+    const requestId = requestSequenceRef.current + 1;
+    requestSequenceRef.current = requestId;
     setLoading(true);
     setErrorMessage(null);
     setReport(null);
 
     try {
       const response = await getAdminOpsReportApi(params);
-      setReport(response);
+      if (requestSequenceRef.current === requestId) {
+        setReport(response);
+      }
     } catch (error) {
-      setErrorMessage(getApiErrorMessage(error, "운영 리포트 조회 중 오류가 발생했습니다."));
+      if (requestSequenceRef.current === requestId) {
+        setErrorMessage(getApiErrorMessage(error, "운영 리포트 조회 중 오류가 발생했습니다."));
+      }
     } finally {
-      setLoading(false);
+      if (requestSequenceRef.current === requestId) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    void loadReport();
+    void loadReport({
+      from: toIsoDateTime(DEFAULT_REPORT_FROM),
+      to: toIsoDateTime(DEFAULT_REPORT_TO),
+    });
   }, [loadReport]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -142,7 +168,7 @@ export function AdminOpsReportPage() {
 
       <Card
         title="조회 조건"
-        description="경기 시작 시각과 경기 상태 기준으로 리포트 범위를 좁힙니다."
+        description="기본값은 최근 30일~향후 90일입니다. 경기 시작 시각과 경기 상태 기준으로 리포트 범위를 좁힙니다."
       >
         <form className="grid gap-3 md:grid-cols-[1fr_1fr_180px_auto]" onSubmit={handleSubmit}>
           <FormField label="시작일시" htmlFor="reportFrom">

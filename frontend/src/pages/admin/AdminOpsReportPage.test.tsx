@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminOpsReportPage } from "./AdminOpsReportPage";
@@ -19,7 +19,7 @@ function renderPage() {
   );
 }
 
-function mockReport() {
+function mockReport(gameOverrides: Partial<{ homeTeam: string; awayTeam: string }> = {}) {
   return {
     from: null,
     to: null,
@@ -35,8 +35,8 @@ function mockReport() {
     games: [
       {
         gameId: 1,
-        homeTeam: "두산 베어스",
-        awayTeam: "LG 트윈스",
+        homeTeam: gameOverrides.homeTeam ?? "두산 베어스",
+        awayTeam: gameOverrides.awayTeam ?? "LG 트윈스",
         stadiumName: "잠실 야구장",
         startsAt: "2026-06-20T18:30:00+09:00",
         status: "SCHEDULED",
@@ -80,6 +80,14 @@ function mockReport() {
   };
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((promiseResolve) => {
+    resolve = promiseResolve;
+  });
+  return { promise, resolve };
+}
+
 describe("AdminOpsReportPage", () => {
   beforeEach(() => {
     getAdminOpsReportApiMock.mockReset();
@@ -91,6 +99,10 @@ describe("AdminOpsReportPage", () => {
     renderPage();
 
     expect(await screen.findByText("운영 통계/정산 리포트")).toBeTruthy();
+    expect(getAdminOpsReportApiMock).toHaveBeenCalledWith({
+      from: expect.any(String),
+      to: expect.any(String),
+    });
     expect(screen.getAllByText("1,050,000원").length).toBeGreaterThan(0);
     expect(screen.getByText("#1 두산 베어스 vs LG 트윈스")).toBeTruthy();
     expect(screen.getByText("온라인")).toBeTruthy();
@@ -116,9 +128,41 @@ describe("AdminOpsReportPage", () => {
     await waitFor(() => {
       expect(getAdminOpsReportApiMock).toHaveBeenLastCalledWith({
         from: expect.any(String),
-        to: undefined,
+        to: expect.any(String),
         status: "SCHEDULED",
       });
+    });
+  });
+
+  it("ignores stale report responses", async () => {
+    const firstRequest = deferred<ReturnType<typeof mockReport>>();
+    const secondRequest = deferred<ReturnType<typeof mockReport>>();
+    getAdminOpsReportApiMock
+      .mockReturnValueOnce(firstRequest.promise)
+      .mockReturnValueOnce(secondRequest.promise);
+
+    renderPage();
+
+    fireEvent.change(screen.getByLabelText("경기 상태"), {
+      target: { value: "SCHEDULED" },
+    });
+    fireEvent.submit(screen.getByLabelText("경기 상태").closest("form")!);
+
+    await act(async () => {
+      secondRequest.resolve(mockReport({ homeTeam: "최신 홈" }));
+      await secondRequest.promise;
+    });
+
+    expect(await screen.findByText("#1 최신 홈 vs LG 트윈스")).toBeTruthy();
+
+    await act(async () => {
+      firstRequest.resolve(mockReport({ homeTeam: "이전 홈" }));
+      await firstRequest.promise;
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText("#1 이전 홈 vs LG 트윈스")).toBeNull();
+      expect(screen.getByText("#1 최신 홈 vs LG 트윈스")).toBeTruthy();
     });
   });
 });
