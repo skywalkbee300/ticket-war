@@ -19,6 +19,9 @@ import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.global.security.Role;
+import com.ticketwar.backend.notification.config.NotificationEmailProperties;
+import com.ticketwar.backend.notification.entity.NotificationEmailStatus;
 import com.ticketwar.backend.notification.entity.NotificationType;
 import com.ticketwar.backend.notification.entity.UserNotification;
 import com.ticketwar.backend.notification.repository.UserNotificationRepository;
@@ -28,6 +31,8 @@ import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.ticket.entity.Ticket;
 import com.ticketwar.backend.ticket.entity.TicketStatus;
+import com.ticketwar.backend.user.entity.User;
+import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -44,12 +49,18 @@ import org.springframework.test.util.ReflectionTestUtils;
 class UserNotificationServiceTest {
 
   @Mock private UserNotificationRepository userNotificationRepository;
+  @Mock private UserRepository userRepository;
+  @Mock private NotificationEmailSender notificationEmailSender;
 
+  private NotificationEmailProperties emailProperties;
   private UserNotificationService service;
 
   @BeforeEach
   void setUp() {
-    service = new UserNotificationService(userNotificationRepository);
+    emailProperties = new NotificationEmailProperties();
+    service =
+        new UserNotificationService(
+            userNotificationRepository, userRepository, notificationEmailSender, emailProperties);
   }
 
   @Test
@@ -66,6 +77,7 @@ class UserNotificationServiceTest {
     assertEquals("PAYMENT", captor.getValue().getTargetType());
     assertEquals("pay_1", captor.getValue().getTargetId());
     assertFalse(captor.getValue().isRead());
+    assertEquals(NotificationEmailStatus.SKIPPED, captor.getValue().getEmailStatus());
   }
 
   @Test
@@ -180,6 +192,48 @@ class UserNotificationServiceTest {
     assertDoesNotThrow(() -> service.notifyTicketIssued(payment, ticket));
 
     verify(userNotificationRepository).save(any(UserNotification.class));
+  }
+
+  @Test
+  void notifyPaymentSuccess_shouldSendEmailWhenEmailDeliveryEnabled() {
+    emailProperties.setEnabled(true);
+    emailProperties.setSubjectPrefix("[TW]");
+    Payment payment = paymentFixture(PaymentStatus.SUCCESS);
+    when(userNotificationRepository.existsByDedupeKey("PAYMENT_SUCCESS:pay_1")).thenReturn(false);
+    when(userRepository.findById(10L))
+        .thenReturn(Optional.of(new User("user@test.com", "encoded", Role.USER)));
+
+    service.notifyPaymentSuccess(payment);
+
+    ArgumentCaptor<UserNotification> notificationCaptor =
+        ArgumentCaptor.forClass(UserNotification.class);
+    ArgumentCaptor<EmailNotificationMessage> messageCaptor =
+        ArgumentCaptor.forClass(EmailNotificationMessage.class);
+    verify(userNotificationRepository).save(notificationCaptor.capture());
+    verify(notificationEmailSender).send(messageCaptor.capture());
+    assertEquals(NotificationEmailStatus.SENT, notificationCaptor.getValue().getEmailStatus());
+    assertEquals("user@test.com", messageCaptor.getValue().to());
+    assertEquals("[TW] 결제가 완료되었습니다", messageCaptor.getValue().subject());
+    assertTrue(messageCaptor.getValue().body().contains("Ticket War 서비스 알림"));
+  }
+
+  @Test
+  void notifyPaymentSuccess_shouldMarkEmailFailedWithoutThrowingWhenSenderFails() {
+    emailProperties.setEnabled(true);
+    Payment payment = paymentFixture(PaymentStatus.SUCCESS);
+    when(userNotificationRepository.existsByDedupeKey("PAYMENT_SUCCESS:pay_1")).thenReturn(false);
+    when(userRepository.findById(10L))
+        .thenReturn(Optional.of(new User("user@test.com", "encoded", Role.USER)));
+    org.mockito.Mockito.doThrow(new IllegalStateException("smtp unavailable"))
+        .when(notificationEmailSender)
+        .send(any(EmailNotificationMessage.class));
+
+    service.notifyPaymentSuccess(payment);
+
+    ArgumentCaptor<UserNotification> captor = ArgumentCaptor.forClass(UserNotification.class);
+    verify(userNotificationRepository).save(captor.capture());
+    assertEquals(NotificationEmailStatus.FAILED, captor.getValue().getEmailStatus());
+    assertEquals("smtp unavailable", captor.getValue().getEmailFailureMessage());
   }
 
   @Test

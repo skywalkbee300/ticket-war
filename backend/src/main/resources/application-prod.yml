@@ -14,6 +14,17 @@ spring:
       port: ${REDIS_PORT:6379}
       ssl:
         enabled: ${REDIS_SSL_ENABLED:true}
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:true}
+          starttls:
+            enable: ${MAIL_SMTP_STARTTLS_ENABLE:true}
 
 server:
   forward-headers-strategy: framework
@@ -44,6 +55,13 @@ app:
     offer-ttl-seconds: ${RESALE_OFFER_TTL_SECONDS:7200}
     offer-expire-scan-ms: ${RESALE_OFFER_EXPIRE_SCAN_MS:60000}
     offer-expire-batch-size: ${RESALE_OFFER_EXPIRE_BATCH_SIZE:100}
+  notification:
+    email:
+      enabled: ${NOTIFICATION_EMAIL_ENABLED:false}
+      from: ${NOTIFICATION_EMAIL_FROM:no-reply@ticket-war.local}
+      reply-to: ${NOTIFICATION_EMAIL_REPLY_TO:}
+      subject-prefix: ${NOTIFICATION_EMAIL_SUBJECT_PREFIX:[Ticket War]}
+      brand-name: ${NOTIFICATION_EMAIL_BRAND_NAME:Ticket War}
   traffic:
     enabled: ${TRAFFIC_GUARD_ENABLED:true}
     queue-token-header: ${TRAFFIC_QUEUE_TOKEN_HEADER:X-Queue-Token}

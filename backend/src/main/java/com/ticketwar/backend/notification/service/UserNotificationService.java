@@ -3,6 +3,7 @@ package com.ticketwar.backend.notification.service;
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.notification.config.NotificationEmailProperties;
 import com.ticketwar.backend.notification.dto.UserNotificationItemResponseDto;
 import com.ticketwar.backend.notification.dto.UserNotificationListResponseDto;
 import com.ticketwar.backend.notification.dto.UserNotificationReadAllResponseDto;
@@ -15,24 +16,38 @@ import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.resale.entity.ResaleOffer;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.ticket.entity.Ticket;
+import com.ticketwar.backend.user.entity.User;
+import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.LinkedHashSet;
+import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Transactional
 public class UserNotificationService {
 
   private static final DateTimeFormatter DATE_TIME_FORMATTER =
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
   private final UserNotificationRepository userNotificationRepository;
+  private final UserRepository userRepository;
+  private final NotificationEmailSender notificationEmailSender;
+  private final NotificationEmailProperties emailProperties;
 
-  public UserNotificationService(UserNotificationRepository userNotificationRepository) {
+  public UserNotificationService(
+      UserNotificationRepository userNotificationRepository,
+      UserRepository userRepository,
+      NotificationEmailSender notificationEmailSender,
+      NotificationEmailProperties emailProperties) {
     this.userNotificationRepository = userNotificationRepository;
+    this.userRepository = userRepository;
+    this.notificationEmailSender = notificationEmailSender;
+    this.emailProperties = emailProperties;
   }
 
   @Transactional(readOnly = true)
@@ -301,12 +316,60 @@ public class UserNotificationService {
     }
 
     try {
-      userNotificationRepository.save(
+      UserNotification notification =
           new UserNotification(
-              userId, type, title, body, targetType, targetId, dedupeKey, OffsetDateTime.now()));
+              userId, type, title, body, targetType, targetId, dedupeKey, OffsetDateTime.now());
+      userNotificationRepository.save(notification);
+      deliverEmail(notification);
     } catch (DataIntegrityViolationException ignored) {
       // Duplicate event delivery is safe: the dedupe key already represents the user-visible event.
     }
+  }
+
+  private void deliverEmail(UserNotification notification) {
+    if (!emailProperties.isEnabled()) {
+      notification.markEmailSkipped();
+      return;
+    }
+
+    Optional<String> recipientEmail =
+        userRepository
+            .findById(notification.getUserId())
+            .map(User::getEmail)
+            .filter(email -> email != null && !email.isBlank());
+    if (recipientEmail.isEmpty()) {
+      notification.markEmailSkipped();
+      return;
+    }
+
+    try {
+      notificationEmailSender.send(
+          new EmailNotificationMessage(
+              recipientEmail.get(), toEmailSubject(notification), toEmailBody(notification)));
+      notification.markEmailSent(OffsetDateTime.now());
+    } catch (RuntimeException exception) {
+      notification.markEmailFailed(exception.getMessage());
+    }
+  }
+
+  private String toEmailBody(UserNotification notification) {
+    return """
+        %s
+
+        %s
+
+        이 메일은 %s 서비스 알림입니다.
+        """
+        .formatted(notification.getTitle(), notification.getBody(), emailProperties.getBrandName())
+        .strip();
+  }
+
+  private String toEmailSubject(UserNotification notification) {
+    String subjectPrefix = emailProperties.getSubjectPrefix();
+    if (subjectPrefix == null || subjectPrefix.isBlank()) {
+      return notification.getTitle();
+    }
+    return subjectPrefix.trim() + " " + notification.getTitle();
   }
 
   private LinkedHashSet<Long> uniqueUserIds(Collection<Long> userIds) {
