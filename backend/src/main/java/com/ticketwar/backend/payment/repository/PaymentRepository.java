@@ -4,6 +4,7 @@ import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -105,4 +106,18 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
       @Param("gameId") Long gameId,
       @Param("paymentStatuses") List<PaymentStatus> paymentStatuses,
       @Param("reservationStatuses") List<ReservationStatus> reservationStatuses);
+
+  @Query(
+      """
+            select p
+            from Payment p
+            join fetch p.reservation r
+            join fetch r.seat s
+            join fetch r.game g
+            where g.id in :gameIds
+              and p.status in :statuses
+            """)
+  List<Payment> findOpsReportPayments(
+      @Param("gameIds") Collection<Long> gameIds,
+      @Param("statuses") Collection<PaymentStatus> statuses);
 }
