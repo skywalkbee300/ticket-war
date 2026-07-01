@@ -1,4 +1,6 @@
 interface JwtPayload {
+  sub?: string;
+  email?: string;
   role?: string;
 }
 
@@ -18,6 +20,12 @@ const SUPPORTED_ROLES = [
 
 type SupportedRole = (typeof SUPPORTED_ROLES)[number];
 
+export interface JwtSessionProfile {
+  userId: string | null;
+  email: string | null;
+  role: SupportedRole | null;
+}
+
 function decodeBase64Url(payload: string): string | null {
   try {
     const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
@@ -32,27 +40,52 @@ function decodeBase64Url(payload: string): string | null {
 export function getRoleFromAccessToken(
   token: string | null
 ): SupportedRole | null {
+  return getSessionProfileFromAccessToken(token).role;
+}
+
+export function getSessionProfileFromAccessToken(token: string | null): JwtSessionProfile {
   if (!token) {
-    return null;
+    return {
+      userId: null,
+      email: null,
+      role: null,
+    };
   }
 
   const parts = token.split(".");
   if (parts.length < 2) {
-    return null;
+    return {
+      userId: null,
+      email: null,
+      role: null,
+    };
   }
 
   const decoded = decodeBase64Url(parts[1]);
   if (!decoded) {
-    return null;
+    return {
+      userId: null,
+      email: null,
+      role: null,
+    };
   }
 
   try {
     const payload = JSON.parse(decoded) as JwtPayload;
-    if (payload.role && SUPPORTED_ROLES.includes(payload.role as SupportedRole)) {
-      return payload.role as SupportedRole;
-    }
-    return null;
+    const role =
+      payload.role && SUPPORTED_ROLES.includes(payload.role as SupportedRole)
+        ? (payload.role as SupportedRole)
+        : null;
+    return {
+      userId: payload.sub ?? null,
+      email: payload.email ?? null,
+      role,
+    };
   } catch {
-    return null;
+    return {
+      userId: null,
+      email: null,
+      role: null,
+    };
   }
 }

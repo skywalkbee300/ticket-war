@@ -207,6 +207,8 @@ export function SeatPage() {
     grade: "ALL",
     availableOnly: false,
     priceSort: "NONE",
+    minPrice: "",
+    maxPrice: "",
   });
   const [desiredAdjacentCount, setDesiredAdjacentCount] = useState(2);
   const [ticketType, setTicketType] = useState<TicketType>(DEFAULT_TICKET_TYPE);
@@ -611,6 +613,8 @@ export function SeatPage() {
       grade: "ALL",
       availableOnly: false,
       priceSort: "NONE",
+      minPrice: "",
+      maxPrice: "",
     });
   }, []);
 
@@ -958,6 +962,8 @@ export function SeatPage() {
       grade: "ALL",
       availableOnly: false,
       priceSort: "NONE",
+      minPrice: "",
+      maxPrice: "",
     });
     setDesiredAdjacentCount(2);
     setTicketType(DEFAULT_TICKET_TYPE);

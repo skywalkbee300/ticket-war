@@ -26,6 +26,25 @@ const legendItems = [
   { label: "예매 완료", className: "bg-red-300 text-red-900" },
 ];
 
+const seatGuideItems = [
+  {
+    title: "응원석",
+    description: "구단 응원 구역입니다. 큰 응원 소리와 깃발 시야 방해가 있을 수 있습니다.",
+  },
+  {
+    title: "가족석",
+    description: "동반 관람에 적합한 구역입니다. 연석 추천을 먼저 확인해 보세요.",
+  },
+  {
+    title: "휠체어석",
+    description: "이동 편의가 필요한 관람객을 위한 좌석입니다. 현장 안내 기준을 확인해 주세요.",
+  },
+  {
+    title: "테이블석",
+    description: "공간이 넓은 프리미엄 좌석입니다. 일반 좌석보다 가격이 높을 수 있습니다.",
+  },
+];
+
 export function SeatFilterPanel({
   filters,
   options,
@@ -84,6 +103,28 @@ export function SeatFilterPanel({
           </select>
         </label>
 
+        <label className="text-sm font-medium text-ink-800">
+          최소 가격
+          <input
+            className="mt-1 h-10 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+            inputMode="numeric"
+            value={filters.minPrice}
+            onChange={(event) => onFilterChange("minPrice", event.target.value)}
+            placeholder="예: 50000"
+          />
+        </label>
+
+        <label className="text-sm font-medium text-ink-800">
+          최대 가격
+          <input
+            className="mt-1 h-10 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+            inputMode="numeric"
+            value={filters.maxPrice}
+            onChange={(event) => onFilterChange("maxPrice", event.target.value)}
+            placeholder="예: 120000"
+          />
+        </label>
+
         <div className="flex flex-col justify-end gap-2">
           <label className="flex items-center gap-2 text-sm font-medium text-ink-800">
             <input
@@ -110,6 +151,15 @@ export function SeatFilterPanel({
           <span key={item.label} className={`rounded-full px-3 py-1 ${item.className}`}>
             {item.label}
           </span>
+        ))}
+      </div>
+
+      <div className="mt-4 grid gap-2 md:grid-cols-2" aria-label="좌석 구역 안내">
+        {seatGuideItems.map((item) => (
+          <div key={item.title} className="rounded-xl border border-line-200 bg-slate-50 px-3 py-2">
+            <p className="text-xs font-semibold text-ink-900">{item.title}</p>
+            <p className="mt-1 text-xs leading-5 text-ink-700">{item.description}</p>
+          </div>
         ))}
       </div>
     </Card>

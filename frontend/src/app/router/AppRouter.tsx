@@ -17,6 +17,7 @@ import { SignupPage } from "@/pages/auth/SignupPage";
 import { MyBookingsPage } from "@/pages/booking/MyBookingsPage";
 import { GroupBookingPage } from "@/pages/group-booking/GroupBookingPage";
 import { MembershipPage } from "@/pages/membership/MembershipPage";
+import { MyPage } from "@/pages/my/MyPage";
 import { MyNotificationsPage } from "@/pages/notification/MyNotificationsPage";
 import { PaymentCheckoutPage } from "@/pages/payment/PaymentCheckoutPage";
 import { PaymentCompletePage } from "@/pages/payment/PaymentCompletePage";
@@ -24,6 +25,7 @@ import { PaymentCheckoutSandboxPage } from "@/pages/payment/PaymentCheckoutSandb
 import { SeatPage } from "@/pages/seat/SeatPage";
 import { MyTicketsPage } from "@/pages/ticket/MyTicketsPage";
 import { TicketDetailPage } from "@/pages/ticket/TicketDetailPage";
+import { TransactionsPage } from "@/pages/transaction/TransactionsPage";
 
 export function AppRouter() {
   return (
@@ -41,6 +43,8 @@ export function AppRouter() {
           <Route path="/payments/checkout" element={<PaymentCheckoutPage />} />
           <Route path="/payments/complete" element={<PaymentCompletePage />} />
           <Route path="/bookings" element={<MyBookingsPage />} />
+          <Route path="/my" element={<MyPage />} />
+          <Route path="/transactions" element={<TransactionsPage />} />
           <Route path="/group-bookings" element={<GroupBookingPage />} />
           <Route path="/memberships" element={<MembershipPage />} />
           <Route path="/notifications" element={<MyNotificationsPage />} />

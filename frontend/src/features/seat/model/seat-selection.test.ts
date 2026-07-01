@@ -50,6 +50,8 @@ describe("seat-selection helpers", () => {
       grade: "R",
       availableOnly: true,
       priceSort: "LOW_FIRST",
+      minPrice: "",
+      maxPrice: "",
     });
 
     expect(result.map((item) => item.seatId)).toEqual([2, 1]);
@@ -67,10 +69,32 @@ describe("seat-selection helpers", () => {
         grade: "ALL",
         availableOnly: false,
         priceSort: "HIGH_FIRST",
+        minPrice: "",
+        maxPrice: "",
       }
     );
 
     expect(result.map((item) => item.seatId)).toEqual([2, 3, 1]);
+  });
+
+  it("filters seats by price range", () => {
+    const result = filterAndSortSeats(
+      [
+        seat({ seatId: 1, price: 50000 }),
+        seat({ seatId: 2, price: 90000 }),
+        seat({ seatId: 3, price: 130000 }),
+      ],
+      {
+        section: "ALL",
+        grade: "ALL",
+        availableOnly: false,
+        priceSort: "NONE",
+        minPrice: "80000",
+        maxPrice: "120000",
+      }
+    );
+
+    expect(result.map((item) => item.seatId)).toEqual([2]);
   });
 
   it("groups seats by section and row", () => {

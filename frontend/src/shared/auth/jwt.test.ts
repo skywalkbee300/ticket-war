@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getRoleFromAccessToken } from "./jwt";
+import { getRoleFromAccessToken, getSessionProfileFromAccessToken } from "./jwt";
 
 function makeToken(payload: Record<string, unknown>): string {
   const header = btoa(JSON.stringify({ alg: "HS256", typ: "JWT" }));
@@ -11,6 +11,16 @@ describe("jwt role parser", () => {
   it("returns role when token payload has USER role", () => {
     const token = makeToken({ role: "USER", sub: "1" });
     expect(getRoleFromAccessToken(token)).toBe("USER");
+  });
+
+  it("returns session profile from token payload", () => {
+    const token = makeToken({ role: "USER", sub: "42", email: "fan@example.com" });
+
+    expect(getSessionProfileFromAccessToken(token)).toEqual({
+      userId: "42",
+      email: "fan@example.com",
+      role: "USER",
+    });
   });
 
   it("returns role when token payload has ADMIN role", () => {
