@@ -5,12 +5,17 @@ import { MyNotificationsPage } from "./MyNotificationsPage";
 
 const getMyNotificationsApiMock = vi.fn();
 const getUnreadNotificationCountApiMock = vi.fn();
+const getNotificationPreferencesApiMock = vi.fn();
+const updateNotificationPreferencesApiMock = vi.fn();
 const markNotificationReadApiMock = vi.fn();
 const markAllNotificationsReadApiMock = vi.fn();
 
 vi.mock("@/features/notification/api/notification-api", () => ({
   getMyNotificationsApi: (...args: unknown[]) => getMyNotificationsApiMock(...args),
   getUnreadNotificationCountApi: (...args: unknown[]) => getUnreadNotificationCountApiMock(...args),
+  getNotificationPreferencesApi: (...args: unknown[]) => getNotificationPreferencesApiMock(...args),
+  updateNotificationPreferencesApi: (...args: unknown[]) =>
+    updateNotificationPreferencesApiMock(...args),
   markNotificationReadApi: (...args: unknown[]) => markNotificationReadApiMock(...args),
   markAllNotificationsReadApi: (...args: unknown[]) => markAllNotificationsReadApiMock(...args),
 }));
@@ -29,9 +34,21 @@ describe("MyNotificationsPage", () => {
   beforeEach(() => {
     getMyNotificationsApiMock.mockReset();
     getUnreadNotificationCountApiMock.mockReset();
+    getNotificationPreferencesApiMock.mockReset();
+    updateNotificationPreferencesApiMock.mockReset();
     markNotificationReadApiMock.mockReset();
     markAllNotificationsReadApiMock.mockReset();
     getUnreadNotificationCountApiMock.mockResolvedValue({ unreadCount: 0 });
+    getNotificationPreferencesApiMock.mockResolvedValue({
+      emailEnabled: true,
+      smsEnabled: false,
+      phoneNumber: null,
+      paymentNotificationsEnabled: true,
+      refundNotificationsEnabled: true,
+      resaleOfferNotificationsEnabled: true,
+      gameChangeNotificationsEnabled: true,
+      inquiryNotificationsEnabled: true,
+    });
   });
 
   it("renders notifications from api response", async () => {
@@ -158,5 +175,29 @@ describe("MyNotificationsPage", () => {
     await waitFor(() => {
       expect(screen.getByText("현재 알림이 없습니다.")).toBeTruthy();
     });
+  });
+
+  it("updates notification preferences", async () => {
+    getMyNotificationsApiMock.mockResolvedValueOnce({ notifications: [] });
+    updateNotificationPreferencesApiMock.mockImplementation(async (body) => body);
+
+    renderPage();
+
+    await screen.findByText("알림 수신 설정");
+    fireEvent.click(screen.getByLabelText("SMS 수신"));
+    fireEvent.change(screen.getByPlaceholderText("01012345678"), {
+      target: { value: "01012345678" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "알림 설정 저장" }));
+
+    await waitFor(() => {
+      expect(updateNotificationPreferencesApiMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          smsEnabled: true,
+          phoneNumber: "01012345678",
+        })
+      );
+    });
+    expect(screen.getByText("알림 수신 설정을 저장했습니다.")).toBeTruthy();
   });
 });

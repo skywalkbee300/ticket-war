@@ -52,6 +52,7 @@ class UserNotificationServiceTest {
 
   @Mock private UserNotificationRepository userNotificationRepository;
   @Mock private NotificationEmailDeliveryService notificationEmailDeliveryService;
+  @Mock private NotificationSmsDeliveryService notificationSmsDeliveryService;
 
   private UserNotificationService service;
   private Clock clock;
@@ -61,7 +62,10 @@ class UserNotificationServiceTest {
     clock = Clock.fixed(Instant.parse("2026-06-01T00:00:00Z"), ZoneOffset.UTC);
     service =
         new UserNotificationService(
-            userNotificationRepository, notificationEmailDeliveryService, clock);
+            userNotificationRepository,
+            notificationEmailDeliveryService,
+            notificationSmsDeliveryService,
+            clock);
   }
 
   @Test
@@ -213,9 +217,11 @@ class UserNotificationServiceTest {
       service.notifyPaymentSuccess(payment);
 
       verify(notificationEmailDeliveryService, never()).deliver(anyLong());
+      verify(notificationSmsDeliveryService, never()).deliver(anyLong());
       TransactionSynchronizationManager.getSynchronizations().stream()
           .forEach(TransactionSynchronization::afterCommit);
       verify(notificationEmailDeliveryService).deliver(700L);
+      verify(notificationSmsDeliveryService).deliver(700L);
     } finally {
       TransactionSynchronizationManager.clearSynchronization();
     }
@@ -236,6 +242,7 @@ class UserNotificationServiceTest {
     service.notifyPaymentSuccess(payment);
 
     verify(notificationEmailDeliveryService).deliver(701L);
+    verify(notificationSmsDeliveryService).deliver(701L);
   }
 
   @Test
