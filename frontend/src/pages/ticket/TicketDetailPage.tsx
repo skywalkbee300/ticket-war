@@ -11,6 +11,7 @@ import {
 } from "@/features/ticket/api/ticket-api";
 import type { TicketSummary } from "@/features/ticket/model/types";
 import { getApiErrorMessage } from "@/shared/api";
+import { NoticeBanner } from "@/features/booking-ops/ui/NoticeBanner";
 import { Button, Card, FormField, Input } from "@/shared/ui";
 
 type GiftAction = "REQUEST" | "ACCEPT" | "DECLINE" | "REVOKE";
@@ -284,6 +285,8 @@ export function TicketDetailPage() {
 
   return (
     <main className="app-shell">
+      <NoticeBanner screen="TICKET" />
+
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">ticket</p>
         <h1 className="section-title mt-3">티켓 상세</h1>

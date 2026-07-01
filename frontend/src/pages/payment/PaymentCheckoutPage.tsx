@@ -4,6 +4,7 @@ import { paymentCheckoutCompleteApi } from "@/features/payment/api/payment-api";
 import { storeCheckoutResult } from "@/features/payment/model/checkout-result-storage";
 import type { PaymentCheckoutOutcome } from "@/features/payment/model/types";
 import { ApiError, getApiErrorMessage } from "@/shared/api";
+import { NoticeBanner } from "@/features/booking-ops/ui/NoticeBanner";
 import { Button, Card } from "@/shared/ui";
 
 function getCheckoutErrorMessage(error: unknown): string {
@@ -139,6 +140,8 @@ export function PaymentCheckoutPage() {
 
   return (
     <main className="app-shell">
+      <NoticeBanner screen="PAYMENT" />
+
       <header className="mb-6 rounded-2xl border border-brand-100 bg-brand-50 p-6">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">payment callback</p>
         <h1 className="section-title mt-3">결제 콜백 처리</h1>

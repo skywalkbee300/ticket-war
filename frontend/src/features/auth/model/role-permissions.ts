@@ -10,7 +10,8 @@ export type AdminDomain =
   | "PAYMENT"
   | "BOX_OFFICE"
   | "GATE"
-  | "AUDIT";
+  | "AUDIT"
+  | "GOVERNANCE";
 
 const DOMAIN_REQUIRED_ROLES: Record<AdminDomain, readonly AuthRole[]> = {
   OPS: ["OPS_ADMIN", "PAYMENT_ADMIN"],
@@ -21,6 +22,7 @@ const DOMAIN_REQUIRED_ROLES: Record<AdminDomain, readonly AuthRole[]> = {
   BOX_OFFICE: ["BOX_OFFICE_ADMIN"],
   GATE: ["GATE_ADMIN"],
   AUDIT: ["AUDITOR", "OPS_ADMIN"],
+  GOVERNANCE: ["OPS_ADMIN", "GAME_ADMIN", "POLICY_ADMIN", "SEAT_ADMIN", "AUDITOR"],
 };
 
 export function hasAnyRole(

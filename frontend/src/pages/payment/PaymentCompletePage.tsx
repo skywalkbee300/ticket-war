@@ -7,6 +7,7 @@ import {
   readCheckoutSummary,
 } from "@/features/payment/model/checkout-result-storage";
 import type { PaymentCheckoutCompleteResponse } from "@/features/payment/model/types";
+import { NoticeBanner } from "@/features/booking-ops/ui/NoticeBanner";
 import { Button, Card } from "@/shared/ui";
 import { CheckoutResultPanel } from "@/pages/seat/components/CheckoutResultPanel";
 
@@ -70,6 +71,8 @@ export function PaymentCompletePage() {
 
   return (
     <main className="app-shell">
+      <NoticeBanner screen="PAYMENT" />
+
       <header className="mb-6 rounded-2xl border border-brand-100 bg-brand-50 p-6">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
           booking complete
