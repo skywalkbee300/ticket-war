@@ -12,19 +12,28 @@ import static org.mockito.Mockito.when;
 import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
 import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Game;
+import com.ticketwar.backend.game.entity.Seat;
+import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.repository.GameRepository;
+import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.groupbooking.dto.AdminGroupBookingAssignRequestDto;
+import com.ticketwar.backend.groupbooking.dto.AdminGroupBookingBlockRequestDto;
 import com.ticketwar.backend.groupbooking.dto.GroupBookingCreateRequestDto;
 import com.ticketwar.backend.groupbooking.entity.GroupBookingRequest;
 import com.ticketwar.backend.groupbooking.entity.GroupBookingRequestStatus;
 import com.ticketwar.backend.groupbooking.exception.GroupBookingErrorCode;
 import com.ticketwar.backend.groupbooking.repository.GroupBookingRequestRepository;
+import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.payment.repository.PaymentRepository;
+import com.ticketwar.backend.reservation.entity.Reservation;
+import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import com.ticketwar.backend.specialbooking.dto.AdminSpecialBookingCreateRequestDto;
 import com.ticketwar.backend.specialbooking.dto.AdminSpecialBookingResponseDto;
 import com.ticketwar.backend.specialbooking.service.SpecialBookingService;
 import com.ticketwar.backend.support.DomainFixtures;
+import com.ticketwar.backend.ticket.service.TicketService;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -42,8 +51,12 @@ class GroupBookingServiceTest {
 
   @Mock private GroupBookingRequestRepository groupBookingRequestRepository;
   @Mock private GameRepository gameRepository;
+  @Mock private SeatRepository seatRepository;
   @Mock private UserRepository userRepository;
+  @Mock private ReservationRepository reservationRepository;
+  @Mock private PaymentRepository paymentRepository;
   @Mock private SpecialBookingService specialBookingService;
+  @Mock private TicketService ticketService;
   @Mock private AdminAuditLogService adminAuditLogService;
 
   private GroupBookingService service;
@@ -54,8 +67,12 @@ class GroupBookingServiceTest {
         new GroupBookingService(
             groupBookingRequestRepository,
             gameRepository,
+            seatRepository,
             userRepository,
+            reservationRepository,
+            paymentRepository,
             specialBookingService,
+            ticketService,
             adminAuditLogService);
   }
 
@@ -206,6 +223,54 @@ class GroupBookingServiceTest {
 
     assertEquals(CommonErrorCode.INVALID_REQUEST, exception.getErrorCode());
     verify(specialBookingService, never()).createSpecialBooking(any(), any(), any());
+  }
+
+  @Test
+  void blockAdminRequest_shouldHoldSeatsAndMarkRequestAssigned() {
+    Game game = DomainFixtures.game(1L);
+    GroupBookingRequest request =
+        GroupBookingRequest.create(20L, game, 2, "A", null, 100000, "담당자", "010-1111-2222", "단체");
+    ReflectionTestUtils.setField(request, "id", 100L);
+    Seat seat1 = DomainFixtures.seat(101L, game, SeatStatus.AVAILABLE);
+    Seat seat2 = DomainFixtures.seat(102L, game, SeatStatus.AVAILABLE);
+    ReflectionTestUtils.setField(seat2, "seatNumber", 2);
+    when(groupBookingRequestRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(request));
+    when(seatRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(seat1));
+    when(seatRepository.findByIdForUpdate(102L)).thenReturn(Optional.of(seat2));
+    when(reservationRepository.existsBySeatIdAndStatuses(any(), any())).thenReturn(false);
+    when(reservationRepository.save(any(Reservation.class)))
+        .thenAnswer(
+            invocation -> {
+              Reservation reservation = invocation.getArgument(0);
+              ReflectionTestUtils.setField(
+                  reservation, "id", reservation.getSeat().getId() + 1000);
+              return reservation;
+            });
+
+    var response =
+        service.blockAdminRequest(
+            1L,
+            "PAYMENT_ADMIN",
+            100L,
+            new AdminGroupBookingBlockRequestDto(
+                List.of(101L, 102L), 65000, 120, "단체 결제 요청 전 좌석 블록"));
+
+    assertEquals("ASSIGNED", response.status());
+    assertEquals(List.of(1101L, 1102L), response.assignedReservationIds());
+    assertNotNull(response.expiresAt());
+    assertEquals(SeatStatus.HELD, seat1.getStatus());
+    assertEquals(SeatStatus.HELD, seat2.getStatus());
+    verify(adminAuditLogService)
+        .record(
+            1L,
+            "PAYMENT_ADMIN",
+            "GROUP_BOOKING_BLOCKED",
+            "GROUP_BOOKING_REQUEST",
+            "100",
+            "단체 결제 요청 전 좌석 블록",
+            "GROUP_BOOKING",
+            "GAME",
+            "1");
   }
 
   @Test
