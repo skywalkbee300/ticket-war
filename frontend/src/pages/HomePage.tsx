@@ -7,6 +7,7 @@ import { getUnreadNotificationCountApi } from "@/features/notification/api/notif
 import { getGamesApi } from "@/features/seat/api/seat-api";
 import type { GameSummary } from "@/features/seat/model/types";
 import { getApiErrorMessage } from "@/shared/api";
+import { NoticeBanner } from "@/features/booking-ops/ui/NoticeBanner";
 import { Button, Card } from "@/shared/ui";
 
 const GAME_STATUS_LABEL: Record<string, string> = {
@@ -35,6 +36,7 @@ export function HomePage() {
   const canAccessBoxOfficeAdmin = canAccessAdminDomain(role, "BOX_OFFICE");
   const canAccessAuditAdmin = canAccessAdminDomain(role, "AUDIT");
   const canAccessGateAdmin = canAccessAdminDomain(role, "GATE");
+  const canAccessGovernanceAdmin = canAccessAdminDomain(role, "GOVERNANCE");
 
   useEffect(() => {
     let mounted = true;
@@ -85,6 +87,8 @@ export function HomePage() {
 
   return (
     <main className="app-shell">
+      <NoticeBanner screen="HOME" />
+
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">ticket-war</p>
         <h1 className="section-title mt-3">인증 상태 확인</h1>
@@ -144,6 +148,14 @@ export function HomePage() {
                 운영 감사로그 이동
               </Link>
             ) : null}
+            {canAccessGovernanceAdmin ? (
+              <Link
+                to="/admin/booking-ops"
+                className="inline-block text-sm font-semibold text-brand-700"
+              >
+                예매 운영/거버넌스 페이지 이동
+              </Link>
+            ) : null}
             {canAccessGateAdmin ? (
               <Link to="/admin/tickets/check-in" className="inline-block text-sm font-semibold text-brand-700">
                 티켓 검표 콘솔 이동
@@ -156,6 +168,7 @@ export function HomePage() {
             !canAccessPaymentAdmin &&
             !canAccessBoxOfficeAdmin &&
             !canAccessAuditAdmin &&
+            !canAccessGovernanceAdmin &&
             !canAccessGateAdmin ? (
               <p className="text-sm text-ink-600">접근 가능한 관리자 메뉴가 없습니다.</p>
             ) : null}

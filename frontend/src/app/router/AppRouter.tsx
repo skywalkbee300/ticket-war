@@ -5,6 +5,7 @@ import { PublicOnlyRoute } from "@/app/router/PublicOnlyRoute";
 import { HomePage } from "@/pages/HomePage";
 import { AdminGameSeatPage } from "@/pages/admin/AdminGameSeatPage";
 import { AdminAuditLogPage } from "@/pages/admin/AdminAuditLogPage";
+import { AdminBookingOpsPage } from "@/pages/admin/AdminBookingOpsPage";
 import { AdminOpsPage } from "@/pages/admin/AdminOpsPage";
 import { AdminOpsReportPage } from "@/pages/admin/AdminOpsReportPage";
 import { AdminPolicyPage } from "@/pages/admin/AdminPolicyPage";
@@ -71,6 +72,21 @@ export function AppRouter() {
           </Route>
           <Route element={<AdminRoute requiredRoles={["AUDITOR", "OPS_ADMIN"]} />}>
             <Route path="/admin/audit-logs" element={<AdminAuditLogPage />} />
+          </Route>
+          <Route
+            element={
+              <AdminRoute
+                requiredRoles={[
+                  "OPS_ADMIN",
+                  "GAME_ADMIN",
+                  "POLICY_ADMIN",
+                  "SEAT_ADMIN",
+                  "AUDITOR",
+                ]}
+              />
+            }
+          >
+            <Route path="/admin/booking-ops" element={<AdminBookingOpsPage />} />
           </Route>
           <Route element={<AdminRoute requiredRoles={["GATE_ADMIN"]} />}>
             <Route path="/admin/tickets/check-in" element={<TicketCheckInPage />} />

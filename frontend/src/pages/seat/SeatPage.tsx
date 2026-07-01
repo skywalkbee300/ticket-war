@@ -49,6 +49,7 @@ import {
   toGameStatusLabel,
   toRemainingSeconds,
 } from "./seat-display";
+import { NoticeBanner } from "@/features/booking-ops/ui/NoticeBanner";
 
 const MAX_PROCESSED_EVENT_IDS = 500;
 const MAX_HOLD_COUNT = 2;
@@ -1100,6 +1101,8 @@ export function SeatPage() {
 
   return (
     <main className="app-shell">
+      <NoticeBanner screen="SEAT" />
+
       <header className="mb-6 rounded-2xl border border-brand-100 bg-brand-50 p-6">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">seat realtime</p>
         <h1 className="section-title mt-3">경기 좌석 현황</h1>
