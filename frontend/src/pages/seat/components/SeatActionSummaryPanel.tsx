@@ -164,7 +164,7 @@ export function SeatActionSummaryPanel({
         <div className="mt-3 grid gap-2 text-xs text-ink-700 lg:grid-cols-3">
           <p>{selectedTicketType?.guide ?? "권종 기준으로 가격 정책이 적용됩니다."}</p>
           <p>
-            쿠폰은 Hold 확정 시 검증됩니다.
+            쿠폰은 Hold 확정 시 검증되며, 이미 사용 중이거나 사용 완료된 코드는 거절됩니다.
             {promotionCode.trim() ? ` 입력값: ${promotionCode.trim().toUpperCase()}` : ""}
           </p>
           <p>{selectedDeliveryMethod?.guide ?? "선택한 수령 방식이 티켓에 저장됩니다."}</p>

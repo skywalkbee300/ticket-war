@@ -13,7 +13,9 @@ public enum PricingErrorCode implements ErrorCode {
       HttpStatus.CONFLICT,
       "이 좌석/권종/예매 채널에는 사용할 수 없는 프로모션 코드입니다."),
   PROMOTION_CODE_ALREADY_USED(
-      "PRICING_PROMOTION_CODE_ALREADY_USED", HttpStatus.CONFLICT, "이미 사용 중이거나 사용 완료된 프로모션 코드입니다.");
+      "PRICING_PROMOTION_CODE_ALREADY_USED", HttpStatus.CONFLICT, "이미 사용 중이거나 사용 완료된 프로모션 코드입니다."),
+  PROMOTION_CODE_ALREADY_EXISTS(
+      "PRICING_PROMOTION_CODE_ALREADY_EXISTS", HttpStatus.CONFLICT, "이미 등록된 프로모션 코드입니다.");
 
   private final String code;
   private final HttpStatus httpStatus;

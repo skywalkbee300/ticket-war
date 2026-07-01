@@ -18,10 +18,13 @@ import com.ticketwar.backend.pricing.entity.BookingAccessGrant;
 import com.ticketwar.backend.pricing.entity.DiscountType;
 import com.ticketwar.backend.pricing.entity.PricingPolicy;
 import com.ticketwar.backend.pricing.entity.PromotionCode;
+import com.ticketwar.backend.pricing.exception.PricingErrorCode;
 import com.ticketwar.backend.pricing.repository.BookingAccessGrantRepository;
 import com.ticketwar.backend.pricing.repository.PricingPolicyRepository;
 import com.ticketwar.backend.pricing.repository.PromotionCodeRepository;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.util.Locale;
+import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -135,6 +138,7 @@ public class PricingAdminService {
   public AdminPromotionCodeResponseDto createPromotionCode(
       Long adminId, String actorRole, AdminPromotionCodeRequestDto request) {
     validatePromotionCode(request);
+    validatePromotionCodeUnique(request.code(), null);
     PromotionCode promotion =
         PromotionCode.create(
             request.code(),
@@ -169,6 +173,7 @@ public class PricingAdminService {
         promotionCodeRepository
             .findById(promotionId)
             .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+    validatePromotionCodeUnique(request.code(), promotion.getId());
     promotion.update(
         request.code(),
         request.name(),
@@ -238,6 +243,19 @@ public class PricingAdminService {
         && !request.startsAt().isBefore(request.endsAt())) {
       throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
     }
+  }
+
+  private void validatePromotionCodeUnique(String code, Long currentPromotionId) {
+    String normalizedCode = code.trim().toUpperCase(Locale.ROOT);
+    promotionCodeRepository
+        .findByCodeIgnoreCase(normalizedCode)
+        .filter(
+            existing ->
+                currentPromotionId == null || !Objects.equals(existing.getId(), currentPromotionId))
+        .ifPresent(
+            existing -> {
+              throw new BusinessException(PricingErrorCode.PROMOTION_CODE_ALREADY_EXISTS);
+            });
   }
 
   private AdminPricingPolicyResponseDto toPolicyResponse(PricingPolicy policy) {
