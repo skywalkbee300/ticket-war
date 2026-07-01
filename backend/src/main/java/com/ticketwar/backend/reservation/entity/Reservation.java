@@ -9,6 +9,7 @@ import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.pricing.entity.TicketType;
 import com.ticketwar.backend.pricing.service.PricingQuote;
 import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
+import com.ticketwar.backend.ticket.entity.TicketDeliveryMethod;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -75,6 +76,16 @@ public class Reservation extends BaseTimeEntity {
 
   @Column(length = 120)
   private String pricingPolicyName;
+
+  @Column(length = 60)
+  private String promotionCode;
+
+  @Column(nullable = false)
+  private Integer promotionDiscountAmountSnapshot = 0;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 30)
+  private TicketDeliveryMethod deliveryMethod = TicketDeliveryMethod.MOBILE_QR;
 
   protected Reservation() {}
 
@@ -147,7 +158,40 @@ public class Reservation extends BaseTimeEntity {
         pricingQuote.basePrice(),
         pricingQuote.discountAmount(),
         pricingQuote.ticketType(),
-        pricingQuote.policyName());
+        pricingQuote.policyName(),
+        null,
+        0,
+        null);
+  }
+
+  public Reservation(
+      Long userId,
+      Game game,
+      Seat seat,
+      ReservationStatus status,
+      OffsetDateTime holdExpiresAt,
+      BookingChannel bookingChannel,
+      BookingAudienceType bookingAudienceType,
+      PricingQuote pricingQuote,
+      String promotionCode,
+      Integer promotionDiscountAmountSnapshot,
+      TicketDeliveryMethod deliveryMethod) {
+    this(
+        userId,
+        game,
+        seat,
+        status,
+        holdExpiresAt,
+        bookingChannel,
+        bookingAudienceType,
+        pricingQuote.finalPrice(),
+        pricingQuote.basePrice(),
+        pricingQuote.discountAmount(),
+        pricingQuote.ticketType(),
+        pricingQuote.policyName(),
+        promotionCode,
+        promotionDiscountAmountSnapshot,
+        deliveryMethod);
   }
 
   public Reservation(
@@ -163,6 +207,40 @@ public class Reservation extends BaseTimeEntity {
       Integer discountAmountSnapshot,
       TicketType ticketType,
       String pricingPolicyName) {
+    this(
+        userId,
+        game,
+        seat,
+        status,
+        holdExpiresAt,
+        bookingChannel,
+        bookingAudienceType,
+        priceSnapshot,
+        basePriceSnapshot,
+        discountAmountSnapshot,
+        ticketType,
+        pricingPolicyName,
+        null,
+        0,
+        null);
+  }
+
+  public Reservation(
+      Long userId,
+      Game game,
+      Seat seat,
+      ReservationStatus status,
+      OffsetDateTime holdExpiresAt,
+      BookingChannel bookingChannel,
+      BookingAudienceType bookingAudienceType,
+      Integer priceSnapshot,
+      Integer basePriceSnapshot,
+      Integer discountAmountSnapshot,
+      TicketType ticketType,
+      String pricingPolicyName,
+      String promotionCode,
+      Integer promotionDiscountAmountSnapshot,
+      TicketDeliveryMethod deliveryMethod) {
     this.userId = userId;
     this.game = game;
     this.seat = seat;
@@ -176,6 +254,13 @@ public class Reservation extends BaseTimeEntity {
     this.discountAmountSnapshot = discountAmountSnapshot == null ? 0 : discountAmountSnapshot;
     this.ticketType = ticketType == null ? TicketType.ADULT : ticketType;
     this.pricingPolicyName = pricingPolicyName;
+    this.promotionCode = normalizePromotionCode(promotionCode);
+    this.promotionDiscountAmountSnapshot =
+        promotionDiscountAmountSnapshot == null ? 0 : promotionDiscountAmountSnapshot;
+    this.deliveryMethod =
+        deliveryMethod == null
+            ? TicketDeliveryMethod.defaultFor(this.bookingChannel)
+            : deliveryMethod;
   }
 
   public Long getId() {
@@ -242,6 +327,20 @@ public class Reservation extends BaseTimeEntity {
     return pricingPolicyName;
   }
 
+  public String getPromotionCode() {
+    return promotionCode;
+  }
+
+  public Integer getPromotionDiscountAmountSnapshot() {
+    return promotionDiscountAmountSnapshot;
+  }
+
+  public TicketDeliveryMethod getDeliveryMethod() {
+    return deliveryMethod == null
+        ? TicketDeliveryMethod.defaultFor(bookingChannel)
+        : deliveryMethod;
+  }
+
   public void markPaymentPending() {
     markPaymentPending(null);
   }
@@ -298,5 +397,12 @@ public class Reservation extends BaseTimeEntity {
     if (!allowed) {
       throw new BusinessException(ReservationErrorCode.RESERVATION_INVALID_STATE_TRANSITION);
     }
+  }
+
+  private String normalizePromotionCode(String value) {
+    if (value == null || value.isBlank()) {
+      return null;
+    }
+    return value.trim().toUpperCase();
   }
 }
