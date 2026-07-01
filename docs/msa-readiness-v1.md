@@ -251,6 +251,22 @@
 - [ ] 서비스별 소유 DB 테이블과 read-only projection 테이블 확정
 - [ ] 배포 순서와 rollback 전략 확정
 
+## 자동 점검
+
+MSA 준비 문서와 이벤트 계약 JSON이 최소 필수 항목을 유지하는지 아래 명령으로 확인한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/spec/check-msa-readiness.ps1
+```
+
+점검 항목:
+
+- 핵심 도메인 경계가 문서에 남아 있는지 확인
+- 필수 이벤트 계약이 JSON과 문서에 모두 존재하는지 확인
+- 공통 이벤트 envelope 필드가 누락되지 않았는지 확인
+- Outbox 상태와 분리 우선순위가 문서에 남아 있는지 확인
+
 ## 현재 결론
 
 지금 당장 MSA로 분리하지 않는다. 먼저 Notification을 이벤트 소비자로 분리할 수 있게 Outbox 표준을 도입하고, 이후 Payment, Ticket, Reporting 순서로 경계를 단단히 만든다. 이 순서가 현재 코드의 결합도를 가장 적게 흔들면서 운영 안정성을 높이는 경로다.
+
