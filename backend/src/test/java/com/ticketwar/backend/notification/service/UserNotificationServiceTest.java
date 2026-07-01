@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -19,8 +20,6 @@ import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
-import com.ticketwar.backend.global.security.Role;
-import com.ticketwar.backend.notification.config.NotificationEmailProperties;
 import com.ticketwar.backend.notification.entity.NotificationEmailStatus;
 import com.ticketwar.backend.notification.entity.NotificationType;
 import com.ticketwar.backend.notification.entity.UserNotification;
@@ -31,8 +30,6 @@ import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.ticket.entity.Ticket;
 import com.ticketwar.backend.ticket.entity.TicketStatus;
-import com.ticketwar.backend.user.entity.User;
-import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -44,23 +41,21 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @ExtendWith(MockitoExtension.class)
 class UserNotificationServiceTest {
 
   @Mock private UserNotificationRepository userNotificationRepository;
-  @Mock private UserRepository userRepository;
-  @Mock private NotificationEmailSender notificationEmailSender;
+  @Mock private NotificationEmailDeliveryService notificationEmailDeliveryService;
 
-  private NotificationEmailProperties emailProperties;
   private UserNotificationService service;
 
   @BeforeEach
   void setUp() {
-    emailProperties = new NotificationEmailProperties();
     service =
-        new UserNotificationService(
-            userNotificationRepository, userRepository, notificationEmailSender, emailProperties);
+        new UserNotificationService(userNotificationRepository, notificationEmailDeliveryService);
   }
 
   @Test
@@ -195,45 +190,45 @@ class UserNotificationServiceTest {
   }
 
   @Test
-  void notifyPaymentSuccess_shouldSendEmailWhenEmailDeliveryEnabled() {
-    emailProperties.setEnabled(true);
-    emailProperties.setSubjectPrefix("[TW]");
+  void notifyPaymentSuccess_shouldScheduleEmailDeliveryAfterCommit() {
     Payment payment = paymentFixture(PaymentStatus.SUCCESS);
     when(userNotificationRepository.existsByDedupeKey("PAYMENT_SUCCESS:pay_1")).thenReturn(false);
-    when(userRepository.findById(10L))
-        .thenReturn(Optional.of(new User("user@test.com", "encoded", Role.USER)));
+    when(userNotificationRepository.save(any(UserNotification.class)))
+        .thenAnswer(
+            invocation -> {
+              UserNotification notification = invocation.getArgument(0);
+              ReflectionTestUtils.setField(notification, "id", 700L);
+              return notification;
+            });
 
-    service.notifyPaymentSuccess(payment);
+    TransactionSynchronizationManager.initSynchronization();
+    try {
+      service.notifyPaymentSuccess(payment);
 
-    ArgumentCaptor<UserNotification> notificationCaptor =
-        ArgumentCaptor.forClass(UserNotification.class);
-    ArgumentCaptor<EmailNotificationMessage> messageCaptor =
-        ArgumentCaptor.forClass(EmailNotificationMessage.class);
-    verify(userNotificationRepository).save(notificationCaptor.capture());
-    verify(notificationEmailSender).send(messageCaptor.capture());
-    assertEquals(NotificationEmailStatus.SENT, notificationCaptor.getValue().getEmailStatus());
-    assertEquals("user@test.com", messageCaptor.getValue().to());
-    assertEquals("[TW] 결제가 완료되었습니다", messageCaptor.getValue().subject());
-    assertTrue(messageCaptor.getValue().body().contains("Ticket War 서비스 알림"));
+      verify(notificationEmailDeliveryService, never()).deliver(anyLong());
+      TransactionSynchronizationManager.getSynchronizations().stream()
+          .forEach(TransactionSynchronization::afterCommit);
+      verify(notificationEmailDeliveryService).deliver(700L);
+    } finally {
+      TransactionSynchronizationManager.clearSynchronization();
+    }
   }
 
   @Test
-  void notifyPaymentSuccess_shouldMarkEmailFailedWithoutThrowingWhenSenderFails() {
-    emailProperties.setEnabled(true);
+  void notifyPaymentSuccess_shouldDeliverImmediatelyWhenSynchronizationIsNotActive() {
     Payment payment = paymentFixture(PaymentStatus.SUCCESS);
     when(userNotificationRepository.existsByDedupeKey("PAYMENT_SUCCESS:pay_1")).thenReturn(false);
-    when(userRepository.findById(10L))
-        .thenReturn(Optional.of(new User("user@test.com", "encoded", Role.USER)));
-    org.mockito.Mockito.doThrow(new IllegalStateException("smtp unavailable"))
-        .when(notificationEmailSender)
-        .send(any(EmailNotificationMessage.class));
+    when(userNotificationRepository.save(any(UserNotification.class)))
+        .thenAnswer(
+            invocation -> {
+              UserNotification notification = invocation.getArgument(0);
+              ReflectionTestUtils.setField(notification, "id", 701L);
+              return notification;
+            });
 
     service.notifyPaymentSuccess(payment);
 
-    ArgumentCaptor<UserNotification> captor = ArgumentCaptor.forClass(UserNotification.class);
-    verify(userNotificationRepository).save(captor.capture());
-    assertEquals(NotificationEmailStatus.FAILED, captor.getValue().getEmailStatus());
-    assertEquals("smtp unavailable", captor.getValue().getEmailFailureMessage());
+    verify(notificationEmailDeliveryService).deliver(701L);
   }
 
   @Test
