@@ -34,20 +34,28 @@ class GlobalExceptionHandlerTest {
   }
 
   @Test
-  @DisplayName("로그 메시지에서 secret/token/password/authorization 값을 마스킹한다")
+  @DisplayName("로그 메시지에서 민감 키워드 값을 마스킹한다")
   void maskSensitiveMessage_shouldMaskSensitiveTokens() {
     String message =
-        "invalid secret=abc123 token:jwt-token password=my-pass Authorization=Bearer real-token";
+        "invalid secret=abc123 token:jwt-token password=my-pass signature=sig cookie=session qrToken=qr credential=cred Authorization=Bearer real-token";
 
     String masked = GlobalExceptionHandler.maskSensitiveMessage(message);
 
     assertThat(masked).contains("secret=***");
     assertThat(masked).contains("token:***");
     assertThat(masked).contains("password=***");
+    assertThat(masked).contains("signature=***");
+    assertThat(masked).contains("cookie=***");
+    assertThat(masked).contains("qrToken=***");
+    assertThat(masked).contains("credential=***");
     assertThat(masked).contains("Authorization=Bearer ***");
     assertThat(masked).doesNotContain("abc123");
     assertThat(masked).doesNotContain("jwt-token");
     assertThat(masked).doesNotContain("my-pass");
+    assertThat(masked).doesNotContain("signature=sig");
+    assertThat(masked).doesNotContain("cookie=session");
+    assertThat(masked).doesNotContain("qrToken=qr");
+    assertThat(masked).doesNotContain("credential=cred");
     assertThat(masked).doesNotContain("real-token");
   }
 
@@ -69,7 +77,7 @@ class GlobalExceptionHandlerTest {
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     assertThat(response.getBody()).isNotNull();
     assertThat(response.getBody().getProperties()).containsEntry("code", "COMMON_FORBIDDEN");
-    assertThat(response.getBody().getDetail()).isEqualTo("권한이 없는 요청입니다.");
+    assertThat(response.getBody().getDetail()).isEqualTo(CommonErrorCode.FORBIDDEN.getMessage());
   }
 
   @Test
@@ -157,8 +165,7 @@ class GlobalExceptionHandlerTest {
   void handleInvalidRequest_shouldReturnBadRequest() {
     HttpMessageNotReadableException exception =
         new HttpMessageNotReadableException(
-            "invalid json body",
-            new MockHttpInputMessage("{".getBytes(StandardCharsets.UTF_8)));
+            "invalid json body", new MockHttpInputMessage("{".getBytes(StandardCharsets.UTF_8)));
 
     ResponseEntity<ProblemDetail> response = handler.handleInvalidRequest(exception, request);
 

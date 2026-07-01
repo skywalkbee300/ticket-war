@@ -13,6 +13,9 @@ export function getAccessToken(): string | null {
 
 export function setAccessToken(token: string | null): void {
   accessToken = token;
+  if (token) {
+    authFailureReason = null;
+  }
 }
 
 export function setRefreshHandler(handler: RefreshHandler | null): void {
@@ -24,6 +27,9 @@ export function setAuthFailureHandler(handler: AuthFailureHandler | null): void 
 }
 
 export function notifyAuthFailure(): void {
+  if (authFailureReason === "SESSION_EXPIRED") {
+    return;
+  }
   authFailureReason = "SESSION_EXPIRED";
   authFailureHandler?.();
 }
