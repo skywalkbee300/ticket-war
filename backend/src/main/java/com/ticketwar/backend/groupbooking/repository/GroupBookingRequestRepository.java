@@ -3,6 +3,7 @@ package com.ticketwar.backend.groupbooking.repository;
 import com.ticketwar.backend.groupbooking.entity.GroupBookingRequest;
 import com.ticketwar.backend.groupbooking.entity.GroupBookingRequestStatus;
 import jakarta.persistence.LockModeType;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -33,4 +34,14 @@ public interface GroupBookingRequestRepository extends JpaRepository<GroupBookin
       @Param("gameId") Long gameId,
       @Param("status") GroupBookingRequestStatus status,
       @Param("userId") Long userId);
+
+  @Query(
+      """
+      select r.id
+      from GroupBookingRequest r
+      where r.status = com.ticketwar.backend.groupbooking.entity.GroupBookingRequestStatus.ASSIGNED
+        and r.expiresAt <= :now
+      order by r.id asc
+      """)
+  List<Long> findExpiredAssignedRequestIds(@Param("now") OffsetDateTime now);
 }

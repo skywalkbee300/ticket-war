@@ -2,7 +2,11 @@ package com.ticketwar.backend.groupbooking.controller;
 
 import com.ticketwar.backend.global.security.AdminAuthorizationService;
 import com.ticketwar.backend.global.security.Role;
+import com.ticketwar.backend.groupbooking.dto.AdminGroupBookingActionReasonRequestDto;
 import com.ticketwar.backend.groupbooking.dto.AdminGroupBookingAssignRequestDto;
+import com.ticketwar.backend.groupbooking.dto.AdminGroupBookingBlockExtendRequestDto;
+import com.ticketwar.backend.groupbooking.dto.AdminGroupBookingBlockRequestDto;
+import com.ticketwar.backend.groupbooking.dto.AdminGroupBookingRecommendationResponseDto;
 import com.ticketwar.backend.groupbooking.dto.AdminGroupBookingRejectRequestDto;
 import com.ticketwar.backend.groupbooking.dto.GroupBookingListResponseDto;
 import com.ticketwar.backend.groupbooking.dto.GroupBookingResponseDto;
@@ -56,6 +60,13 @@ public class AdminGroupBookingController {
     return ResponseEntity.ok(groupBookingService.getAdminRequest(requestId));
   }
 
+  @GetMapping("/{requestId}/recommendations")
+  public ResponseEntity<AdminGroupBookingRecommendationResponseDto> recommendSeats(
+      Authentication authentication, @PathVariable Long requestId) {
+    adminAuthorizationService.requireAny(authentication, READ_ROLES);
+    return ResponseEntity.ok(groupBookingService.recommendAdminRequest(requestId));
+  }
+
   @PostMapping("/{requestId}/reject")
   public ResponseEntity<GroupBookingResponseDto> rejectRequest(
       @AuthenticationPrincipal Long adminId,
@@ -78,5 +89,59 @@ public class AdminGroupBookingController {
     String actorRole = adminAuthorizationService.resolveActorRole(authentication, WRITE_ROLES);
     return ResponseEntity.ok(
         groupBookingService.assignAdminRequest(adminId, actorRole, requestId, request));
+  }
+
+  @PostMapping("/{requestId}/block")
+  public ResponseEntity<GroupBookingResponseDto> blockRequest(
+      @AuthenticationPrincipal Long adminId,
+      Authentication authentication,
+      @PathVariable Long requestId,
+      @Valid @RequestBody AdminGroupBookingBlockRequestDto request) {
+    adminAuthorizationService.requireAny(authentication, WRITE_ROLES);
+    String actorRole = adminAuthorizationService.resolveActorRole(authentication, WRITE_ROLES);
+    return ResponseEntity.ok(
+        groupBookingService.blockAdminRequest(adminId, actorRole, requestId, request));
+  }
+
+  @PostMapping("/{requestId}/block/extend")
+  public ResponseEntity<GroupBookingResponseDto> extendBlock(
+      @AuthenticationPrincipal Long adminId,
+      Authentication authentication,
+      @PathVariable Long requestId,
+      @Valid @RequestBody AdminGroupBookingBlockExtendRequestDto request) {
+    adminAuthorizationService.requireAny(authentication, WRITE_ROLES);
+    String actorRole = adminAuthorizationService.resolveActorRole(authentication, WRITE_ROLES);
+    return ResponseEntity.ok(
+        groupBookingService.extendAdminBlock(adminId, actorRole, requestId, request));
+  }
+
+  @PostMapping("/{requestId}/block/release")
+  public ResponseEntity<GroupBookingResponseDto> releaseBlock(
+      @AuthenticationPrincipal Long adminId,
+      Authentication authentication,
+      @PathVariable Long requestId,
+      @Valid @RequestBody AdminGroupBookingActionReasonRequestDto request) {
+    adminAuthorizationService.requireAny(authentication, WRITE_ROLES);
+    String actorRole = adminAuthorizationService.resolveActorRole(authentication, WRITE_ROLES);
+    return ResponseEntity.ok(
+        groupBookingService.releaseAdminBlock(adminId, actorRole, requestId, request));
+  }
+
+  @PostMapping("/{requestId}/payment/confirm")
+  public ResponseEntity<GroupBookingResponseDto> confirmPayment(
+      @AuthenticationPrincipal Long adminId,
+      Authentication authentication,
+      @PathVariable Long requestId,
+      @Valid @RequestBody AdminGroupBookingActionReasonRequestDto request) {
+    adminAuthorizationService.requireAny(authentication, WRITE_ROLES);
+    String actorRole = adminAuthorizationService.resolveActorRole(authentication, WRITE_ROLES);
+    return ResponseEntity.ok(
+        groupBookingService.confirmAdminPayment(adminId, actorRole, requestId, request));
+  }
+
+  @PostMapping("/payment-requests/expire")
+  public ResponseEntity<Integer> expirePaymentRequests(Authentication authentication) {
+    adminAuthorizationService.requireAny(authentication, WRITE_ROLES);
+    return ResponseEntity.ok(groupBookingService.expireAssignedPaymentRequests());
   }
 }

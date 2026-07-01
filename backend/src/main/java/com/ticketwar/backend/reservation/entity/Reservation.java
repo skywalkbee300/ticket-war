@@ -354,6 +354,15 @@ public class Reservation extends BaseTimeEntity {
     }
   }
 
+  public void extendHoldUntil(OffsetDateTime expiresAt) {
+    assertTransitionAllowed(
+        this.status == ReservationStatus.HOLDING
+            || this.status == ReservationStatus.PAYMENT_PENDING);
+    if (expiresAt != null && (this.holdExpiresAt == null || expiresAt.isAfter(this.holdExpiresAt))) {
+      this.holdExpiresAt = expiresAt;
+    }
+  }
+
   public void confirm() {
     assertTransitionAllowed(this.status == ReservationStatus.PAYMENT_PENDING);
     this.status = ReservationStatus.CONFIRMED;
