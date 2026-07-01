@@ -63,6 +63,10 @@ app:
       reply-to: ${NOTIFICATION_EMAIL_REPLY_TO:}
       subject-prefix: ${NOTIFICATION_EMAIL_SUBJECT_PREFIX:[Ticket War]}
       brand-name: ${NOTIFICATION_EMAIL_BRAND_NAME:Ticket War}
+      retry-scan-ms: ${NOTIFICATION_EMAIL_RETRY_SCAN_MS:60000}
+      retry-batch-size: ${NOTIFICATION_EMAIL_RETRY_BATCH_SIZE:50}
+      max-retry-count: ${NOTIFICATION_EMAIL_MAX_RETRY_COUNT:3}
+      retry-delay-seconds: ${NOTIFICATION_EMAIL_RETRY_DELAY_SECONDS:300}
   traffic:
     enabled: ${TRAFFIC_GUARD_ENABLED:true}
     queue-token-header: ${TRAFFIC_QUEUE_TOKEN_HEADER:X-Queue-Token}

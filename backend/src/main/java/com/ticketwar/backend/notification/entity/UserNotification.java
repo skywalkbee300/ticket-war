@@ -57,6 +57,13 @@ public class UserNotification {
   @Column(length = 500)
   private String emailFailureMessage;
 
+  @Column(nullable = false)
+  private Integer emailRetryCount;
+
+  @Column private OffsetDateTime emailNextAttemptAt;
+
+  @Column private OffsetDateTime emailLastAttemptAt;
+
   protected UserNotification() {}
 
   public UserNotification(
@@ -77,7 +84,9 @@ public class UserNotification {
     this.dedupeKey = dedupeKey;
     this.createdAt = createdAt;
     this.read = false;
-    this.emailStatus = NotificationEmailStatus.SKIPPED;
+    this.emailStatus = NotificationEmailStatus.PENDING;
+    this.emailRetryCount = 0;
+    this.emailNextAttemptAt = createdAt;
   }
 
   public Long getId() {
@@ -136,6 +145,18 @@ public class UserNotification {
     return emailFailureMessage;
   }
 
+  public Integer getEmailRetryCount() {
+    return emailRetryCount;
+  }
+
+  public OffsetDateTime getEmailNextAttemptAt() {
+    return emailNextAttemptAt;
+  }
+
+  public OffsetDateTime getEmailLastAttemptAt() {
+    return emailLastAttemptAt;
+  }
+
   public void markRead(OffsetDateTime readAt) {
     if (read) {
       return;
@@ -148,18 +169,39 @@ public class UserNotification {
     this.emailStatus = NotificationEmailStatus.SKIPPED;
     this.emailSentAt = null;
     this.emailFailureMessage = null;
+    this.emailNextAttemptAt = null;
   }
 
   public void markEmailSent(OffsetDateTime sentAt) {
     this.emailStatus = NotificationEmailStatus.SENT;
     this.emailSentAt = sentAt;
     this.emailFailureMessage = null;
+    this.emailLastAttemptAt = sentAt;
+    this.emailNextAttemptAt = null;
   }
 
-  public void markEmailFailed(String failureMessage) {
-    this.emailStatus = NotificationEmailStatus.FAILED;
+  public void markEmailFailed(
+      String failureMessage, OffsetDateTime failedAt, int maxRetryCount, long retryDelaySeconds) {
+    this.emailRetryCount = currentRetryCount() + 1;
+    this.emailLastAttemptAt = failedAt;
     this.emailSentAt = null;
     this.emailFailureMessage = truncateFailureMessage(failureMessage);
+    if (this.emailRetryCount >= maxRetryCount) {
+      this.emailStatus = NotificationEmailStatus.PERMANENTLY_FAILED;
+      this.emailNextAttemptAt = null;
+      return;
+    }
+    this.emailStatus = NotificationEmailStatus.RETRYING;
+    this.emailNextAttemptAt = failedAt.plusSeconds(Math.max(1, retryDelaySeconds));
+  }
+
+  public void markEmailManualRetryRequested(OffsetDateTime requestedAt) {
+    if (this.emailStatus == NotificationEmailStatus.SENT
+        || this.emailStatus == NotificationEmailStatus.SKIPPED) {
+      return;
+    }
+    this.emailStatus = NotificationEmailStatus.PENDING;
+    this.emailNextAttemptAt = requestedAt;
   }
 
   private String truncateFailureMessage(String failureMessage) {
@@ -171,5 +213,9 @@ public class UserNotification {
       return normalized;
     }
     return normalized.substring(0, 500);
+  }
+
+  private int currentRetryCount() {
+    return emailRetryCount == null ? 0 : emailRetryCount;
   }
 }

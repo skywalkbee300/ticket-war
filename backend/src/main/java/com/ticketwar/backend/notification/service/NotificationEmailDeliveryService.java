@@ -6,10 +6,13 @@ import com.ticketwar.backend.notification.entity.UserNotification;
 import com.ticketwar.backend.notification.repository.UserNotificationRepository;
 import com.ticketwar.backend.user.entity.User;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,16 +26,19 @@ public class NotificationEmailDeliveryService {
   private final UserRepository userRepository;
   private final NotificationEmailSender notificationEmailSender;
   private final NotificationEmailProperties emailProperties;
+  private final Clock clock;
 
   public NotificationEmailDeliveryService(
       UserNotificationRepository userNotificationRepository,
       UserRepository userRepository,
       NotificationEmailSender notificationEmailSender,
-      NotificationEmailProperties emailProperties) {
+      NotificationEmailProperties emailProperties,
+      Clock clock) {
     this.userNotificationRepository = userNotificationRepository;
     this.userRepository = userRepository;
     this.notificationEmailSender = notificationEmailSender;
     this.emailProperties = emailProperties;
+    this.clock = clock;
   }
 
   @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -42,7 +48,7 @@ public class NotificationEmailDeliveryService {
     }
 
     try {
-      userNotificationRepository.findById(notificationId).ifPresent(this::deliver);
+      userNotificationRepository.findByIdForEmailDelivery(notificationId).ifPresent(this::deliver);
     } catch (RuntimeException exception) {
       log.warn(
           "Email notification delivery failed after transaction commit: notificationId={}, reason={}",
@@ -51,13 +57,43 @@ public class NotificationEmailDeliveryService {
     }
   }
 
+  @Transactional
+  public int retryDueEmails() {
+    OffsetDateTime now = now();
+    List<Long> notificationIds =
+        userNotificationRepository.findRetryableEmailIds(
+            List.of(
+                NotificationEmailStatus.PENDING,
+                NotificationEmailStatus.RETRYING,
+                NotificationEmailStatus.FAILED),
+            now,
+            PageRequest.of(0, Math.max(1, emailProperties.getRetryBatchSize())));
+    notificationIds.forEach(this::deliver);
+    return notificationIds.size();
+  }
+
+  @Transactional
+  public boolean requestManualRetry(Long notificationId) {
+    if (notificationId == null) {
+      return false;
+    }
+    Optional<UserNotification> notification =
+        userNotificationRepository.findByIdForEmailDelivery(notificationId);
+    if (notification.isEmpty()) {
+      return false;
+    }
+    notification.get().markEmailManualRetryRequested(now());
+    deliver(notificationId);
+    return true;
+  }
+
   private void deliver(UserNotification notification) {
-    if (notification.getEmailStatus() == NotificationEmailStatus.SENT) {
+    if (!isDeliverable(notification)) {
       return;
     }
 
     if (!emailProperties.isEnabled()) {
-      if (notification.getEmailStatus() != NotificationEmailStatus.FAILED) {
+      if (notification.getEmailStatus() == NotificationEmailStatus.PENDING) {
         notification.markEmailSkipped();
       }
       return;
@@ -77,10 +113,20 @@ public class NotificationEmailDeliveryService {
       notificationEmailSender.send(
           new EmailNotificationMessage(
               recipientEmail.get(), toEmailSubject(notification), toEmailBody(notification)));
-      notification.markEmailSent(OffsetDateTime.now());
+      notification.markEmailSent(now());
     } catch (RuntimeException exception) {
-      notification.markEmailFailed(exception.getMessage());
+      notification.markEmailFailed(
+          exception.getMessage(),
+          now(),
+          Math.max(1, emailProperties.getMaxRetryCount()),
+          emailProperties.getRetryDelaySeconds());
     }
+  }
+
+  private boolean isDeliverable(UserNotification notification) {
+    return notification.getEmailStatus() == NotificationEmailStatus.PENDING
+        || notification.getEmailStatus() == NotificationEmailStatus.RETRYING
+        || notification.getEmailStatus() == NotificationEmailStatus.FAILED;
   }
 
   private String toEmailBody(UserNotification notification) {
@@ -101,5 +147,9 @@ public class NotificationEmailDeliveryService {
       return notification.getTitle();
     }
     return subjectPrefix.trim() + " " + notification.getTitle();
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock);
   }
 }
