@@ -1,14 +1,14 @@
 package com.ticketwar.backend.groupbooking.service;
 
 import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
-import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.booking.entity.BookingAudienceType;
+import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.GameStatus;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
-import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.game.repository.GameRepository;
+import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.groupbooking.dto.AdminGroupBookingActionReasonRequestDto;
@@ -36,8 +36,8 @@ import com.ticketwar.backend.specialbooking.service.SpecialBookingService;
 import com.ticketwar.backend.ticket.service.TicketService;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.OffsetDateTime;
-import java.util.Arrays;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -221,7 +221,8 @@ public class GroupBookingService {
     GroupBookingRequest request =
         groupBookingRequestRepository
             .findById(requestId)
-            .orElseThrow(() -> new BusinessException(GroupBookingErrorCode.GROUP_BOOKING_NOT_FOUND));
+            .orElseThrow(
+                () -> new BusinessException(GroupBookingErrorCode.GROUP_BOOKING_NOT_FOUND));
     validateGameAvailableForGroupBooking(request.getGame());
     List<Seat> availableSeats = findRecommendableSeats(request, true);
     List<AdminGroupBookingRecommendationOptionDto> options =
@@ -231,7 +232,9 @@ public class GroupBookingService {
       options = mergeOptions(options, buildRecommendationOptions(request, fallbackSeats));
     }
     return new AdminGroupBookingRecommendationResponseDto(
-        request.getId(), request.getRequestedSeatCount(), options.stream().limit(MAX_RECOMMENDATION_OPTIONS).toList());
+        request.getId(),
+        request.getRequestedSeatCount(),
+        options.stream().limit(MAX_RECOMMENDATION_OPTIONS).toList());
   }
 
   public GroupBookingResponseDto blockAdminRequest(
@@ -249,7 +252,8 @@ public class GroupBookingService {
     }
     String reason = normalizeRequired(blockRequest.reason());
     OffsetDateTime now = OffsetDateTime.now();
-    OffsetDateTime expiresAt = now.plusMinutes(resolveExpiresInMinutes(blockRequest.expiresInMinutes()));
+    OffsetDateTime expiresAt =
+        now.plusMinutes(resolveExpiresInMinutes(blockRequest.expiresInMinutes()));
     Integer price = blockRequest.price();
     List<Reservation> reservations = new ArrayList<>();
 
@@ -257,7 +261,10 @@ public class GroupBookingService {
       Seat seat =
           seatRepository
               .findByIdForUpdate(seatId)
-              .orElseThrow(() -> new BusinessException(GroupBookingErrorCode.GROUP_BOOKING_SEAT_NOT_AVAILABLE));
+              .orElseThrow(
+                  () ->
+                      new BusinessException(
+                          GroupBookingErrorCode.GROUP_BOOKING_SEAT_NOT_AVAILABLE));
       validateSeatForGroupRequest(request, seat);
       seat.markHeld();
       reservations.add(
@@ -417,7 +424,9 @@ public class GroupBookingService {
 
   private List<Seat> findRecommendableSeats(
       GroupBookingRequest request, boolean respectPreferences) {
-    return seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(request.getGame().getId()).stream()
+    return seatRepository
+        .findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(request.getGame().getId())
+        .stream()
         .filter(seat -> seat.getStatus() == SeatStatus.AVAILABLE)
         .filter(
             seat ->
@@ -434,7 +443,8 @@ public class GroupBookingService {
                     || request.getPreferredGrade() == null
                     || request.getPreferredGrade() == seat.getGrade())
         .filter(
-            seat -> request.getBudgetPerSeat() == null || seat.getPrice() <= request.getBudgetPerSeat())
+            seat ->
+                request.getBudgetPerSeat() == null || seat.getPrice() <= request.getBudgetPerSeat())
         .sorted(seatComparator())
         .toList();
   }
@@ -447,7 +457,8 @@ public class GroupBookingService {
     int requestedSeatCount = request.getRequestedSeatCount();
     List<AdminGroupBookingRecommendationOptionDto> options = new ArrayList<>();
     Map<String, List<Seat>> byRow =
-        seats.stream().collect(Collectors.groupingBy(this::rowKey, LinkedHashMap::new, Collectors.toList()));
+        seats.stream()
+            .collect(Collectors.groupingBy(this::rowKey, LinkedHashMap::new, Collectors.toList()));
 
     for (List<Seat> rowSeats : byRow.values()) {
       List<Seat> consecutive = findConsecutiveSeats(rowSeats, requestedSeatCount);
@@ -460,7 +471,9 @@ public class GroupBookingService {
     }
 
     if (seats.size() >= requestedSeatCount) {
-      options.add(toRecommendationOption("분할 좌석 추천", true, seats.stream().limit(requestedSeatCount).toList()));
+      options.add(
+          toRecommendationOption(
+              "분할 좌석 추천", true, seats.stream().limit(requestedSeatCount).toList()));
     }
     return options;
   }
@@ -471,7 +484,12 @@ public class GroupBookingService {
     List<AdminGroupBookingRecommendationOptionDto> merged = new ArrayList<>(first);
     Set<String> seenSeatIds =
         first.stream()
-            .map(option -> option.seats().stream().map(AdminGroupBookingSeatCandidateDto::seatId).map(String::valueOf).collect(Collectors.joining(",")))
+            .map(
+                option ->
+                    option.seats().stream()
+                        .map(AdminGroupBookingSeatCandidateDto::seatId)
+                        .map(String::valueOf)
+                        .collect(Collectors.joining(",")))
             .collect(Collectors.toSet());
     for (AdminGroupBookingRecommendationOptionDto option : second) {
       String key =
@@ -568,7 +586,10 @@ public class GroupBookingService {
             reservationId ->
                 reservationRepository
                     .findByIdForUpdate(reservationId)
-                    .orElseThrow(() -> new BusinessException(GroupBookingErrorCode.GROUP_BOOKING_INVALID_STATE)))
+                    .orElseThrow(
+                        () ->
+                            new BusinessException(
+                                GroupBookingErrorCode.GROUP_BOOKING_INVALID_STATE)))
         .toList();
   }
 

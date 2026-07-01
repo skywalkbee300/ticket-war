@@ -1,7 +1,7 @@
 package com.ticketwar.backend.resale.service;
 
-import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.booking.entity.BookingAudienceType;
+import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
@@ -11,6 +11,7 @@ import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.notification.service.UserNotificationService;
+import com.ticketwar.backend.pricing.service.BookingAccessGrantService;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
@@ -32,7 +33,6 @@ import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
-import com.ticketwar.backend.pricing.service.BookingAccessGrantService;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.Comparator;
@@ -261,7 +261,9 @@ public class ResaleService {
     }
     OffsetDateTime now = OffsetDateTime.now();
     offer.cancel(now);
-    if (offer.getWaitlistEntry().canRetryPayment(resaleProperties.getAcceptedOfferPaymentRetryLimit())) {
+    if (offer
+        .getWaitlistEntry()
+        .canRetryPayment(resaleProperties.getAcceptedOfferPaymentRetryLimit())) {
       offer.getWaitlistEntry().reopenForPaymentRetry(now);
     } else {
       offer.getWaitlistEntry().cancel(now);
@@ -409,7 +411,8 @@ public class ResaleService {
   }
 
   private int resolvePriorityScore(Long userId, Game game, OffsetDateTime now) {
-    BookingAudienceType audienceType = bookingAccessGrantService.resolveAudienceType(userId, game, now);
+    BookingAudienceType audienceType =
+        bookingAccessGrantService.resolveAudienceType(userId, game, now);
     return switch (audienceType) {
       case SEASON_TICKET_HOLDER -> 40;
       case EARLY_PRESALE -> 30;

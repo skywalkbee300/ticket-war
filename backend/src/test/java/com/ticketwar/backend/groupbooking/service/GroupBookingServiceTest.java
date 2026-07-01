@@ -25,7 +25,6 @@ import com.ticketwar.backend.groupbooking.entity.GroupBookingRequest;
 import com.ticketwar.backend.groupbooking.entity.GroupBookingRequestStatus;
 import com.ticketwar.backend.groupbooking.exception.GroupBookingErrorCode;
 import com.ticketwar.backend.groupbooking.repository.GroupBookingRequestRepository;
-import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
@@ -242,8 +241,7 @@ class GroupBookingServiceTest {
         .thenAnswer(
             invocation -> {
               Reservation reservation = invocation.getArgument(0);
-              ReflectionTestUtils.setField(
-                  reservation, "id", reservation.getSeat().getId() + 1000);
+              ReflectionTestUtils.setField(reservation, "id", reservation.getSeat().getId() + 1000);
               return reservation;
             });
 

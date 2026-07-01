@@ -17,6 +17,7 @@ import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.notification.service.UserNotificationService;
+import com.ticketwar.backend.pricing.service.BookingAccessGrantService;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
 import com.ticketwar.backend.resale.config.ResaleProperties;
@@ -34,7 +35,6 @@ import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
-import com.ticketwar.backend.pricing.service.BookingAccessGrantService;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -92,7 +92,9 @@ class ResaleServiceTest {
     BusinessException exception =
         assertThrows(
             BusinessException.class,
-            () -> resaleService.register(10L, new ResaleWaitlistRegisterRequestDto(1L, null, null, null)));
+            () ->
+                resaleService.register(
+                    10L, new ResaleWaitlistRegisterRequestDto(1L, null, null, null)));
 
     assertEquals(ResaleErrorCode.RESALE_WAITLIST_ALREADY_EXISTS, exception.getErrorCode());
   }
@@ -113,7 +115,8 @@ class ResaleServiceTest {
     ResaleWaitlistEntry entry = new ResaleWaitlistEntry(20L, game, seat, null, null, 0);
     ReflectionTestUtils.setField(entry, "id", 300L);
 
-    when(waitlistEntryRepository.findNextWaitingForSeat(1L, 101L, "A", seat.getGrade(), PageRequest.of(0, 1)))
+    when(waitlistEntryRepository.findNextWaitingForSeat(
+            1L, 101L, "A", seat.getGrade(), PageRequest.of(0, 1)))
         .thenReturn(List.of(entry));
     when(resaleOfferRepository.save(any(ResaleOffer.class)))
         .thenAnswer(
@@ -242,7 +245,8 @@ class ResaleServiceTest {
     ReflectionTestUtils.setField(acceptedOffer, "id", 900L);
     when(resaleOfferRepository.findAcceptedByReservationIdForUpdate(500L))
         .thenReturn(Optional.of(acceptedOffer));
-    when(waitlistEntryRepository.findNextWaitingForSeat(1L, 101L, "A", seat.getGrade(), PageRequest.of(0, 1)))
+    when(waitlistEntryRepository.findNextWaitingForSeat(
+            1L, 101L, "A", seat.getGrade(), PageRequest.of(0, 1)))
         .thenReturn(List.of(acceptedEntry));
     when(resaleOfferRepository.save(any(ResaleOffer.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));

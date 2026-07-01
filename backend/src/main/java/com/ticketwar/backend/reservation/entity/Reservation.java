@@ -358,7 +358,8 @@ public class Reservation extends BaseTimeEntity {
     assertTransitionAllowed(
         this.status == ReservationStatus.HOLDING
             || this.status == ReservationStatus.PAYMENT_PENDING);
-    if (expiresAt != null && (this.holdExpiresAt == null || expiresAt.isAfter(this.holdExpiresAt))) {
+    if (expiresAt != null
+        && (this.holdExpiresAt == null || expiresAt.isAfter(this.holdExpiresAt))) {
       this.holdExpiresAt = expiresAt;
     }
   }
