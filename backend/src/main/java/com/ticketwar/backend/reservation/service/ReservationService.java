@@ -29,6 +29,7 @@ import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import com.ticketwar.backend.ticket.entity.TicketDeliveryMethod;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -64,6 +65,7 @@ public class ReservationService {
   private final PricingPolicyService pricingPolicyService;
   private final PromotionCodeService promotionCodeService;
   private final BookingAccessGrantService bookingAccessGrantService;
+  private final Clock clock;
 
   public ReservationService(
       SeatRepository seatRepository,
@@ -76,7 +78,8 @@ public class ReservationService {
       AdminAuditLogService adminAuditLogService,
       PricingPolicyService pricingPolicyService,
       PromotionCodeService promotionCodeService,
-      BookingAccessGrantService bookingAccessGrantService) {
+      BookingAccessGrantService bookingAccessGrantService,
+      Clock clock) {
     this.seatRepository = seatRepository;
     this.reservationRepository = reservationRepository;
     this.userRepository = userRepository;
@@ -88,6 +91,7 @@ public class ReservationService {
     this.pricingPolicyService = pricingPolicyService;
     this.promotionCodeService = promotionCodeService;
     this.bookingAccessGrantService = bookingAccessGrantService;
+    this.clock = clock;
   }
 
   @Transactional
@@ -161,7 +165,7 @@ public class ReservationService {
     List<Seat> lockedSeats = lockSeatsForBatchHold(seatIds);
     validateBatchSeatGameMatch(request.gameId(), lockedSeats);
 
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     Seat firstSeat = lockedSeats.getFirst();
     BookingAudienceType audienceType =
         bookingAccessGrantService.resolveAudienceType(userId, firstSeat.getGame(), now);
@@ -211,7 +215,7 @@ public class ReservationService {
     }
 
     OffsetDateTime expiresAt = now.plusSeconds(reservationProperties.getHoldSeconds());
-    OffsetDateTime eventOccurredAt = OffsetDateTime.now();
+    OffsetDateTime eventOccurredAt = now();
     boolean promotionAppliedInBatch = false;
     for (Seat seat : seatsToCreateReservation) {
       seat.markHeld();
@@ -267,7 +271,7 @@ public class ReservationService {
     }
     ReservationPolicySnapshot policy =
         reservationPolicyService.resolveForGame(reservation.getGame());
-    validateCancellationWindow(reservation, OffsetDateTime.now(), policy);
+    validateCancellationWindow(reservation, now(), policy);
 
     OffsetDateTime holdExpiresAt = reservation.getHoldExpiresAt();
 
@@ -287,7 +291,7 @@ public class ReservationService {
             null,
             reservation.getUserId(),
             holdExpiresAt,
-            OffsetDateTime.now()));
+            now()));
   }
 
   @Transactional
@@ -324,7 +328,7 @@ public class ReservationService {
     }
     seat.markAvailable();
 
-    OffsetDateTime executedAt = OffsetDateTime.now();
+    OffsetDateTime executedAt = now();
     seatEventPublisher.publish(
         new SeatStatusEvent(
             SeatEventType.SEAT_RELEASED,
@@ -373,7 +377,7 @@ public class ReservationService {
 
   @Transactional
   public int expireHolds() {
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     int batchSize = Math.max(1, reservationProperties.getExpireBatchSize());
     List<Long> expiredReservationIds =
         reservationRepository.findExpiredReservationIds(
@@ -419,7 +423,7 @@ public class ReservationService {
       throw new BusinessException(ReservationErrorCode.SEAT_GAME_MISMATCH);
     }
 
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     BookingAudienceType audienceType =
         bookingAccessGrantService.resolveAudienceType(userId, seat.getGame(), now);
     ReservationPolicySnapshot policy = reservationPolicyService.resolveForGame(seat.getGame());
@@ -494,7 +498,7 @@ public class ReservationService {
             commercialOptions.deliveryMethod());
 
     Reservation saved = saveHoldReservation(reservation);
-    publishSeatHeldEvent(saved, OffsetDateTime.now());
+    publishSeatHeldEvent(saved, now());
     return saved;
   }
 
@@ -586,7 +590,7 @@ public class ReservationService {
             null,
             reservation.getUserId(),
             holdExpiresAt,
-            OffsetDateTime.now()));
+            now()));
     return true;
   }
 
@@ -755,4 +759,8 @@ public class ReservationService {
 
   private record ReservationPricingSnapshot(
       PricingQuote pricingQuote, PromotionDiscount promotionDiscount) {}
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock);
+  }
 }

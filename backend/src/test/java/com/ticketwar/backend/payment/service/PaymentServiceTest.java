@@ -46,7 +46,10 @@ import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
 import com.ticketwar.backend.reservation.service.ReservationService;
 import com.ticketwar.backend.ticket.service.TicketService;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,6 +62,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentServiceTest {
+
+  private static final Clock FIXED_CLOCK = Clock.fixed(Instant.now(), ZoneId.systemDefault());
 
   @Mock private PaymentRepository paymentRepository;
   @Mock private ReservationService reservationService;
@@ -84,7 +89,8 @@ class PaymentServiceTest {
             ticketService,
             adminAuditLogService,
             userNotificationService,
-            resaleService);
+            resaleService,
+            FIXED_CLOCK);
   }
 
   @Test

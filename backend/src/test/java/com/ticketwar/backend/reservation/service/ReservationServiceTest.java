@@ -49,7 +49,10 @@ import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import com.ticketwar.backend.ticket.entity.TicketDeliveryMethod;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,6 +66,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class ReservationServiceTest {
+
+  private static final Clock FIXED_CLOCK = Clock.fixed(Instant.now(), ZoneId.systemDefault());
 
   @Mock private SeatRepository seatRepository;
   @Mock private ReservationRepository reservationRepository;
@@ -101,7 +106,8 @@ class ReservationServiceTest {
             adminAuditLogService,
             pricingPolicyService,
             promotionCodeService,
-            bookingAccessGrantService);
+            bookingAccessGrantService,
+            FIXED_CLOCK);
 
     lenient()
         .when(userRepository.findByIdForUpdate(anyLong()))

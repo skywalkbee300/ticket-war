@@ -37,7 +37,10 @@ import com.ticketwar.backend.ticket.exception.TicketErrorCode;
 import com.ticketwar.backend.ticket.repository.TicketRepository;
 import com.ticketwar.backend.user.entity.User;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +52,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class TicketServiceTest {
 
+  private static final Clock FIXED_CLOCK = Clock.fixed(Instant.now(), ZoneId.systemDefault());
+
   @Mock private TicketRepository ticketRepository;
   @Mock private TicketQrCodec ticketQrCodec;
   @Mock private UserNotificationService userNotificationService;
@@ -59,7 +64,8 @@ class TicketServiceTest {
   @BeforeEach
   void setUp() {
     ticketService =
-        new TicketService(ticketRepository, ticketQrCodec, userNotificationService, userRepository);
+        new TicketService(
+            ticketRepository, ticketQrCodec, userNotificationService, userRepository, FIXED_CLOCK);
   }
 
   @Test

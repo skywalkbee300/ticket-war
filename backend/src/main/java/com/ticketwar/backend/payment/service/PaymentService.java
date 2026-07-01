@@ -34,6 +34,7 @@ import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
 import com.ticketwar.backend.reservation.service.ReservationService;
 import com.ticketwar.backend.ticket.entity.TicketDeliveryMethod;
 import com.ticketwar.backend.ticket.service.TicketService;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -68,6 +69,7 @@ public class PaymentService {
   private final AdminAuditLogService adminAuditLogService;
   private final UserNotificationService userNotificationService;
   private final ResaleService resaleService;
+  private final Clock clock;
 
   public PaymentService(
       PaymentRepository paymentRepository,
@@ -78,7 +80,8 @@ public class PaymentService {
       TicketService ticketService,
       AdminAuditLogService adminAuditLogService,
       UserNotificationService userNotificationService,
-      ResaleService resaleService) {
+      ResaleService resaleService,
+      Clock clock) {
     this.paymentRepository = paymentRepository;
     this.reservationService = reservationService;
     this.reservationPolicyService = reservationPolicyService;
@@ -88,6 +91,7 @@ public class PaymentService {
     this.adminAuditLogService = adminAuditLogService;
     this.userNotificationService = userNotificationService;
     this.resaleService = resaleService;
+    this.clock = clock;
   }
 
   @Transactional
@@ -347,7 +351,7 @@ public class PaymentService {
     }
 
     List<Payment> candidates = paymentRepository.findRefundableCandidates(userId, gameId);
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     Map<Long, ReservationPolicySnapshot> policyByGameId = new HashMap<>();
 
     List<RefundablePaymentItemResponseDto> refundablePayments =
@@ -435,7 +439,7 @@ public class PaymentService {
     try {
       reservation =
           resaleService.acceptOfferForPayment(
-              userId, offerId, resolveCheckoutExpiresAt(OffsetDateTime.now()));
+              userId, offerId, resolveCheckoutExpiresAt(now()));
     } catch (BusinessException exception) {
       if (exception.getErrorCode() == ResaleErrorCode.RESALE_OFFER_EXPIRED) {
         resaleService.expireOfferForAcceptanceAttempt(userId, offerId);
@@ -488,7 +492,7 @@ public class PaymentService {
             payment.getStatus().name(),
             reservation.getUserId(),
             reservation.getHoldExpiresAt(),
-            OffsetDateTime.now()));
+            now()));
   }
 
   private void validateSuccessable(Payment payment) {
@@ -501,7 +505,7 @@ public class PaymentService {
 
     Reservation reservation = payment.getReservation();
     Seat seat = reservation.getSeat();
-    if (reservation.isExpired(OffsetDateTime.now())) {
+    if (reservation.isExpired(now())) {
       if (seat.getStatus() == SeatStatus.HELD) {
         seat.markAvailable();
       }
@@ -519,7 +523,7 @@ public class PaymentService {
               payment.getStatus().name(),
               reservation.getUserId(),
               reservation.getHoldExpiresAt(),
-              OffsetDateTime.now()));
+              now()));
       throw new BusinessException(PaymentErrorCode.PAYMENT_HOLD_EXPIRED);
     }
 
@@ -591,7 +595,7 @@ public class PaymentService {
             payment.getStatus().name(),
             reservation.getUserId(),
             reservation.getHoldExpiresAt(),
-            OffsetDateTime.now()));
+            now()));
   }
 
   private WebhookApplyResult applyWebhookFailed(Payment payment, String reason) {
@@ -712,7 +716,7 @@ public class PaymentService {
             payment.getStatus().name(),
             reservation.getUserId(),
             reservation.getHoldExpiresAt(),
-            OffsetDateTime.now()));
+            now()));
 
     log.info(
         "Payment audit: action={}, actorType={}, actorId={}, paymentRequestId={}, paymentStatus={}, reservationStatus={}, userId={}, gameId={}, seatId={}, reason={}, traceId={}",
@@ -773,7 +777,7 @@ public class PaymentService {
             .getGame()
             .getStartsAt()
             .minusMinutes(policy.cancellationDeadlineMinutesBeforeGame());
-    if (!OffsetDateTime.now().isBefore(deadline)) {
+    if (!now().isBefore(deadline)) {
       throw new BusinessException(PaymentErrorCode.PAYMENT_REFUND_DEADLINE_PASSED);
     }
   }
@@ -862,4 +866,8 @@ public class PaymentService {
       Long seatId) {}
 
   private record EntryResult(Payment payment, boolean createdNew) {}
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock);
+  }
 }
