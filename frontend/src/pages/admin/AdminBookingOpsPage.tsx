@@ -5,10 +5,10 @@ import {
   approveAdminApprovalApi,
   createAdminApprovalApi,
   createAdminBookingNoticeApi,
+  downloadAdminCsvReportApi,
   getAdminApprovalsApi,
   getAdminBookingCalendarApi,
   getAdminBookingNoticesApi,
-  getAdminCsvDownloadUrl,
   getAdminCsvJobsApi,
   previewAdminCsvApi,
   rejectAdminApprovalApi,
@@ -299,6 +299,23 @@ export function AdminBookingOpsPage() {
     }
   }
 
+  async function handleCsvDownload(job: AdminCsvJob) {
+    setErrorMessage(null);
+    try {
+      const blob = await downloadAdminCsvReportApi(job.jobId);
+      const objectUrl = window.URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = `${job.fileName.replace(/\.[^.]+$/, "")}-report.csv`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.URL.revokeObjectURL(objectUrl);
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "CSV 리포트 다운로드 중 오류가 발생했습니다."));
+    }
+  }
+
   return (
     <main className="app-shell">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -477,12 +494,13 @@ export function AdminBookingOpsPage() {
                         실패 {job.invalidRows}
                       </p>
                     </div>
-                    <a
-                      href={getAdminCsvDownloadUrl(job.jobId)}
+                    <button
+                      type="button"
                       className="text-sm font-semibold text-brand-700"
+                      onClick={() => void handleCsvDownload(job)}
                     >
                       CSV 리포트 다운로드
-                    </a>
+                    </button>
                   </div>
                   {job.failureReport ? (
                     <pre className="mt-2 overflow-auto rounded-lg bg-red-50 p-2 text-xs text-red-700">

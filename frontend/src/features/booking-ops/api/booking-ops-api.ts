@@ -1,4 +1,7 @@
 import { request } from "@/shared/api/http-client";
+import { ApiError } from "@/shared/api/errors";
+import { getAccessToken, notifyAuthFailure, refreshAccessToken } from "@/shared/auth/session";
+import { env } from "@/shared/config/env";
 import type {
   AdminApproval,
   AdminApprovalDecisionRequest,
@@ -137,6 +140,29 @@ export function getAdminCsvJobsApi(): Promise<AdminCsvJobListResponse> {
   });
 }
 
-export function getAdminCsvDownloadUrl(jobId: number): string {
-  return `/api/v1/admin/booking-ops/csv/${jobId}/download`;
+export async function downloadAdminCsvReportApi(jobId: number): Promise<Blob> {
+  const path = `/api/v1/admin/booking-ops/csv/${jobId}/download`;
+  let accessToken = getAccessToken();
+  let response = await fetch(`${env.apiBaseUrl}${path}`, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+    credentials: "include",
+  });
+
+  if (response.status === 401) {
+    accessToken = await refreshAccessToken();
+    if (accessToken) {
+      response = await fetch(`${env.apiBaseUrl}${path}`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        credentials: "include",
+      });
+    } else {
+      notifyAuthFailure();
+    }
+  }
+
+  if (!response.ok) {
+    throw new ApiError(response.status, "CSV 리포트 다운로드 중 오류가 발생했습니다.");
+  }
+
+  return response.blob();
 }

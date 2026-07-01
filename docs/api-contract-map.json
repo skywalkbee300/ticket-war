@@ -102,5 +102,37 @@
     "frontendTypeFile": "frontend/src/features/sales-channel/model/types.ts",
     "frontendIdentifier": "AdminSpecialBookingListResponse",
     "frontendApiFile": "frontend/src/features/sales-channel/api/sales-channel-api.ts"
+  },
+  {
+    "name": "booking ops calendar",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/bookingops/dto/AdminBookingCalendarResponseDto.java",
+    "backendIdentifier": "AdminBookingCalendarResponseDto",
+    "frontendTypeFile": "frontend/src/features/booking-ops/model/types.ts",
+    "frontendIdentifier": "AdminBookingCalendarResponse",
+    "frontendApiFile": "frontend/src/features/booking-ops/api/booking-ops-api.ts"
+  },
+  {
+    "name": "booking ops notice list",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/bookingops/dto/BookingOpsNoticeListResponseDto.java",
+    "backendIdentifier": "BookingOpsNoticeListResponseDto",
+    "frontendTypeFile": "frontend/src/features/booking-ops/model/types.ts",
+    "frontendIdentifier": "BookingOpsNoticeListResponse",
+    "frontendApiFile": "frontend/src/features/booking-ops/api/booking-ops-api.ts"
+  },
+  {
+    "name": "booking ops approval list",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/bookingops/dto/AdminApprovalListResponseDto.java",
+    "backendIdentifier": "AdminApprovalListResponseDto",
+    "frontendTypeFile": "frontend/src/features/booking-ops/model/types.ts",
+    "frontendIdentifier": "AdminApprovalListResponse",
+    "frontendApiFile": "frontend/src/features/booking-ops/api/booking-ops-api.ts"
+  },
+  {
+    "name": "booking ops csv job list",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/bookingops/dto/AdminCsvJobListResponseDto.java",
+    "backendIdentifier": "AdminCsvJobListResponseDto",
+    "frontendTypeFile": "frontend/src/features/booking-ops/model/types.ts",
+    "frontendIdentifier": "AdminCsvJobListResponse",
+    "frontendApiFile": "frontend/src/features/booking-ops/api/booking-ops-api.ts"
   }
 ]

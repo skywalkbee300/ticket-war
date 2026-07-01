@@ -15,6 +15,7 @@ const rejectAdminApprovalApiMock = vi.fn();
 const applyAdminApprovalApiMock = vi.fn();
 const previewAdminCsvApiMock = vi.fn();
 const getAdminCsvJobsApiMock = vi.fn();
+const downloadAdminCsvReportApiMock = vi.fn();
 
 vi.mock("@/features/booking-ops/api/booking-ops-api", () => ({
   getAdminBookingCalendarApi: (...args: unknown[]) => getAdminBookingCalendarApiMock(...args),
@@ -29,7 +30,7 @@ vi.mock("@/features/booking-ops/api/booking-ops-api", () => ({
   applyAdminApprovalApi: (...args: unknown[]) => applyAdminApprovalApiMock(...args),
   previewAdminCsvApi: (...args: unknown[]) => previewAdminCsvApiMock(...args),
   getAdminCsvJobsApi: (...args: unknown[]) => getAdminCsvJobsApiMock(...args),
-  getAdminCsvDownloadUrl: (jobId: number) => `/api/v1/admin/booking-ops/csv/${jobId}/download`,
+  downloadAdminCsvReportApi: (...args: unknown[]) => downloadAdminCsvReportApiMock(...args),
 }));
 
 function renderPage() {
@@ -118,6 +119,7 @@ describe("AdminBookingOpsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupApiMocks();
+    downloadAdminCsvReportApiMock.mockResolvedValue(new Blob(["csv"]));
   });
 
   it("renders calendar, notices, approvals and csv jobs", async () => {
@@ -218,6 +220,55 @@ describe("AdminBookingOpsPage", () => {
         })
       );
     });
+  });
+
+  it("downloads csv report", async () => {
+    const hasCreateObjectUrl = "createObjectURL" in URL;
+    const hasRevokeObjectUrl = "revokeObjectURL" in URL;
+    const originalCreateObjectUrl = URL.createObjectURL;
+    const originalRevokeObjectUrl = URL.revokeObjectURL;
+    const createObjectUrlMock = vi.fn(() => "blob:csv-report");
+    const revokeObjectUrlMock = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: createObjectUrlMock,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      value: revokeObjectUrlMock,
+    });
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    renderPage();
+    expect(await screen.findByText("#20 seats.csv")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "CSV 리포트 다운로드" }));
+
+    await waitFor(() => {
+      expect(downloadAdminCsvReportApiMock).toHaveBeenCalledWith(20);
+    });
+    expect(createObjectUrlMock).toHaveBeenCalled();
+    expect(revokeObjectUrlMock).toHaveBeenCalledWith("blob:csv-report");
+
+    anchorClickSpy.mockRestore();
+    if (hasCreateObjectUrl) {
+      Object.defineProperty(URL, "createObjectURL", {
+        configurable: true,
+        value: originalCreateObjectUrl,
+      });
+    } else {
+      delete URL.createObjectURL;
+    }
+    if (hasRevokeObjectUrl) {
+      Object.defineProperty(URL, "revokeObjectURL", {
+        configurable: true,
+        value: originalRevokeObjectUrl,
+      });
+    } else {
+      delete URL.revokeObjectURL;
+    }
   });
 });
 
