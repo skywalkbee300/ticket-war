@@ -54,5 +54,53 @@
     "frontendTypeFile": "frontend/src/features/notification/model/types.ts",
     "frontendIdentifier": "AdminNotificationEmailFailureListResponse",
     "frontendApiFile": "frontend/src/features/notification/api/notification-api.ts"
+  },
+  {
+    "name": "seat list",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/game/dto/SeatListResponseDto.java",
+    "backendIdentifier": "SeatListResponseDto",
+    "frontendTypeFile": "frontend/src/features/seat/model/types.ts",
+    "frontendIdentifier": "SeatListResponse",
+    "frontendApiFile": "frontend/src/features/seat/api/seat-api.ts"
+  },
+  {
+    "name": "queue token",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/traffic/dto/QueueTokenResponseDto.java",
+    "backendIdentifier": "QueueTokenResponseDto",
+    "frontendTypeFile": "frontend/src/features/queue/model/types.ts",
+    "frontendIdentifier": "QueueTokenResponse",
+    "frontendApiFile": "frontend/src/features/queue/api/queue-api.ts"
+  },
+  {
+    "name": "booking history",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/booking/dto/BookingHistoryListResponseDto.java",
+    "backendIdentifier": "BookingHistoryListResponseDto",
+    "frontendTypeFile": "frontend/src/features/booking/model/types.ts",
+    "frontendIdentifier": "BookingHistoryListResponse",
+    "frontendApiFile": "frontend/src/features/booking/api/booking-api.ts"
+  },
+  {
+    "name": "user notification list",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/notification/dto/UserNotificationListResponseDto.java",
+    "backendIdentifier": "UserNotificationListResponseDto",
+    "frontendTypeFile": "frontend/src/features/notification/model/types.ts",
+    "frontendIdentifier": "UserNotificationListResponse",
+    "frontendApiFile": "frontend/src/features/notification/api/notification-api.ts"
+  },
+  {
+    "name": "admin game list",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/game/dto/AdminGameListResponseDto.java",
+    "backendIdentifier": "AdminGameListResponseDto",
+    "frontendTypeFile": "frontend/src/features/admin-game/model/types.ts",
+    "frontendIdentifier": "AdminGameListResponse",
+    "frontendApiFile": "frontend/src/features/admin-game/api/admin-game-api.ts"
+  },
+  {
+    "name": "admin special booking list",
+    "backendFile": "backend/src/main/java/com/ticketwar/backend/specialbooking/dto/AdminSpecialBookingListResponseDto.java",
+    "backendIdentifier": "AdminSpecialBookingListResponseDto",
+    "frontendTypeFile": "frontend/src/features/sales-channel/model/types.ts",
+    "frontendIdentifier": "AdminSpecialBookingListResponse",
+    "frontendApiFile": "frontend/src/features/sales-channel/api/sales-channel-api.ts"
   }
 ]

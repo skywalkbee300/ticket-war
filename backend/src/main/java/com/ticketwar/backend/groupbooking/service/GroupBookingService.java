@@ -35,6 +35,7 @@ import com.ticketwar.backend.specialbooking.dto.AdminSpecialBookingResponseDto;
 import com.ticketwar.backend.specialbooking.service.SpecialBookingService;
 import com.ticketwar.backend.ticket.service.TicketService;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -70,6 +71,7 @@ public class GroupBookingService {
   private final SpecialBookingService specialBookingService;
   private final TicketService ticketService;
   private final AdminAuditLogService adminAuditLogService;
+  private final Clock clock;
 
   public GroupBookingService(
       GroupBookingRequestRepository groupBookingRequestRepository,
@@ -80,7 +82,8 @@ public class GroupBookingService {
       PaymentRepository paymentRepository,
       SpecialBookingService specialBookingService,
       TicketService ticketService,
-      AdminAuditLogService adminAuditLogService) {
+      AdminAuditLogService adminAuditLogService,
+      Clock clock) {
     this.groupBookingRequestRepository = groupBookingRequestRepository;
     this.gameRepository = gameRepository;
     this.seatRepository = seatRepository;
@@ -90,6 +93,7 @@ public class GroupBookingService {
     this.specialBookingService = specialBookingService;
     this.ticketService = ticketService;
     this.adminAuditLogService = adminAuditLogService;
+    this.clock = clock;
   }
 
   public GroupBookingResponseDto createRequest(Long userId, GroupBookingCreateRequestDto request) {
@@ -144,7 +148,7 @@ public class GroupBookingService {
       throw new BusinessException(GroupBookingErrorCode.GROUP_BOOKING_NOT_FOUND);
     }
     validateRequestedState(request);
-    request.cancel(normalizeRequired(reason), OffsetDateTime.now());
+    request.cancel(normalizeRequired(reason), now());
     return toResponse(request);
   }
 
@@ -172,7 +176,7 @@ public class GroupBookingService {
     validateRequestedState(request);
     String normalizedReason = normalizeRequired(reason);
 
-    request.reject(normalizedReason, OffsetDateTime.now());
+    request.reject(normalizedReason, now());
     recordAudit(adminId, actorRole, "GROUP_BOOKING_REJECTED", request, normalizedReason);
     return toResponse(request);
   }
@@ -211,7 +215,7 @@ public class GroupBookingService {
     request.confirmAssignment(
         adminId,
         bookings.stream().map(AdminSpecialBookingResponseDto::reservationId).toList(),
-        OffsetDateTime.now());
+        now());
     recordAudit(adminId, actorRole, "GROUP_BOOKING_ASSIGNED", request, reason);
     return toResponse(request);
   }
@@ -251,7 +255,7 @@ public class GroupBookingService {
       throw new BusinessException(GroupBookingErrorCode.GROUP_BOOKING_SEAT_COUNT_MISMATCH);
     }
     String reason = normalizeRequired(blockRequest.reason());
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     OffsetDateTime expiresAt =
         now.plusMinutes(resolveExpiresInMinutes(blockRequest.expiresInMinutes()));
     Integer price = blockRequest.price();
@@ -296,7 +300,7 @@ public class GroupBookingService {
     validateAssignedState(request);
     String reason = normalizeRequired(extendRequest.reason());
     OffsetDateTime expiresAt =
-        OffsetDateTime.now().plusMinutes(resolveExpiresInMinutes(extendRequest.expiresInMinutes()));
+        now().plusMinutes(resolveExpiresInMinutes(extendRequest.expiresInMinutes()));
     for (Reservation reservation : lockAssignedReservations(request)) {
       reservation.extendHoldUntil(expiresAt);
     }
@@ -329,7 +333,7 @@ public class GroupBookingService {
     GroupBookingRequest request = lockRequest(requestId);
     validateAssignedState(request);
     String reason = normalizeRequired(confirmRequest.reason());
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     if (request.getExpiresAt() != null && !request.getExpiresAt().isAfter(now)) {
       expireAssignedRequest(request, now);
       throw new BusinessException(GroupBookingErrorCode.GROUP_BOOKING_INVALID_STATE);
@@ -357,7 +361,7 @@ public class GroupBookingService {
   }
 
   public int expireAssignedPaymentRequests() {
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     int expiredCount = 0;
     for (Long requestId : groupBookingRequestRepository.findExpiredAssignedRequestIds(now)) {
       GroupBookingRequest request = lockRequest(requestId);
@@ -394,7 +398,7 @@ public class GroupBookingService {
   private void validateGameAvailableForGroupBooking(Game game) {
     if (game.getStatus() == GameStatus.CANCELED
         || game.getStartsAt() == null
-        || !game.getStartsAt().isAfter(OffsetDateTime.now())) {
+        || !game.getStartsAt().isAfter(now())) {
       throw new BusinessException(GroupBookingErrorCode.GROUP_BOOKING_GAME_NOT_AVAILABLE);
     }
   }
@@ -689,5 +693,9 @@ public class GroupBookingService {
         BookingChannel.GROUP_BOOKING.name(),
         "GAME",
         String.valueOf(request.getGame().getId()));
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock);
   }
 }

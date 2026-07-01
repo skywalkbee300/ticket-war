@@ -19,6 +19,7 @@ import com.ticketwar.backend.ticket.exception.TicketErrorCode;
 import com.ticketwar.backend.ticket.repository.TicketRepository;
 import com.ticketwar.backend.user.entity.User;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -41,16 +42,19 @@ public class TicketService {
   private final TicketQrCodec ticketQrCodec;
   private final UserNotificationService userNotificationService;
   private final UserRepository userRepository;
+  private final Clock clock;
 
   public TicketService(
       TicketRepository ticketRepository,
       TicketQrCodec ticketQrCodec,
       UserNotificationService userNotificationService,
-      UserRepository userRepository) {
+      UserRepository userRepository,
+      Clock clock) {
     this.ticketRepository = ticketRepository;
     this.ticketQrCodec = ticketQrCodec;
     this.userNotificationService = userNotificationService;
     this.userRepository = userRepository;
+    this.clock = clock;
   }
 
   @Transactional
@@ -143,7 +147,7 @@ public class TicketService {
         ticketRepository
             .findByTicketNumberForUpdate(ticketNumber)
             .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_NOT_FOUND));
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     expireGiftIfNeeded(ticket, now, true);
     Reservation reservation = ticket.getReservation();
     if (!ticket.getCurrentOwnerUserId().equals(senderUserId)) {
@@ -193,7 +197,7 @@ public class TicketService {
   public TicketResponseDto acceptGift(Long recipientUserId, String ticketNumber) {
     validateUserId(recipientUserId);
     Ticket ticket = findTicketForGiftAction(ticketNumber);
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     validatePendingGift(ticket, now);
     if (!recipientUserId.equals(ticket.getGiftedToUserId())) {
       throw new BusinessException(TicketErrorCode.TICKET_GIFT_RECIPIENT_ONLY);
@@ -216,7 +220,7 @@ public class TicketService {
   public TicketResponseDto declineGift(Long recipientUserId, String ticketNumber) {
     validateUserId(recipientUserId);
     Ticket ticket = findTicketForGiftAction(ticketNumber);
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     validatePendingGift(ticket, now);
     if (!recipientUserId.equals(ticket.getGiftedToUserId())) {
       throw new BusinessException(TicketErrorCode.TICKET_GIFT_RECIPIENT_ONLY);
@@ -239,7 +243,7 @@ public class TicketService {
   public TicketResponseDto revokeGift(Long senderUserId, String ticketNumber) {
     validateUserId(senderUserId);
     Ticket ticket = findTicketForGiftAction(ticketNumber);
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     validatePendingGift(ticket, now);
     if (!senderUserId.equals(ticket.getGiftedFromUserId())) {
       throw new BusinessException(TicketErrorCode.TICKET_GIFT_SENDER_ONLY);
@@ -260,7 +264,7 @@ public class TicketService {
 
   @Transactional
   public int expireGiftRequests() {
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     List<Long> expiredIds =
         ticketRepository.findExpiredGiftRequestIds(
             TicketGiftStatus.PENDING, now, PageRequest.of(0, GIFT_EXPIRE_BATCH_SIZE));
@@ -378,7 +382,7 @@ public class TicketService {
               new TicketQrCodec.TicketQrPayload(
                   TICKET_QR_VERSION, ticket.getTicketNumber(), ticket.getQrNonce()));
     }
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     TicketGiftStatus giftStatus =
         ticket.isGiftExpired(now) ? TicketGiftStatus.EXPIRED : ticket.getGiftStatus();
     boolean pendingForViewer =
@@ -460,5 +464,9 @@ public class TicketService {
 
   private String generateQrNonce() {
     return UUID.randomUUID().toString().replace("-", "");
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock);
   }
 }

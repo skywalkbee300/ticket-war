@@ -34,7 +34,10 @@ import com.ticketwar.backend.specialbooking.service.SpecialBookingService;
 import com.ticketwar.backend.support.DomainFixtures;
 import com.ticketwar.backend.ticket.service.TicketService;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +50,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class GroupBookingServiceTest {
+
+  private static final Clock FIXED_CLOCK = Clock.fixed(Instant.now(), ZoneId.systemDefault());
 
   @Mock private GroupBookingRequestRepository groupBookingRequestRepository;
   @Mock private GameRepository gameRepository;
@@ -72,7 +77,8 @@ class GroupBookingServiceTest {
             paymentRepository,
             specialBookingService,
             ticketService,
-            adminAuditLogService);
+            adminAuditLogService,
+            FIXED_CLOCK);
   }
 
   @Test

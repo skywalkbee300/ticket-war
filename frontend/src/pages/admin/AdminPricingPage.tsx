@@ -22,6 +22,7 @@ import type {
 } from "@/features/admin-pricing/model/types";
 import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card, FormField, Input } from "@/shared/ui";
+import { AdminFeedback } from "./components/AdminFeedback";
 
 const GRADES: SeatGrade[] = ["VIP", "R", "S", "A", "B"];
 const BOOKING_CHANNELS: BookingChannel[] = [
@@ -463,8 +464,7 @@ export function AdminPricingPage() {
         </Link>
       </div>
 
-      {errorMessage ? <p className="mb-4 text-sm text-red-600">{errorMessage}</p> : null}
-      {notice ? <p className="mb-4 text-sm text-blue-700">{notice}</p> : null}
+      <AdminFeedback errorMessage={errorMessage} notice={notice} className="mb-4" />
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(420px,0.8fr)]">
         <div className="grid gap-4">

@@ -22,6 +22,7 @@ import type {
 } from "@/features/admin-game/model/types";
 import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card, FormField, Input } from "@/shared/ui";
+import { AdminFeedback } from "./components/AdminFeedback";
 
 const GRADES = ["VIP", "R", "S", "A", "B"] as const;
 
@@ -1260,8 +1261,7 @@ export function AdminGameSeatPage() {
         </div>
       </section>
 
-      {errorMessage ? <p className="mt-4 text-sm text-red-600">{errorMessage}</p> : null}
-      {notice ? <p className="mt-4 text-sm text-blue-700">{notice}</p> : null}
+      <AdminFeedback errorMessage={errorMessage} notice={notice} className="mt-4" />
     </main>
   );
 }
