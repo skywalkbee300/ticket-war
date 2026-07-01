@@ -438,8 +438,7 @@ public class PaymentService {
     Reservation reservation;
     try {
       reservation =
-          resaleService.acceptOfferForPayment(
-              userId, offerId, resolveCheckoutExpiresAt(now()));
+          resaleService.acceptOfferForPayment(userId, offerId, resolveCheckoutExpiresAt(now()));
     } catch (BusinessException exception) {
       if (exception.getErrorCode() == ResaleErrorCode.RESALE_OFFER_EXPIRED) {
         resaleService.expireOfferForAcceptanceAttempt(userId, offerId);
