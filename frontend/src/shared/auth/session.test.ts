@@ -36,6 +36,29 @@ describe("session", () => {
     expect(consumeAuthFailureReason()).toBeNull();
   });
 
+  it("does not notify auth failure repeatedly before reason is consumed", () => {
+    const handler = vi.fn();
+    setAuthFailureHandler(handler);
+
+    notifyAuthFailure();
+    notifyAuthFailure();
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(consumeAuthFailureReason()).toBe("SESSION_EXPIRED");
+
+    notifyAuthFailure();
+
+    expect(handler).toHaveBeenCalledTimes(2);
+  });
+
+  it("clears auth failure reason when access token is restored", () => {
+    notifyAuthFailure();
+
+    setAccessToken("new-access-token");
+
+    expect(consumeAuthFailureReason()).toBeNull();
+  });
+
   it("returns null when no refresh handler is registered", async () => {
     await expect(refreshAccessToken()).resolves.toBeNull();
   });
