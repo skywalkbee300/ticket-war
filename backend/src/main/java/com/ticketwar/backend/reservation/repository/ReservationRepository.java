@@ -70,6 +70,24 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
   @Query(
       """
+            select count(r) > 0
+            from Reservation r
+            where r.userId = :userId
+              and upper(r.promotionCode) = upper(:promotionCode)
+              and (
+                  (r.status in :holdStatuses and r.holdExpiresAt > :now)
+                  or r.status = :confirmedStatus
+              )
+            """)
+  boolean existsPromotionUseByUser(
+      @Param("userId") Long userId,
+      @Param("promotionCode") String promotionCode,
+      @Param("holdStatuses") List<ReservationStatus> holdStatuses,
+      @Param("confirmedStatus") ReservationStatus confirmedStatus,
+      @Param("now") OffsetDateTime now);
+
+  @Query(
+      """
             select r
             from Reservation r
             where r.seat.id = :seatId

@@ -42,6 +42,13 @@ function toStatusLabel(status: string): string {
   return TICKET_STATUS_LABEL[status] ?? status;
 }
 
+function formatCurrency(value: number | null | undefined): string {
+  if (typeof value !== "number") {
+    return "-";
+  }
+  return `${value.toLocaleString()}원`;
+}
+
 function toGameStatusLabel(status: string): string {
   return GAME_STATUS_LABEL[status] ?? status;
 }
@@ -235,6 +242,19 @@ export function MyTicketsPage() {
                 <div className="mt-2 rounded-xl border border-line-200 bg-white px-3 py-2 text-xs text-ink-700">
                   <p className="font-semibold text-ink-900">{ticket.deliveryMethodLabel}</p>
                   <p className="mt-1">{ticket.deliveryMethodGuide}</p>
+                </div>
+                <div className="mt-2 rounded-xl border border-line-200 bg-white px-3 py-2 text-xs text-ink-700">
+                  <p className="font-semibold text-ink-900">
+                    권종 {ticket.ticketType ?? "ADULT"} · 결제 금액 {formatCurrency(ticket.priceSnapshot)}
+                  </p>
+                  {ticket.discountAmountSnapshot && ticket.discountAmountSnapshot > 0 ? (
+                    <p className="mt-1">
+                      총 할인 {formatCurrency(ticket.discountAmountSnapshot)}
+                      {ticket.promotionCode
+                        ? ` · 쿠폰 ${ticket.promotionCode} (${formatCurrency(ticket.promotionDiscountAmount)} 할인)`
+                        : ""}
+                    </p>
+                  ) : null}
                 </div>
                 {ticket.giftMessage ? (
                   <p className="mt-2 rounded-xl border border-brand-100 bg-white px-3 py-2 text-xs text-ink-700">

@@ -55,6 +55,13 @@ function toStatusLabel(status: string): string {
   return TICKET_STATUS_LABEL[status] ?? status;
 }
 
+function formatCurrency(value: number | null | undefined): string {
+  if (typeof value !== "number") {
+    return "-";
+  }
+  return `${value.toLocaleString()}원`;
+}
+
 function toGameStatusLabel(status: string): string {
   return GAME_STATUS_LABEL[status] ?? status;
 }
@@ -320,6 +327,26 @@ export function TicketDetailPage() {
                 <li>
                   <span className="font-medium text-ink-900">결제/발급:</span>{" "}
                   {ticket.paymentDisplayText}
+                </li>
+              ) : null}
+              <li>
+                <span className="font-medium text-ink-900">권종:</span>{" "}
+                {ticket.ticketType ?? "ADULT"}
+              </li>
+              <li>
+                <span className="font-medium text-ink-900">결제 금액:</span>{" "}
+                {formatCurrency(ticket.priceSnapshot)}
+                {ticket.discountAmountSnapshot && ticket.discountAmountSnapshot > 0
+                  ? ` (할인 ${formatCurrency(ticket.discountAmountSnapshot)})`
+                  : ""}
+              </li>
+              {ticket.promotionCode ? (
+                <li>
+                  <span className="font-medium text-ink-900">쿠폰:</span>{" "}
+                  {ticket.promotionCode}
+                  {ticket.promotionDiscountAmount && ticket.promotionDiscountAmount > 0
+                    ? ` · ${formatCurrency(ticket.promotionDiscountAmount)} 할인`
+                    : ""}
                 </li>
               ) : null}
               {ticket.bookingChannelGuide ? (

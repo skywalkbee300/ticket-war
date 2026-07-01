@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -179,7 +181,8 @@ class PaymentServiceTest {
 
     assertEquals("pay_existing", response.paymentRequestId());
     assertEquals("READY", response.paymentStatus());
-    verify(reservationService, never()).holdForPayment(any(), any(), any());
+    verify(reservationService, never())
+        .holdForPayment(any(), any(), any(), any(), any(), any(), any());
     verify(paymentRepository, never()).save(any(Payment.class));
   }
 
@@ -198,7 +201,9 @@ class PaymentServiceTest {
             OffsetDateTime.now().plusMinutes(5));
 
     when(paymentRepository.findByIdempotencyKey("idem-new")).thenReturn(Optional.empty());
-    when(reservationService.holdForPayment(userId, 1L, 101L, 100000)).thenReturn(reservation);
+    when(reservationService.holdForPayment(
+            eq(userId), eq(1L), eq(101L), eq(100000), isNull(), isNull(), isNull()))
+        .thenReturn(reservation);
     when(paymentRepository.save(any(Payment.class)))
         .thenAnswer(
             invocation -> {
@@ -223,7 +228,8 @@ class PaymentServiceTest {
   void entry_shouldPropagatePriceChanged_whenRequestedAmountMismatchesSnapshot() {
     Long userId = 10L;
     when(paymentRepository.findByIdempotencyKey("idem-mismatch")).thenReturn(Optional.empty());
-    when(reservationService.holdForPayment(userId, 1L, 101L, 90000))
+    when(reservationService.holdForPayment(
+            eq(userId), eq(1L), eq(101L), eq(90000), isNull(), isNull(), isNull()))
         .thenThrow(new BusinessException(ReservationErrorCode.RESERVATION_PRICE_CHANGED));
 
     BusinessException exception =
@@ -587,8 +593,11 @@ class PaymentServiceTest {
 
     when(paymentRepository.findByIdempotencyKey("idem-101")).thenReturn(Optional.empty());
     when(paymentRepository.findByIdempotencyKey("idem-102")).thenReturn(Optional.empty());
-    when(reservationService.holdForPayment(userId, 1L, 101L, 100000)).thenReturn(firstReservation);
-    when(reservationService.holdForPayment(userId, 1L, 102L, 100000))
+    when(reservationService.holdForPayment(
+            eq(userId), eq(1L), eq(101L), eq(100000), isNull(), isNull(), isNull()))
+        .thenReturn(firstReservation);
+    when(reservationService.holdForPayment(
+            eq(userId), eq(1L), eq(102L), eq(100000), isNull(), isNull(), isNull()))
         .thenThrow(new BusinessException(ReservationErrorCode.SEAT_ALREADY_HELD));
     final Payment[] createdPayment = new Payment[1];
     when(paymentRepository.save(any(Payment.class)))
