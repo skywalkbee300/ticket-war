@@ -3,6 +3,7 @@ package com.ticketwar.backend.notification.service;
 import com.ticketwar.backend.notification.config.NotificationEmailProperties;
 import com.ticketwar.backend.notification.entity.NotificationEmailStatus;
 import com.ticketwar.backend.notification.entity.UserNotification;
+import com.ticketwar.backend.notification.preference.service.NotificationPreferenceService;
 import com.ticketwar.backend.notification.repository.UserNotificationRepository;
 import com.ticketwar.backend.user.entity.User;
 import com.ticketwar.backend.user.repository.UserRepository;
@@ -26,6 +27,7 @@ public class NotificationEmailDeliveryService {
   private final UserRepository userRepository;
   private final NotificationEmailSender notificationEmailSender;
   private final NotificationEmailProperties emailProperties;
+  private final NotificationPreferenceService notificationPreferenceService;
   private final Clock clock;
 
   public NotificationEmailDeliveryService(
@@ -33,11 +35,13 @@ public class NotificationEmailDeliveryService {
       UserRepository userRepository,
       NotificationEmailSender notificationEmailSender,
       NotificationEmailProperties emailProperties,
+      NotificationPreferenceService notificationPreferenceService,
       Clock clock) {
     this.userNotificationRepository = userNotificationRepository;
     this.userRepository = userRepository;
     this.notificationEmailSender = notificationEmailSender;
     this.emailProperties = emailProperties;
+    this.notificationPreferenceService = notificationPreferenceService;
     this.clock = clock;
   }
 
@@ -104,6 +108,12 @@ public class NotificationEmailDeliveryService {
       if (notification.getEmailStatus() == NotificationEmailStatus.PENDING) {
         notification.markEmailSkipped();
       }
+      return;
+    }
+
+    if (!notificationPreferenceService.allowsEmail(
+        notification.getUserId(), notification.getType())) {
+      notification.markEmailSkipped();
       return;
     }
 

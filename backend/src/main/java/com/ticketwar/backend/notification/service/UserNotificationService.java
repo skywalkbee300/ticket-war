@@ -35,14 +35,17 @@ public class UserNotificationService {
 
   private final UserNotificationRepository userNotificationRepository;
   private final NotificationEmailDeliveryService notificationEmailDeliveryService;
+  private final NotificationSmsDeliveryService notificationSmsDeliveryService;
   private final Clock clock;
 
   public UserNotificationService(
       UserNotificationRepository userNotificationRepository,
       NotificationEmailDeliveryService notificationEmailDeliveryService,
+      NotificationSmsDeliveryService notificationSmsDeliveryService,
       Clock clock) {
     this.userNotificationRepository = userNotificationRepository;
     this.notificationEmailDeliveryService = notificationEmailDeliveryService;
+    this.notificationSmsDeliveryService = notificationSmsDeliveryService;
     this.clock = clock;
   }
 
@@ -299,6 +302,17 @@ public class UserNotificationService {
         "RESALE_OFFER_EXPIRED:" + offer.getId());
   }
 
+  public void notifyInquiryAnswered(Long userId, Long inquiryId, String subject) {
+    saveIfAbsent(
+        userId,
+        NotificationType.INQUIRY_ANSWERED,
+        "문의 답변이 등록되었습니다",
+        "문의 \"%s\"에 대한 답변이 등록되었습니다. 고객지원 페이지에서 확인할 수 있습니다.".formatted(subject),
+        "SUPPORT_INQUIRY",
+        String.valueOf(inquiryId),
+        "INQUIRY_ANSWERED:" + inquiryId);
+  }
+
   private void saveIfAbsent(
       Long userId,
       NotificationType type,
@@ -315,13 +329,13 @@ public class UserNotificationService {
       UserNotification notification =
           new UserNotification(userId, type, title, body, targetType, targetId, dedupeKey, now());
       userNotificationRepository.save(notification);
-      scheduleEmailDeliveryAfterCommit(notification);
+      scheduleDeliveryAfterCommit(notification);
     } catch (DataIntegrityViolationException ignored) {
       // Duplicate event delivery is safe: the dedupe key already represents the user-visible event.
     }
   }
 
-  private void scheduleEmailDeliveryAfterCommit(UserNotification notification) {
+  private void scheduleDeliveryAfterCommit(UserNotification notification) {
     Long notificationId = notification.getId();
     if (notificationId == null) {
       return;
@@ -329,6 +343,7 @@ public class UserNotificationService {
 
     if (!TransactionSynchronizationManager.isSynchronizationActive()) {
       notificationEmailDeliveryService.deliver(notificationId);
+      notificationSmsDeliveryService.deliver(notificationId);
       return;
     }
 
@@ -337,6 +352,7 @@ public class UserNotificationService {
           @Override
           public void afterCommit() {
             notificationEmailDeliveryService.deliver(notificationId);
+            notificationSmsDeliveryService.deliver(notificationId);
           }
         });
   }

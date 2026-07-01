@@ -77,6 +77,14 @@ app:
       retry-batch-size: ${NOTIFICATION_EMAIL_RETRY_BATCH_SIZE:50}
       max-retry-count: ${NOTIFICATION_EMAIL_MAX_RETRY_COUNT:3}
       retry-delay-seconds: ${NOTIFICATION_EMAIL_RETRY_DELAY_SECONDS:300}
+    sms:
+      enabled: ${NOTIFICATION_SMS_ENABLED:false}
+      brand-name: ${NOTIFICATION_SMS_BRAND_NAME:Ticket War}
+      sender-number: ${NOTIFICATION_SMS_SENDER_NUMBER:0000}
+      retry-scan-ms: ${NOTIFICATION_SMS_RETRY_SCAN_MS:60000}
+      retry-batch-size: ${NOTIFICATION_SMS_RETRY_BATCH_SIZE:50}
+      max-retry-count: ${NOTIFICATION_SMS_MAX_RETRY_COUNT:3}
+      retry-delay-seconds: ${NOTIFICATION_SMS_RETRY_DELAY_SECONDS:300}
   traffic:
     enabled: ${TRAFFIC_GUARD_ENABLED:false}
     queue-token-header: ${TRAFFIC_QUEUE_TOKEN_HEADER:X-Queue-Token}
