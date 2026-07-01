@@ -9,8 +9,10 @@ export function AdminFeedback({ errorMessage, notice, className = "" }: AdminFee
     return null;
   }
 
+  const containerClassName = ["space-y-2", className].filter(Boolean).join(" ");
+
   return (
-    <div className={className}>
+    <div className={containerClassName}>
       {errorMessage ? (
         <p className="rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-700">
           {errorMessage}

@@ -22,8 +22,8 @@ CREATE INDEX IF NOT EXISTS idx_group_booking_assigned_expiry
 CREATE INDEX IF NOT EXISTS idx_group_booking_status_id_desc
   ON group_booking_requests(status, id DESC);
 
-CREATE INDEX IF NOT EXISTS idx_user_notifications_unread_by_user
-  ON user_notifications(user_id)
+CREATE INDEX IF NOT EXISTS idx_user_notifications_unread_user_created
+  ON user_notifications(user_id, created_at DESC, id DESC)
   WHERE read = false;
 
 CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_action_created_id

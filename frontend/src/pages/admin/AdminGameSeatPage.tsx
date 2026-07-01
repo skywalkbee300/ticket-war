@@ -1261,7 +1261,7 @@ export function AdminGameSeatPage() {
         </div>
       </section>
 
-      <AdminFeedback errorMessage={errorMessage} notice={notice} className="mt-4 space-y-2" />
+      <AdminFeedback errorMessage={errorMessage} notice={notice} className="mt-4" />
     </main>
   );
 }

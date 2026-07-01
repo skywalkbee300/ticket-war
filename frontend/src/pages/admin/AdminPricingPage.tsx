@@ -464,7 +464,7 @@ export function AdminPricingPage() {
         </Link>
       </div>
 
-      <AdminFeedback errorMessage={errorMessage} notice={notice} className="mb-4 space-y-2" />
+      <AdminFeedback errorMessage={errorMessage} notice={notice} className="mb-4" />
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(420px,0.8fr)]">
         <div className="grid gap-4">
