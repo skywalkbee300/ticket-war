@@ -33,6 +33,7 @@ import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.Comparator;
@@ -65,6 +66,7 @@ public class ResaleService {
   private final ResaleProperties resaleProperties;
   private final UserNotificationService userNotificationService;
   private final SeatEventPublisher seatEventPublisher;
+  private final Clock clock;
 
   public ResaleService(
       GameRepository gameRepository,
@@ -76,7 +78,8 @@ public class ResaleService {
       ResaleOfferRepository resaleOfferRepository,
       ResaleProperties resaleProperties,
       UserNotificationService userNotificationService,
-      SeatEventPublisher seatEventPublisher) {
+      SeatEventPublisher seatEventPublisher,
+      Clock clock) {
     this.gameRepository = gameRepository;
     this.seatRepository = seatRepository;
     this.reservationRepository = reservationRepository;
@@ -87,6 +90,7 @@ public class ResaleService {
     this.resaleProperties = resaleProperties;
     this.userNotificationService = userNotificationService;
     this.seatEventPublisher = seatEventPublisher;
+    this.clock = clock;
   }
 
   @Transactional
@@ -113,7 +117,7 @@ public class ResaleService {
       throw new BusinessException(ResaleErrorCode.RESALE_WAITLIST_ALREADY_EXISTS);
     }
 
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     ResaleWaitlistEntry saved =
         waitlistEntryRepository.save(
             new ResaleWaitlistEntry(
@@ -156,7 +160,7 @@ public class ResaleService {
     validateWaitlistOwner(userId, entry);
 
     if (entry.isWaiting()) {
-      entry.cancel(OffsetDateTime.now());
+      entry.cancel(now());
       return toWaitlistItem(entry, null);
     }
     if (!entry.isOffered()) {
@@ -164,7 +168,7 @@ public class ResaleService {
     }
 
     ResaleOffer offer = findLatestOffer(entry);
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     offer.cancel(now);
     entry.cancel(now);
     reassignOrReleaseSeat(offer.getSeat(), now);
@@ -178,7 +182,7 @@ public class ResaleService {
       throw new BusinessException(ResaleErrorCode.RESALE_OFFER_INVALID_STATE);
     }
 
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     if (offer.isExpired(now)) {
       expireOffer(offer, now);
       reassignOrReleaseSeat(offer.getSeat(), now);
@@ -196,7 +200,7 @@ public class ResaleService {
   public Reservation acceptOfferForPayment(
       Long userId, Long offerId, OffsetDateTime checkoutExpiresAt) {
     ResaleOffer offer = findOwnedOfferForUpdate(userId, offerId);
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     if (!offer.isOffered()) {
       throw new BusinessException(ResaleErrorCode.RESALE_OFFER_INVALID_STATE);
     }
@@ -234,7 +238,7 @@ public class ResaleService {
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public void expireOfferForAcceptanceAttempt(Long userId, Long offerId) {
     ResaleOffer offer = findOwnedOfferForUpdate(userId, offerId);
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     if (!offer.isExpired(now)) {
       return;
     }
@@ -244,7 +248,7 @@ public class ResaleService {
 
   @Transactional
   public boolean issueOfferForReleasedSeat(Seat seat) {
-    return issueOfferForReleasedSeat(seat, OffsetDateTime.now()).isPresent();
+    return issueOfferForReleasedSeat(seat, now()).isPresent();
   }
 
   @Transactional
@@ -259,7 +263,7 @@ public class ResaleService {
     if (offer == null) {
       return false;
     }
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     offer.cancel(now);
     if (offer
         .getWaitlistEntry()
@@ -273,7 +277,7 @@ public class ResaleService {
 
   @Transactional
   public int expireOffers() {
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     List<Long> expiredOfferIds =
         resaleOfferRepository.findExpiredOfferIds(
             ResaleOfferStatus.OFFERED,
@@ -451,5 +455,9 @@ public class ResaleService {
             actorUserId,
             holdExpiresAt,
             occurredAt));
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock);
   }
 }
