@@ -1,5 +1,6 @@
 package com.ticketwar.backend.global.config;
 
+import com.ticketwar.backend.global.security.CsrfOriginGuardFilter;
 import com.ticketwar.backend.global.security.ProblemDetailAccessDeniedHandler;
 import com.ticketwar.backend.global.security.ProblemDetailAuthenticationEntryPoint;
 import com.ticketwar.backend.global.security.jwt.JwtAuthenticationFilter;
@@ -28,6 +29,7 @@ public class SecurityConfig {
 
   private final ProblemDetailAuthenticationEntryPoint authenticationEntryPoint;
   private final ProblemDetailAccessDeniedHandler accessDeniedHandler;
+  private final CsrfOriginGuardFilter csrfOriginGuardFilter;
   private final JwtAuthenticationFilter jwtAuthenticationFilter;
   private final TrafficGuardFilter trafficGuardFilter;
   private final CorsProperties corsProperties;
@@ -35,11 +37,13 @@ public class SecurityConfig {
   public SecurityConfig(
       ProblemDetailAuthenticationEntryPoint authenticationEntryPoint,
       ProblemDetailAccessDeniedHandler accessDeniedHandler,
+      CsrfOriginGuardFilter csrfOriginGuardFilter,
       JwtAuthenticationFilter jwtAuthenticationFilter,
       TrafficGuardFilter trafficGuardFilter,
       CorsProperties corsProperties) {
     this.authenticationEntryPoint = authenticationEntryPoint;
     this.accessDeniedHandler = accessDeniedHandler;
+    this.csrfOriginGuardFilter = csrfOriginGuardFilter;
     this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     this.trafficGuardFilter = trafficGuardFilter;
     this.corsProperties = corsProperties;
@@ -58,7 +62,8 @@ public class SecurityConfig {
                 exception
                     .authenticationEntryPoint(authenticationEntryPoint)
                     .accessDeniedHandler(accessDeniedHandler))
-        .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+        .addFilterBefore(csrfOriginGuardFilter, UsernamePasswordAuthenticationFilter.class)
+        .addFilterAfter(jwtAuthenticationFilter, CsrfOriginGuardFilter.class)
         .addFilterAfter(trafficGuardFilter, JwtAuthenticationFilter.class)
         .authorizeHttpRequests(
             auth ->

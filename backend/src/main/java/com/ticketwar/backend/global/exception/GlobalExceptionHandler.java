@@ -26,7 +26,8 @@ public class GlobalExceptionHandler {
   private static final Pattern AUTHORIZATION_BEARER_PATTERN =
       Pattern.compile("(?i)(authorization\\s*[:=]\\s*)Bearer\\s+[A-Za-z0-9\\-._~+/]+=*");
   private static final Pattern SENSITIVE_KV_PATTERN =
-      Pattern.compile("(?i)(secret|token|password)(\\s*[:=]\\s*)([^,\\s]+)");
+      Pattern.compile(
+          "(?i)(secret|token|password|signature|cookie|credential|qrToken|qr_token)(\\s*[:=]\\s*)([^,\\s]+)");
   private static final Pattern BEARER_PATTERN =
       Pattern.compile("(?i)Bearer\\s+[A-Za-z0-9\\-._~+/]+=*");
 
