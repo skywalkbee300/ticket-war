@@ -56,6 +56,11 @@ $requiredEventTypes = @(
 )
 
 $eventTypes = @($contract.events | ForEach-Object { $_.eventType })
+$duplicateEventTypes = $eventTypes | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name }
+foreach ($duplicateEventType in $duplicateEventTypes) {
+  $failures.Add("Duplicate event contract found: $duplicateEventType")
+}
+
 foreach ($eventType in $requiredEventTypes) {
   if ($eventTypes -notcontains $eventType) {
     $failures.Add("Event contract missing required event: $eventType")
@@ -91,6 +96,9 @@ foreach ($event in $contract.events) {
   if ($event.eventVersion -ne 1) {
     $failures.Add("$($event.eventType) must start with eventVersion 1")
   }
+  if ($event.eventType -notmatch ("\.v" + $event.eventVersion + "$")) {
+    $failures.Add("$($event.eventType) suffix must match eventVersion $($event.eventVersion)")
+  }
   if ([string]::IsNullOrWhiteSpace($event.producer)) {
     $failures.Add("$($event.eventType) has blank producer")
   }
@@ -99,6 +107,9 @@ foreach ($event in $contract.events) {
   }
   if ([string]::IsNullOrWhiteSpace($event.dedupeKeyPattern)) {
     $failures.Add("$($event.eventType) has blank dedupeKeyPattern")
+  }
+  if ($event.dedupeKeyPattern -notmatch "\{.+\}") {
+    $failures.Add("$($event.eventType) dedupeKeyPattern must include at least one placeholder")
   }
   if (@($event.consumers).Count -eq 0) {
     $failures.Add("$($event.eventType) must define at least one consumer")
