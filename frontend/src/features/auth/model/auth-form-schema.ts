@@ -19,6 +19,13 @@ export const signupFormSchema = z.object({
     .string()
     .min(8, "비밀번호는 8자 이상 100자 이하이어야 합니다.")
     .max(100, "비밀번호는 8자 이상 100자 이하이어야 합니다."),
+  termsAgreed: z.boolean().refine((value) => value, {
+    message: "서비스 이용약관에 동의해 주세요.",
+  }),
+  privacyPolicyAgreed: z.boolean().refine((value) => value, {
+    message: "개인정보 처리방침에 동의해 주세요.",
+  }),
+  marketingAgreed: z.boolean(),
 });
 
 export type LoginFormValues = z.infer<typeof loginFormSchema>;

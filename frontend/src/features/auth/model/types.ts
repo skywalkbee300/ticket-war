@@ -25,6 +25,9 @@ export interface LoginResponse {
 export interface SignupRequest {
   email: string;
   password: string;
+  termsAgreed: boolean;
+  privacyPolicyAgreed: boolean;
+  marketingAgreed: boolean;
 }
 
 export interface SignupResponse {

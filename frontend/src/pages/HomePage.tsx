@@ -43,6 +43,7 @@ export function HomePage() {
   const canAccessAuditAdmin = canAccessAdminDomain(role, "AUDIT");
   const canAccessGateAdmin = canAccessAdminDomain(role, "GATE");
   const canAccessGovernanceAdmin = canAccessAdminDomain(role, "GOVERNANCE");
+  const canAccessAccountAdmin = canAccessAdminDomain(role, "ACCOUNT");
 
   useEffect(() => {
     let mounted = true;
@@ -211,6 +212,14 @@ export function HomePage() {
                 예매 운영/거버넌스 페이지 이동
               </Link>
             ) : null}
+            {canAccessAccountAdmin ? (
+              <Link
+                to="/admin/accounts"
+                className="inline-block text-sm font-semibold text-brand-700"
+              >
+                계정/권한 관리 페이지 이동
+              </Link>
+            ) : null}
             {canAccessGateAdmin ? (
               <Link to="/admin/tickets/check-in" className="inline-block text-sm font-semibold text-brand-700">
                 티켓 검표 콘솔 이동
@@ -224,6 +233,7 @@ export function HomePage() {
             !canAccessBoxOfficeAdmin &&
             !canAccessAuditAdmin &&
             !canAccessGovernanceAdmin &&
+            !canAccessAccountAdmin &&
             !canAccessGateAdmin ? (
               <p className="text-sm text-ink-600">접근 가능한 관리자 메뉴가 없습니다.</p>
             ) : null}
