@@ -7,6 +7,9 @@ export interface PaymentCheckoutSummarySeat {
   seatId: number;
   label: string;
   price: number;
+  ticketType?: string | null;
+  deliveryMethod?: string | null;
+  promotionCode?: string | null;
 }
 
 export interface PaymentCheckoutSummary {

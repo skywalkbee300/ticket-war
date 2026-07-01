@@ -3,12 +3,18 @@ export interface PaymentEntryRequest {
   seatId: number;
   amount: number;
   idempotencyKey: string;
+  ticketType?: string;
+  promotionCode?: string | null;
+  deliveryMethod?: string;
 }
 
 export interface PaymentBatchEntryItemRequest {
   seatId: number;
   amount: number;
   idempotencyKey: string;
+  ticketType?: string;
+  promotionCode?: string | null;
+  deliveryMethod?: string;
 }
 
 export interface PaymentBatchEntryRequest {

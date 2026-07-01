@@ -3,13 +3,17 @@ import { Link } from "react-router";
 import {
   createAdminBookingAccessGrantApi,
   createAdminPricingPolicyApi,
+  createAdminPromotionCodeApi,
   getAdminBookingAccessGrantsApi,
   getAdminPricingPoliciesApi,
+  getAdminPromotionCodesApi,
   updateAdminPricingPolicyApi,
+  updateAdminPromotionCodeApi,
 } from "@/features/admin-pricing/api/admin-pricing-api";
 import type {
   AdminBookingAccessGrant,
   AdminPricingPolicy,
+  AdminPromotionCode,
   BookingAudienceType,
   BookingChannel,
   DiscountType,
@@ -64,6 +68,19 @@ interface AccessGrantFormState {
   active: boolean;
 }
 
+interface PromotionFormState {
+  code: string;
+  name: string;
+  gameId: string;
+  bookingChannel: "" | BookingChannel;
+  ticketType: "" | TicketType;
+  discountType: DiscountType;
+  discountValue: string;
+  startsAt: string;
+  endsAt: string;
+  active: boolean;
+}
+
 const EMPTY_PRICING_FORM: PricingFormState = {
   name: "",
   gameId: "",
@@ -82,6 +99,19 @@ const EMPTY_GRANT_FORM: AccessGrantFormState = {
   userId: "",
   gameId: "",
   audienceType: "PRESALE",
+  startsAt: "",
+  endsAt: "",
+  active: true,
+};
+
+const EMPTY_PROMOTION_FORM: PromotionFormState = {
+  code: "",
+  name: "",
+  gameId: "",
+  bookingChannel: "",
+  ticketType: "",
+  discountType: "FIXED_AMOUNT",
+  discountValue: "0",
   startsAt: "",
   endsAt: "",
   active: true,
@@ -153,12 +183,30 @@ function toPricingForm(policy: AdminPricingPolicy): PricingFormState {
   };
 }
 
+function toPromotionForm(promotion: AdminPromotionCode): PromotionFormState {
+  return {
+    code: promotion.code,
+    name: promotion.name,
+    gameId: promotion.gameId === null ? "" : String(promotion.gameId),
+    bookingChannel: promotion.bookingChannel ?? "",
+    ticketType: promotion.ticketType ?? "",
+    discountType: promotion.discountType,
+    discountValue: String(promotion.discountValue),
+    startsAt: promotion.startsAt ? promotion.startsAt.slice(0, 16) : "",
+    endsAt: promotion.endsAt ? promotion.endsAt.slice(0, 16) : "",
+    active: promotion.active,
+  };
+}
+
 export function AdminPricingPage() {
   const [policies, setPolicies] = useState<AdminPricingPolicy[]>([]);
   const [grants, setGrants] = useState<AdminBookingAccessGrant[]>([]);
+  const [promotions, setPromotions] = useState<AdminPromotionCode[]>([]);
   const [selectedPolicyId, setSelectedPolicyId] = useState<number | null>(null);
+  const [selectedPromotionId, setSelectedPromotionId] = useState<number | null>(null);
   const [pricingForm, setPricingForm] = useState<PricingFormState>(EMPTY_PRICING_FORM);
   const [grantForm, setGrantForm] = useState<AccessGrantFormState>(EMPTY_GRANT_FORM);
+  const [promotionForm, setPromotionForm] = useState<PromotionFormState>(EMPTY_PROMOTION_FORM);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -169,17 +217,24 @@ export function AdminPricingPage() {
     [policies, selectedPolicyId]
   );
 
+  const selectedPromotion = useMemo(
+    () => promotions.find((promotion) => promotion.id === selectedPromotionId) ?? null,
+    [promotions, selectedPromotionId]
+  );
+
   const sync = useCallback(async () => {
     setLoading(true);
     setErrorMessage(null);
 
     try {
-      const [policyResponse, grantResponse] = await Promise.all([
+      const [policyResponse, grantResponse, promotionResponse] = await Promise.all([
         getAdminPricingPoliciesApi(),
         getAdminBookingAccessGrantsApi(),
+        getAdminPromotionCodesApi(),
       ]);
       setPolicies(policyResponse.policies);
       setGrants(grantResponse.grants);
+      setPromotions(promotionResponse.promotions);
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "가격/권종 정책 조회 중 오류가 발생했습니다."));
     } finally {
@@ -196,6 +251,12 @@ export function AdminPricingPage() {
       setPricingForm(toPricingForm(selectedPolicy));
     }
   }, [selectedPolicy]);
+
+  useEffect(() => {
+    if (selectedPromotion) {
+      setPromotionForm(toPromotionForm(selectedPromotion));
+    }
+  }, [selectedPromotion]);
 
   const buildPricingPayload = useCallback(() => {
     const gameId = toNullableInteger(pricingForm.gameId);
@@ -307,6 +368,69 @@ export function AdminPricingPage() {
       }
     },
     [grantForm, sync]
+  );
+
+  const buildPromotionPayload = useCallback(() => {
+    const gameId = toNullableInteger(promotionForm.gameId);
+    const discountValue = toRequiredInteger(promotionForm.discountValue, 0);
+
+    if (!promotionForm.code.trim()) {
+      throw new Error("프로모션 코드를 입력해 주세요.");
+    }
+    if (!promotionForm.name.trim()) {
+      throw new Error("프로모션 이름을 입력해 주세요.");
+    }
+    if (promotionForm.gameId.trim() && gameId === null) {
+      throw new Error("gameId는 정수로 입력해 주세요.");
+    }
+    if (discountValue < 0 || (promotionForm.discountType === "PERCENT" && discountValue > 100)) {
+      throw new Error("할인 값은 0 이상이며, 비율 할인은 100 이하로 입력해 주세요.");
+    }
+
+    return {
+      code: promotionForm.code.trim().toUpperCase(),
+      name: promotionForm.name.trim(),
+      gameId,
+      bookingChannel: promotionForm.bookingChannel || null,
+      ticketType: promotionForm.ticketType || null,
+      discountType: promotionForm.discountType,
+      discountValue,
+      startsAt: toPayloadDateTime(promotionForm.startsAt),
+      endsAt: toPayloadDateTime(promotionForm.endsAt),
+      active: promotionForm.active,
+    };
+  }, [promotionForm]);
+
+  const handleSubmitPromotion = useCallback(
+    async (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      let payload: ReturnType<typeof buildPromotionPayload>;
+      try {
+        payload = buildPromotionPayload();
+      } catch (error) {
+        setErrorMessage(error instanceof Error ? error.message : "프로모션 입력값을 확인해 주세요.");
+        return;
+      }
+
+      setSubmitting(true);
+      setErrorMessage(null);
+      setNotice(null);
+
+      try {
+        const saved =
+          selectedPromotionId === null
+            ? await createAdminPromotionCodeApi(payload)
+            : await updateAdminPromotionCodeApi(selectedPromotionId, payload);
+        setNotice(`프로모션 코드를 저장했습니다. (${saved.code})`);
+        setSelectedPromotionId(saved.id);
+        await sync();
+      } catch (error) {
+        setErrorMessage(getApiErrorMessage(error, "프로모션 코드 저장 중 오류가 발생했습니다."));
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [buildPromotionPayload, selectedPromotionId, sync]
   );
 
   return (
@@ -429,6 +553,59 @@ export function AdminPricingPage() {
                           <br />~ {formatDateTime(grant.endsAt)}
                         </td>
                         <td className="px-2 py-2">{grant.active ? "활성" : "비활성"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          <Card
+            title="프로모션/쿠폰 코드 목록"
+            description="권종, 경기, 채널 범위에 맞춰 Hold 시점에 검증되는 코드입니다."
+          >
+            {promotions.length === 0 ? (
+              <p className="text-sm text-ink-600">
+                {loading ? "프로모션 조회 중..." : "등록된 프로모션 코드가 없습니다."}
+              </p>
+            ) : (
+              <div className="max-h-72 overflow-auto">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-line-200 text-ink-700">
+                      <th className="px-2 py-2 font-medium">코드</th>
+                      <th className="px-2 py-2 font-medium">범위</th>
+                      <th className="px-2 py-2 font-medium">할인</th>
+                      <th className="px-2 py-2 font-medium">기간</th>
+                      <th className="px-2 py-2 font-medium">상태</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {promotions.map((promotion) => (
+                      <tr
+                        key={promotion.id}
+                        className={`cursor-pointer border-b border-line-100 hover:bg-slate-50 ${
+                          selectedPromotionId === promotion.id ? "bg-amber-50" : ""
+                        }`}
+                        onClick={() => setSelectedPromotionId(promotion.id)}
+                      >
+                        <td className="px-2 py-2">
+                          <p className="font-semibold text-ink-900">{promotion.code}</p>
+                          <p className="text-xs text-ink-500">{promotion.name}</p>
+                        </td>
+                        <td className="px-2 py-2 text-xs">
+                          game {promotion.gameId ?? "전체"} / {promotion.bookingChannel ?? "전체 채널"} /{" "}
+                          {promotion.ticketType ?? "전체 권종"}
+                        </td>
+                        <td className="px-2 py-2 text-xs">
+                          {promotion.discountType} {promotion.discountValue}
+                        </td>
+                        <td className="px-2 py-2 text-xs">
+                          {promotion.startsAt ? formatDateTime(promotion.startsAt) : "즉시"}
+                          <br />~ {promotion.endsAt ? formatDateTime(promotion.endsAt) : "제한 없음"}
+                        </td>
+                        <td className="px-2 py-2">{promotion.active ? "활성" : "비활성"}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -714,6 +891,175 @@ export function AdminPricingPage() {
               <Button type="submit" disabled={submitting}>
                 우선예매 자격 생성
               </Button>
+            </form>
+          </Card>
+
+          <Card
+            title={selectedPromotionId === null ? "프로모션 코드 생성" : "선택 프로모션 코드 수정"}
+            description="쿠폰은 Hold 확정 시점에 활성/범위/중복 사용 여부를 검증합니다."
+          >
+            <form className="space-y-3" onSubmit={handleSubmitPromotion}>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FormField label="코드" htmlFor="promotionCode">
+                  <Input
+                    id="promotionCode"
+                    value={promotionForm.code}
+                    onChange={(event) =>
+                      setPromotionForm((prev) => ({ ...prev, code: event.target.value }))
+                    }
+                    placeholder="예: OPENING10"
+                  />
+                </FormField>
+                <FormField label="이름" htmlFor="promotionName">
+                  <Input
+                    id="promotionName"
+                    value={promotionForm.name}
+                    onChange={(event) =>
+                      setPromotionForm((prev) => ({ ...prev, name: event.target.value }))
+                    }
+                    placeholder="예: 개막전 10% 쿠폰"
+                  />
+                </FormField>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <FormField label="gameId" htmlFor="promotionGameId">
+                  <Input
+                    id="promotionGameId"
+                    value={promotionForm.gameId}
+                    onChange={(event) =>
+                      setPromotionForm((prev) => ({ ...prev, gameId: event.target.value }))
+                    }
+                    placeholder="비우면 전체"
+                  />
+                </FormField>
+                <FormField label="채널" htmlFor="promotionChannel">
+                  <select
+                    id="promotionChannel"
+                    className="h-11 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+                    value={promotionForm.bookingChannel}
+                    onChange={(event) =>
+                      setPromotionForm((prev) => ({
+                        ...prev,
+                        bookingChannel: event.target.value as "" | BookingChannel,
+                      }))
+                    }
+                  >
+                    <option value="">전체 채널</option>
+                    {BOOKING_CHANNELS.map((channel) => (
+                      <option key={channel} value={channel}>
+                        {channel}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+                <FormField label="권종" htmlFor="promotionTicketType">
+                  <select
+                    id="promotionTicketType"
+                    className="h-11 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+                    value={promotionForm.ticketType}
+                    onChange={(event) =>
+                      setPromotionForm((prev) => ({
+                        ...prev,
+                        ticketType: event.target.value as "" | TicketType,
+                      }))
+                    }
+                  >
+                    <option value="">전체 권종</option>
+                    {TICKET_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {type}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FormField label="할인 타입" htmlFor="promotionDiscountType">
+                  <select
+                    id="promotionDiscountType"
+                    className="h-11 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+                    value={promotionForm.discountType}
+                    onChange={(event) =>
+                      setPromotionForm((prev) => ({
+                        ...prev,
+                        discountType: event.target.value as DiscountType,
+                      }))
+                    }
+                  >
+                    {DISCOUNT_TYPES.map((discountType) => (
+                      <option key={discountType} value={discountType}>
+                        {discountType}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+                <FormField label="할인 값" htmlFor="promotionDiscountValue">
+                  <Input
+                    id="promotionDiscountValue"
+                    type="number"
+                    min={0}
+                    value={promotionForm.discountValue}
+                    onChange={(event) =>
+                      setPromotionForm((prev) => ({
+                        ...prev,
+                        discountValue: event.target.value,
+                      }))
+                    }
+                  />
+                </FormField>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FormField label="시작 시각" htmlFor="promotionStartsAt">
+                  <Input
+                    id="promotionStartsAt"
+                    type="datetime-local"
+                    value={promotionForm.startsAt}
+                    onChange={(event) =>
+                      setPromotionForm((prev) => ({ ...prev, startsAt: event.target.value }))
+                    }
+                  />
+                </FormField>
+                <FormField label="종료 시각" htmlFor="promotionEndsAt">
+                  <Input
+                    id="promotionEndsAt"
+                    type="datetime-local"
+                    value={promotionForm.endsAt}
+                    onChange={(event) =>
+                      setPromotionForm((prev) => ({ ...prev, endsAt: event.target.value }))
+                    }
+                  />
+                </FormField>
+              </div>
+
+              <label className="flex items-center gap-2 text-sm font-medium text-ink-700">
+                <input
+                  type="checkbox"
+                  checked={promotionForm.active}
+                  onChange={(event) =>
+                    setPromotionForm((prev) => ({ ...prev, active: event.target.checked }))
+                  }
+                />
+                활성 코드
+              </label>
+
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" disabled={submitting}>
+                  {selectedPromotionId === null ? "프로모션 생성" : "선택 프로모션 수정"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setSelectedPromotionId(null);
+                    setPromotionForm(EMPTY_PROMOTION_FORM);
+                  }}
+                >
+                  새 프로모션 작성
+                </Button>
+              </div>
             </form>
           </Card>
         </div>

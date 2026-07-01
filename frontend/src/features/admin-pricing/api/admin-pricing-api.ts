@@ -3,6 +3,9 @@ import type {
   AdminBookingAccessGrant,
   AdminBookingAccessGrantListResponse,
   AdminBookingAccessGrantRequest,
+  AdminPromotionCode,
+  AdminPromotionCodeListResponse,
+  AdminPromotionCodeRequest,
   AdminPricingPolicy,
   AdminPricingPolicyListResponse,
   AdminPricingPolicyRequest,
@@ -46,6 +49,33 @@ export function createAdminBookingAccessGrantApi(
 ): Promise<AdminBookingAccessGrant> {
   return request<AdminBookingAccessGrant>("/api/v1/admin/pricing/access-grants", {
     method: "POST",
+    body: payload,
+    auth: true,
+  });
+}
+
+export function getAdminPromotionCodesApi(): Promise<AdminPromotionCodeListResponse> {
+  return request<AdminPromotionCodeListResponse>("/api/v1/admin/pricing/promotions", {
+    auth: true,
+  });
+}
+
+export function createAdminPromotionCodeApi(
+  payload: AdminPromotionCodeRequest
+): Promise<AdminPromotionCode> {
+  return request<AdminPromotionCode>("/api/v1/admin/pricing/promotions", {
+    method: "POST",
+    body: payload,
+    auth: true,
+  });
+}
+
+export function updateAdminPromotionCodeApi(
+  promotionId: number,
+  payload: AdminPromotionCodeRequest
+): Promise<AdminPromotionCode> {
+  return request<AdminPromotionCode>(`/api/v1/admin/pricing/promotions/${promotionId}`, {
+    method: "PUT",
     body: payload,
     auth: true,
   });

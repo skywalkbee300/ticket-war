@@ -28,7 +28,12 @@ import {
 } from "@/features/seat/model/seat-selection";
 import type { SeatFilterState, SeatPriceSort } from "@/features/seat/model/seat-selection";
 import { useSeatEvents } from "@/features/seat/model/use-seat-events";
-import type { SeatItem, SeatStatusEvent } from "@/features/seat/model/types";
+import type {
+  SeatItem,
+  SeatStatusEvent,
+  TicketDeliveryMethod,
+  TicketType,
+} from "@/features/seat/model/types";
 import { ApiError, getApiErrorMessage } from "@/shared/api";
 import { Button, Card } from "@/shared/ui";
 import { AdjacentRecommendationsPanel } from "./components/AdjacentRecommendationsPanel";
@@ -47,6 +52,8 @@ import {
 
 const MAX_PROCESSED_EVENT_IDS = 500;
 const MAX_HOLD_COUNT = 2;
+const DEFAULT_TICKET_TYPE: TicketType = "ADULT";
+const DEFAULT_DELIVERY_METHOD: TicketDeliveryMethod = "MOBILE_QR";
 
 type PaymentAction = "ENTRY" | "REFUND" | null;
 type ConfirmDialogState = {
@@ -201,6 +208,10 @@ export function SeatPage() {
     priceSort: "NONE",
   });
   const [desiredAdjacentCount, setDesiredAdjacentCount] = useState(2);
+  const [ticketType, setTicketType] = useState<TicketType>(DEFAULT_TICKET_TYPE);
+  const [promotionCode, setPromotionCode] = useState("");
+  const [deliveryMethod, setDeliveryMethod] =
+    useState<TicketDeliveryMethod>(DEFAULT_DELIVERY_METHOD);
 
   const [activeHoldSeatId, setActiveHoldSeatId] = useState<number | null>(null);
   const [selectedSeatIds, setSelectedSeatIds] = useState<number[]>([]);
@@ -252,6 +263,11 @@ export function SeatPage() {
     const token = captchaToken.trim();
     return token.length > 0 ? token : undefined;
   }, [captchaToken]);
+
+  const normalizedPromotionCode = useMemo(() => {
+    const code = promotionCode.trim().toUpperCase();
+    return code.length > 0 ? code : null;
+  }, [promotionCode]);
 
   const applyQueueTokenSnapshot = useCallback(
     (snapshot: {
@@ -647,7 +663,13 @@ export function SeatPage() {
         throw new ApiError(429, "아직 입장 순서가 아닙니다.", { code: "QUEUE_NOT_READY" });
       }
       const response = await holdSeatBatchApi(
-        { gameId: parsedGameId, seatIds: selectedSeatIds },
+        {
+          gameId: parsedGameId,
+          seatIds: selectedSeatIds,
+          ticketType,
+          promotionCode: normalizedPromotionCode,
+          deliveryMethod,
+        },
         { queueToken: queueIssue.queueToken }
       );
 
@@ -664,6 +686,17 @@ export function SeatPage() {
             heldByMe: true,
             holdReservationId: hold.reservationId,
             holdExpiresAt: hold.holdExpiresAt,
+            price: hold.price ?? item.price,
+            basePrice: hold.basePrice ?? item.basePrice,
+            discountAmount: hold.discountAmount ?? item.discountAmount,
+            ticketType: hold.ticketType ?? ticketType,
+            pricingPolicyName: hold.pricingPolicyName ?? item.pricingPolicyName,
+            promotionCode: hold.promotionCode ?? null,
+            promotionDiscountAmount:
+              hold.promotionDiscountAmount ?? item.promotionDiscountAmount ?? null,
+            deliveryMethod: hold.deliveryMethod ?? deliveryMethod,
+            deliveryMethodLabel: hold.deliveryMethodLabel ?? item.deliveryMethodLabel,
+            deliveryMethodGuide: hold.deliveryMethodGuide ?? item.deliveryMethodGuide,
           };
         });
       });
@@ -689,14 +722,17 @@ export function SeatPage() {
     issueQueueToken,
     isSeatRoomAdmitted,
     isGameCanceled,
+    deliveryMethod,
     loadSeats,
     loadQueueStatus,
     myHeldSeats.length,
+    normalizedPromotionCode,
     parsedGameId,
     paymentAction,
     queueReentryRequired,
     queueReentrying,
     selectedSeatIds,
+    ticketType,
   ]);
 
   const handleReleaseHold = useCallback(async () => {
@@ -743,6 +779,9 @@ export function SeatPage() {
           seatId: seat.seatId,
           amount: seat.price,
           idempotencyKey: `checkout-${parsedGameId}-${seat.holdReservationId}-${seat.seatId}`,
+          ticketType: seat.ticketType ?? ticketType,
+          promotionCode: seat.promotionCode ?? normalizedPromotionCode,
+          deliveryMethod: seat.deliveryMethod ?? deliveryMethod,
         })),
       });
       const prepareResponse = await paymentCheckoutPrepareApi({
@@ -761,6 +800,9 @@ export function SeatPage() {
           seatId: seat.seatId,
           label: formatSeatLabel(seat),
           price: seat.price,
+          ticketType: seat.ticketType ?? ticketType,
+          deliveryMethod: seat.deliveryMethod ?? deliveryMethod,
+          promotionCode: seat.promotionCode ?? normalizedPromotionCode,
         })),
         storedAt: new Date().toISOString(),
       });
@@ -788,16 +830,19 @@ export function SeatPage() {
   }, [
     batchHolding,
     cancellingHoldSeatId,
+    deliveryMethod,
     loadSeats,
     loadQueueStatus,
     myHeldSeats,
     navigate,
+    normalizedPromotionCode,
     parsedGameId,
     paymentAction,
     queueReentrying,
     refundDeadlineMinutes,
     isGameCanceled,
     selectedSeatIds.length,
+    ticketType,
   ]);
 
   const executePaymentRefund = useCallback(async () => {
@@ -914,6 +959,9 @@ export function SeatPage() {
       priceSort: "NONE",
     });
     setDesiredAdjacentCount(2);
+    setTicketType(DEFAULT_TICKET_TYPE);
+    setPromotionCode("");
+    setDeliveryMethod(DEFAULT_DELIVERY_METHOD);
     setSelectedSeatIds([]);
     setBatchHolding(false);
     setCancellingHoldSeatId(null);
@@ -1107,6 +1155,12 @@ export function SeatPage() {
           isGameCanceled={isGameCanceled}
           refundDeadlineMinutes={refundDeadlineMinutes}
           refundablePaymentRequests={refundablePaymentRequests}
+          ticketType={ticketType}
+          promotionCode={promotionCode}
+          deliveryMethod={deliveryMethod}
+          onTicketTypeChange={setTicketType}
+          onPromotionCodeChange={setPromotionCode}
+          onDeliveryMethodChange={setDeliveryMethod}
           onBatchHold={() => void handleBatchHold()}
           onReleaseHold={() => void handleReleaseHold()}
           onPaymentEntry={() => void handlePaymentEntry()}

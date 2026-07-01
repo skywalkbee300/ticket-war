@@ -77,3 +77,34 @@ export interface AdminBookingAccessGrantRequest {
   endsAt: string;
   active: boolean;
 }
+
+export interface AdminPromotionCode {
+  id: number;
+  code: string;
+  name: string;
+  gameId: number | null;
+  bookingChannel: BookingChannel | null;
+  ticketType: TicketType | null;
+  discountType: DiscountType;
+  discountValue: number;
+  startsAt: string | null;
+  endsAt: string | null;
+  active: boolean;
+}
+
+export interface AdminPromotionCodeListResponse {
+  promotions: AdminPromotionCode[];
+}
+
+export interface AdminPromotionCodeRequest {
+  code: string;
+  name: string;
+  gameId: number | null;
+  bookingChannel: BookingChannel | null;
+  ticketType: TicketType | null;
+  discountType: DiscountType;
+  discountValue: number;
+  startsAt: string | null;
+  endsAt: string | null;
+  active: boolean;
+}

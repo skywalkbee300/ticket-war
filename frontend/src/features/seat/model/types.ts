@@ -23,6 +23,11 @@ export interface SeatItem {
   discountAmount?: number | null;
   ticketType?: string | null;
   pricingPolicyName?: string | null;
+  promotionCode?: string | null;
+  promotionDiscountAmount?: number | null;
+  deliveryMethod?: TicketDeliveryMethod | string | null;
+  deliveryMethodLabel?: string | null;
+  deliveryMethodGuide?: string | null;
   status: string;
   heldByMe: boolean;
   holdReservationId: number | null;
@@ -40,11 +45,17 @@ export interface SeatListResponse {
 export interface HoldSeatRequest {
   gameId: number;
   seatId: number;
+  ticketType?: TicketType;
+  promotionCode?: string | null;
+  deliveryMethod?: TicketDeliveryMethod;
 }
 
 export interface HoldSeatBatchRequest {
   gameId: number;
   seatIds: number[];
+  ticketType?: TicketType;
+  promotionCode?: string | null;
+  deliveryMethod?: TicketDeliveryMethod;
 }
 
 export interface HoldSeatResponse {
@@ -53,6 +64,16 @@ export interface HoldSeatResponse {
   seatId: number;
   seatStatus: string;
   holdExpiresAt: string;
+  price?: number | null;
+  basePrice?: number | null;
+  discountAmount?: number | null;
+  ticketType?: string | null;
+  pricingPolicyName?: string | null;
+  promotionCode?: string | null;
+  promotionDiscountAmount?: number | null;
+  deliveryMethod?: TicketDeliveryMethod | string | null;
+  deliveryMethodLabel?: string | null;
+  deliveryMethodGuide?: string | null;
 }
 
 export interface HoldSeatBatchResponse {
@@ -83,3 +104,7 @@ export interface SeatStatusEvent {
   holdExpiresAt: string | null;
   occurredAt: string;
 }
+
+export type TicketType = "ADULT" | "YOUTH" | "CHILD" | "SENIOR" | "DISABLED" | "MERIT";
+
+export type TicketDeliveryMethod = "MOBILE_QR" | "PAPER_PICKUP" | "BOX_OFFICE_PAPER";
