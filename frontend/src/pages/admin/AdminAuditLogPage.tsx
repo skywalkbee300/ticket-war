@@ -103,6 +103,11 @@ export function AdminAuditLogPage() {
             운영 수동조치 콘솔
           </Button>
         </Link>
+        <Link to="/admin/reports/ops">
+          <Button type="button" variant="ghost">
+            운영 통계/정산 리포트
+          </Button>
+        </Link>
       </div>
 
       <Card title="조회 조건" description="기간, 유형, 키워드로 운영 조치 이력을 필터링합니다.">
