@@ -2,15 +2,22 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import {
   assignAdminGroupBookingRequestApi,
+  blockAdminGroupBookingRequestApi,
   cancelAdminSpecialBookingApi,
+  confirmAdminGroupBookingPaymentApi,
   createAdminSpecialBookingApi,
+  expireAdminGroupBookingPaymentRequestsApi,
+  extendAdminGroupBookingBlockApi,
   getAdminGroupBookingRequestsApi,
   getAdminSpecialBookingsApi,
+  recommendAdminGroupBookingSeatsApi,
+  releaseAdminGroupBookingBlockApi,
   rejectAdminGroupBookingRequestApi,
 } from "@/features/sales-channel/api/sales-channel-api";
 import { useAuth } from "@/features/auth/model";
 import { hasAnyRole } from "@/features/auth/model/role-permissions";
 import type {
+  AdminGroupBookingRecommendationResponse,
   AdminSpecialBookingItem,
   GroupBookingRequestItem,
 } from "@/features/sales-channel/model/types";
@@ -66,6 +73,20 @@ export function AdminSalesChannelPage() {
   const [assignSeatIds, setAssignSeatIds] = useState("");
   const [assignPrice, setAssignPrice] = useState("");
   const [assignReason, setAssignReason] = useState("");
+
+  const [recommendRequestId, setRecommendRequestId] = useState("");
+  const [recommendations, setRecommendations] =
+    useState<AdminGroupBookingRecommendationResponse | null>(null);
+
+  const [blockRequestId, setBlockRequestId] = useState("");
+  const [blockSeatIds, setBlockSeatIds] = useState("");
+  const [blockPrice, setBlockPrice] = useState("");
+  const [blockExpiresInMinutes, setBlockExpiresInMinutes] = useState("120");
+  const [blockReason, setBlockReason] = useState("");
+
+  const [blockActionRequestId, setBlockActionRequestId] = useState("");
+  const [blockActionMinutes, setBlockActionMinutes] = useState("120");
+  const [blockActionReason, setBlockActionReason] = useState("");
 
   const [rejectRequestId, setRejectRequestId] = useState("");
   const [rejectReason, setRejectReason] = useState("");
@@ -123,6 +144,99 @@ export function AdminSalesChannelPage() {
     },
     [assignPrice, assignReason, assignRequestId, assignSeatIds, loadPage]
   );
+
+  const handleRecommend = useCallback(
+    async (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const requestId = parsePositiveInt(recommendRequestId);
+      if (!requestId) {
+        setError("추천을 조회할 신청 ID를 입력해 주세요.");
+        return;
+      }
+
+      try {
+        const response = await recommendAdminGroupBookingSeatsApi(requestId);
+        setRecommendations(response);
+        setMessage("단체 좌석 추천안을 불러왔습니다.");
+        setError(null);
+      } catch (recommendError) {
+        setError(getApiErrorMessage(recommendError, "단체 좌석 추천안을 불러오지 못했습니다."));
+      }
+    },
+    [recommendRequestId]
+  );
+
+  const handleBlock = useCallback(
+    async (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const requestId = parsePositiveInt(blockRequestId);
+      const seatIds = parseSeatIds(blockSeatIds);
+      const price = parseOptionalPrice(blockPrice);
+      const expiresInMinutes = parsePositiveInt(blockExpiresInMinutes);
+      const reason = blockReason.trim();
+
+      if (!requestId || seatIds.length === 0 || !reason) {
+        setError("블록할 신청 ID, 좌석 ID, 사유를 입력해 주세요.");
+        return;
+      }
+
+      try {
+        await blockAdminGroupBookingRequestApi(requestId, {
+          seatIds,
+          price,
+          expiresInMinutes,
+          reason,
+        });
+        setMessage("단체 좌석을 임시 블록하고 결제 요청 상태로 전환했습니다.");
+        setError(null);
+        await loadPage();
+      } catch (blockError) {
+        setError(getApiErrorMessage(blockError, "단체 좌석 임시 블록 중 오류가 발생했습니다."));
+      }
+    },
+    [blockExpiresInMinutes, blockPrice, blockReason, blockRequestId, blockSeatIds, loadPage]
+  );
+
+  const handleBlockAction = useCallback(
+    async (action: "CONFIRM" | "RELEASE" | "EXTEND") => {
+      const requestId = parsePositiveInt(blockActionRequestId);
+      const reason = blockActionReason.trim();
+      const expiresInMinutes = parsePositiveInt(blockActionMinutes);
+      if (!requestId || !reason) {
+        setError("처리할 신청 ID와 사유를 입력해 주세요.");
+        return;
+      }
+
+      try {
+        if (action === "CONFIRM") {
+          await confirmAdminGroupBookingPaymentApi(requestId, { reason });
+          setMessage("단체 결제 완료를 확인하고 티켓을 발권했습니다.");
+        } else if (action === "RELEASE") {
+          await releaseAdminGroupBookingBlockApi(requestId, { reason });
+          setMessage("단체 좌석 블록을 해제했습니다.");
+        } else {
+          await extendAdminGroupBookingBlockApi(requestId, { expiresInMinutes, reason });
+          setMessage("단체 좌석 블록 만료 시간을 연장했습니다.");
+        }
+        setError(null);
+        await loadPage();
+      } catch (actionError) {
+        setError(getApiErrorMessage(actionError, "단체 블록 상태 처리 중 오류가 발생했습니다."));
+      }
+    },
+    [blockActionMinutes, blockActionReason, blockActionRequestId, loadPage]
+  );
+
+  const handleExpirePaymentRequests = useCallback(async () => {
+    try {
+      const expiredCount = await expireAdminGroupBookingPaymentRequestsApi();
+      setMessage(`만료된 단체 결제 요청 ${expiredCount}건을 정리했습니다.`);
+      setError(null);
+      await loadPage();
+    } catch (expireError) {
+      setError(getApiErrorMessage(expireError, "단체 결제 요청 만료 처리 중 오류가 발생했습니다."));
+    }
+  }, [loadPage]);
 
   const handleReject = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
@@ -257,14 +371,184 @@ export function AdminSalesChannelPage() {
                     배정 예약: {request.assignedReservationIds.join(", ")}
                   </p>
                 ) : null}
+                {request.expiresAt ? (
+                  <p className="mt-1 text-xs text-amber-700">
+                    결제/블록 만료: {formatDate(request.expiresAt)}
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>
         </Card>
 
         {canManageGroupBookings ? (
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card title="단체 좌석 배정" description="신청 좌석 수와 입력 좌석 수가 일치해야 처리됩니다.">
+          <div className="grid gap-4">
+            <Card
+              title="단체 좌석 추천/임시 블록"
+              description="요청 조건에 맞는 후보 좌석을 추천받고, 승인 전 좌석을 임시 확보합니다."
+            >
+              <form className="grid gap-3 md:grid-cols-[220px_auto]" onSubmit={handleRecommend}>
+                <FormField label="추천 조회 신청 ID" htmlFor="recommendRequestId">
+                  <Input
+                    id="recommendRequestId"
+                    type="number"
+                    min={1}
+                    value={recommendRequestId}
+                    onChange={(event) => setRecommendRequestId(event.target.value)}
+                  />
+                </FormField>
+                <div className="flex items-end">
+                  <Button type="submit">추천안 조회</Button>
+                </div>
+              </form>
+
+              {recommendations ? (
+                <div className="mt-4 grid gap-3">
+                  <p className="text-sm font-semibold text-ink-900">
+                    신청 #{recommendations.requestId} 추천안 ({recommendations.requestedSeatCount}석)
+                  </p>
+                  {recommendations.options.length === 0 ? (
+                    <p className="text-sm text-ink-600">조건에 맞는 추천 좌석이 없습니다.</p>
+                  ) : null}
+                  <div className="grid gap-3 lg:grid-cols-3">
+                    {recommendations.options.map((option) => (
+                      <div key={option.optionId} className="rounded-xl border border-line-200 p-3">
+                        <p className="font-semibold text-ink-900">
+                          {option.summary} {option.split ? "(분할)" : "(연속)"}
+                        </p>
+                        <p className="mt-1 text-xs text-ink-600">
+                          총 {option.totalPrice.toLocaleString()}원 · 좌석{" "}
+                          {option.seats.map((seat) => seat.seatId).join(", ")}
+                        </p>
+                        <p className="mt-1 text-xs text-ink-600">
+                          {option.seats
+                            .map(
+                              (seat) =>
+                                `${seat.section} ${seat.rowLabel}열 ${seat.seatNumber}번 ${seat.grade}`
+                            )
+                            .join(" / ")}
+                        </p>
+                        <Button
+                          type="button"
+                          className="mt-3"
+                          variant="ghost"
+                          onClick={() => {
+                            setBlockRequestId(String(recommendations.requestId));
+                            setBlockSeatIds(option.seats.map((seat) => seat.seatId).join("\n"));
+                          }}
+                        >
+                          이 추천안으로 블록 준비
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <form className="mt-5 grid gap-3 md:grid-cols-2" onSubmit={handleBlock}>
+                <FormField label="블록 신청 ID" htmlFor="blockRequestId">
+                  <Input
+                    id="blockRequestId"
+                    type="number"
+                    min={1}
+                    value={blockRequestId}
+                    onChange={(event) => setBlockRequestId(event.target.value)}
+                  />
+                </FormField>
+                <FormField label="블록 만료(분)" htmlFor="blockExpiresInMinutes">
+                  <Input
+                    id="blockExpiresInMinutes"
+                    type="number"
+                    min={1}
+                    value={blockExpiresInMinutes}
+                    onChange={(event) => setBlockExpiresInMinutes(event.target.value)}
+                  />
+                </FormField>
+                <FormField label="좌석 ID 목록" htmlFor="blockSeatIds">
+                  <textarea
+                    id="blockSeatIds"
+                    className="min-h-24 w-full rounded-xl border border-line-200 bg-white px-3 py-2 text-sm text-ink-900 outline-none transition focus:ring-2 focus:ring-brand-100"
+                    value={blockSeatIds}
+                    onChange={(event) => setBlockSeatIds(event.target.value)}
+                    placeholder={"101\n102\n103"}
+                  />
+                </FormField>
+                <div className="grid gap-3">
+                  <FormField label="좌석당 가격" htmlFor="blockPrice">
+                    <Input
+                      id="blockPrice"
+                      type="number"
+                      min={0}
+                      value={blockPrice}
+                      onChange={(event) => setBlockPrice(event.target.value)}
+                      placeholder="비우면 좌석 가격"
+                    />
+                  </FormField>
+                  <FormField label="블록 사유" htmlFor="blockReason">
+                    <Input
+                      id="blockReason"
+                      value={blockReason}
+                      onChange={(event) => setBlockReason(event.target.value)}
+                    />
+                  </FormField>
+                  <Button type="submit">단체 좌석 임시 블록</Button>
+                </div>
+              </form>
+            </Card>
+
+            <Card
+              title="단체 결제 요청 처리"
+              description="임시 블록된 단체 신청을 결제 완료, 연장, 해제로 처리합니다."
+            >
+              <div className="grid gap-3 md:grid-cols-3">
+                <FormField label="신청 ID" htmlFor="blockActionRequestId">
+                  <Input
+                    id="blockActionRequestId"
+                    type="number"
+                    min={1}
+                    value={blockActionRequestId}
+                    onChange={(event) => setBlockActionRequestId(event.target.value)}
+                  />
+                </FormField>
+                <FormField label="연장 시간(분)" htmlFor="blockActionMinutes">
+                  <Input
+                    id="blockActionMinutes"
+                    type="number"
+                    min={1}
+                    value={blockActionMinutes}
+                    onChange={(event) => setBlockActionMinutes(event.target.value)}
+                  />
+                </FormField>
+                <FormField label="처리 사유" htmlFor="blockActionReason">
+                  <Input
+                    id="blockActionReason"
+                    value={blockActionReason}
+                    onChange={(event) => setBlockActionReason(event.target.value)}
+                  />
+                </FormField>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button type="button" onClick={() => void handleBlockAction("CONFIRM")}>
+                  결제 완료/티켓 발권
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => void handleBlockAction("EXTEND")}>
+                  블록 연장
+                </Button>
+                <Button
+                  type="button"
+                  className="bg-red-600 hover:bg-red-700"
+                  onClick={() => void handleBlockAction("RELEASE")}
+                >
+                  블록 해제
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => void handleExpirePaymentRequests()}>
+                  만료 결제 요청 정리
+                </Button>
+              </div>
+            </Card>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+            <Card title="단체 좌석 즉시 배정" description="기존 방식입니다. 좌석을 즉시 배정하고 발권합니다.">
               <form className="space-y-3" onSubmit={handleAssign}>
                 <FormField label="신청 ID" htmlFor="assignRequestId">
                   <Input
@@ -303,7 +587,7 @@ export function AdminSalesChannelPage() {
                     />
                   </FormField>
                 </div>
-                <Button type="submit">단체 좌석 배정/발권</Button>
+                <Button type="submit">단체 좌석 즉시 배정/발권</Button>
               </form>
             </Card>
 
@@ -330,6 +614,7 @@ export function AdminSalesChannelPage() {
                 </Button>
               </form>
             </Card>
+            </div>
           </div>
         ) : (
           <Card
