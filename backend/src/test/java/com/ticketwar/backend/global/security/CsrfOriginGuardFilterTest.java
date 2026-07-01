@@ -3,7 +3,6 @@ package com.ticketwar.backend.global.security;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketwar.backend.global.config.CorsProperties;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,7 +21,7 @@ class CsrfOriginGuardFilterTest {
     CorsProperties corsProperties = new CorsProperties();
     corsProperties.setAllowedOrigins(
         List.of("http://localhost:5173", "https://ticket.example.com"));
-    filter = new CsrfOriginGuardFilter(corsProperties, new ObjectMapper());
+    filter = new CsrfOriginGuardFilter(corsProperties);
   }
 
   @Test

@@ -26,11 +26,10 @@ public class CsrfOriginGuardFilter extends OncePerRequestFilter {
       Set.of("/api/v1/auth/refresh", "/api/v1/auth/logout");
 
   private final CorsProperties corsProperties;
-  private final ObjectMapper objectMapper;
+  private final ObjectMapper objectMapper = new ObjectMapper();
 
-  public CsrfOriginGuardFilter(CorsProperties corsProperties, ObjectMapper objectMapper) {
+  public CsrfOriginGuardFilter(CorsProperties corsProperties) {
     this.corsProperties = corsProperties;
-    this.objectMapper = objectMapper;
   }
 
   @Override
