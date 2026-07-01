@@ -59,6 +59,10 @@ public class NotificationEmailDeliveryService {
 
   @Transactional
   public int retryDueEmails() {
+    if (!emailProperties.isEnabled()) {
+      return 0;
+    }
+
     OffsetDateTime now = now();
     List<Long> notificationIds =
         userNotificationRepository.findRetryableEmailIds(
@@ -77,6 +81,10 @@ public class NotificationEmailDeliveryService {
     if (notificationId == null) {
       return false;
     }
+    if (!emailProperties.isEnabled()) {
+      return false;
+    }
+
     Optional<UserNotification> notification =
         userNotificationRepository.findByIdForEmailDelivery(notificationId);
     if (notification.isEmpty()) {

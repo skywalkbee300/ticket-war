@@ -181,6 +181,7 @@ class NotificationEmailDeliveryServiceTest {
 
   @Test
   void retryDueEmails_shouldDeliverRetryableNotifications() {
+    emailProperties.setEnabled(true);
     when(userNotificationRepository.findRetryableEmailIds(
             List.of(
                 NotificationEmailStatus.PENDING,
@@ -202,6 +203,16 @@ class NotificationEmailDeliveryServiceTest {
   }
 
   @Test
+  void retryDueEmails_shouldSkipWhenEmailDeliveryDisabled() {
+    int retryCount = service.retryDueEmails();
+
+    assertEquals(0, retryCount);
+    verify(userNotificationRepository, never())
+        .findRetryableEmailIds(any(), any(OffsetDateTime.class), any(PageRequest.class));
+    verify(notificationEmailSender, never()).send(any());
+  }
+
+  @Test
   void requestManualRetry_shouldRequeueAndDeliverNotification() {
     emailProperties.setEnabled(true);
     UserNotification notification = notification();
@@ -217,6 +228,15 @@ class NotificationEmailDeliveryServiceTest {
     assertTrue(retried);
     assertEquals(NotificationEmailStatus.SENT, notification.getEmailStatus());
     assertNull(notification.getEmailNextAttemptAt());
+  }
+
+  @Test
+  void requestManualRetry_shouldReturnFalseWhenEmailDeliveryDisabled() {
+    boolean retried = service.requestManualRetry(100L);
+
+    assertEquals(false, retried);
+    verify(userNotificationRepository, never()).findByIdForEmailDelivery(any());
+    verify(notificationEmailSender, never()).send(any());
   }
 
   private UserNotification notification() {
