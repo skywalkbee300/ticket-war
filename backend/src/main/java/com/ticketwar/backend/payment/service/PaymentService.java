@@ -20,6 +20,7 @@ import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
+import com.ticketwar.backend.pricing.entity.TicketType;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
@@ -31,6 +32,7 @@ import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
 import com.ticketwar.backend.reservation.service.ReservationService;
+import com.ticketwar.backend.ticket.entity.TicketDeliveryMethod;
 import com.ticketwar.backend.ticket.service.TicketService;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -92,7 +94,14 @@ public class PaymentService {
   public PaymentEntryResponseDto entry(Long userId, PaymentEntryRequestDto request) {
     EntryResult result =
         entryInternal(
-            userId, request.gameId(), request.seatId(), request.amount(), request.idempotencyKey());
+            userId,
+            request.gameId(),
+            request.seatId(),
+            request.amount(),
+            request.idempotencyKey(),
+            request.ticketType(),
+            request.promotionCode(),
+            request.deliveryMethod());
     return toEntryResponse(result.payment());
   }
 
@@ -107,7 +116,14 @@ public class PaymentService {
       for (var item : request.items()) {
         EntryResult result =
             entryInternal(
-                userId, request.gameId(), item.seatId(), item.amount(), item.idempotencyKey());
+                userId,
+                request.gameId(),
+                item.seatId(),
+                item.amount(),
+                item.idempotencyKey(),
+                item.ticketType(),
+                item.promotionCode(),
+                item.deliveryMethod());
         entryPayments.add(result.payment());
         if (result.createdNew()) {
           createdPayments.add(result.payment());
@@ -366,7 +382,14 @@ public class PaymentService {
   }
 
   private EntryResult entryInternal(
-      Long userId, Long gameId, Long seatId, Integer amount, String idempotencyKey) {
+      Long userId,
+      Long gameId,
+      Long seatId,
+      Integer amount,
+      String idempotencyKey,
+      TicketType ticketType,
+      String promotionCode,
+      TicketDeliveryMethod deliveryMethod) {
     if (userId == null) {
       throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
     }
@@ -377,7 +400,9 @@ public class PaymentService {
       return new EntryResult(idempotentPayment, false);
     }
 
-    Reservation reservation = reservationService.holdForPayment(userId, gameId, seatId, amount);
+    Reservation reservation =
+        reservationService.holdForPayment(
+            userId, gameId, seatId, amount, ticketType, promotionCode, deliveryMethod);
     String paymentRequestId = "pay_" + UUID.randomUUID().toString().replace("-", "");
 
     Payment payment =

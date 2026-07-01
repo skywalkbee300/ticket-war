@@ -100,7 +100,7 @@ public class Ticket extends BaseTimeEntity {
     this.issuedAt = OffsetDateTime.now();
     this.bookingChannel = reservation.getBookingChannel();
     this.bookingAudienceType = reservation.getBookingAudienceType();
-    this.deliveryMethod = TicketDeliveryMethod.defaultFor(this.bookingChannel);
+    this.deliveryMethod = reservation.getDeliveryMethod();
   }
 
   public Long getId() {

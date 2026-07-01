@@ -12,6 +12,8 @@ import com.ticketwar.backend.pricing.entity.TicketType;
 import com.ticketwar.backend.pricing.service.BookingAccessGrantService;
 import com.ticketwar.backend.pricing.service.PricingPolicyService;
 import com.ticketwar.backend.pricing.service.PricingQuote;
+import com.ticketwar.backend.pricing.service.PromotionCodeService;
+import com.ticketwar.backend.pricing.service.PromotionDiscount;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
@@ -25,6 +27,7 @@ import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
+import com.ticketwar.backend.ticket.entity.TicketDeliveryMethod;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -59,6 +62,7 @@ public class ReservationService {
   private final ReservationBatchHoldLockService reservationBatchHoldLockService;
   private final AdminAuditLogService adminAuditLogService;
   private final PricingPolicyService pricingPolicyService;
+  private final PromotionCodeService promotionCodeService;
   private final BookingAccessGrantService bookingAccessGrantService;
 
   public ReservationService(
@@ -71,6 +75,7 @@ public class ReservationService {
       ReservationBatchHoldLockService reservationBatchHoldLockService,
       AdminAuditLogService adminAuditLogService,
       PricingPolicyService pricingPolicyService,
+      PromotionCodeService promotionCodeService,
       BookingAccessGrantService bookingAccessGrantService) {
     this.seatRepository = seatRepository;
     this.reservationRepository = reservationRepository;
@@ -81,12 +86,22 @@ public class ReservationService {
     this.reservationBatchHoldLockService = reservationBatchHoldLockService;
     this.adminAuditLogService = adminAuditLogService;
     this.pricingPolicyService = pricingPolicyService;
+    this.promotionCodeService = promotionCodeService;
     this.bookingAccessGrantService = bookingAccessGrantService;
   }
 
   @Transactional
   public HoldSeatResponseDto hold(Long userId, HoldSeatRequestDto request) {
-    Reservation reservation = holdInternal(userId, request.gameId(), request.seatId(), false);
+    Reservation reservation =
+        holdInternal(
+            userId,
+            request.gameId(),
+            request.seatId(),
+            false,
+            null,
+            request.ticketType(),
+            request.promotionCode(),
+            request.deliveryMethod());
     return toResponse(reservation);
   }
 
@@ -98,7 +113,27 @@ public class ReservationService {
   @Transactional
   public Reservation holdForPayment(
       Long userId, Long gameId, Long seatId, Integer expectedPriceSnapshot) {
-    return holdInternal(userId, gameId, seatId, true, expectedPriceSnapshot);
+    return holdForPayment(userId, gameId, seatId, expectedPriceSnapshot, null, null, null);
+  }
+
+  @Transactional
+  public Reservation holdForPayment(
+      Long userId,
+      Long gameId,
+      Long seatId,
+      Integer expectedPriceSnapshot,
+      TicketType ticketType,
+      String promotionCode,
+      TicketDeliveryMethod deliveryMethod) {
+    return holdInternal(
+        userId,
+        gameId,
+        seatId,
+        true,
+        expectedPriceSnapshot,
+        ticketType,
+        promotionCode,
+        deliveryMethod);
   }
 
   @Transactional
@@ -111,6 +146,9 @@ public class ReservationService {
     if (seatIds.size() > reservationProperties.getMaxHoldPerUser()) {
       throw new BusinessException(ReservationErrorCode.HOLD_LIMIT_EXCEEDED);
     }
+    CommercialReservationOptions commercialOptions =
+        resolveCommercialOptions(
+            request.ticketType(), request.promotionCode(), request.deliveryMethod());
 
     ReservationBatchHoldLockHandle lockHandle =
         reservationBatchHoldLockService.acquireAllOrThrow(request.gameId(), seatIds);
@@ -174,10 +212,20 @@ public class ReservationService {
 
     OffsetDateTime expiresAt = now.plusSeconds(reservationProperties.getHoldSeconds());
     OffsetDateTime eventOccurredAt = OffsetDateTime.now();
+    boolean promotionAppliedInBatch = false;
     for (Seat seat : seatsToCreateReservation) {
       seat.markHeld();
-      PricingQuote pricingQuote =
-          pricingPolicyService.quote(seat.getGame(), seat, BookingChannel.ONLINE, TicketType.ADULT);
+      ReservationPricingSnapshot pricingSnapshot =
+          resolvePricingSnapshot(
+              userId,
+              seat,
+              BookingChannel.ONLINE,
+              commercialOptions.ticketType(),
+              promotionAppliedInBatch ? null : commercialOptions.promotionCode(),
+              now);
+      if (pricingSnapshot.promotionDiscount().code() != null) {
+        promotionAppliedInBatch = true;
+      }
       Reservation reservation =
           saveHoldReservation(
               new Reservation(
@@ -188,7 +236,10 @@ public class ReservationService {
                   expiresAt,
                   BookingChannel.ONLINE,
                   audienceType,
-                  pricingQuote));
+                  pricingSnapshot.pricingQuote(),
+                  pricingSnapshot.promotionDiscount().code(),
+                  pricingSnapshot.promotionDiscount().discountAmount(),
+                  commercialOptions.deliveryMethod()));
       reservationBySeatId.put(seat.getId(), reservation);
       publishSeatHeldEvent(reservation, eventOccurredAt);
     }
@@ -339,11 +390,18 @@ public class ReservationService {
   }
 
   private Reservation holdInternal(Long userId, Long gameId, Long seatId, boolean paymentEntry) {
-    return holdInternal(userId, gameId, seatId, paymentEntry, null);
+    return holdInternal(userId, gameId, seatId, paymentEntry, null, null, null, null);
   }
 
   private Reservation holdInternal(
-      Long userId, Long gameId, Long seatId, boolean paymentEntry, Integer expectedPriceSnapshot) {
+      Long userId,
+      Long gameId,
+      Long seatId,
+      boolean paymentEntry,
+      Integer expectedPriceSnapshot,
+      TicketType ticketType,
+      String promotionCode,
+      TicketDeliveryMethod deliveryMethod) {
     if (userId == null) {
       throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
     }
@@ -366,6 +424,8 @@ public class ReservationService {
         bookingAccessGrantService.resolveAudienceType(userId, seat.getGame(), now);
     ReservationPolicySnapshot policy = reservationPolicyService.resolveForGame(seat.getGame());
     validateBookingWindow(seat.getGame().getStartsAt(), now, policy, audienceType);
+    CommercialReservationOptions commercialOptions =
+        resolveCommercialOptions(ticketType, promotionCode, deliveryMethod);
     Optional<Reservation> activeSeatHold =
         reservationRepository.findActiveSeatHolds(seat.getId(), ACTIVE_HOLD_STATUSES, now).stream()
             .findFirst();
@@ -407,9 +467,16 @@ public class ReservationService {
         paymentEntry
             ? resolveCheckoutExpiresAt(now)
             : now.plusSeconds(reservationProperties.getHoldSeconds());
-    PricingQuote pricingQuote =
-        pricingPolicyService.quote(seat.getGame(), seat, BookingChannel.ONLINE, TicketType.ADULT);
-    validateExpectedPriceSnapshot(expectedPriceSnapshot, pricingQuote.finalPrice());
+    ReservationPricingSnapshot pricingSnapshot =
+        resolvePricingSnapshot(
+            userId,
+            seat,
+            BookingChannel.ONLINE,
+            commercialOptions.ticketType(),
+            commercialOptions.promotionCode(),
+            now);
+    validateExpectedPriceSnapshot(
+        expectedPriceSnapshot, pricingSnapshot.pricingQuote().finalPrice());
     seat.markHeld();
 
     Reservation reservation =
@@ -421,7 +488,10 @@ public class ReservationService {
             expiresAt,
             BookingChannel.ONLINE,
             audienceType,
-            pricingQuote);
+            pricingSnapshot.pricingQuote(),
+            pricingSnapshot.promotionDiscount().code(),
+            pricingSnapshot.promotionDiscount().discountAmount(),
+            commercialOptions.deliveryMethod());
 
     Reservation saved = saveHoldReservation(reservation);
     publishSeatHeldEvent(saved, OffsetDateTime.now());
@@ -437,6 +507,56 @@ public class ReservationService {
   private OffsetDateTime resolveCheckoutExpiresAt(OffsetDateTime now) {
     long checkoutGraceSeconds = Math.max(1, reservationProperties.getCheckoutGraceSeconds());
     return now.plusSeconds(checkoutGraceSeconds);
+  }
+
+  private CommercialReservationOptions resolveCommercialOptions(
+      TicketType ticketType, String promotionCode, TicketDeliveryMethod deliveryMethod) {
+    TicketType resolvedTicketType = ticketType == null ? TicketType.ADULT : ticketType;
+    TicketDeliveryMethod resolvedDeliveryMethod =
+        deliveryMethod == null ? TicketDeliveryMethod.MOBILE_QR : deliveryMethod;
+    if (resolvedDeliveryMethod == TicketDeliveryMethod.BOX_OFFICE_PAPER) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
+    return new CommercialReservationOptions(
+        resolvedTicketType,
+        promotionCodeService.normalizeCode(promotionCode),
+        resolvedDeliveryMethod);
+  }
+
+  private ReservationPricingSnapshot resolvePricingSnapshot(
+      Long userId,
+      Seat seat,
+      BookingChannel bookingChannel,
+      TicketType ticketType,
+      String promotionCode,
+      OffsetDateTime now) {
+    PricingQuote baseQuote =
+        pricingPolicyService.quote(seat.getGame(), seat, bookingChannel, ticketType);
+    PromotionDiscount promotionDiscount =
+        promotionCodeService.quotePromotion(
+            userId,
+            seat.getGame(),
+            seat,
+            bookingChannel,
+            ticketType,
+            baseQuote.finalPrice(),
+            promotionCode,
+            now);
+    if (promotionDiscount.discountAmount() <= 0) {
+      return new ReservationPricingSnapshot(baseQuote, promotionDiscount);
+    }
+    int totalDiscount = baseQuote.discountAmount() + promotionDiscount.discountAmount();
+    int finalPrice = Math.max(0, baseQuote.finalPrice() - promotionDiscount.discountAmount());
+    PricingQuote adjustedQuote =
+        new PricingQuote(
+            baseQuote.basePrice(),
+            totalDiscount,
+            finalPrice,
+            baseQuote.ticketType(),
+            baseQuote.discountType(),
+            baseQuote.policyName(),
+            baseQuote.policyId());
+    return new ReservationPricingSnapshot(adjustedQuote, promotionDiscount);
   }
 
   private boolean expireSingleHold(Long reservationId, OffsetDateTime now) {
@@ -535,12 +655,23 @@ public class ReservationService {
   }
 
   private HoldSeatResponseDto toResponse(Reservation reservation) {
+    TicketDeliveryMethod deliveryMethod = reservation.getDeliveryMethod();
     return new HoldSeatResponseDto(
         reservation.getId(),
         reservation.getGame().getId(),
         reservation.getSeat().getId(),
         reservation.getSeat().getStatus().name(),
-        reservation.getHoldExpiresAt());
+        reservation.getHoldExpiresAt(),
+        reservation.getPriceSnapshot(),
+        reservation.getBasePriceSnapshot(),
+        reservation.getDiscountAmountSnapshot(),
+        reservation.getTicketType().name(),
+        reservation.getPricingPolicyName(),
+        reservation.getPromotionCode(),
+        reservation.getPromotionDiscountAmountSnapshot(),
+        deliveryMethod.name(),
+        deliveryMethod.getLabel(),
+        deliveryMethod.getGuide());
   }
 
   private List<Long> normalizeBatchSeatIds(List<Long> seatIds) {
@@ -618,4 +749,10 @@ public class ReservationService {
     }
     reservationBatchHoldLockService.release(lockHandle);
   }
+
+  private record CommercialReservationOptions(
+      TicketType ticketType, String promotionCode, TicketDeliveryMethod deliveryMethod) {}
+
+  private record ReservationPricingSnapshot(
+      PricingQuote pricingQuote, PromotionDiscount promotionDiscount) {}
 }

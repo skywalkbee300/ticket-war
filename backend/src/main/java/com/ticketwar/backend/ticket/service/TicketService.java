@@ -407,6 +407,12 @@ public class TicketService {
         BookingChannelDisplay.guide(reservation.getBookingChannel()),
         BookingChannelDisplay.paymentDisplayText(
             reservation.getBookingChannel(), ticket.getPayment().getAmount()),
+        reservation.getTicketType().name(),
+        reservation.getPriceSnapshot(),
+        reservation.getBasePriceSnapshot(),
+        reservation.getDiscountAmountSnapshot(),
+        reservation.getPromotionCode(),
+        reservation.getPromotionDiscountAmountSnapshot(),
         ticket.getDeliveryMethod().name(),
         ticket.getDeliveryMethod().getLabel(),
         ticket.getDeliveryMethod().getGuide(),
