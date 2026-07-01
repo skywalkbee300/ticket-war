@@ -17,5 +17,8 @@ public record AdminOpsGameReportDto(
     long grossRevenue,
     long refundAmount,
     long netRevenue,
+    String settlementStatus,
+    String settlementValidationStatus,
+    java.time.OffsetDateTime settlementClosedAt,
     List<AdminOpsChannelReportDto> channelReports,
     List<AdminOpsSeatGradeReportDto> seatGradeReports) {}

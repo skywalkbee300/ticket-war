@@ -20,6 +20,7 @@ import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
+import com.ticketwar.backend.reporting.repository.GameSettlementRepository;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import java.time.OffsetDateTime;
@@ -37,6 +38,7 @@ class AdminOpsReportServiceTest {
   @Mock private GameRepository gameRepository;
   @Mock private SeatRepository seatRepository;
   @Mock private PaymentRepository paymentRepository;
+  @Mock private GameSettlementRepository gameSettlementRepository;
 
   @InjectMocks private AdminOpsReportService adminOpsReportService;
 
@@ -74,6 +76,7 @@ class AdminOpsReportServiceTest {
         .thenReturn(List.of(soldSeat, cancelledSeat, unsoldSeat));
     when(paymentRepository.findOpsReportPayments(eq(List.of(1L)), any()))
         .thenReturn(List.of(success, cancelled));
+    when(gameSettlementRepository.findAllByGameIds(List.of(1L))).thenReturn(List.of());
 
     var response = adminOpsReportService.getReport(from, to, GameStatus.SCHEDULED);
 
@@ -86,6 +89,8 @@ class AdminOpsReportServiceTest {
 
     var gameReport = response.games().getFirst();
     assertThat(gameReport.totalSeatCount()).isEqualTo(3);
+    assertThat(gameReport.settlementStatus()).isEqualTo("OPEN");
+    assertThat(gameReport.settlementValidationStatus()).isEqualTo("WARNING");
     assertThat(gameReport.channelReports())
         .extracting("channel", "grossRevenue", "refundAmount", "netRevenue")
         .containsExactly(

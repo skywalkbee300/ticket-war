@@ -24,6 +24,8 @@ import com.ticketwar.backend.pricing.entity.TicketType;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
+import com.ticketwar.backend.reporting.entity.SettlementStatus;
+import com.ticketwar.backend.reporting.repository.GameSettlementRepository;
 import com.ticketwar.backend.resale.exception.ResaleErrorCode;
 import com.ticketwar.backend.resale.service.ResaleService;
 import com.ticketwar.backend.reservation.config.ReservationProperties;
@@ -69,6 +71,7 @@ public class PaymentService {
   private final AdminAuditLogService adminAuditLogService;
   private final UserNotificationService userNotificationService;
   private final ResaleService resaleService;
+  private final GameSettlementRepository gameSettlementRepository;
   private final Clock clock;
 
   public PaymentService(
@@ -81,6 +84,7 @@ public class PaymentService {
       AdminAuditLogService adminAuditLogService,
       UserNotificationService userNotificationService,
       ResaleService resaleService,
+      GameSettlementRepository gameSettlementRepository,
       Clock clock) {
     this.paymentRepository = paymentRepository;
     this.reservationService = reservationService;
@@ -91,6 +95,7 @@ public class PaymentService {
     this.adminAuditLogService = adminAuditLogService;
     this.userNotificationService = userNotificationService;
     this.resaleService = resaleService;
+    this.gameSettlementRepository = gameSettlementRepository;
     this.clock = clock;
   }
 
@@ -682,6 +687,7 @@ public class PaymentService {
 
     Reservation reservation = payment.getReservation();
     Seat seat = reservation.getSeat();
+    validateSettlementOpen(reservation);
 
     if (enforceRefundDeadline && payment.getStatus() == PaymentStatus.SUCCESS) {
       validateRefundDeadline(reservation);
@@ -778,6 +784,18 @@ public class PaymentService {
             .minusMinutes(policy.cancellationDeadlineMinutesBeforeGame());
     if (!now().isBefore(deadline)) {
       throw new BusinessException(PaymentErrorCode.PAYMENT_REFUND_DEADLINE_PASSED);
+    }
+  }
+
+  private void validateSettlementOpen(Reservation reservation) {
+    boolean closed =
+        gameSettlementRepository
+            .findByGameId(reservation.getGame().getId())
+            .filter(settlement -> settlement.getStatus() == SettlementStatus.CLOSED)
+            .isPresent();
+    if (closed) {
+      throw new BusinessException(
+          CommonErrorCode.INVALID_REQUEST, "정산 마감된 경기는 결제/환불 상태를 변경할 수 없습니다.");
     }
   }
 
