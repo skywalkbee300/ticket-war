@@ -1,7 +1,11 @@
 import { request } from "@/shared/api/http-client";
 import type {
+  AdminPaymentReconciliationRequest,
+  AdminPaymentReconciliationResponse,
   AdminOpsReportResponse,
   AdminOpsReportSearchParams,
+  AdminSettlementResponse,
+  AdminSettlementValidationResponse,
 } from "@/features/admin-report/model/types";
 
 function toQuery(params: AdminOpsReportSearchParams = {}): string {
@@ -17,6 +21,53 @@ export function getAdminOpsReportApi(
   params: AdminOpsReportSearchParams = {}
 ): Promise<AdminOpsReportResponse> {
   return request<AdminOpsReportResponse>(`/api/v1/admin/reports/ops${toQuery(params)}`, {
+    auth: true,
+  });
+}
+
+export function validateAdminSettlementApi(
+  gameId: number
+): Promise<AdminSettlementValidationResponse> {
+  return request<AdminSettlementValidationResponse>(
+    `/api/v1/admin/reports/ops/settlements/${gameId}/validate`,
+    {
+      method: "POST",
+      auth: true,
+    }
+  );
+}
+
+export function closeAdminSettlementApi(
+  gameId: number,
+  reason: string
+): Promise<AdminSettlementResponse> {
+  return request<AdminSettlementResponse>(`/api/v1/admin/reports/ops/settlements/${gameId}/close`, {
+    method: "POST",
+    body: { reason },
+    auth: true,
+  });
+}
+
+export function reopenAdminSettlementApi(
+  gameId: number,
+  reason: string
+): Promise<AdminSettlementResponse> {
+  return request<AdminSettlementResponse>(
+    `/api/v1/admin/reports/ops/settlements/${gameId}/reopen`,
+    {
+      method: "POST",
+      body: { reason },
+      auth: true,
+    }
+  );
+}
+
+export function reconcileAdminPaymentsApi(
+  payload: AdminPaymentReconciliationRequest
+): Promise<AdminPaymentReconciliationResponse> {
+  return request<AdminPaymentReconciliationResponse>("/api/v1/admin/reports/ops/reconciliation", {
+    method: "POST",
+    body: payload,
     auth: true,
   });
 }

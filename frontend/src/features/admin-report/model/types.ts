@@ -17,6 +17,9 @@ export interface AdminOpsReportSearchParams {
   status?: GameStatus | "";
 }
 
+export type SettlementStatus = "OPEN" | "VALIDATION_REQUIRED" | "CLOSED" | "REOPENED";
+export type SettlementValidationStatus = "PASS" | "WARNING" | "BLOCKED";
+
 export interface AdminOpsReportTotals {
   gameCount: number;
   soldTicketCount: number;
@@ -58,6 +61,9 @@ export interface AdminOpsGameReport {
   grossRevenue: number;
   refundAmount: number;
   netRevenue: number;
+  settlementStatus: SettlementStatus;
+  settlementValidationStatus: SettlementValidationStatus;
+  settlementClosedAt: string | null;
   channelReports: AdminOpsChannelReport[];
   seatGradeReports: AdminOpsSeatGradeReport[];
 }
@@ -68,4 +74,82 @@ export interface AdminOpsReportResponse {
   gameStatus: GameStatus | null;
   totals: AdminOpsReportTotals;
   games: AdminOpsGameReport[];
+}
+
+export interface AdminSettlementValidationIssue {
+  severity: "BLOCKING" | "WARNING";
+  code: string;
+  message: string;
+  count: number;
+}
+
+export interface AdminSettlementValidationResponse {
+  gameId: number;
+  validationStatus: SettlementValidationStatus;
+  blockingIssueCount: number;
+  warningIssueCount: number;
+  issues: AdminSettlementValidationIssue[];
+}
+
+export interface AdminSettlementResponse {
+  gameId: number;
+  status: SettlementStatus;
+  validationStatus: SettlementValidationStatus;
+  blockingIssueCount: number;
+  warningIssueCount: number;
+  validationMessage: string | null;
+  closedBy: number | null;
+  closedAt: string | null;
+  reopenedBy: number | null;
+  reopenedAt: string | null;
+  reason: string | null;
+  updatedAt: string | null;
+}
+
+export interface AdminPgTransaction {
+  paymentRequestId: string;
+  providerTransactionId?: string | null;
+  status: string;
+  amount: number;
+  occurredAt?: string | null;
+}
+
+export interface AdminPaymentReconciliationRequest {
+  gameId?: number | null;
+  from?: string | null;
+  to?: string | null;
+  providerTransactions: AdminPgTransaction[];
+}
+
+export interface AdminPaymentReconciliationItem {
+  paymentRequestId: string;
+  providerTransactionId: string | null;
+  result:
+    | "MATCHED"
+    | "MISSING_INTERNAL"
+    | "MISSING_PROVIDER"
+    | "AMOUNT_MISMATCH"
+    | "STATUS_MISMATCH"
+    | "DUPLICATE_PROVIDER";
+  internalStatus: string | null;
+  providerStatus: string | null;
+  internalAmount: number | null;
+  providerAmount: number | null;
+  message: string;
+}
+
+export interface AdminPaymentReconciliationSummary {
+  matchedCount: number;
+  missingInternalCount: number;
+  missingProviderCount: number;
+  amountMismatchCount: number;
+  statusMismatchCount: number;
+  duplicateProviderCount: number;
+  totalIssueCount: number;
+}
+
+export interface AdminPaymentReconciliationResponse {
+  summary: AdminPaymentReconciliationSummary;
+  items: AdminPaymentReconciliationItem[];
+  csvContent: string;
 }
