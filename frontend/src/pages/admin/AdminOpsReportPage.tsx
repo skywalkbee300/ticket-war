@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { getAdminOpsReportApi } from "@/features/admin-report/api/admin-report-api";
+import {
+  closeAdminSettlementApi,
+  getAdminOpsReportApi,
+  reconcileAdminPaymentsApi,
+  reopenAdminSettlementApi,
+  validateAdminSettlementApi,
+} from "@/features/admin-report/api/admin-report-api";
 import type {
+  AdminPaymentReconciliationResponse,
   AdminOpsGameReport,
   AdminOpsReportSearchParams,
   AdminOpsReportResponse,
@@ -19,6 +26,19 @@ const GAME_STATUS_LABEL: Record<GameStatus, string> = {
   SCHEDULED: "예정",
   POSTPONED: "연기",
   CANCELED: "취소",
+};
+
+const SETTLEMENT_STATUS_LABEL: Record<string, string> = {
+  OPEN: "정산 전",
+  VALIDATION_REQUIRED: "검증 필요",
+  CLOSED: "마감 완료",
+  REOPENED: "재오픈",
+};
+
+const SETTLEMENT_VALIDATION_LABEL: Record<string, string> = {
+  PASS: "통과",
+  WARNING: "주의",
+  BLOCKED: "차단",
 };
 
 const CHANNEL_LABEL: Record<BookingChannel, string> = {
@@ -89,6 +109,36 @@ function getGradeLabel(grade: SeatGrade): string {
   return GRADE_LABEL[grade] ?? grade;
 }
 
+function parseProviderTransactions(value: string) {
+  return value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .filter((line) => !line.toLowerCase().startsWith("paymentrequestid"))
+    .map((line) => {
+      const [paymentRequestId, status, amount, providerTransactionId] = line
+        .split(",")
+        .map((cell) => cell.trim());
+      return {
+        paymentRequestId,
+        status,
+        amount: Number(amount),
+        providerTransactionId: providerTransactionId || null,
+      };
+    })
+    .filter((item) => item.paymentRequestId && item.status && Number.isFinite(item.amount));
+}
+
+function downloadTextFile(filename: string, content: string) {
+  const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
 export function AdminOpsReportPage() {
   const requestSequenceRef = useRef(0);
   const [from, setFrom] = useState(DEFAULT_REPORT_FROM);
@@ -97,29 +147,48 @@ export function AdminOpsReportPage() {
   const [report, setReport] = useState<AdminOpsReportResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [settlementReasonByGameId, setSettlementReasonByGameId] = useState<Record<number, string>>(
+    {}
+  );
+  const [reconciliationGameId, setReconciliationGameId] = useState("");
+  const [providerCsv, setProviderCsv] = useState(
+    "paymentRequestId,status,amount,providerTransactionId\npay_1,PAID,100000,tx_1"
+  );
+  const [reconciliation, setReconciliation] =
+    useState<AdminPaymentReconciliationResponse | null>(null);
 
-  const loadReport = useCallback(async (params: AdminOpsReportSearchParams = {}) => {
-    const requestId = requestSequenceRef.current + 1;
-    requestSequenceRef.current = requestId;
-    setLoading(true);
-    setErrorMessage(null);
-    setReport(null);
+  const loadReport = useCallback(
+    async (
+      params: AdminOpsReportSearchParams = {},
+      options: { preserveNotice?: boolean } = {}
+    ) => {
+      const requestId = requestSequenceRef.current + 1;
+      requestSequenceRef.current = requestId;
+      setLoading(true);
+      setErrorMessage(null);
+      if (!options.preserveNotice) {
+        setNotice(null);
+      }
+      setReport(null);
 
-    try {
-      const response = await getAdminOpsReportApi(params);
-      if (requestSequenceRef.current === requestId) {
-        setReport(response);
+      try {
+        const response = await getAdminOpsReportApi(params);
+        if (requestSequenceRef.current === requestId) {
+          setReport(response);
+        }
+      } catch (error) {
+        if (requestSequenceRef.current === requestId) {
+          setErrorMessage(getApiErrorMessage(error, "운영 리포트 조회 중 오류가 발생했습니다."));
+        }
+      } finally {
+        if (requestSequenceRef.current === requestId) {
+          setLoading(false);
+        }
       }
-    } catch (error) {
-      if (requestSequenceRef.current === requestId) {
-        setErrorMessage(getApiErrorMessage(error, "운영 리포트 조회 중 오류가 발생했습니다."));
-      }
-    } finally {
-      if (requestSequenceRef.current === requestId) {
-        setLoading(false);
-      }
-    }
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
     void loadReport({
@@ -135,6 +204,78 @@ export function AdminOpsReportPage() {
       to: toIsoDateTime(to),
       status,
     });
+  };
+
+  const refreshCurrentReport = async () => {
+    await loadReport(
+      {
+        from: toIsoDateTime(from),
+        to: toIsoDateTime(to),
+        status,
+      },
+      { preserveNotice: true }
+    );
+  };
+
+  const handleValidateSettlement = async (gameId: number) => {
+    setErrorMessage(null);
+    setNotice(null);
+    try {
+      const response = await validateAdminSettlementApi(gameId);
+      setNotice(
+        `정산 검증 완료: ${SETTLEMENT_VALIDATION_LABEL[response.validationStatus] ?? response.validationStatus} / 차단 ${response.blockingIssueCount}건`
+      );
+      await refreshCurrentReport();
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "정산 검증 중 오류가 발생했습니다."));
+    }
+  };
+
+  const handleCloseSettlement = async (gameId: number) => {
+    setErrorMessage(null);
+    setNotice(null);
+    try {
+      await closeAdminSettlementApi(gameId, settlementReasonByGameId[gameId] ?? "");
+      setNotice("정산 마감이 완료되었습니다.");
+      await refreshCurrentReport();
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "정산 마감 중 오류가 발생했습니다."));
+    }
+  };
+
+  const handleReopenSettlement = async (gameId: number) => {
+    setErrorMessage(null);
+    setNotice(null);
+    try {
+      await reopenAdminSettlementApi(gameId, settlementReasonByGameId[gameId] ?? "");
+      setNotice("정산이 재오픈되었습니다.");
+      await refreshCurrentReport();
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "정산 재오픈 중 오류가 발생했습니다."));
+    }
+  };
+
+  const handleReconcile = async () => {
+    setErrorMessage(null);
+    setNotice(null);
+    setReconciliation(null);
+    const providerTransactions = parseProviderTransactions(providerCsv);
+    if (providerTransactions.length === 0) {
+      setErrorMessage("대사할 PG 거래 CSV를 입력해 주세요.");
+      return;
+    }
+    try {
+      const response = await reconcileAdminPaymentsApi({
+        gameId: reconciliationGameId ? Number(reconciliationGameId) : null,
+        from: toIsoDateTime(from) ?? null,
+        to: toIsoDateTime(to) ?? null,
+        providerTransactions,
+      });
+      setReconciliation(response);
+      setNotice(`PG 대사 완료: 이슈 ${response.summary.totalIssueCount}건`);
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "PG 대사 중 오류가 발생했습니다."));
+    }
   };
 
   return (
@@ -210,14 +351,103 @@ export function AdminOpsReportPage() {
         </form>
       </Card>
 
-      <AdminFeedback errorMessage={errorMessage} className="mt-4" />
+      <AdminFeedback errorMessage={errorMessage} notice={notice} className="mt-4" />
 
-      {report ? <ReportContent report={report} /> : null}
+      <Card
+        title="PG/환불 대사"
+        description="PG 거래 CSV를 붙여넣어 내부 결제와 누락/중복/금액/상태 불일치를 비교합니다."
+        className="mt-4"
+      >
+        <div className="grid gap-3 lg:grid-cols-[180px_1fr_auto]">
+          <FormField label="경기 ID" htmlFor="reconciliationGameId">
+            <Input
+              id="reconciliationGameId"
+              value={reconciliationGameId}
+              onChange={(event) => setReconciliationGameId(event.target.value)}
+              placeholder="전체"
+            />
+          </FormField>
+          <FormField label="PG 거래 CSV" htmlFor="providerCsv">
+            <textarea
+              id="providerCsv"
+              className="min-h-28 w-full rounded-xl border border-line-200 bg-white px-3 py-2 text-sm text-ink-900 outline-none transition focus:ring-2 focus:ring-brand-100"
+              value={providerCsv}
+              onChange={(event) => setProviderCsv(event.target.value)}
+            />
+          </FormField>
+          <div className="flex items-end">
+            <Button type="button" onClick={() => void handleReconcile()}>
+              대사 실행
+            </Button>
+          </div>
+        </div>
+        {reconciliation ? (
+          <div className="mt-4 rounded-2xl border border-line-200 bg-slate-50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm font-semibold text-ink-900">
+                매칭 {reconciliation.summary.matchedCount}건 · 이슈{" "}
+                {reconciliation.summary.totalIssueCount}건
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() =>
+                  downloadTextFile("payment-reconciliation.csv", reconciliation.csvContent)
+                }
+              >
+                CSV 다운로드
+              </Button>
+            </div>
+            <ReportTable
+              title="대사 결과"
+              headers={["결제요청", "결과", "내부", "PG", "메시지"]}
+              rows={reconciliation.items.slice(0, 20).map((item) => [
+                item.paymentRequestId,
+                item.result,
+                `${item.internalStatus ?? "-"} / ${item.internalAmount ?? "-"}`,
+                `${item.providerStatus ?? "-"} / ${item.providerAmount ?? "-"}`,
+                item.message,
+              ])}
+              emptyText="대사 결과가 없습니다."
+            />
+          </div>
+        ) : null}
+      </Card>
+
+      {report ? (
+        <ReportContent
+          report={report}
+          settlementReasonByGameId={settlementReasonByGameId}
+          onSettlementReasonChange={(gameId, value) =>
+            setSettlementReasonByGameId((current) => ({
+              ...current,
+              [gameId]: value,
+            }))
+          }
+          onValidateSettlement={handleValidateSettlement}
+          onCloseSettlement={handleCloseSettlement}
+          onReopenSettlement={handleReopenSettlement}
+        />
+      ) : null}
     </main>
   );
 }
 
-function ReportContent({ report }: { report: AdminOpsReportResponse }) {
+function ReportContent({
+  report,
+  settlementReasonByGameId,
+  onSettlementReasonChange,
+  onValidateSettlement,
+  onCloseSettlement,
+  onReopenSettlement,
+}: {
+  report: AdminOpsReportResponse;
+  settlementReasonByGameId: Record<number, string>;
+  onSettlementReasonChange: (gameId: number, value: string) => void;
+  onValidateSettlement: (gameId: number) => void;
+  onCloseSettlement: (gameId: number) => void;
+  onReopenSettlement: (gameId: number) => void;
+}) {
   return (
     <section className="mt-6 space-y-4">
       <div className="grid gap-3 md:grid-cols-3">
@@ -238,7 +468,15 @@ function ReportContent({ report }: { report: AdminOpsReportResponse }) {
         ) : (
           <div className="space-y-4">
             {report.games.map((game) => (
-              <GameReportCard key={game.gameId} game={game} />
+              <GameReportCard
+                key={game.gameId}
+                game={game}
+                reason={settlementReasonByGameId[game.gameId] ?? ""}
+                onReasonChange={(value) => onSettlementReasonChange(game.gameId, value)}
+                onValidate={() => void onValidateSettlement(game.gameId)}
+                onClose={() => void onCloseSettlement(game.gameId)}
+                onReopen={() => void onReopenSettlement(game.gameId)}
+              />
             ))}
           </div>
         )}
@@ -256,7 +494,21 @@ function SummaryCard({ label, value }: { label: string; value: string }) {
   );
 }
 
-function GameReportCard({ game }: { game: AdminOpsGameReport }) {
+function GameReportCard({
+  game,
+  reason,
+  onReasonChange,
+  onValidate,
+  onClose,
+  onReopen,
+}: {
+  game: AdminOpsGameReport;
+  reason: string;
+  onReasonChange: (value: string) => void;
+  onValidate: () => void;
+  onClose: () => void;
+  onReopen: () => void;
+}) {
   return (
     <article className="rounded-2xl border border-line-200 bg-slate-50 p-4">
       <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
@@ -273,6 +525,11 @@ function GameReportCard({ game }: { game: AdminOpsGameReport }) {
           <p className="text-ink-600">
             결제 {formatCurrency(game.grossRevenue)} / 환불 {formatCurrency(game.refundAmount)}
           </p>
+          <p className="mt-1 text-xs font-semibold text-brand-700">
+            정산 {SETTLEMENT_STATUS_LABEL[game.settlementStatus] ?? game.settlementStatus} · 검증{" "}
+            {SETTLEMENT_VALIDATION_LABEL[game.settlementValidationStatus] ??
+              game.settlementValidationStatus}
+          </p>
         </div>
       </div>
 
@@ -280,6 +537,34 @@ function GameReportCard({ game }: { game: AdminOpsGameReport }) {
         <MiniMetric label="확정 판매" value={`${formatNumber(game.soldTicketCount)}매`} />
         <MiniMetric label="취소/환불" value={`${formatNumber(game.cancelledTicketCount)}매`} />
         <MiniMetric label="전체 좌석" value={`${formatNumber(game.totalSeatCount)}석`} />
+      </div>
+
+      <div className="mt-4 rounded-xl border border-line-200 bg-white p-3">
+        <p className="text-sm font-semibold text-ink-900">정산 마감 관리</p>
+        <p className="mt-1 text-xs text-ink-600">
+          마감 후에는 주요 결제/환불 수정이 제한됩니다. 재오픈은 권한 있는 관리자만 수행하세요.
+        </p>
+        <div className="mt-3 grid gap-2 md:grid-cols-[1fr_auto_auto_auto]">
+          <Input
+            value={reason}
+            onChange={(event) => onReasonChange(event.target.value)}
+            placeholder="마감/재오픈 사유"
+          />
+          <Button type="button" variant="ghost" onClick={onValidate}>
+            검증
+          </Button>
+          <Button type="button" onClick={onClose} disabled={game.settlementStatus === "CLOSED"}>
+            마감
+          </Button>
+          <Button type="button" variant="ghost" onClick={onReopen}>
+            재오픈
+          </Button>
+        </div>
+        {game.settlementClosedAt ? (
+          <p className="mt-2 text-xs text-ink-500">
+            마감 시각: {formatDateTime(game.settlementClosedAt)}
+          </p>
+        ) : null}
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">

@@ -43,3 +43,28 @@ export interface MyMembershipListResponse {
 export interface MembershipSubscribeRequest {
   planCode: string;
 }
+
+export interface SeasonPassTicket {
+  ticketNumber: string;
+  gameId: number;
+  homeTeam: string;
+  awayTeam: string;
+  stadiumName: string;
+  startsAt: string;
+  gameStatus: string;
+  seatId: number;
+  section: string;
+  rowLabel: string;
+  seatNumber: number;
+  ticketStatus: string;
+  used: boolean;
+  transferable: boolean;
+  policyGuide: string;
+}
+
+export interface SeasonPassPortalResponse {
+  totalTicketCount: number;
+  usedTicketCount: number;
+  unusedTicketCount: number;
+  tickets: SeasonPassTicket[];
+}

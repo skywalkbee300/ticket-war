@@ -12,6 +12,8 @@ import com.ticketwar.backend.global.security.AdminAuthorizationService;
 import com.ticketwar.backend.reporting.dto.AdminOpsReportResponseDto;
 import com.ticketwar.backend.reporting.dto.AdminOpsReportTotalsDto;
 import com.ticketwar.backend.reporting.service.AdminOpsReportService;
+import com.ticketwar.backend.reporting.service.AdminPaymentReconciliationService;
+import com.ticketwar.backend.reporting.service.AdminSettlementService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,13 +29,19 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 class AdminOpsReportControllerTest {
 
   @Mock private AdminOpsReportService adminOpsReportService;
+  @Mock private AdminSettlementService adminSettlementService;
+  @Mock private AdminPaymentReconciliationService adminPaymentReconciliationService;
 
   private AdminOpsReportController controller;
 
   @BeforeEach
   void setUp() {
     controller =
-        new AdminOpsReportController(adminOpsReportService, new AdminAuthorizationService());
+        new AdminOpsReportController(
+            adminOpsReportService,
+            adminSettlementService,
+            adminPaymentReconciliationService,
+            new AdminAuthorizationService());
   }
 
   @Test

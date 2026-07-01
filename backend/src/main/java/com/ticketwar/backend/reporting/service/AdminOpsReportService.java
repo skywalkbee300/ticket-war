@@ -15,6 +15,8 @@ import com.ticketwar.backend.reporting.dto.AdminOpsGameReportDto;
 import com.ticketwar.backend.reporting.dto.AdminOpsReportResponseDto;
 import com.ticketwar.backend.reporting.dto.AdminOpsReportTotalsDto;
 import com.ticketwar.backend.reporting.dto.AdminOpsSeatGradeReportDto;
+import com.ticketwar.backend.reporting.entity.GameSettlement;
+import com.ticketwar.backend.reporting.repository.GameSettlementRepository;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -35,14 +37,17 @@ public class AdminOpsReportService {
   private final GameRepository gameRepository;
   private final SeatRepository seatRepository;
   private final PaymentRepository paymentRepository;
+  private final GameSettlementRepository gameSettlementRepository;
 
   public AdminOpsReportService(
       GameRepository gameRepository,
       SeatRepository seatRepository,
-      PaymentRepository paymentRepository) {
+      PaymentRepository paymentRepository,
+      GameSettlementRepository gameSettlementRepository) {
     this.gameRepository = gameRepository;
     this.seatRepository = seatRepository;
     this.paymentRepository = paymentRepository;
+    this.gameSettlementRepository = gameSettlementRepository;
   }
 
   public AdminOpsReportResponseDto getReport(
@@ -57,6 +62,7 @@ public class AdminOpsReportService {
       addSeats(accumulators, seatRepository.findAllByGameIds(gameIds));
       addPayments(
           accumulators, paymentRepository.findOpsReportPayments(gameIds, REPORT_PAYMENT_STATUSES));
+      addSettlements(accumulators, gameSettlementRepository.findAllByGameIds(gameIds));
     }
 
     List<AdminOpsGameReportDto> gameReports =
@@ -80,6 +86,16 @@ public class AdminOpsReportService {
       GameAccumulator accumulator = accumulators.get(gameId);
       if (accumulator != null) {
         accumulator.addPayment(payment);
+      }
+    }
+  }
+
+  private void addSettlements(
+      Map<Long, GameAccumulator> accumulators, Collection<GameSettlement> settlements) {
+    for (GameSettlement settlement : settlements) {
+      GameAccumulator accumulator = accumulators.get(settlement.getGame().getId());
+      if (accumulator != null) {
+        accumulator.settlement = settlement;
       }
     }
   }
@@ -117,6 +133,7 @@ public class AdminOpsReportService {
     private long cancelledTicketCount;
     private long grossRevenue;
     private long refundAmount;
+    private GameSettlement settlement;
 
     private GameAccumulator(Game game) {
       this.game = game;
@@ -179,6 +196,9 @@ public class AdminOpsReportService {
           grossRevenue,
           refundAmount,
           grossRevenue - refundAmount,
+          settlement == null ? "OPEN" : settlement.getStatus().name(),
+          settlement == null ? "WARNING" : settlement.getValidationStatus().name(),
+          settlement == null ? null : settlement.getClosedAt(),
           toChannelReports(),
           toSeatGradeReports());
     }

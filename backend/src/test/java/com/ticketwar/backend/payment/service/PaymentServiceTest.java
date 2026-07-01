@@ -8,9 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,6 +39,8 @@ import com.ticketwar.backend.payment.repository.PaymentRepository;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
+import com.ticketwar.backend.reporting.entity.GameSettlement;
+import com.ticketwar.backend.reporting.repository.GameSettlementRepository;
 import com.ticketwar.backend.resale.service.ResaleService;
 import com.ticketwar.backend.reservation.config.ReservationProperties;
 import com.ticketwar.backend.reservation.entity.Reservation;
@@ -74,6 +78,7 @@ class PaymentServiceTest {
   @Mock private AdminAuditLogService adminAuditLogService;
   @Mock private UserNotificationService userNotificationService;
   @Mock private ResaleService resaleService;
+  @Mock private GameSettlementRepository gameSettlementRepository;
 
   private PaymentService paymentService;
 
@@ -90,7 +95,9 @@ class PaymentServiceTest {
             adminAuditLogService,
             userNotificationService,
             resaleService,
+            gameSettlementRepository,
             FIXED_CLOCK);
+    lenient().when(gameSettlementRepository.findByGameId(anyLong())).thenReturn(Optional.empty());
   }
 
   @Test
@@ -581,6 +588,49 @@ class PaymentServiceTest {
             () -> paymentService.cancelByAdmin(1L, "pay-admin-cancel", "   "));
 
     assertEquals(CommonErrorCode.INVALID_REQUEST, exception.getErrorCode());
+  }
+
+  @Test
+  void cancelByAdmin_shouldThrowWhenGameSettlementClosed() {
+    Long adminId = 99L;
+    Game game = game(1L);
+    Seat seat = seat(204L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            904L,
+            10L,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now().plusMinutes(5));
+    Payment payment =
+        payment(
+            1204L,
+            reservation,
+            "pay-admin-settlement-closed",
+            "idem-admin-settlement-closed",
+            150000,
+            PaymentStatus.SUCCESS);
+    GameSettlement settlement = GameSettlement.open(game, OffsetDateTime.now());
+    settlement.close(adminId, "정산 마감", OffsetDateTime.now());
+
+    when(paymentRepository.findByPaymentRequestIdForUpdate("pay-admin-settlement-closed"))
+        .thenReturn(Optional.of(payment));
+    when(gameSettlementRepository.findByGameId(game.getId())).thenReturn(Optional.of(settlement));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                paymentService.cancelByAdmin(adminId, "pay-admin-settlement-closed", "마감 후 취소 시도"));
+
+    assertEquals(CommonErrorCode.INVALID_REQUEST, exception.getErrorCode());
+    assertEquals(PaymentStatus.SUCCESS, payment.getStatus());
+    assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
+    assertEquals(SeatStatus.BOOKED, seat.getStatus());
+    verify(ticketService, never())
+        .cancelIssuedTicketByPayment(any(Payment.class), anyString(), anyString(), anyLong());
+    verify(seatEventPublisher, never()).publish(any(SeatStatusEvent.class));
   }
 
   @Test

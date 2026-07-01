@@ -4,9 +4,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminOpsReportPage } from "./AdminOpsReportPage";
 
 const getAdminOpsReportApiMock = vi.fn();
+const validateAdminSettlementApiMock = vi.fn();
+const closeAdminSettlementApiMock = vi.fn();
+const reopenAdminSettlementApiMock = vi.fn();
+const reconcileAdminPaymentsApiMock = vi.fn();
 
 vi.mock("@/features/admin-report/api/admin-report-api", () => ({
   getAdminOpsReportApi: (...args: unknown[]) => getAdminOpsReportApiMock(...args),
+  validateAdminSettlementApi: (...args: unknown[]) => validateAdminSettlementApiMock(...args),
+  closeAdminSettlementApi: (...args: unknown[]) => closeAdminSettlementApiMock(...args),
+  reopenAdminSettlementApi: (...args: unknown[]) => reopenAdminSettlementApiMock(...args),
+  reconcileAdminPaymentsApi: (...args: unknown[]) => reconcileAdminPaymentsApiMock(...args),
 }));
 
 function renderPage() {
@@ -46,6 +54,9 @@ function mockReport(gameOverrides: Partial<{ homeTeam: string; awayTeam: string 
         grossRevenue: 1200000,
         refundAmount: 150000,
         netRevenue: 1050000,
+        settlementStatus: "OPEN",
+        settlementValidationStatus: "WARNING",
+        settlementClosedAt: null,
         channelReports: [
           {
             channel: "ONLINE",
@@ -91,6 +102,10 @@ function deferred<T>() {
 describe("AdminOpsReportPage", () => {
   beforeEach(() => {
     getAdminOpsReportApiMock.mockReset();
+    validateAdminSettlementApiMock.mockReset();
+    closeAdminSettlementApiMock.mockReset();
+    reopenAdminSettlementApiMock.mockReset();
+    reconcileAdminPaymentsApiMock.mockReset();
   });
 
   it("renders ops report summary and game details", async () => {
@@ -108,6 +123,7 @@ describe("AdminOpsReportPage", () => {
     expect(screen.getByText("온라인")).toBeTruthy();
     expect(screen.getByText("현장")).toBeTruthy();
     expect(screen.getByText("25.00%")).toBeTruthy();
+    expect(screen.getByText("정산 정산 전 · 검증 주의")).toBeTruthy();
   });
 
   it("submits filters", async () => {
@@ -164,5 +180,75 @@ describe("AdminOpsReportPage", () => {
       expect(screen.queryByText("#1 이전 홈 vs LG 트윈스")).toBeNull();
       expect(screen.getByText("#1 최신 홈 vs LG 트윈스")).toBeTruthy();
     });
+  });
+
+  it("runs settlement validation and refreshes report", async () => {
+    getAdminOpsReportApiMock.mockResolvedValue(mockReport());
+    validateAdminSettlementApiMock.mockResolvedValueOnce({
+      gameId: 1,
+      validationStatus: "PASS",
+      blockingIssueCount: 0,
+      warningIssueCount: 0,
+      issues: [],
+    });
+
+    renderPage();
+
+    expect(await screen.findByText("#1 두산 베어스 vs LG 트윈스")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "검증" }));
+
+    await waitFor(() => {
+      expect(validateAdminSettlementApiMock).toHaveBeenCalledWith(1);
+    });
+    expect(await screen.findByText("정산 검증 완료: 통과 / 차단 0건")).toBeTruthy();
+  });
+
+  it("runs payment reconciliation from csv", async () => {
+    getAdminOpsReportApiMock.mockResolvedValue(mockReport());
+    reconcileAdminPaymentsApiMock.mockResolvedValueOnce({
+      summary: {
+        matchedCount: 1,
+        missingInternalCount: 0,
+        missingProviderCount: 0,
+        amountMismatchCount: 0,
+        statusMismatchCount: 0,
+        duplicateProviderCount: 0,
+        totalIssueCount: 0,
+      },
+      items: [
+        {
+          paymentRequestId: "pay_1",
+          providerTransactionId: "tx_1",
+          result: "MATCHED",
+          internalStatus: "PAID",
+          providerStatus: "PAID",
+          internalAmount: 100000,
+          providerAmount: 100000,
+          message: "정상 매칭되었습니다.",
+        },
+      ],
+      csvContent: "paymentRequestId,result\npay_1,MATCHED\n",
+    });
+
+    renderPage();
+
+    expect(await screen.findByText("PG/환불 대사")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "대사 실행" }));
+
+    await waitFor(() => {
+      expect(reconcileAdminPaymentsApiMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          providerTransactions: [
+            expect.objectContaining({
+              paymentRequestId: "pay_1",
+              status: "PAID",
+              amount: 100000,
+              providerTransactionId: "tx_1",
+            }),
+          ],
+        })
+      );
+    });
+    expect(await screen.findByText("매칭 1건 · 이슈 0건")).toBeTruthy();
   });
 });

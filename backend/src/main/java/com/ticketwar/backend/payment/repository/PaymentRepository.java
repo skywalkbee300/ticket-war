@@ -120,4 +120,21 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
   List<Payment> findOpsReportPayments(
       @Param("gameIds") Collection<Long> gameIds,
       @Param("statuses") Collection<PaymentStatus> statuses);
+
+  @Query(
+      """
+            select p
+            from Payment p
+            join fetch p.reservation r
+            join fetch r.seat s
+            join fetch r.game g
+            where (:gameId is null or g.id = :gameId)
+              and (:from is null or p.requestedAt >= :from)
+              and (:to is null or p.requestedAt <= :to)
+            order by p.requestedAt asc, p.id asc
+            """)
+  List<Payment> findReconciliationPayments(
+      @Param("gameId") Long gameId,
+      @Param("from") java.time.OffsetDateTime from,
+      @Param("to") java.time.OffsetDateTime to);
 }
