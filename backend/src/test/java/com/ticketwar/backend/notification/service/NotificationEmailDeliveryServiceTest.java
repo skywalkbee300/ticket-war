@@ -102,6 +102,43 @@ class NotificationEmailDeliveryServiceTest {
     verify(notificationEmailSender, never()).send(any());
   }
 
+  @Test
+  void deliver_shouldNotSendAgainWhenAlreadySent() {
+    emailProperties.setEnabled(true);
+    UserNotification notification = notification();
+    notification.markEmailSent(OffsetDateTime.now());
+    when(userNotificationRepository.findById(100L)).thenReturn(Optional.of(notification));
+
+    service.deliver(100L);
+
+    verify(userRepository, never()).findById(any());
+    verify(notificationEmailSender, never()).send(any());
+    assertEquals(NotificationEmailStatus.SENT, notification.getEmailStatus());
+  }
+
+  @Test
+  void deliver_shouldNotOverwriteFailedStatusWhenEmailDeliveryDisabled() {
+    UserNotification notification = notification();
+    notification.markEmailFailed("smtp unavailable");
+    when(userNotificationRepository.findById(100L)).thenReturn(Optional.of(notification));
+
+    service.deliver(100L);
+
+    verify(userRepository, never()).findById(any());
+    verify(notificationEmailSender, never()).send(any());
+    assertEquals(NotificationEmailStatus.FAILED, notification.getEmailStatus());
+    assertEquals("smtp unavailable", notification.getEmailFailureMessage());
+  }
+
+  @Test
+  void deliver_shouldSwallowRepositoryException() {
+    when(userNotificationRepository.findById(100L)).thenThrow(new IllegalStateException("db down"));
+
+    service.deliver(100L);
+
+    verify(notificationEmailSender, never()).send(any());
+  }
+
   private UserNotification notification() {
     return new UserNotification(
         10L,

@@ -1,18 +1,23 @@
 package com.ticketwar.backend.notification.service;
 
 import com.ticketwar.backend.notification.config.NotificationEmailProperties;
+import com.ticketwar.backend.notification.entity.NotificationEmailStatus;
 import com.ticketwar.backend.notification.entity.UserNotification;
 import com.ticketwar.backend.notification.repository.UserNotificationRepository;
 import com.ticketwar.backend.user.entity.User;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.OffsetDateTime;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class NotificationEmailDeliveryService {
+
+  private static final Logger log = LoggerFactory.getLogger(NotificationEmailDeliveryService.class);
 
   private final UserNotificationRepository userNotificationRepository;
   private final UserRepository userRepository;
@@ -36,12 +41,25 @@ public class NotificationEmailDeliveryService {
       return;
     }
 
-    userNotificationRepository.findById(notificationId).ifPresent(this::deliver);
+    try {
+      userNotificationRepository.findById(notificationId).ifPresent(this::deliver);
+    } catch (RuntimeException exception) {
+      log.warn(
+          "Email notification delivery failed after transaction commit: notificationId={}, reason={}",
+          notificationId,
+          exception.getMessage());
+    }
   }
 
   private void deliver(UserNotification notification) {
+    if (notification.getEmailStatus() == NotificationEmailStatus.SENT) {
+      return;
+    }
+
     if (!emailProperties.isEnabled()) {
-      notification.markEmailSkipped();
+      if (notification.getEmailStatus() != NotificationEmailStatus.FAILED) {
+        notification.markEmailSkipped();
+      }
       return;
     }
 
