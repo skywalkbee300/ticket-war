@@ -16,6 +16,8 @@ export type NotificationEmailStatus =
   | "PERMANENTLY_FAILED"
   | string;
 
+export type NotificationSmsStatus = NotificationEmailStatus;
+
 export interface UserNotificationItem {
   notificationId: number;
   type: NotificationType;
@@ -68,4 +70,38 @@ export interface AdminNotificationEmailFailureListResponse {
 
 export interface AdminNotificationEmailRetryResponse {
   retried: boolean;
+}
+
+export interface AdminNotificationSmsFailureItem {
+  notificationId: number;
+  userId: number;
+  type: NotificationType;
+  title: string;
+  targetType: string | null;
+  targetId: string | null;
+  smsStatus: NotificationSmsStatus;
+  smsRetryCount: number;
+  smsNextAttemptAt: string | null;
+  smsLastAttemptAt: string | null;
+  smsFailureMessage: string | null;
+  createdAt: string;
+}
+
+export interface AdminNotificationSmsFailureListResponse {
+  notifications: AdminNotificationSmsFailureItem[];
+}
+
+export interface AdminNotificationSmsRetryResponse {
+  retried: boolean;
+}
+
+export interface NotificationPreference {
+  emailEnabled: boolean;
+  smsEnabled: boolean;
+  phoneNumber: string | null;
+  paymentNotificationsEnabled: boolean;
+  refundNotificationsEnabled: boolean;
+  resaleOfferNotificationsEnabled: boolean;
+  gameChangeNotificationsEnabled: boolean;
+  inquiryNotificationsEnabled: boolean;
 }

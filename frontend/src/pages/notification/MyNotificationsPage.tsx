@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import {
+  getNotificationPreferencesApi,
   getMyNotificationsApi,
   getUnreadNotificationCountApi,
   markAllNotificationsReadApi,
   markNotificationReadApi,
+  updateNotificationPreferencesApi,
 } from "@/features/notification/api/notification-api";
-import type { UserNotificationItem } from "@/features/notification/model/types";
+import type {
+  NotificationPreference,
+  UserNotificationItem,
+} from "@/features/notification/model/types";
 import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card } from "@/shared/ui";
 
@@ -39,18 +44,23 @@ export function MyNotificationsPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [preference, setPreference] = useState<NotificationPreference | null>(null);
+  const [savingPreference, setSavingPreference] = useState(false);
   const [readingId, setReadingId] = useState<number | null>(null);
   const [markingAllRead, setMarkingAllRead] = useState(false);
 
   const loadNotifications = useCallback(async () => {
     setLoading(true);
     try {
-      const [notificationResponse, unreadCountResponse] = await Promise.all([
+      const [notificationResponse, unreadCountResponse, preferenceResponse] = await Promise.all([
         getMyNotificationsApi(),
         getUnreadNotificationCountApi(),
+        getNotificationPreferencesApi(),
       ]);
       setNotifications(notificationResponse.notifications);
       setUnreadCount(unreadCountResponse.unreadCount);
+      setPreference(preferenceResponse);
       setErrorMessage(null);
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "알림 목록 조회 중 오류가 발생했습니다."));
@@ -62,6 +72,33 @@ export function MyNotificationsPage() {
   useEffect(() => {
     void loadNotifications();
   }, [loadNotifications]);
+
+  const handlePreferenceChange = useCallback(
+    <TKey extends keyof NotificationPreference>(key: TKey, value: NotificationPreference[TKey]) => {
+      setPreference((current) => (current ? { ...current, [key]: value } : current));
+      setNotice(null);
+      setErrorMessage(null);
+    },
+    []
+  );
+
+  const handleSavePreference = useCallback(async () => {
+    if (!preference || savingPreference) {
+      return;
+    }
+    setSavingPreference(true);
+    setErrorMessage(null);
+    setNotice(null);
+    try {
+      const response = await updateNotificationPreferencesApi(preference);
+      setPreference(response);
+      setNotice("알림 수신 설정을 저장했습니다.");
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "알림 수신 설정 저장 중 오류가 발생했습니다."));
+    } finally {
+      setSavingPreference(false);
+    }
+  }, [preference, savingPreference]);
 
   const handleMarkRead = useCallback(async (notificationId: number) => {
     setReadingId(notificationId);
@@ -200,6 +237,110 @@ export function MyNotificationsPage() {
             ))}
           </ul>
         ) : null}
+      </Card>
+
+      <Card
+        title="알림 수신 설정"
+        description="이메일/SMS 수신 여부와 알림 종류를 관리합니다."
+        className="mt-4"
+      >
+        {!preference ? (
+          <p className="text-sm text-ink-700">알림 설정을 불러오는 중입니다...</p>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid gap-3 md:grid-cols-3">
+              <label className="flex items-center gap-2 rounded-xl border border-line-200 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={preference.emailEnabled}
+                  onChange={(event) =>
+                    handlePreferenceChange("emailEnabled", event.target.checked)
+                  }
+                />
+                이메일 수신
+              </label>
+              <label className="flex items-center gap-2 rounded-xl border border-line-200 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={preference.smsEnabled}
+                  onChange={(event) => handlePreferenceChange("smsEnabled", event.target.checked)}
+                />
+                SMS 수신
+              </label>
+              <label className="text-sm">
+                <span className="mb-1 block text-xs font-semibold text-ink-600">SMS 번호</span>
+                <input
+                  className="h-10 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900 outline-none transition focus:ring-2 focus:ring-brand-100"
+                  value={preference.phoneNumber ?? ""}
+                  onChange={(event) => handlePreferenceChange("phoneNumber", event.target.value)}
+                  placeholder="01012345678"
+                />
+              </label>
+            </div>
+
+            <div className="grid gap-2 md:grid-cols-2">
+              <label className="flex items-center gap-2 rounded-xl border border-line-200 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={preference.paymentNotificationsEnabled}
+                  onChange={(event) =>
+                    handlePreferenceChange("paymentNotificationsEnabled", event.target.checked)
+                  }
+                />
+                결제/티켓 발권 알림
+              </label>
+              <label className="flex items-center gap-2 rounded-xl border border-line-200 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={preference.refundNotificationsEnabled}
+                  onChange={(event) =>
+                    handlePreferenceChange("refundNotificationsEnabled", event.target.checked)
+                  }
+                />
+                취소/환불 알림
+              </label>
+              <label className="flex items-center gap-2 rounded-xl border border-line-200 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={preference.resaleOfferNotificationsEnabled}
+                  onChange={(event) =>
+                    handlePreferenceChange("resaleOfferNotificationsEnabled", event.target.checked)
+                  }
+                />
+                취소표 offer 알림
+              </label>
+              <label className="flex items-center gap-2 rounded-xl border border-line-200 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={preference.gameChangeNotificationsEnabled}
+                  onChange={(event) =>
+                    handlePreferenceChange("gameChangeNotificationsEnabled", event.target.checked)
+                  }
+                />
+                경기 취소/연기 알림
+              </label>
+              <label className="flex items-center gap-2 rounded-xl border border-line-200 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={preference.inquiryNotificationsEnabled}
+                  onChange={(event) =>
+                    handlePreferenceChange("inquiryNotificationsEnabled", event.target.checked)
+                  }
+                />
+                문의 답변 알림
+              </label>
+            </div>
+
+            {notice ? <p className="text-sm text-blue-700">{notice}</p> : null}
+            <Button
+              type="button"
+              onClick={() => void handleSavePreference()}
+              disabled={savingPreference}
+            >
+              {savingPreference ? "저장 중..." : "알림 설정 저장"}
+            </Button>
+          </div>
+        )}
       </Card>
     </main>
   );

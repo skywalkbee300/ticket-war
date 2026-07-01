@@ -283,6 +283,14 @@ export function HomePage() {
       </section>
 
       <section className="mt-8">
+        <Card title="고객지원" description="예매번호/티켓번호 기반 문의를 접수하고 답변을 확인합니다.">
+          <Link to="/support" className="inline-block text-sm font-semibold text-brand-700">
+            고객지원 문의 페이지 이동
+          </Link>
+        </Card>
+      </section>
+
+      <section className="mt-8">
         <Card title="내 티켓" description="결제 완료 후 발권된 티켓 목록/상세와 QR 토큰을 확인합니다.">
           <Link to="/tickets" className="inline-block text-sm font-semibold text-brand-700">
             내 티켓 페이지 이동
