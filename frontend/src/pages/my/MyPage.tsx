@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { getMyMembershipsApi } from "@/features/membership/api/membership-api";
 import type { MembershipSubscription } from "@/features/membership/model/types";
@@ -62,7 +62,7 @@ export function MyPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [passwordNotice, setPasswordNotice] = useState<string | null>(null);
 
-  const profile = useMemo(() => getSessionProfileFromAccessToken(getAccessToken()), []);
+  const profile = getSessionProfileFromAccessToken(getAccessToken());
 
   useEffect(() => {
     let mounted = true;
@@ -106,7 +106,7 @@ export function MyPage() {
 
   function handlePasswordGuide() {
     setPasswordNotice(
-      "비밀번호 변경 API가 연결되면 이 영역에서 현재 비밀번호 확인 후 새 비밀번호로 변경할 예정입니다."
+      "비밀번호 변경은 보안을 위해 별도 재인증 단계와 함께 제공될 예정입니다."
     );
     setMessage(null);
   }
@@ -216,7 +216,7 @@ export function MyPage() {
       </section>
 
       <section className="mt-4 grid gap-4 lg:grid-cols-[1fr_1fr]">
-        <Card title="개인정보 표시 설정" description="백엔드 프로필 API 연결 전까지 로컬 선호값으로 관리합니다.">
+        <Card title="개인정보 표시 설정" description="이 기기에서 사용할 표시 이름과 연락처 메모를 관리합니다.">
           <div className="grid gap-3">
             <label className="text-sm font-medium text-ink-800">
               표시 이름
