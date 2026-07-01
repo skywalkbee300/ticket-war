@@ -11,6 +11,7 @@ import type {
 } from "@/features/admin-report/model/types";
 import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card, FormField, Input } from "@/shared/ui";
+import { AdminFeedback } from "./components/AdminFeedback";
 
 const GAME_STATUSES: Array<"" | GameStatus> = ["", "SCHEDULED", "POSTPONED", "CANCELED"];
 
@@ -209,11 +210,7 @@ export function AdminOpsReportPage() {
         </form>
       </Card>
 
-      {errorMessage ? (
-        <p className="mt-4 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-700">
-          {errorMessage}
-        </p>
-      ) : null}
+      <AdminFeedback errorMessage={errorMessage} className="mt-4" />
 
       {report ? <ReportContent report={report} /> : null}
     </main>
