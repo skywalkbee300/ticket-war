@@ -59,6 +59,17 @@ class CsrfOriginGuardFilterTest {
   }
 
   @Test
+  void doFilter_shouldBlockMissingOriginForCookieAuthEndpoint() throws Exception {
+    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/auth/logout");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    filter.doFilter(request, response, new MockFilterChain());
+
+    assertEquals(403, response.getStatus());
+    assertTrue(response.getContentAsString().contains("COMMON_FORBIDDEN"));
+  }
+
+  @Test
   void doFilter_shouldIgnoreNonCookieAuthEndpoint() throws Exception {
     MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/payments");
     request.addHeader(HttpHeaders.ORIGIN, "https://evil.example.com");

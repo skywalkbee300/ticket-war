@@ -77,7 +77,7 @@ class GlobalExceptionHandlerTest {
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     assertThat(response.getBody()).isNotNull();
     assertThat(response.getBody().getProperties()).containsEntry("code", "COMMON_FORBIDDEN");
-    assertThat(response.getBody().getDetail()).isEqualTo("권한이 없는 요청입니다.");
+    assertThat(response.getBody().getDetail()).isEqualTo(CommonErrorCode.FORBIDDEN.getMessage());
   }
 
   @Test

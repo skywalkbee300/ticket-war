@@ -42,7 +42,7 @@ public class GlobalExceptionHandler {
         errorCode.getCode(),
         maskSensitiveMessage(exception.getMessage()));
     return ResponseEntity.status(errorCode.getHttpStatus())
-        .body(ProblemDetails.of(errorCode, request.getRequestURI(), exception.getMessage()));
+        .body(ProblemDetails.of(errorCode, request.getRequestURI()));
   }
 
   @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})

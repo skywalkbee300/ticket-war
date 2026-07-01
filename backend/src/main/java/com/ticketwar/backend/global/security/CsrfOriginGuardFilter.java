@@ -60,7 +60,7 @@ public class CsrfOriginGuardFilter extends OncePerRequestFilter {
       origin = request.getHeader(HttpHeaders.REFERER);
     }
     if (origin == null || origin.isBlank()) {
-      return true;
+      return false;
     }
 
     String normalizedOrigin = normalizeOrigin(origin);
@@ -68,6 +68,9 @@ public class CsrfOriginGuardFilter extends OncePerRequestFilter {
   }
 
   private Set<String> allowedOrigins() {
+    if (corsProperties.getAllowedOrigins() == null) {
+      return Set.of();
+    }
     return corsProperties.getAllowedOrigins().stream()
         .map(this::normalizeOrigin)
         .filter(Objects::nonNull)
