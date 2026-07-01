@@ -146,7 +146,7 @@ public class ResaleWaitlistEntry extends BaseTimeEntity {
     return paymentRetryCount < retryLimit;
   }
 
-  public void reopenForPaymentRetry(OffsetDateTime reopenedAt) {
+  public void reopenForPaymentRetry() {
     this.status = ResaleWaitlistStatus.WAITING;
     this.paymentRetryCount++;
     this.fulfilledAt = null;

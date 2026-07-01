@@ -531,7 +531,11 @@ export function AdminSalesChannelPage() {
                 <Button type="button" onClick={() => void handleBlockAction("CONFIRM")}>
                   결제 완료/티켓 발권
                 </Button>
-                <Button type="button" variant="ghost" onClick={() => void handleBlockAction("EXTEND")}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => void handleBlockAction("EXTEND")}
+                >
                   블록 연장
                 </Button>
                 <Button
@@ -541,79 +545,86 @@ export function AdminSalesChannelPage() {
                 >
                   블록 해제
                 </Button>
-                <Button type="button" variant="ghost" onClick={() => void handleExpirePaymentRequests()}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => void handleExpirePaymentRequests()}
+                >
                   만료 결제 요청 정리
                 </Button>
               </div>
             </Card>
 
             <div className="grid gap-4 lg:grid-cols-2">
-            <Card title="단체 좌석 즉시 배정" description="기존 방식입니다. 좌석을 즉시 배정하고 발권합니다.">
-              <form className="space-y-3" onSubmit={handleAssign}>
-                <FormField label="신청 ID" htmlFor="assignRequestId">
-                  <Input
-                    id="assignRequestId"
-                    type="number"
-                    min={1}
-                    value={assignRequestId}
-                    onChange={(event) => setAssignRequestId(event.target.value)}
-                  />
-                </FormField>
-                <FormField label="좌석 ID 목록" htmlFor="assignSeatIds">
-                  <textarea
-                    id="assignSeatIds"
-                    className="min-h-24 w-full rounded-xl border border-line-200 bg-white px-3 py-2 text-sm text-ink-900 outline-none transition focus:ring-2 focus:ring-brand-100"
-                    value={assignSeatIds}
-                    onChange={(event) => setAssignSeatIds(event.target.value)}
-                    placeholder={"101\n102\n103"}
-                  />
-                </FormField>
-                <div className="grid gap-3 md:grid-cols-2">
-                  <FormField label="좌석당 가격" htmlFor="assignPrice">
+              <Card
+                title="단체 좌석 즉시 배정"
+                description="기존 방식입니다. 좌석을 즉시 배정하고 발권합니다."
+              >
+                <form className="space-y-3" onSubmit={handleAssign}>
+                  <FormField label="신청 ID" htmlFor="assignRequestId">
                     <Input
-                      id="assignPrice"
+                      id="assignRequestId"
                       type="number"
-                      min={0}
-                      value={assignPrice}
-                      onChange={(event) => setAssignPrice(event.target.value)}
-                      placeholder="비우면 좌석 가격"
+                      min={1}
+                      value={assignRequestId}
+                      onChange={(event) => setAssignRequestId(event.target.value)}
                     />
                   </FormField>
-                  <FormField label="배정 사유" htmlFor="assignReason">
-                    <Input
-                      id="assignReason"
-                      value={assignReason}
-                      onChange={(event) => setAssignReason(event.target.value)}
+                  <FormField label="좌석 ID 목록" htmlFor="assignSeatIds">
+                    <textarea
+                      id="assignSeatIds"
+                      className="min-h-24 w-full rounded-xl border border-line-200 bg-white px-3 py-2 text-sm text-ink-900 outline-none transition focus:ring-2 focus:ring-brand-100"
+                      value={assignSeatIds}
+                      onChange={(event) => setAssignSeatIds(event.target.value)}
+                      placeholder={"101\n102\n103"}
                     />
                   </FormField>
-                </div>
-                <Button type="submit">단체 좌석 즉시 배정/발권</Button>
-              </form>
-            </Card>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <FormField label="좌석당 가격" htmlFor="assignPrice">
+                      <Input
+                        id="assignPrice"
+                        type="number"
+                        min={0}
+                        value={assignPrice}
+                        onChange={(event) => setAssignPrice(event.target.value)}
+                        placeholder="비우면 좌석 가격"
+                      />
+                    </FormField>
+                    <FormField label="배정 사유" htmlFor="assignReason">
+                      <Input
+                        id="assignReason"
+                        value={assignReason}
+                        onChange={(event) => setAssignReason(event.target.value)}
+                      />
+                    </FormField>
+                  </div>
+                  <Button type="submit">단체 좌석 즉시 배정/발권</Button>
+                </form>
+              </Card>
 
-            <Card title="단체 신청 거절" description="좌석 부족, 정책 불일치 등 운영 사유를 기록합니다.">
-              <form className="space-y-3" onSubmit={handleReject}>
-                <FormField label="신청 ID" htmlFor="rejectRequestId">
-                  <Input
-                    id="rejectRequestId"
-                    type="number"
-                    min={1}
-                    value={rejectRequestId}
-                    onChange={(event) => setRejectRequestId(event.target.value)}
-                  />
-                </FormField>
-                <FormField label="거절 사유" htmlFor="rejectReason">
-                  <Input
-                    id="rejectReason"
-                    value={rejectReason}
-                    onChange={(event) => setRejectReason(event.target.value)}
-                  />
-                </FormField>
-                <Button type="submit" className="bg-red-600 hover:bg-red-700">
-                  신청 거절
-                </Button>
-              </form>
-            </Card>
+              <Card title="단체 신청 거절" description="좌석 부족, 정책 불일치 등 운영 사유를 기록합니다.">
+                <form className="space-y-3" onSubmit={handleReject}>
+                  <FormField label="신청 ID" htmlFor="rejectRequestId">
+                    <Input
+                      id="rejectRequestId"
+                      type="number"
+                      min={1}
+                      value={rejectRequestId}
+                      onChange={(event) => setRejectRequestId(event.target.value)}
+                    />
+                  </FormField>
+                  <FormField label="거절 사유" htmlFor="rejectReason">
+                    <Input
+                      id="rejectReason"
+                      value={rejectReason}
+                      onChange={(event) => setRejectReason(event.target.value)}
+                    />
+                  </FormField>
+                  <Button type="submit" className="bg-red-600 hover:bg-red-700">
+                    신청 거절
+                  </Button>
+                </form>
+              </Card>
             </div>
           </div>
         ) : (
@@ -701,7 +712,10 @@ export function AdminSalesChannelPage() {
           title="현장/특수 예매 취소"
           description="예약 ID 기준으로 발권된 특수 예매를 취소합니다. 재발권은 취소 후 새 발권으로 처리합니다."
         >
-          <form className="grid gap-3 md:grid-cols-[220px_1fr_auto]" onSubmit={handleSpecialBookingCancel}>
+          <form
+            className="grid gap-3 md:grid-cols-[220px_1fr_auto]"
+            onSubmit={handleSpecialBookingCancel}
+          >
             <FormField label="예약 ID" htmlFor="cancelReservationId">
               <Input
                 id="cancelReservationId"

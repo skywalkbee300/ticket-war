@@ -264,7 +264,7 @@ public class ResaleService {
     if (offer
         .getWaitlistEntry()
         .canRetryPayment(resaleProperties.getAcceptedOfferPaymentRetryLimit())) {
-      offer.getWaitlistEntry().reopenForPaymentRetry(now);
+      offer.getWaitlistEntry().reopenForPaymentRetry();
     } else {
       offer.getWaitlistEntry().cancel(now);
     }
