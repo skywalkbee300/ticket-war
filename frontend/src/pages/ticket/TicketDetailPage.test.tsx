@@ -91,7 +91,7 @@ describe("TicketDetailPage", () => {
     getRefundablePaymentsApiMock.mockResolvedValue({ payments: [] });
   });
 
-  it("renders ticket detail and qr token", async () => {
+  it("renders ticket detail and mobile qr image", async () => {
     getMyTicketApiMock.mockResolvedValueOnce(createTicket({
       bookingChannel: "SEASON_TICKET",
       bookingChannelLabel: "시즌권",
@@ -127,13 +127,15 @@ describe("TicketDetailPage", () => {
     expect(screen.getByText("시즌권 혜택으로 발급된 티켓입니다.")).toBeTruthy();
     expect(screen.getAllByText(/수락 완료/).length).toBeGreaterThan(0);
     expect(screen.getByText(/좋은 경기 보고 와!/)).toBeTruthy();
+    expect(screen.getByRole("img", { name: "모바일 입장 QR 코드" })).toBeTruthy();
+    expect(screen.getByText(/홈 화면에 추가해두면/)).toBeTruthy();
     expect(screen.getByDisplayValue("signed-qr-token")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "입장 모드" }));
     expect(screen.getByText("모바일 입장 QR")).toBeTruthy();
-    expect(screen.getByText(/화면 밝기를 높이고/)).toBeTruthy();
+    expect(screen.getAllByText(/화면 밝기를 높이고/).length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole("button", { name: "QR 토큰 복사" }));
+    fireEvent.click(screen.getByRole("button", { name: "검표 코드 복사" }));
     await waitFor(() => {
       expect(writeTextMock).toHaveBeenCalledWith("signed-qr-token");
     });
@@ -156,10 +158,34 @@ describe("TicketDetailPage", () => {
     await waitFor(() => {
       expect(
         screen.getByText(
-          "현재 상태에서는 QR 토큰이 없습니다. (취소/검표 완료 티켓이거나 선물 수락 전 상태일 수 있습니다.)"
+          "이미 검표가 완료된 티켓입니다. 재입장 가능 여부는 현장 운영자에게 확인해 주세요."
         )
       ).toBeTruthy();
     });
+    expect(screen.queryByRole("img", { name: "모바일 입장 QR 코드" })).toBeNull();
+  });
+
+  it("does not render qr image after check-in even when token remains in payload", async () => {
+    getMyTicketApiMock.mockResolvedValueOnce(createTicket({
+      ticketNumber: "tk_checked_in",
+      paymentRequestId: "pay_checked_in",
+      status: "CHECKED_IN",
+      checkedInAt: "2026-05-10T18:28:00+09:00",
+      qrToken: "stale-qr-token",
+    }));
+    getRefundablePaymentsApiMock.mockResolvedValueOnce({ payments: [] });
+
+    renderPage("/tickets/tk_checked_in");
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "이미 검표가 완료된 티켓입니다. 재입장 가능 여부는 현장 운영자에게 확인해 주세요."
+        )
+      ).toBeTruthy();
+    });
+    expect(screen.queryByRole("img", { name: "모바일 입장 QR 코드" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "검표 코드 복사" })).toBeNull();
   });
 
   it("shows paper ticket guide without qr token", async () => {
@@ -182,9 +208,12 @@ describe("TicketDetailPage", () => {
       expect(screen.getByText("현장 판매 종이 티켓")).toBeTruthy();
     });
     expect(
-      screen.getByText("이 티켓은 종이 티켓 수령/현장 판매 방식입니다. 모바일 QR 토큰은 발급되지 않습니다.")
+      screen.getByText("이 티켓은 종이 티켓 수령/현장 판매 방식입니다. 모바일 입장 QR은 발급되지 않습니다.")
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "QR 토큰 복사" })).toBeNull();
+    expect(screen.getByText("종이 티켓 입장 안내")).toBeTruthy();
+    expect(screen.queryByText(/홈 화면에 추가해두면/)).toBeNull();
+    expect(screen.queryByRole("img", { name: "모바일 입장 QR 코드" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "검표 코드 복사" })).toBeNull();
   });
 
   it("shows refund button when payment is refundable and submits cancel", async () => {
@@ -327,7 +356,7 @@ describe("TicketDetailPage", () => {
     await waitFor(() => {
       expect(acceptTicketGiftApiMock).toHaveBeenCalledWith("tk_gift_pending");
     });
-    expect(screen.getByText("티켓 선물을 수락했습니다. 이제 QR 토큰을 사용할 수 있습니다.")).toBeTruthy();
+    expect(screen.getByText("티켓 선물을 수락했습니다. 이제 입장 QR을 사용할 수 있습니다.")).toBeTruthy();
     expect(screen.getByDisplayValue("accepted-qr-token")).toBeTruthy();
   });
 

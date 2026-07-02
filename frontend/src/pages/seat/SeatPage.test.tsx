@@ -253,6 +253,9 @@ describe("SeatPage", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "11" })).toBeTruthy();
     });
+    expect(screen.getByText("좌석맵 이용 팁")).toBeTruthy();
+    expect(screen.getByText("선택 가능 1석 · 가격 120,000원 · 등급 VIP")).toBeTruthy();
+    expect(screen.getByText("좌석 버튼은 엄지로 누르기 쉽도록 크게 표시됩니다. 선택 후 상단 요약에서 금액을 확인하세요.")).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("구역"), { target: { value: "B" } });
 

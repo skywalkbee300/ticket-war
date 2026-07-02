@@ -189,7 +189,7 @@ export function MyTicketsPage() {
         </Link>
       </div>
 
-      <Card title="티켓 목록" description="티켓을 선택하면 상세 정보와 QR 토큰을 확인할 수 있습니다.">
+      <Card title="티켓 목록" description="티켓을 선택하면 상세 정보와 입장 QR을 확인할 수 있습니다.">
         {loading ? <p className="text-sm text-ink-700">티켓 목록을 불러오는 중입니다...</p> : null}
         {noticeMessage ? <p className="text-sm text-blue-700">{noticeMessage}</p> : null}
         {errorMessage ? <p className="text-sm text-red-600">{errorMessage}</p> : null}
