@@ -108,7 +108,7 @@ function setupApiMocks() {
         requestType: "PRICING_CHANGE",
         targetId: "policy-1",
         summary: "가격 변경",
-        payload: "{}",
+        payload: "{\"before\":{\"price\":10000},\"after\":{\"price\":12000}}",
         status: "REQUESTED",
         requestedBy: 1,
         reviewedBy: null,
@@ -132,6 +132,9 @@ function setupApiMocks() {
         headers: ["section", "row", "seat"],
         previewRows: [],
         failureReport: null,
+        appliedRows: 0,
+        applyReport: null,
+        appliedAt: null,
         createdAt: "2026-07-01T00:00:00.000Z",
       },
     ],
@@ -153,6 +156,10 @@ describe("AdminBookingOpsPage", () => {
     expect(screen.getByText("우천 지연")).toBeTruthy();
     expect(screen.getByText("1루 응원석 안내")).toBeTruthy();
     expect(screen.getByText("가격 변경")).toBeTruthy();
+    expect(screen.getByText("변경 diff / payload 보기")).toBeTruthy();
+    expect(screen.getByText("price")).toBeTruthy();
+    expect(screen.getByText("10000")).toBeTruthy();
+    expect(screen.getByText("12000")).toBeTruthy();
     expect(screen.getByText("#20 seats.csv")).toBeTruthy();
   });
 
@@ -229,8 +236,14 @@ describe("AdminBookingOpsPage", () => {
       validRows: 1,
       invalidRows: 1,
       headers: ["section", "row", "seat"],
-      previewRows: [],
+      previewRows: [
+        { rowNumber: 2, values: ["A", "1", "1"], valid: true, error: null },
+        { rowNumber: 3, values: ["A", "", "2"], valid: false, error: "빈 컬럼이 있습니다." },
+      ],
       failureReport: "row 3: 빈 컬럼이 있습니다.",
+      appliedRows: 0,
+      applyReport: null,
+      appliedAt: null,
       createdAt: "2026-07-01T00:00:00.000Z",
     });
 
@@ -250,6 +263,8 @@ describe("AdminBookingOpsPage", () => {
         })
       );
     });
+    expect(await screen.findByText("A | 1 | 1")).toBeTruthy();
+    expect(screen.getByText("INVALID")).toBeTruthy();
   });
 
   it("downloads csv report", async () => {
@@ -308,7 +323,7 @@ function setupApprovedApproval() {
     requestType: "PRICING_CHANGE",
     targetId: "policy-1",
     summary: "가격 변경",
-    payload: "{}",
+    payload: "{\"before\":{\"price\":10000},\"after\":{\"price\":12000}}",
     status: "REQUESTED",
     requestedBy: 1,
     reviewedBy: 2,

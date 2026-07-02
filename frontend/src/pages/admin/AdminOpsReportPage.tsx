@@ -21,7 +21,7 @@ import {
   downloadTextFile,
   GAME_STATUSES,
   getStatusLabel,
-  parseProviderTransactions,
+  parseProviderTransactionRows,
   SETTLEMENT_VALIDATION_LABEL,
   toIsoDateTime,
 } from "./admin-ops-report-utils";
@@ -44,6 +44,9 @@ export function AdminOpsReportPage() {
   const [providerCsv, setProviderCsv] = useState(
     "paymentRequestId,status,amount,providerTransactionId,paymentMethodType\npay_1,PAID,100000,tx_1,CARD"
   );
+  const [providerParseInfo, setProviderParseInfo] = useState<ReturnType<
+    typeof parseProviderTransactionRows
+  > | null>(null);
   const [reconciliation, setReconciliation] =
     useState<AdminPaymentReconciliationResponse | null>(null);
 
@@ -148,9 +151,15 @@ export function AdminOpsReportPage() {
     setErrorMessage(null);
     setNotice(null);
     setReconciliation(null);
-    const providerTransactions = parseProviderTransactions(providerCsv);
+    const parseInfo = parseProviderTransactionRows(providerCsv);
+    setProviderParseInfo(parseInfo);
+    const providerTransactions = parseInfo.transactions;
     if (providerTransactions.length === 0) {
-      setErrorMessage("대사할 PG 거래 CSV를 입력해 주세요.");
+      setErrorMessage(
+        parseInfo.errors.length > 0
+          ? "대사 가능한 PG 거래가 없습니다. 입력 오류를 먼저 확인해 주세요."
+          : "대사할 PG 거래 CSV/TSV를 입력해 주세요."
+      );
       return;
     }
     try {
@@ -161,7 +170,9 @@ export function AdminOpsReportPage() {
         providerTransactions,
       });
       setReconciliation(response);
-      setNotice(`PG 대사 완료: 이슈 ${response.summary.totalIssueCount}건`);
+      setNotice(
+        `PG 대사 완료: 매칭 ${response.summary.matchedCount}건 · 이슈 ${response.summary.totalIssueCount}건`
+      );
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "PG 대사 중 오류가 발생했습니다."));
     }
@@ -244,7 +255,7 @@ export function AdminOpsReportPage() {
 
       <Card
         title="PG/환불 대사"
-        description="PG 거래 CSV를 붙여넣어 내부 결제와 누락/중복/금액/상태 불일치를 비교합니다."
+        description="PG 거래 CSV/TSV를 붙여넣어 내부 결제와 누락/중복/금액/상태 불일치를 비교합니다."
         className="mt-4"
       >
         <div className="grid gap-3 lg:grid-cols-[180px_1fr_auto]">
@@ -256,7 +267,7 @@ export function AdminOpsReportPage() {
               placeholder="전체"
             />
           </FormField>
-          <FormField label="PG 거래 CSV" htmlFor="providerCsv">
+          <FormField label="PG 거래 CSV/TSV" htmlFor="providerCsv">
             <textarea
               id="providerCsv"
               className="min-h-28 w-full rounded-xl border border-line-200 bg-white px-3 py-2 text-sm text-ink-900 outline-none transition focus:ring-2 focus:ring-brand-100"
@@ -270,6 +281,28 @@ export function AdminOpsReportPage() {
             </Button>
           </div>
         </div>
+        {providerParseInfo ? (
+          <div className="mt-3 rounded-2xl border border-line-200 bg-slate-50 p-3 text-sm text-ink-700">
+            <p className="font-semibold text-ink-900">
+              입력 파싱 결과: {providerParseInfo.delimiter} · 유효{" "}
+              {providerParseInfo.transactions.length}건 · 오류 {providerParseInfo.errors.length}건
+            </p>
+            {providerParseInfo.errors.length > 0 ? (
+              <ul className="mt-2 space-y-1 text-xs text-red-700">
+                {providerParseInfo.errors.slice(0, 5).map((error) => (
+                  <li key={`${error.rowNumber}-${error.reason}`}>
+                    row {error.rowNumber}: {error.reason}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-xs text-ink-500">
+                지원 컬럼: paymentRequestId, status, amount, providerTransactionId,
+                paymentMethodType, occurredAt
+              </p>
+            )}
+          </div>
+        ) : null}
         {reconciliation ? (
           <div className="mt-4 rounded-2xl border border-line-200 bg-slate-50 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -286,6 +319,34 @@ export function AdminOpsReportPage() {
               >
                 CSV 다운로드
               </Button>
+            </div>
+            <div className="mt-3 grid gap-2 text-xs text-ink-700 md:grid-cols-4">
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3">
+                <p className="font-semibold text-emerald-900">정상 매칭</p>
+                <p className="mt-1">{reconciliation.summary.matchedCount}건</p>
+              </div>
+              <div className="rounded-xl border border-red-100 bg-red-50 p-3">
+                <p className="font-semibold text-red-900">누락/중복</p>
+                <p className="mt-1">
+                  내부 누락 {reconciliation.summary.missingInternalCount} · PG 누락{" "}
+                  {reconciliation.summary.missingProviderCount} · 중복{" "}
+                  {reconciliation.summary.duplicateProviderCount}
+                </p>
+              </div>
+              <div className="rounded-xl border border-amber-100 bg-amber-50 p-3">
+                <p className="font-semibold text-amber-900">금액/상태</p>
+                <p className="mt-1">
+                  금액 {reconciliation.summary.amountMismatchCount} · 상태{" "}
+                  {reconciliation.summary.statusMismatchCount}
+                </p>
+              </div>
+              <div className="rounded-xl border border-line-200 bg-white p-3">
+                <p className="font-semibold text-ink-900">거래/수단</p>
+                <p className="mt-1">
+                  거래 ID {reconciliation.summary.transactionIdMismatchCount} · 결제수단{" "}
+                  {reconciliation.summary.paymentMethodMismatchCount}
+                </p>
+              </div>
             </div>
             <AdminOpsReportTable
               title="대사 결과"

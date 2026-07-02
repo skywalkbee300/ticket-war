@@ -213,6 +213,8 @@ describe("AdminOpsReportPage", () => {
         amountMismatchCount: 0,
         statusMismatchCount: 0,
         duplicateProviderCount: 0,
+        transactionIdMismatchCount: 0,
+        paymentMethodMismatchCount: 0,
         totalIssueCount: 0,
       },
       items: [
@@ -224,6 +226,8 @@ describe("AdminOpsReportPage", () => {
           providerStatus: "PAID",
           internalAmount: 100000,
           providerAmount: 100000,
+          internalPaymentMethodType: "CARD",
+          providerPaymentMethodType: "CARD",
           message: "정상 매칭되었습니다.",
         },
       ],
@@ -250,5 +254,25 @@ describe("AdminOpsReportPage", () => {
       );
     });
     expect(await screen.findByText("매칭 1건 · 이슈 0건")).toBeTruthy();
+    expect(screen.getByText("입력 파싱 결과: CSV · 유효 1건 · 오류 0건")).toBeTruthy();
+    expect(screen.getByText("정상 매칭")).toBeTruthy();
+  });
+
+  it("shows provider transaction parse errors before reconciliation", async () => {
+    getAdminOpsReportApiMock.mockResolvedValue(mockReport());
+
+    renderPage();
+
+    expect(await screen.findByText("PG/환불 대사")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("PG 거래 CSV/TSV"), {
+      target: {
+        value: "paymentRequestId\tstatus\tamount\tproviderTransactionId\npay_bad\tPAID\tNaN\ttx_bad",
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "대사 실행" }));
+
+    expect(await screen.findByText("입력 파싱 결과: TSV · 유효 0건 · 오류 1건")).toBeTruthy();
+    expect(screen.getByText("row 2: amount가 숫자가 아닙니다.")).toBeTruthy();
+    expect(reconcileAdminPaymentsApiMock).not.toHaveBeenCalled();
   });
 });

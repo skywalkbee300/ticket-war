@@ -380,9 +380,16 @@ class BookingOpsGovernanceServiceTest {
         .thenReturn(Optional.empty());
 
     var response = service.applyCsv(1L, "SEAT_ADMIN", 71L);
+    String report = service.downloadCsvJobReport(71L);
 
     assertEquals("APPLIED", response.status());
     assertEquals(1, response.appliedRows());
+    assertEquals(
+        """
+        "gameId","section","rowLabel","seatNumber","grade","price","valid","error","applyResult"
+        "10","1루","A","1","R","120000","true","","APPLIED"
+        """,
+        report);
     verify(seatRepository).save(any(Seat.class));
   }
 }
