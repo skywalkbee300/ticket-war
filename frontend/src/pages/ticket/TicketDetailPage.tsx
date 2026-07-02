@@ -53,7 +53,7 @@ function canUseMobileQrTicket(ticket: TicketSummary): boolean {
 
 function getTicketEntryGuide(ticket: TicketSummary): string {
   if (!isMobileQrTicket(ticket)) {
-    return "이 티켓은 종이 티켓 수령/현장 판매 방식입니다. 모바일 QR 토큰은 발급되지 않습니다.";
+    return "이 티켓은 종이 티켓 수령/현장 판매 방식입니다. 모바일 입장 QR은 발급되지 않습니다.";
   }
   if (ticket.status === "CHECKED_IN") {
     return "이미 검표가 완료된 티켓입니다. 재입장 가능 여부는 현장 운영자에게 확인해 주세요.";
@@ -64,7 +64,7 @@ function getTicketEntryGuide(ticket: TicketSummary): string {
   if (ticket.giftStatus === "PENDING") {
     return "선물 수락 대기 중인 티켓입니다. 수락이 완료되면 소유자 화면에서 QR을 확인할 수 있습니다.";
   }
-  return "현재 상태에서는 QR 토큰이 없습니다. 선물 수락 전이거나 발권 상태가 변경되었을 수 있습니다.";
+  return "현재 상태에서는 입장 QR이 없습니다. 선물 수락 전이거나 발권 상태가 변경되었을 수 있습니다.";
 }
 
 function formatDateTime(value: string | null): string {
@@ -116,7 +116,7 @@ function getGiftGuide(ticket: TicketSummary): string {
   if (ticket.giftStatus === "EXPIRED") {
     return "선물 요청이 만료되어 소유권이 이동하지 않았습니다.";
   }
-  return "수락 전까지는 소유권과 QR 토큰이 받는 사용자에게 이동하지 않습니다.";
+  return "수락 전까지는 소유권과 입장 QR이 받는 사용자에게 이동하지 않습니다.";
 }
 
 export function TicketDetailPage() {
@@ -204,7 +204,7 @@ export function TicketDetailPage() {
 
     try {
       await navigator.clipboard.writeText(ticket.qrToken);
-      setCopyMessage("QR 토큰을 복사했습니다.");
+      setCopyMessage("검표 코드를 복사했습니다.");
     } catch {
       setCopyMessage("복사에 실패했습니다. 직접 선택 후 복사해 주세요.");
     }
@@ -282,7 +282,7 @@ export function TicketDetailPage() {
     try {
       const updated = await acceptTicketGiftApi(ticket.ticketNumber);
       setTicket(updated);
-      setNoticeMessage("티켓 선물을 수락했습니다. 이제 QR 토큰을 사용할 수 있습니다.");
+      setNoticeMessage("티켓 선물을 수락했습니다. 이제 입장 QR을 사용할 수 있습니다.");
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "티켓 선물 수락 중 오류가 발생했습니다."));
     } finally {
@@ -496,7 +496,7 @@ export function TicketDetailPage() {
               <h3 className="text-sm font-semibold text-ink-900">티켓 선물하기</h3>
               <p className="mt-1 text-xs text-ink-700">
                 모바일 QR 방식의 사용 전 티켓만 선물할 수 있습니다. 받는 사용자가 수락하기 전까지
-                소유권과 QR 토큰은 이동하지 않습니다.
+                소유권과 입장 QR은 이동하지 않습니다.
               </p>
               {ticket.giftStatus !== "NONE" ? (
                 <div className="mt-3 rounded-xl border border-brand-100 bg-white px-3 py-2 text-sm text-ink-700">
@@ -639,7 +639,7 @@ export function TicketDetailPage() {
                         <TicketQrCode value={ticket.qrToken} />
                       </div>
                       <p className="mt-3 text-center text-xs text-ink-600">
-                        모바일 QR은 이 화면에서만 제시해 주세요. 토큰 공유나 캡처 전달은 도용 위험이 있습니다.
+                        모바일 QR은 이 화면에서만 제시해 주세요. 검표 코드 공유나 캡처 전달은 도용 위험이 있습니다.
                       </p>
                     </div>
                   )}
@@ -652,17 +652,17 @@ export function TicketDetailPage() {
                       {entryModeEnabled ? "입장 모드 닫기" : "입장 모드"}
                     </Button>
                     <Button type="button" onClick={() => void handleCopyQrToken()}>
-                      QR 토큰 복사
+                      검표 코드 복사
                     </Button>
                     {copyMessage ? <p className="text-xs text-ink-700">{copyMessage}</p> : null}
                   </div>
                   <details className="mt-3 rounded-xl border border-line-200 bg-slate-50 p-3">
                     <summary className="cursor-pointer text-xs font-semibold text-ink-800">
-                      검표 토큰 원문 보기
+                      검표 코드 원문 보기
                     </summary>
                     <textarea
                       readOnly
-                      aria-label="QR 원본 토큰"
+                      aria-label="QR 원본 코드"
                       value={ticket.qrToken}
                       className="mt-3 min-h-28 w-full rounded-xl border border-line-200 bg-white px-3 py-2 text-xs text-ink-900 outline-none"
                     />

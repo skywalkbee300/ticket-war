@@ -135,7 +135,7 @@ describe("TicketDetailPage", () => {
     expect(screen.getByText("모바일 입장 QR")).toBeTruthy();
     expect(screen.getAllByText(/화면 밝기를 높이고/).length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole("button", { name: "QR 토큰 복사" }));
+    fireEvent.click(screen.getByRole("button", { name: "검표 코드 복사" }));
     await waitFor(() => {
       expect(writeTextMock).toHaveBeenCalledWith("signed-qr-token");
     });
@@ -185,7 +185,7 @@ describe("TicketDetailPage", () => {
       ).toBeTruthy();
     });
     expect(screen.queryByRole("img", { name: "모바일 입장 QR 코드" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "QR 토큰 복사" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "검표 코드 복사" })).toBeNull();
   });
 
   it("shows paper ticket guide without qr token", async () => {
@@ -208,12 +208,12 @@ describe("TicketDetailPage", () => {
       expect(screen.getByText("현장 판매 종이 티켓")).toBeTruthy();
     });
     expect(
-      screen.getByText("이 티켓은 종이 티켓 수령/현장 판매 방식입니다. 모바일 QR 토큰은 발급되지 않습니다.")
+      screen.getByText("이 티켓은 종이 티켓 수령/현장 판매 방식입니다. 모바일 입장 QR은 발급되지 않습니다.")
     ).toBeTruthy();
     expect(screen.getByText("종이 티켓 입장 안내")).toBeTruthy();
     expect(screen.queryByText(/홈 화면에 추가해두면/)).toBeNull();
     expect(screen.queryByRole("img", { name: "모바일 입장 QR 코드" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "QR 토큰 복사" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "검표 코드 복사" })).toBeNull();
   });
 
   it("shows refund button when payment is refundable and submits cancel", async () => {
@@ -356,7 +356,7 @@ describe("TicketDetailPage", () => {
     await waitFor(() => {
       expect(acceptTicketGiftApiMock).toHaveBeenCalledWith("tk_gift_pending");
     });
-    expect(screen.getByText("티켓 선물을 수락했습니다. 이제 QR 토큰을 사용할 수 있습니다.")).toBeTruthy();
+    expect(screen.getByText("티켓 선물을 수락했습니다. 이제 입장 QR을 사용할 수 있습니다.")).toBeTruthy();
     expect(screen.getByDisplayValue("accepted-qr-token")).toBeTruthy();
   });
 

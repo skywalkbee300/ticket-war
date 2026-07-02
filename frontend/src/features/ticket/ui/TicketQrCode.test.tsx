@@ -13,6 +13,6 @@ describe("TicketQrCode", () => {
     render(<TicketQrCode value={"too-long-token".repeat(1000)} />);
 
     expect(screen.getByRole("img", { name: "모바일 입장 QR 코드 생성 실패" })).toBeTruthy();
-    expect(screen.getByText("QR을 생성하지 못했습니다. 검표 토큰 복사 기능을 이용해 주세요.")).toBeTruthy();
+    expect(screen.getByText("QR을 생성하지 못했습니다. 검표 코드 복사 기능을 이용해 주세요.")).toBeTruthy();
   });
 });

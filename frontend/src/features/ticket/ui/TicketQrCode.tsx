@@ -33,7 +33,7 @@ export function TicketQrCode({
         aria-label={`${label} 생성 실패`}
         className={`rounded-2xl border border-orange-200 bg-orange-50 p-4 text-center text-sm text-orange-800 ${className}`}
       >
-        QR을 생성하지 못했습니다. 검표 토큰 복사 기능을 이용해 주세요.
+        QR을 생성하지 못했습니다. 검표 코드 복사 기능을 이용해 주세요.
       </div>
     );
   }
