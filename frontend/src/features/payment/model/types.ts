@@ -60,6 +60,13 @@ export interface PaymentCheckoutCompleteRequest {
   providerStatus?: string;
   providerTransactionId?: string;
   reason?: string;
+  paymentMethodType?: string;
+  paymentMethodLabel?: string;
+  receiptNumber?: string;
+  supplyAmount?: number;
+  vatAmount?: number;
+  cashReceiptRequested?: boolean;
+  taxInvoiceRequested?: boolean;
 }
 
 export interface PaymentCheckoutResultItem {

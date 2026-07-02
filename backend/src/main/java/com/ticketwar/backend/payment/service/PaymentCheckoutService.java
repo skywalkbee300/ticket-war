@@ -12,6 +12,7 @@ import com.ticketwar.backend.payment.dto.PaymentCheckoutResultItemDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookEventType;
 import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.payment.entity.PaymentProviderMetadata;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
 import com.ticketwar.backend.payment.provider.PaymentProviderAdapter;
@@ -129,6 +130,17 @@ public class PaymentCheckoutService {
         providerAdapter.resolveOutcome(request.outcome(), request.providerStatus());
     String reason =
         providerAdapter.normalizeReason(outcome, request.reason(), request.providerTransactionId());
+    PaymentProviderMetadata providerMetadata =
+        PaymentProviderMetadata.fromCheckout(
+            providerAdapter.providerCode(),
+            request.providerTransactionId(),
+            request.paymentMethodType(),
+            request.paymentMethodLabel(),
+            request.receiptNumber(),
+            request.supplyAmount(),
+            request.vatAmount(),
+            request.cashReceiptRequested(),
+            request.taxInvoiceRequested());
 
     sessionStore.consumeSession(payload);
 
@@ -139,7 +151,7 @@ public class PaymentCheckoutService {
     for (String paymentRequestId : payload.paymentRequestIds()) {
       try {
         PaymentService.WebhookApplyResult result =
-            paymentService.applyWebhookEvent(paymentRequestId, eventType, reason);
+            paymentService.applyWebhookEvent(paymentRequestId, eventType, reason, providerMetadata);
         PaymentResultResponseDto paymentResult = result.paymentResult();
         items.add(
             new PaymentCheckoutResultItemDto(

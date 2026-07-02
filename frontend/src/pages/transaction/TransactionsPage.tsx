@@ -50,7 +50,17 @@ function isRefunded(booking: BookingHistoryItem): boolean {
 }
 
 function toReceiptNumber(booking: BookingHistoryItem): string {
-  return `TW-${booking.gameId}-${booking.reservationId}`;
+  return booking.receiptNumber ?? `TW-${booking.gameId}-${booking.reservationId}`;
+}
+
+function toPaymentMethodLabel(booking: BookingHistoryItem): string {
+  if (booking.paymentMethodLabel) {
+    return booking.paymentMethodLabel;
+  }
+  if (booking.paymentMethodType && booking.paymentMethodType !== "UNKNOWN") {
+    return booking.paymentMethodType;
+  }
+  return "PG 결제";
 }
 
 export function TransactionsPage() {
@@ -193,16 +203,30 @@ export function TransactionsPage() {
                     <dd>{booking.paymentRequestId}</dd>
                   </div>
                   <div>
+                    <dt className="font-semibold text-ink-900">PG 거래 ID</dt>
+                    <dd>{booking.providerTransactionId ?? "-"}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold text-ink-900">PG 공급자</dt>
+                    <dd>{booking.paymentProviderCode ?? "-"}</dd>
+                  </div>
+                  <div>
                     <dt className="font-semibold text-ink-900">결제 상태</dt>
                     <dd>{toPaymentStatusLabel(booking.paymentStatus)}</dd>
                   </div>
                   <div>
                     <dt className="font-semibold text-ink-900">결제수단</dt>
-                    <dd>PG 결제</dd>
+                    <dd>{toPaymentMethodLabel(booking)}</dd>
                   </div>
                   <div>
                     <dt className="font-semibold text-ink-900">금액</dt>
                     <dd>{booking.paymentDisplayText ?? formatCurrency(booking.paymentAmount)}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold text-ink-900">공급가/부가세</dt>
+                    <dd>
+                      {formatCurrency(booking.supplyAmount)} / {formatCurrency(booking.vatAmount)}
+                    </dd>
                   </div>
                   <div>
                     <dt className="font-semibold text-ink-900">처리 시각</dt>

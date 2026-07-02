@@ -12,11 +12,13 @@ import com.ticketwar.backend.payment.dto.PaymentBatchEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
+import com.ticketwar.backend.payment.dto.PaymentReceiptResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookEventType;
 import com.ticketwar.backend.payment.dto.RefundablePaymentItemResponseDto;
 import com.ticketwar.backend.payment.dto.RefundablePaymentListResponseDto;
 import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.payment.entity.PaymentProviderMetadata;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
@@ -328,15 +330,24 @@ public class PaymentService {
   @Transactional
   public WebhookApplyResult applyWebhookEvent(
       String paymentRequestId, PaymentWebhookEventType eventType, String reason) {
+    return applyWebhookEvent(paymentRequestId, eventType, reason, PaymentProviderMetadata.empty());
+  }
+
+  @Transactional
+  public WebhookApplyResult applyWebhookEvent(
+      String paymentRequestId,
+      PaymentWebhookEventType eventType,
+      String reason,
+      PaymentProviderMetadata providerMetadata) {
     Payment payment =
         paymentRepository
             .findByPaymentRequestIdForUpdate(paymentRequestId)
             .orElseThrow(() -> new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND));
 
     return switch (eventType) {
-      case PAYMENT_SUCCEEDED -> applyWebhookSucceeded(payment);
-      case PAYMENT_FAILED -> applyWebhookFailed(payment, reason);
-      case PAYMENT_CANCELLED -> applyWebhookCancelled(payment, reason);
+      case PAYMENT_SUCCEEDED -> applyWebhookSucceeded(payment, providerMetadata);
+      case PAYMENT_FAILED -> applyWebhookFailed(payment, reason, providerMetadata);
+      case PAYMENT_CANCELLED -> applyWebhookCancelled(payment, reason, providerMetadata);
     };
   }
 
@@ -388,6 +399,34 @@ public class PaymentService {
             .toList();
 
     return new RefundablePaymentListResponseDto(refundablePayments);
+  }
+
+  @Transactional(readOnly = true)
+  public PaymentReceiptResponseDto getReceipt(Long userId, String paymentRequestId) {
+    Payment payment =
+        paymentRepository
+            .findByPaymentRequestId(paymentRequestId)
+            .orElseThrow(() -> new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND));
+    validateOwner(userId, payment);
+    Reservation reservation = payment.getReservation();
+    return new PaymentReceiptResponseDto(
+        payment.getPaymentRequestId(),
+        payment.getStatus().name(),
+        payment.getReceiptNumber(),
+        payment.getProviderCode(),
+        payment.getProviderTransactionId(),
+        payment.getPaymentMethodType().name(),
+        payment.getPaymentMethodLabel(),
+        payment.getAmount(),
+        payment.getSupplyAmount(),
+        payment.getVatAmount(),
+        payment.isCashReceiptRequested(),
+        payment.isTaxInvoiceRequested(),
+        reservation.getGame().getId(),
+        reservation.getId(),
+        reservation.getSeat().getId(),
+        payment.getRequestedAt(),
+        payment.getRespondedAt());
   }
 
   private EntryResult entryInternal(
@@ -536,8 +575,10 @@ public class PaymentService {
     }
   }
 
-  private WebhookApplyResult applyWebhookSucceeded(Payment payment) {
+  private WebhookApplyResult applyWebhookSucceeded(
+      Payment payment, PaymentProviderMetadata providerMetadata) {
     if (payment.getStatus() == PaymentStatus.SUCCESS) {
+      payment.applyProviderMetadata(providerMetadata);
       return toWebhookResult(payment, false, "ALREADY_SUCCESS");
     }
     if (isFinalizedStatus(payment.getStatus())) {
@@ -549,6 +590,7 @@ public class PaymentService {
 
     try {
       validateSuccessable(payment);
+      payment.applyProviderMetadata(providerMetadata);
       confirmPayment(payment);
       return toWebhookResult(payment, true, null);
     } catch (BusinessException exception) {
@@ -602,7 +644,8 @@ public class PaymentService {
             now()));
   }
 
-  private WebhookApplyResult applyWebhookFailed(Payment payment, String reason) {
+  private WebhookApplyResult applyWebhookFailed(
+      Payment payment, String reason, PaymentProviderMetadata providerMetadata) {
     if (payment.getStatus() == PaymentStatus.SUCCESS) {
       return toWebhookResult(payment, false, "ALREADY_SUCCESS");
     }
@@ -613,12 +656,14 @@ public class PaymentService {
       return toWebhookResult(payment, false, "UNSUPPORTED_FROM_" + payment.getStatus().name());
     }
 
+    payment.applyProviderMetadata(providerMetadata);
     failReadyPayment(
         payment, reason == null || reason.isBlank() ? "Webhook payment failed" : reason);
     return toWebhookResult(payment, true, null);
   }
 
-  private WebhookApplyResult applyWebhookCancelled(Payment payment, String reason) {
+  private WebhookApplyResult applyWebhookCancelled(
+      Payment payment, String reason, PaymentProviderMetadata providerMetadata) {
     if (payment.getStatus() == PaymentStatus.CANCELLED) {
       return toWebhookResult(payment, false, "ALREADY_CANCELLED");
     }
@@ -631,6 +676,7 @@ public class PaymentService {
       return toWebhookResult(payment, false, "UNSUPPORTED_FROM_" + payment.getStatus().name());
     }
 
+    payment.applyProviderMetadata(providerMetadata);
     cancelPaymentWithCompensation(
         payment,
         reason,

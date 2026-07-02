@@ -41,6 +41,15 @@ export interface BookingHistoryItem {
   paymentAmount: number | null;
   paymentRequestedAt: string | null;
   paymentRespondedAt: string | null;
+  paymentProviderCode: string | null;
+  providerTransactionId: string | null;
+  paymentMethodType: string | null;
+  paymentMethodLabel: string | null;
+  receiptNumber: string | null;
+  supplyAmount: number | null;
+  vatAmount: number | null;
+  cashReceiptRequested: boolean | null;
+  taxInvoiceRequested: boolean | null;
   ticketNumber: string | null;
   ticketStatus: string | null;
   ticketIssuedAt: string | null;

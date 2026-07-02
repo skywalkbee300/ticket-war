@@ -17,6 +17,7 @@ public class PaymentCheckoutProperties {
   @NotBlank private String frontendBaseUrl = "http://localhost:5173";
   @NotBlank private String sandboxPath = "/payments/checkout/sandbox";
   @NotBlank private String callbackPath = "/payments/checkout";
+  @NotBlank private String liveCheckoutBaseUrl = "http://localhost:5173/payments/checkout";
 
   public long getTtlSeconds() {
     return ttlSeconds;
@@ -64,5 +65,13 @@ public class PaymentCheckoutProperties {
 
   public void setCallbackPath(String callbackPath) {
     this.callbackPath = callbackPath;
+  }
+
+  public String getLiveCheckoutBaseUrl() {
+    return liveCheckoutBaseUrl;
+  }
+
+  public void setLiveCheckoutBaseUrl(String liveCheckoutBaseUrl) {
+    this.liveCheckoutBaseUrl = liveCheckoutBaseUrl;
   }
 }

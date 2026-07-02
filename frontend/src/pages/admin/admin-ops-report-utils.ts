@@ -101,7 +101,7 @@ export function parseProviderTransactions(value: string): AdminPgTransaction[] {
     .filter(Boolean)
     .filter((line) => !line.toLowerCase().startsWith("paymentrequestid"))
     .map((line) => {
-      const [paymentRequestId, status, amount, providerTransactionId] = line
+      const [paymentRequestId, status, amount, providerTransactionId, paymentMethodType] = line
         .split(",")
         .map((cell) => cell.trim());
       return {
@@ -109,6 +109,7 @@ export function parseProviderTransactions(value: string): AdminPgTransaction[] {
         status,
         amount: Number(amount),
         providerTransactionId: providerTransactionId || null,
+        paymentMethodType: paymentMethodType || null,
       };
     })
     .filter((item) => item.paymentRequestId && item.status && Number.isFinite(item.amount));

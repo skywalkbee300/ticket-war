@@ -73,6 +73,9 @@ export function PaymentCheckoutPage() {
   const provider = searchParams.get("provider")?.trim() || "TICKET_WAR_SANDBOX";
   const providerStatus = searchParams.get("status")?.trim() ?? "";
   const providerTransactionId = searchParams.get("txId")?.trim() ?? "";
+  const paymentMethodType = searchParams.get("method")?.trim() ?? "";
+  const paymentMethodLabel = searchParams.get("methodLabel")?.trim() ?? "";
+  const receiptNumber = searchParams.get("receiptNo")?.trim() ?? "";
 
   const fallbackSeatPath =
     Number.isFinite(gameId) && gameId > 0 ? `/games/${gameId}/seats` : "/";
@@ -107,6 +110,9 @@ export function PaymentCheckoutPage() {
         ...(provider ? { provider } : {}),
         ...(providerStatus ? { providerStatus } : {}),
         ...(providerTransactionId ? { providerTransactionId } : {}),
+        ...(paymentMethodType ? { paymentMethodType } : {}),
+        ...(paymentMethodLabel ? { paymentMethodLabel } : {}),
+        ...(receiptNumber ? { receiptNumber } : {}),
         ...(reason ? { reason } : {}),
       });
       storeCheckoutResult(response);
@@ -126,6 +132,9 @@ export function PaymentCheckoutPage() {
     provider,
     providerStatus,
     providerTransactionId,
+    paymentMethodLabel,
+    paymentMethodType,
+    receiptNumber,
   ]);
 
   useEffect(() => {
@@ -189,6 +198,7 @@ export function PaymentCheckoutPage() {
             <p className="text-xs text-ink-600">
               provider: {provider}
               {providerTransactionId ? ` · txId: ${providerTransactionId}` : ""}
+              {paymentMethodType ? ` · method: ${paymentMethodType}` : ""}
             </p>
             {error ? <p className="text-sm text-red-600">{error}</p> : null}
             {error ? (

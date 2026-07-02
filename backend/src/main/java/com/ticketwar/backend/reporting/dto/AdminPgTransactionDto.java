@@ -10,4 +10,15 @@ public record AdminPgTransactionDto(
     String providerTransactionId,
     @NotBlank String status,
     @NotNull @PositiveOrZero Integer amount,
-    OffsetDateTime occurredAt) {}
+    OffsetDateTime occurredAt,
+    String paymentMethodType) {
+
+  public AdminPgTransactionDto(
+      String paymentRequestId,
+      String providerTransactionId,
+      String status,
+      Integer amount,
+      OffsetDateTime occurredAt) {
+    this(paymentRequestId, providerTransactionId, status, amount, occurredAt, null);
+  }
+}

@@ -7,4 +7,6 @@ public record AdminPaymentReconciliationSummaryDto(
     int amountMismatchCount,
     int statusMismatchCount,
     int duplicateProviderCount,
+    int transactionIdMismatchCount,
+    int paymentMethodMismatchCount,
     int totalIssueCount) {}

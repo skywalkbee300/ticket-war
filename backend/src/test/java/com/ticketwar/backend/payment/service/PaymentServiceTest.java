@@ -33,6 +33,8 @@ import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookEventType;
 import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.payment.entity.PaymentMethodType;
+import com.ticketwar.backend.payment.entity.PaymentProviderMetadata;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
@@ -789,14 +791,64 @@ class PaymentServiceTest {
 
     PaymentService.WebhookApplyResult result =
         paymentService.applyWebhookEvent(
-            "pay-webhook-success", PaymentWebhookEventType.PAYMENT_SUCCEEDED, null);
+            "pay-webhook-success",
+            PaymentWebhookEventType.PAYMENT_SUCCEEDED,
+            null,
+            new PaymentProviderMetadata(
+                "TICKET_WAR_LIVE",
+                "tx_live_1",
+                PaymentMethodType.CARD,
+                "신용카드",
+                "rcpt_live_1",
+                109091,
+                10909,
+                false,
+                false));
 
     assertEquals(true, result.applied());
     assertEquals("SUCCESS", result.paymentResult().paymentStatus());
     assertEquals(PaymentStatus.SUCCESS, payment.getStatus());
+    assertEquals("TICKET_WAR_LIVE", payment.getProviderCode());
+    assertEquals("tx_live_1", payment.getProviderTransactionId());
+    assertEquals(PaymentMethodType.CARD, payment.getPaymentMethodType());
+    assertEquals("rcpt_live_1", payment.getReceiptNumber());
+    assertEquals(109091, payment.getSupplyAmount());
+    assertEquals(10909, payment.getVatAmount());
     assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
     assertEquals(SeatStatus.BOOKED, seat.getStatus());
     verify(ticketService).issueForPaymentSuccess(payment);
+  }
+
+  @Test
+  void getReceipt_shouldReturnOperationalProof_whenOwnerMatches() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(901L, userId, game, seat, ReservationStatus.CONFIRMED, null);
+    Payment payment =
+        payment(1001L, reservation, "pay-receipt", "idem-receipt", 120000, PaymentStatus.SUCCESS);
+    payment.applyProviderMetadata(
+        new PaymentProviderMetadata(
+            "TICKET_WAR_LIVE",
+            "tx_receipt",
+            PaymentMethodType.EASY_PAY,
+            "간편결제",
+            "rcpt_receipt",
+            109091,
+            10909,
+            false,
+            false));
+    when(paymentRepository.findByPaymentRequestId("pay-receipt")).thenReturn(Optional.of(payment));
+
+    var response = paymentService.getReceipt(userId, "pay-receipt");
+
+    assertEquals("pay-receipt", response.paymentRequestId());
+    assertEquals("rcpt_receipt", response.receiptNumber());
+    assertEquals("TICKET_WAR_LIVE", response.providerCode());
+    assertEquals("EASY_PAY", response.paymentMethodType());
+    assertEquals("간편결제", response.paymentMethodLabel());
+    assertEquals(120000, response.amount());
   }
 
   @Test

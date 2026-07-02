@@ -49,6 +49,32 @@ public class Payment extends BaseTimeEntity {
 
   @Column private String failReason;
 
+  @Column(nullable = false, length = 50)
+  private String providerCode = "TICKET_WAR_SANDBOX";
+
+  @Column(length = 120)
+  private String providerTransactionId;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 30)
+  private PaymentMethodType paymentMethodType = PaymentMethodType.UNKNOWN;
+
+  @Column(length = 80)
+  private String paymentMethodLabel;
+
+  @Column(length = 80)
+  private String receiptNumber;
+
+  @Column private Integer supplyAmount;
+
+  @Column private Integer vatAmount;
+
+  @Column(nullable = false)
+  private boolean cashReceiptRequested = false;
+
+  @Column(nullable = false)
+  private boolean taxInvoiceRequested = false;
+
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 30)
   private BookingChannel bookingChannel = BookingChannel.ONLINE;
@@ -115,7 +141,94 @@ public class Payment extends BaseTimeEntity {
     return bookingAudienceType;
   }
 
+  public String getProviderCode() {
+    return providerCode;
+  }
+
+  public String getProviderTransactionId() {
+    return providerTransactionId;
+  }
+
+  public PaymentMethodType getPaymentMethodType() {
+    return paymentMethodType;
+  }
+
+  public String getPaymentMethodLabel() {
+    return paymentMethodLabel;
+  }
+
+  public String getReceiptNumber() {
+    return receiptNumber;
+  }
+
+  public Integer getSupplyAmount() {
+    return supplyAmount;
+  }
+
+  public Integer getVatAmount() {
+    return vatAmount;
+  }
+
+  public boolean isCashReceiptRequested() {
+    return cashReceiptRequested;
+  }
+
+  public boolean isTaxInvoiceRequested() {
+    return taxInvoiceRequested;
+  }
+
+  public void applyProviderMetadata(PaymentProviderMetadata metadata) {
+    if (metadata == null || !metadata.hasProviderPayload()) {
+      return;
+    }
+    if (hasText(metadata.providerCode())) {
+      this.providerCode = metadata.providerCode().trim();
+    }
+    if (hasText(metadata.providerTransactionId())) {
+      this.providerTransactionId = metadata.providerTransactionId().trim();
+    }
+    if (metadata.paymentMethodType() != null) {
+      this.paymentMethodType = metadata.paymentMethodType();
+    }
+    if (hasText(metadata.paymentMethodLabel())) {
+      this.paymentMethodLabel = metadata.paymentMethodLabel().trim();
+    }
+    if (hasText(metadata.receiptNumber())) {
+      this.receiptNumber = metadata.receiptNumber().trim();
+    }
+    if (metadata.supplyAmount() != null) {
+      this.supplyAmount = metadata.supplyAmount();
+    }
+    if (metadata.vatAmount() != null) {
+      this.vatAmount = metadata.vatAmount();
+    }
+    this.cashReceiptRequested = metadata.cashReceiptRequested();
+    this.taxInvoiceRequested = metadata.taxInvoiceRequested();
+  }
+
+  public void ensureOperationalProofDefaults() {
+    if (!hasText(providerCode)) {
+      providerCode = "TICKET_WAR_SANDBOX";
+    }
+    if (paymentMethodType == null) {
+      paymentMethodType = PaymentMethodType.UNKNOWN;
+    }
+    if (!hasText(paymentMethodLabel) && paymentMethodType != PaymentMethodType.UNKNOWN) {
+      paymentMethodLabel = paymentMethodType.name();
+    }
+    if (!hasText(receiptNumber)) {
+      receiptNumber = "TW-" + paymentRequestId;
+    }
+    if (supplyAmount == null || vatAmount == null) {
+      int normalizedAmount = amount == null ? 0 : Math.max(0, amount);
+      int calculatedVat = Math.round(normalizedAmount / 11.0f);
+      vatAmount = vatAmount == null ? calculatedVat : vatAmount;
+      supplyAmount = supplyAmount == null ? normalizedAmount - vatAmount : supplyAmount;
+    }
+  }
+
   public void markSuccess() {
+    ensureOperationalProofDefaults();
     this.status = PaymentStatus.SUCCESS;
     this.respondedAt = OffsetDateTime.now();
     this.failReason = null;
@@ -131,5 +244,9 @@ public class Payment extends BaseTimeEntity {
     this.status = PaymentStatus.CANCELLED;
     this.respondedAt = OffsetDateTime.now();
     this.failReason = reason;
+  }
+
+  private boolean hasText(String value) {
+    return value != null && !value.isBlank();
   }
 }

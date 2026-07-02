@@ -42,7 +42,7 @@ export function AdminOpsReportPage() {
   );
   const [reconciliationGameId, setReconciliationGameId] = useState("");
   const [providerCsv, setProviderCsv] = useState(
-    "paymentRequestId,status,amount,providerTransactionId\npay_1,PAID,100000,tx_1"
+    "paymentRequestId,status,amount,providerTransactionId,paymentMethodType\npay_1,PAID,100000,tx_1,CARD"
   );
   const [reconciliation, setReconciliation] =
     useState<AdminPaymentReconciliationResponse | null>(null);
@@ -293,8 +293,8 @@ export function AdminOpsReportPage() {
               rows={reconciliation.items.slice(0, 20).map((item) => [
                 item.paymentRequestId,
                 item.result,
-                `${item.internalStatus ?? "-"} / ${item.internalAmount ?? "-"}`,
-                `${item.providerStatus ?? "-"} / ${item.providerAmount ?? "-"}`,
+                `${item.internalStatus ?? "-"} / ${item.internalAmount ?? "-"} / ${item.internalPaymentMethodType ?? "-"}`,
+                `${item.providerStatus ?? "-"} / ${item.providerAmount ?? "-"} / ${item.providerPaymentMethodType ?? "-"}`,
                 item.message,
               ])}
               emptyText="대사 결과가 없습니다."

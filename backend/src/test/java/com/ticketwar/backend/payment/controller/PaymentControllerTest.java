@@ -14,6 +14,7 @@ import com.ticketwar.backend.payment.dto.PaymentCheckoutResultItemDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentFailRequestDto;
+import com.ticketwar.backend.payment.dto.PaymentReceiptResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookResponseDto;
 import com.ticketwar.backend.payment.dto.RefundablePaymentItemResponseDto;
@@ -181,6 +182,37 @@ class PaymentControllerTest {
     assertEquals(200, response.getStatusCode().value());
     assertEquals(1, response.getBody().payments().size());
     verify(paymentService).getRefundablePayments(userId, gameId);
+  }
+
+  @Test
+  void receipt_shouldDelegateToService() {
+    Long userId = 10L;
+    PaymentReceiptResponseDto serviceResponse =
+        new PaymentReceiptResponseDto(
+            "pay_1",
+            "SUCCESS",
+            "rcpt_1",
+            "TICKET_WAR_LIVE",
+            "tx_1",
+            "CARD",
+            "신용카드",
+            120000,
+            109091,
+            10909,
+            false,
+            false,
+            1L,
+            1001L,
+            101L,
+            OffsetDateTime.parse("2026-04-05T22:10:00+09:00"),
+            OffsetDateTime.parse("2026-04-05T22:11:00+09:00"));
+    when(paymentService.getReceipt(userId, "pay_1")).thenReturn(serviceResponse);
+
+    ResponseEntity<PaymentReceiptResponseDto> response = controller.receipt(userId, "pay_1");
+
+    assertEquals(200, response.getStatusCode().value());
+    assertEquals("rcpt_1", response.getBody().receiptNumber());
+    verify(paymentService).getReceipt(userId, "pay_1");
   }
 
   @Test

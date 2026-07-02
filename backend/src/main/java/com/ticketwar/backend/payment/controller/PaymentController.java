@@ -12,6 +12,7 @@ import com.ticketwar.backend.payment.dto.PaymentCheckoutPrepareResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentFailRequestDto;
+import com.ticketwar.backend.payment.dto.PaymentReceiptResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookResponseDto;
 import com.ticketwar.backend.payment.dto.RefundablePaymentListResponseDto;
@@ -83,6 +84,12 @@ public class PaymentController implements PaymentApiDocs {
       @AuthenticationPrincipal Long userId, @RequestParam(required = false) Long gameId) {
     return ResponseEntity.status(HttpStatus.OK)
         .body(paymentService.getRefundablePayments(userId, gameId));
+  }
+
+  @GetMapping("/{paymentRequestId}/receipt")
+  public ResponseEntity<PaymentReceiptResponseDto> receipt(
+      @AuthenticationPrincipal Long userId, @PathVariable String paymentRequestId) {
+    return ResponseEntity.ok(paymentService.getReceipt(userId, paymentRequestId));
   }
 
   @PostMapping("/{paymentRequestId}/success")
