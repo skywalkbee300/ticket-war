@@ -29,6 +29,7 @@ import { PaymentCheckoutPage } from "@/pages/payment/PaymentCheckoutPage";
 import { PaymentCompletePage } from "@/pages/payment/PaymentCompletePage";
 import { PaymentCheckoutSandboxPage } from "@/pages/payment/PaymentCheckoutSandboxPage";
 import { SeatPage } from "@/pages/seat/SeatPage";
+import { SportsPage } from "@/pages/SportsPage";
 import { SupportPage } from "@/pages/support/SupportPage";
 import { MyTicketsPage } from "@/pages/ticket/MyTicketsPage";
 import { TicketDetailPage } from "@/pages/ticket/TicketDetailPage";
@@ -46,6 +47,7 @@ export function AppRouter() {
         <Route element={<ProtectedRoute />}>
           <Route element={<ServiceLayout />}>
             <Route path="/" element={<HomePage />} />
+            <Route path="/sports" element={<SportsPage />} />
             <Route path="/games/:gameId/seats" element={<SeatPage />} />
             <Route path="/payments/checkout/sandbox" element={<PaymentCheckoutSandboxPage />} />
             <Route path="/payments/checkout" element={<PaymentCheckoutPage />} />

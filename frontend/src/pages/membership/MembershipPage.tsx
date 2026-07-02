@@ -230,7 +230,7 @@ export function MembershipPage() {
               ))}
             </ul>
           )}
-          <Link to="/" className="mt-4 inline-block text-sm font-black text-brand-700">
+          <Link to="/sports" className="mt-4 inline-block text-sm font-black text-brand-700">
             경기 목록으로 돌아가기
           </Link>
           <br />

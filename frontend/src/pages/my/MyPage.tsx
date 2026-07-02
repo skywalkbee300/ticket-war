@@ -317,7 +317,7 @@ export function MyPage() {
                 내 알림 {unreadCount > 0 ? `(${unreadCount})` : ""}
               </Button>
             </Link>
-            <Link to="/">
+            <Link to="/sports">
               <Button type="button" variant="ghost" className="w-full">
                 경기 탐색
               </Button>

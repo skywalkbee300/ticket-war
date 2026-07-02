@@ -37,7 +37,8 @@ describe("ServiceLayout", () => {
     renderLayout();
 
     expect(screen.getByText("야구장 예매")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "경기" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "홈" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "스포츠" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "예매" })).toBeTruthy();
     expect(screen.getByText("홈 콘텐츠")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "관리자 콘솔" })).toBeNull();

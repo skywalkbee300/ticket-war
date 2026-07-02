@@ -9,7 +9,8 @@ import {
 import { Button } from "@/shared/ui";
 
 const userNavItems = [
-  { to: "/", label: "경기" },
+  { to: "/", label: "홈" },
+  { to: "/sports", label: "스포츠" },
   { to: "/bookings", label: "예매" },
   { to: "/tickets", label: "티켓" },
   { to: "/memberships", label: "멤버십" },
