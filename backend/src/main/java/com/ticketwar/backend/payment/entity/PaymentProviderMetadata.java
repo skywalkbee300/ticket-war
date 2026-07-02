@@ -12,7 +12,7 @@ public record PaymentProviderMetadata(
     Boolean taxInvoiceRequested) {
 
   public static PaymentProviderMetadata empty() {
-    return new PaymentProviderMetadata(null, null, null, null, null, null, null, false, false);
+    return new PaymentProviderMetadata(null, null, null, null, null, null, null, null, null);
   }
 
   public static PaymentProviderMetadata fromCheckout(
