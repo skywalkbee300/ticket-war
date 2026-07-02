@@ -268,6 +268,17 @@ jobs:
         shell: pwsh
         run: ./scripts/spec/check-api-dto-sync.ps1
 
+  release-candidate-readiness:
+    name: Release Candidate Readiness Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Check release candidate readiness files
+        shell: pwsh
+        run: ./scripts/release-candidate/check-release-candidate.ps1
+
   secret-scan:
     name: Secret Scan (gitleaks)
     runs-on: ubuntu-latest
