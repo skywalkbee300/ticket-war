@@ -63,7 +63,8 @@ public class TicketAdminController implements TicketAdminApiDocs {
           OffsetDateTime from,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
           OffsetDateTime to) {
-    adminAuthorizationService.requireAny(authentication, Role.GATE_ADMIN, Role.OPS_ADMIN, Role.AUDITOR);
+    adminAuthorizationService.requireAny(
+        authentication, Role.GATE_ADMIN, Role.OPS_ADMIN, Role.AUDITOR);
     return ResponseEntity.ok(ticketCheckInEventService.getStats(from, to));
   }
 }

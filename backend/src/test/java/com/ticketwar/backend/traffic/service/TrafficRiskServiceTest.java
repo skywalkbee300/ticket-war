@@ -65,7 +65,11 @@ class TrafficRiskServiceTest {
         .thenReturn(List.of());
     service =
         new TrafficRiskService(
-            properties, redisTemplate, trafficBlockRuleRepository, adminAuditLogService, FIXED_CLOCK);
+            properties,
+            redisTemplate,
+            trafficBlockRuleRepository,
+            adminAuditLogService,
+            FIXED_CLOCK);
   }
 
   @Test
@@ -109,7 +113,8 @@ class TrafficRiskServiceTest {
     properties.setAutoBlockRiskScoreThreshold(80);
     when(valueOperations.increment(anyString())).thenReturn(1L, 3L);
     ArgumentCaptor<TrafficBlockRule> ruleCaptor = ArgumentCaptor.forClass(TrafficBlockRule.class);
-    when(trafficBlockRuleRepository.save(ruleCaptor.capture())).thenAnswer(invocation -> invocation.getArgument(0));
+    when(trafficBlockRuleRepository.save(ruleCaptor.capture()))
+        .thenAnswer(invocation -> invocation.getArgument(0));
 
     BusinessException exception =
         assertThrows(
@@ -138,7 +143,8 @@ class TrafficRiskServiceTest {
 
   @Test
   void createAndReleaseBlock_shouldAuditManualOperation() {
-    when(trafficBlockRuleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    when(trafficBlockRuleRepository.save(any()))
+        .thenAnswer(invocation -> invocation.getArgument(0));
     AdminTrafficBlockRuleResponseDto created =
         service.createBlock(
             99L,

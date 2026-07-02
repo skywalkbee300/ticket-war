@@ -16,7 +16,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.util.List;
 import java.util.Locale;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -71,8 +70,7 @@ public class TrafficRiskService {
       throw new BusinessException(TrafficErrorCode.TRAFFIC_COOLDOWN);
     }
 
-    String message =
-        captchaRequired ? "추가 CAPTCHA 인증이 필요합니다." : "요청 리스크가 허용 범위입니다.";
+    String message = captchaRequired ? "추가 CAPTCHA 인증이 필요합니다." : "요청 리스크가 허용 범위입니다.";
     return new TrafficRiskAssessment(riskScore, captchaRequired, message);
   }
 

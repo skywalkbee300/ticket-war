@@ -92,7 +92,9 @@ public class TicketCheckInEventService {
   private List<AdminTicketCheckInGateStatDto> toGateStats(List<TicketCheckInEvent> events) {
     Map<String, List<TicketCheckInEvent>> grouped = new LinkedHashMap<>();
     for (TicketCheckInEvent event : events) {
-      grouped.computeIfAbsent(normalizeGate(event.getGate()), ignored -> new ArrayList<>()).add(event);
+      grouped
+          .computeIfAbsent(normalizeGate(event.getGate()), ignored -> new ArrayList<>())
+          .add(event);
     }
     return grouped.entrySet().stream()
         .map(

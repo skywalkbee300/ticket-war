@@ -26,8 +26,7 @@ public enum TrafficErrorCode implements ErrorCode {
       "CAPTCHA_VERIFY_FAILED",
       HttpStatus.TOO_MANY_REQUESTS,
       "CAPTCHA 검증 서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요."),
-  TRAFFIC_BLOCKED(
-      "TRAFFIC_BLOCKED", HttpStatus.TOO_MANY_REQUESTS, "부정 예매 의심 요청으로 일시 차단되었습니다."),
+  TRAFFIC_BLOCKED("TRAFFIC_BLOCKED", HttpStatus.TOO_MANY_REQUESTS, "부정 예매 의심 요청으로 일시 차단되었습니다."),
   TRAFFIC_COOLDOWN(
       "TRAFFIC_COOLDOWN", HttpStatus.TOO_MANY_REQUESTS, "요청 패턴이 과도합니다. 잠시 후 다시 시도해 주세요.");
 
