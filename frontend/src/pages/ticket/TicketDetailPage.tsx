@@ -240,6 +240,7 @@ export function TicketDetailPage() {
     && Boolean(ticket.qrToken)
     && ticket.giftStatus !== "PENDING";
   const canDisplayMobileQr = ticket ? canUseMobileQrTicket(ticket) : false;
+  const canShowMobileEntryPrep = ticket ? isMobileQrTicket(ticket) : false;
 
   const handleGiftTicket = useCallback(async () => {
     if (!ticket || giftActionLoading !== null) {
@@ -577,18 +578,27 @@ export function TicketDetailPage() {
         <Card title="검표 방식" description={ticket?.deliveryMethodGuide ?? "티켓 수령/검표 방식을 확인합니다."}>
           {!loading && !errorMessage && ticket ? (
             <>
-              <div className="mb-4 rounded-2xl border border-line-200 bg-slate-50 p-4 text-sm text-ink-700">
-                <p className="font-semibold text-ink-900">모바일 입장 준비</p>
-                <p className="mt-1">
-                  홈 화면에 추가해두면 경기 당일 브라우저 주소 입력 없이 티켓을 빠르게 열 수 있습니다.
-                  입장 전에는 화면 밝기를 높이고 배터리 절약 모드는 잠시 꺼두는 것을 권장합니다.
-                </p>
-                <p className={`mt-2 text-xs ${isOnline ? "text-green-700" : "text-orange-700"}`}>
-                  {isOnline
-                    ? "현재 네트워크가 연결되어 있습니다. 검표 전 티켓 화면을 미리 열어두면 더 안전합니다."
-                    : "현재 오프라인 상태입니다. 이미 열린 QR 화면은 유지되지만, 새로고침은 피해주세요."}
-                </p>
-              </div>
+              {canShowMobileEntryPrep ? (
+                <div className="mb-4 rounded-2xl border border-line-200 bg-slate-50 p-4 text-sm text-ink-700">
+                  <p className="font-semibold text-ink-900">모바일 입장 준비</p>
+                  <p className="mt-1">
+                    홈 화면에 추가해두면 경기 당일 브라우저 주소 입력 없이 티켓을 빠르게 열 수 있습니다.
+                    입장 전에는 화면 밝기를 높이고 배터리 절약 모드는 잠시 꺼두는 것을 권장합니다.
+                  </p>
+                  <p className={`mt-2 text-xs ${isOnline ? "text-green-700" : "text-orange-700"}`}>
+                    {isOnline
+                      ? "현재 네트워크가 연결되어 있습니다. 검표 전 티켓 화면을 미리 열어두면 더 안전합니다."
+                      : "현재 오프라인 상태입니다. 이미 열린 QR 화면은 유지되지만, 새로고침은 피해주세요."}
+                  </p>
+                </div>
+              ) : (
+                <div className="mb-4 rounded-2xl border border-line-200 bg-slate-50 p-4 text-sm text-ink-700">
+                  <p className="font-semibold text-ink-900">종이 티켓 입장 안내</p>
+                  <p className="mt-1">
+                    이 티켓은 현장 종이 티켓 방식입니다. 입장 시 모바일 QR 대신 발급된 종이 티켓을 제시해 주세요.
+                  </p>
+                </div>
+              )}
 
               {canDisplayMobileQr && ticket.qrToken ? (
                 <>

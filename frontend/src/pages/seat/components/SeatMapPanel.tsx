@@ -36,8 +36,8 @@ function getGroupSummary(seats: SeatItem[]): SeatGroupSummary {
     available: seats.filter((seat) => seat.status === "AVAILABLE").length,
     held: seats.filter((seat) => seat.status === "HELD").length,
     booked: seats.filter((seat) => seat.status === "BOOKED").length,
-    minPrice: Math.min(...prices),
-    maxPrice: Math.max(...prices),
+    minPrice: prices.length > 0 ? Math.min(...prices) : 0,
+    maxPrice: prices.length > 0 ? Math.max(...prices) : 0,
     grades: Array.from(new Set(seats.map((seat) => seat.grade))).sort(),
   };
 }
@@ -136,73 +136,73 @@ export function SeatMapPanel({
                 const isSelected = selectedSeatIdSet.has(seat.seatId);
                 const holdLimitReached = myHeldSeatCount + selectedSeatIds.length >= maxHoldCount;
 
-              const canToggleMyHold =
-                isMine &&
-                seat.status === "HELD" &&
-                seat.holdReservationId !== null &&
-                !batchHolding &&
-                cancellingHoldSeatId === null &&
-                paymentAction === null &&
-                isSeatRoomAdmitted &&
-                !isGameCanceled;
+                const canToggleMyHold =
+                  isMine &&
+                  seat.status === "HELD" &&
+                  seat.holdReservationId !== null &&
+                  !batchHolding &&
+                  cancellingHoldSeatId === null &&
+                  paymentAction === null &&
+                  isSeatRoomAdmitted &&
+                  !isGameCanceled;
 
-              const canHoldNewSeat =
-                !isMine &&
-                seat.status === "AVAILABLE" &&
-                (!holdLimitReached || isSelected) &&
-                !batchHolding &&
-                cancellingHoldSeatId === null &&
-                paymentAction === null &&
-                isSeatRoomAdmitted &&
-                !isGameCanceled;
+                const canHoldNewSeat =
+                  !isMine &&
+                  seat.status === "AVAILABLE" &&
+                  (!holdLimitReached || isSelected) &&
+                  !batchHolding &&
+                  cancellingHoldSeatId === null &&
+                  paymentAction === null &&
+                  isSeatRoomAdmitted &&
+                  !isGameCanceled;
 
-              const canSelect = canToggleMyHold || canHoldNewSeat;
-              const isDisabled = !canSelect;
-              const pricingTitle =
-                seat.discountAmount && seat.discountAmount > 0
-                  ? `, basePrice=${seat.basePrice ?? seat.price}, discount=${seat.discountAmount}, policy=${
-                      seat.pricingPolicyName ?? "-"
-                    }`
-                  : "";
+                const canSelect = canToggleMyHold || canHoldNewSeat;
+                const isDisabled = !canSelect;
+                const pricingTitle =
+                  seat.discountAmount && seat.discountAmount > 0
+                    ? `, basePrice=${seat.basePrice ?? seat.price}, discount=${seat.discountAmount}, policy=${
+                        seat.pricingPolicyName ?? "-"
+                      }`
+                    : "";
 
-              const disabledReason = batchHolding
-                ? "Batch Hold 처리 중"
-                : isGameCanceled
-                  ? "취소된 경기"
-                  : !isSeatRoomAdmitted
-                    ? "좌석 선택방 입장 전"
-                    : cancellingHoldSeatId !== null
-                      ? "Hold 해제 처리 중"
-                      : paymentAction !== null
-                        ? "결제 처리 중"
-                        : !isMine && seat.status === "AVAILABLE" && holdLimitReached
-                          ? `최대 ${maxHoldCount}개 Hold까지 가능`
-                          : isMine && seat.holdReservationId === null
-                            ? "해제 정보 없음"
-                            : seat.status !== "AVAILABLE" && !isMine
-                              ? "선택 불가 상태"
-                              : "";
+                const disabledReason = batchHolding
+                  ? "Batch Hold 처리 중"
+                  : isGameCanceled
+                    ? "취소된 경기"
+                    : !isSeatRoomAdmitted
+                      ? "좌석 선택방 입장 전"
+                      : cancellingHoldSeatId !== null
+                        ? "Hold 해제 처리 중"
+                        : paymentAction !== null
+                          ? "결제 처리 중"
+                          : !isMine && seat.status === "AVAILABLE" && holdLimitReached
+                            ? `최대 ${maxHoldCount}개 Hold까지 가능`
+                            : isMine && seat.holdReservationId === null
+                              ? "해제 정보 없음"
+                              : seat.status !== "AVAILABLE" && !isMine
+                                ? "선택 불가 상태"
+                                : "";
 
-              return (
-                <button
-                  key={seat.seatId}
-                  type="button"
-                  className={`min-h-11 min-w-11 rounded-xl px-3 py-2 text-xs font-semibold transition-opacity ${
-                    isSelected ? "bg-sky-600 text-white" : seatColor(seat.status, isMine)
-                  } ${
-                    isMine || isSelected || isActiveSeat
-                      ? "ring-2 ring-blue-600 ring-offset-2 ring-offset-white"
-                      : ""
-                  } ${isDisabled ? "cursor-not-allowed opacity-70" : "hover:opacity-90"}`}
-                  title={`status=${toSeatStatusLabel(seat.status)}, grade=${seat.grade}, price=${seat.price}${pricingTitle}${
-                    disabledReason ? `, reason=${disabledReason}` : ""
-                  }`}
-                  onClick={() => onSeatClick(seat)}
-                  disabled={isDisabled}
-                >
-                  {seat.seatNumber}
-                </button>
-              );
+                return (
+                  <button
+                    key={seat.seatId}
+                    type="button"
+                    className={`min-h-11 min-w-11 rounded-xl px-3 py-2 text-xs font-semibold transition-opacity ${
+                      isSelected ? "bg-sky-600 text-white" : seatColor(seat.status, isMine)
+                    } ${
+                      isMine || isSelected || isActiveSeat
+                        ? "ring-2 ring-blue-600 ring-offset-2 ring-offset-white"
+                        : ""
+                    } ${isDisabled ? "cursor-not-allowed opacity-70" : "hover:opacity-90"}`}
+                    title={`status=${toSeatStatusLabel(seat.status)}, grade=${seat.grade}, price=${seat.price}${pricingTitle}${
+                      disabledReason ? `, reason=${disabledReason}` : ""
+                    }`}
+                    onClick={() => onSeatClick(seat)}
+                    disabled={isDisabled}
+                  >
+                    {seat.seatNumber}
+                  </button>
+                );
               })}
             </div>
           </Card>

@@ -210,6 +210,8 @@ describe("TicketDetailPage", () => {
     expect(
       screen.getByText("이 티켓은 종이 티켓 수령/현장 판매 방식입니다. 모바일 QR 토큰은 발급되지 않습니다.")
     ).toBeTruthy();
+    expect(screen.getByText("종이 티켓 입장 안내")).toBeTruthy();
+    expect(screen.queryByText(/홈 화면에 추가해두면/)).toBeNull();
     expect(screen.queryByRole("img", { name: "모바일 입장 QR 코드" })).toBeNull();
     expect(screen.queryByRole("button", { name: "QR 토큰 복사" })).toBeNull();
   });
