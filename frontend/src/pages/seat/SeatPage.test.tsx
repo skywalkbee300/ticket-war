@@ -200,6 +200,7 @@ describe("SeatPage", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "11" })).toBeTruthy();
     });
+    await screen.findByText(/좌석 선택방 입장 세션 만료까지/);
 
     act(() => {
       window.dispatchEvent(new Event("pagehide"));

@@ -79,6 +79,18 @@ function Invoke-CheckedStep {
   & $Command
 }
 
+function Invoke-NativeCommand {
+  param(
+    [Parameter(Mandatory = $true)][string]$Name,
+    [Parameter(Mandatory = $true)][scriptblock]$Command
+  )
+
+  & $Command
+  if ($LASTEXITCODE -ne 0) {
+    throw "$Name failed with exit code $LASTEXITCODE"
+  }
+}
+
 Write-Host "Release candidate readiness preflight" -ForegroundColor Cyan
 Write-Host "Repository: $RepoRoot"
 
@@ -199,9 +211,13 @@ if ($RunFullQuality) {
     Push-Location (Resolve-RepoPath "backend")
     try {
       if ($env:OS -eq "Windows_NT" -or $IsWindows) {
-        & .\gradlew.bat spotlessCheck spotbugsMain test jacocoTestCoverageVerification -PjacocoMinLineCoverage=0.22 --no-daemon
+        Invoke-NativeCommand "Backend Gradle quality gate" {
+          & .\gradlew.bat spotlessCheck spotbugsMain test jacocoTestCoverageVerification "-PjacocoMinLineCoverage=0.22" --no-daemon
+        }
       } else {
-        & ./gradlew spotlessCheck spotbugsMain test jacocoTestCoverageVerification -PjacocoMinLineCoverage=0.22 --no-daemon
+        Invoke-NativeCommand "Backend Gradle quality gate" {
+          & ./gradlew spotlessCheck spotbugsMain test jacocoTestCoverageVerification "-PjacocoMinLineCoverage=0.22" --no-daemon
+        }
       }
     } finally {
       Pop-Location
@@ -211,10 +227,10 @@ if ($RunFullQuality) {
   Invoke-CheckedStep "Frontend quality gate" {
     Push-Location (Resolve-RepoPath "frontend")
     try {
-      npm run lint
-      npm run typecheck
-      npm run test:coverage
-      npm run build
+      Invoke-NativeCommand "npm run lint" { npm run lint }
+      Invoke-NativeCommand "npm run typecheck" { npm run typecheck }
+      Invoke-NativeCommand "npm run test:coverage" { npm run test:coverage }
+      Invoke-NativeCommand "npm run build" { npm run build }
     } finally {
       Pop-Location
     }
