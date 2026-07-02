@@ -3,6 +3,7 @@ import { AdminRoute } from "@/app/router/AdminRoute";
 import { ProtectedRoute } from "@/app/router/ProtectedRoute";
 import { PublicOnlyRoute } from "@/app/router/PublicOnlyRoute";
 import { HomePage } from "@/pages/HomePage";
+import { AdminAccountPage } from "@/pages/admin/AdminAccountPage";
 import { AdminGameSeatPage } from "@/pages/admin/AdminGameSeatPage";
 import { AdminAuditLogPage } from "@/pages/admin/AdminAuditLogPage";
 import { AdminBookingOpsPage } from "@/pages/admin/AdminBookingOpsPage";
@@ -99,6 +100,9 @@ export function AppRouter() {
             }
           >
             <Route path="/admin/booking-ops" element={<AdminBookingOpsPage />} />
+          </Route>
+          <Route element={<AdminRoute requiredRoles={["SUPER_ADMIN"]} />}>
+            <Route path="/admin/accounts" element={<AdminAccountPage />} />
           </Route>
           <Route element={<AdminRoute requiredRoles={["GATE_ADMIN"]} />}>
             <Route path="/admin/tickets/check-in" element={<TicketCheckInPage />} />

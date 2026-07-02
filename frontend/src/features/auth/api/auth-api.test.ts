@@ -58,11 +58,20 @@ describe("auth api", () => {
     await signupApi({
       email: "new@test.com",
       password: "Passw0rd!",
+      termsAgreed: true,
+      privacyPolicyAgreed: true,
+      marketingAgreed: false,
     });
 
     expect(requestMock).toHaveBeenCalledWith("/api/v1/auth/signup", {
       method: "POST",
-      body: { email: "new@test.com", password: "Passw0rd!" },
+      body: {
+        email: "new@test.com",
+        password: "Passw0rd!",
+        termsAgreed: true,
+        privacyPolicyAgreed: true,
+        marketingAgreed: false,
+      },
     });
   });
 

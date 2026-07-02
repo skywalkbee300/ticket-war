@@ -22,6 +22,9 @@ export function SignupPage() {
     defaultValues: {
       email: "",
       password: "",
+      termsAgreed: false,
+      privacyPolicyAgreed: false,
+      marketingAgreed: false,
     },
   });
 
@@ -96,6 +99,47 @@ export function SignupPage() {
               {...register("password")}
             />
           </FormField>
+
+          <div className="space-y-3 rounded-2xl border border-line-200 bg-slate-50 p-4 text-sm text-ink-800">
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className="mt-1" {...register("termsAgreed")} />
+              <span>
+                <span className="font-semibold">서비스 이용약관 동의</span>
+                <span className="ml-1 text-xs text-red-600">(필수)</span>
+                <span className="block text-xs text-ink-600">
+                  예매 서비스 이용 조건과 책임 범위에 동의합니다.
+                </span>
+              </span>
+            </label>
+            {errors.termsAgreed?.message ? (
+              <p className="text-xs text-red-600">{errors.termsAgreed.message}</p>
+            ) : null}
+
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className="mt-1" {...register("privacyPolicyAgreed")} />
+              <span>
+                <span className="font-semibold">개인정보 처리방침 동의</span>
+                <span className="ml-1 text-xs text-red-600">(필수)</span>
+                <span className="block text-xs text-ink-600">
+                  예매, 결제, 티켓 발권에 필요한 개인정보 처리 기준에 동의합니다.
+                </span>
+              </span>
+            </label>
+            {errors.privacyPolicyAgreed?.message ? (
+              <p className="text-xs text-red-600">{errors.privacyPolicyAgreed.message}</p>
+            ) : null}
+
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className="mt-1" {...register("marketingAgreed")} />
+              <span>
+                <span className="font-semibold">마케팅 정보 수신 동의</span>
+                <span className="ml-1 text-xs text-ink-500">(선택)</span>
+                <span className="block text-xs text-ink-600">
+                  혜택, 이벤트, 취소표 안내 등 선택 알림을 받을 수 있습니다.
+                </span>
+              </span>
+            </label>
+          </div>
 
           {errors.root?.serverError?.message ? (
             <p className="text-xs text-red-600">{errors.root.serverError.message}</p>

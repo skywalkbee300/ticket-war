@@ -18,6 +18,8 @@ describe("auth role permissions", () => {
     expect(canAccessAdminDomain("BOX_OFFICE_ADMIN", "BOX_OFFICE")).toBe(true);
     expect(canAccessAdminDomain("GATE_ADMIN", "GATE")).toBe(true);
     expect(canAccessAdminDomain("AUDITOR", "AUDIT")).toBe(true);
+    expect(canAccessAdminDomain("SUPER_ADMIN", "ACCOUNT")).toBe(true);
+    expect(canAccessAdminDomain("OPS_ADMIN", "ACCOUNT")).toBe(false);
   });
 
   it("denies normal user and null role", () => {

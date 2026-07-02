@@ -10,6 +10,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.ticketwar.backend.account.entity.LegalDocument;
+import com.ticketwar.backend.account.entity.LegalDocumentType;
+import com.ticketwar.backend.account.entity.UserAgreementConsent;
+import com.ticketwar.backend.account.exception.AccountErrorCode;
+import com.ticketwar.backend.account.repository.LegalDocumentRepository;
+import com.ticketwar.backend.account.repository.UserAgreementConsentRepository;
 import com.ticketwar.backend.auth.dto.LoginRequestDto;
 import com.ticketwar.backend.auth.dto.SignupRequestDto;
 import com.ticketwar.backend.auth.exception.AuthErrorCode;
@@ -19,14 +25,19 @@ import com.ticketwar.backend.global.security.jwt.JwtProperties;
 import com.ticketwar.backend.global.security.jwt.JwtTokenProvider;
 import com.ticketwar.backend.user.entity.User;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.lang.reflect.Constructor;
 import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
@@ -36,6 +47,8 @@ class AuthServiceTest {
   @Mock private JwtTokenProvider jwtTokenProvider;
   @Mock private RefreshTokenStore refreshTokenStore;
   @Mock private AccessTokenBlacklistStore accessTokenBlacklistStore;
+  @Mock private LegalDocumentRepository legalDocumentRepository;
+  @Mock private UserAgreementConsentRepository userAgreementConsentRepository;
 
   private AuthService authService;
   private JwtProperties jwtProperties;
@@ -57,7 +70,9 @@ class AuthServiceTest {
             jwtTokenProvider,
             jwtProperties,
             refreshTokenStore,
-            accessTokenBlacklistStore);
+            accessTokenBlacklistStore,
+            legalDocumentRepository,
+            userAgreementConsentRepository);
   }
 
   @Test
@@ -91,6 +106,20 @@ class AuthServiceTest {
             BusinessException.class,
             () -> authService.login(new LoginRequestDto("user@test.com", "wrong-password")));
     assertEquals(AuthErrorCode.INVALID_CREDENTIALS, exception.getErrorCode());
+  }
+
+  @Test
+  void login_shouldThrow_whenAccountInactive() {
+    User existingUser = user(1L, "user@test.com", "encoded", Role.USER);
+    existingUser.deactivate("user requested", java.time.OffsetDateTime.now());
+    when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(existingUser));
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () -> authService.login(new LoginRequestDto("user@test.com", "Passw0rd!")));
+
+    assertEquals(AccountErrorCode.ACCOUNT_INACTIVE, exception.getErrorCode());
   }
 
   @Test
@@ -154,7 +183,9 @@ class AuthServiceTest {
     BusinessException exception =
         assertThrows(
             BusinessException.class,
-            () -> authService.signup(new SignupRequestDto("dup@test.com", "Passw0rd!")));
+            () ->
+                authService.signup(
+                    new SignupRequestDto("dup@test.com", "Passw0rd!", true, true, false)));
     assertEquals(AuthErrorCode.DUPLICATE_EMAIL, exception.getErrorCode());
   }
 
@@ -162,6 +193,13 @@ class AuthServiceTest {
   void signup_shouldCreateUser_whenEmailIsNew() {
     when(userRepository.existsByEmail("new@test.com")).thenReturn(false);
     when(passwordEncoder.encode("Passw0rd!")).thenReturn("encoded-password");
+    when(legalDocumentRepository.findByActiveTrueOrderByDocumentTypeAscEffectiveAtDesc())
+        .thenReturn(
+            List.of(
+                legalDocument(LegalDocumentType.TERMS_OF_SERVICE, true),
+                legalDocument(LegalDocumentType.TERMS_OF_SERVICE, true),
+                legalDocument(LegalDocumentType.PRIVACY_POLICY, true),
+                legalDocument(LegalDocumentType.MARKETING_NOTICE, false)));
     when(userRepository.save(any(User.class)))
         .thenAnswer(
             invocation -> {
@@ -170,12 +208,38 @@ class AuthServiceTest {
               return saved;
             });
 
-    var response = authService.signup(new SignupRequestDto("new@test.com", "Passw0rd!"));
+    var response =
+        authService.signup(new SignupRequestDto("new@test.com", "Passw0rd!", true, true, true));
 
     assertEquals(99L, response.userId());
     assertEquals("new@test.com", response.email());
     assertEquals("USER", response.role());
     verify(userRepository).save(any(User.class));
+    ArgumentCaptor<UserAgreementConsent> consentCaptor =
+        ArgumentCaptor.forClass(UserAgreementConsent.class);
+    verify(userAgreementConsentRepository, org.mockito.Mockito.times(3))
+        .save(consentCaptor.capture());
+    assertEquals(
+        List.of(
+            LegalDocumentType.TERMS_OF_SERVICE,
+            LegalDocumentType.PRIVACY_POLICY,
+            LegalDocumentType.MARKETING_NOTICE),
+        consentCaptor.getAllValues().stream().map(UserAgreementConsent::getDocumentType).toList());
+  }
+
+  @Test
+  void signup_shouldThrow_whenRequiredAgreementMissing() {
+    when(userRepository.existsByEmail("new@test.com")).thenReturn(false);
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                authService.signup(
+                    new SignupRequestDto("new@test.com", "Passw0rd!", true, false, false)));
+
+    assertEquals(AuthErrorCode.REQUIRED_AGREEMENT_MISSING, exception.getErrorCode());
+    verify(userRepository, never()).save(any(User.class));
   }
 
   @Test
@@ -193,5 +257,27 @@ class AuthServiceTest {
         assertThrows(BusinessException.class, () -> authService.refresh("  "));
     assertEquals(AuthErrorCode.INVALID_REFRESH_TOKEN, exception.getErrorCode());
     verify(userRepository, never()).findById(anyLong());
+  }
+
+  private static LegalDocument legalDocument(LegalDocumentType type, boolean required) {
+    LegalDocument document = instantiate(LegalDocument.class);
+    ReflectionTestUtils.setField(document, "documentType", type);
+    ReflectionTestUtils.setField(document, "version", "2026-07-v1");
+    ReflectionTestUtils.setField(document, "title", type.name());
+    ReflectionTestUtils.setField(document, "summary", "summary");
+    ReflectionTestUtils.setField(document, "required", required);
+    ReflectionTestUtils.setField(document, "active", true);
+    ReflectionTestUtils.setField(document, "effectiveAt", OffsetDateTime.now());
+    return document;
+  }
+
+  private static <T> T instantiate(Class<T> type) {
+    try {
+      Constructor<T> constructor = type.getDeclaredConstructor();
+      constructor.setAccessible(true);
+      return constructor.newInstance();
+    } catch (Exception exception) {
+      throw new IllegalStateException("Failed to instantiate " + type.getSimpleName(), exception);
+    }
   }
 }

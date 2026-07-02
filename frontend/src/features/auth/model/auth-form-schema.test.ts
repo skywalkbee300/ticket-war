@@ -25,6 +25,9 @@ describe("auth form schema", () => {
     const result = signupFormSchema.safeParse({
       email: "user@test.com",
       password: "short",
+      termsAgreed: true,
+      privacyPolicyAgreed: true,
+      marketingAgreed: false,
     });
 
     expect(result.success).toBe(false);
@@ -34,8 +37,23 @@ describe("auth form schema", () => {
     const result = signupFormSchema.safeParse({
       email: "user@test.com",
       password: "Passw0rd!123",
+      termsAgreed: true,
+      privacyPolicyAgreed: true,
+      marketingAgreed: false,
     });
 
     expect(result.success).toBe(true);
+  });
+
+  it("rejects signup without required agreements", () => {
+    const result = signupFormSchema.safeParse({
+      email: "user@test.com",
+      password: "Passw0rd!123",
+      termsAgreed: true,
+      privacyPolicyAgreed: false,
+      marketingAgreed: false,
+    });
+
+    expect(result.success).toBe(false);
   });
 });

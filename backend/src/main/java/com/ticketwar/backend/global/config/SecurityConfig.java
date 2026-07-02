@@ -73,6 +73,7 @@ public class SecurityConfig {
                     .requestMatchers(
                         "/api/v1/health",
                         "/api/v1/auth/**",
+                        "/api/v1/account/password-reset/**",
                         "/api/v1/games/**",
                         "/api/v1/payments/webhook",
                         "/ws",
