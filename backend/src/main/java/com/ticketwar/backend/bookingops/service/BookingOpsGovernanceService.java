@@ -502,16 +502,18 @@ public class BookingOpsGovernanceService {
             .findById(jobId)
             .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
     CsvPreviewPayload payload = readPreviewPayload(job.getPreviewJson());
+    Map<Integer, String> applyResults = parseRowReport(job.getApplyReport());
     StringBuilder builder = new StringBuilder();
-    builder.append(String.join(",", payload.headers())).append(",valid,error\n");
+    appendCsvRow(builder, concat(payload.headers(), List.of("valid", "error", "applyResult")));
     for (AdminCsvRowPreviewDto row : payload.previewRows()) {
-      builder
-          .append(String.join(",", row.values()))
-          .append(",")
-          .append(row.valid())
-          .append(",")
-          .append(row.error() == null ? "" : row.error().replace(",", " "))
-          .append("\n");
+      appendCsvRow(
+          builder,
+          concat(
+              row.values(),
+              List.of(
+                  String.valueOf(row.valid()),
+                  row.error() == null ? "" : row.error(),
+                  applyResults.getOrDefault(row.rowNumber(), ""))));
     }
     return builder.toString();
   }
@@ -830,6 +832,53 @@ public class BookingOpsGovernanceService {
     builder.append("row ").append(rowNumber).append(": ");
     builder.append(message == null || message.isBlank() ? "FAILED" : message.replace(",", " "));
     builder.append("\n");
+  }
+
+  private List<String> concat(List<String> left, List<String> right) {
+    List<String> result = new ArrayList<>(left);
+    result.addAll(right);
+    return result;
+  }
+
+  private void appendCsvRow(StringBuilder builder, List<String> values) {
+    for (int index = 0; index < values.size(); index++) {
+      if (index > 0) {
+        builder.append(',');
+      }
+      builder.append(csvEscape(values.get(index)));
+    }
+    builder.append('\n');
+  }
+
+  private String csvEscape(String value) {
+    if (value == null) {
+      return "";
+    }
+    return "\"" + value.replace("\"", "\"\"") + "\"";
+  }
+
+  private Map<Integer, String> parseRowReport(String report) {
+    Map<Integer, String> results = new LinkedHashMap<>();
+    if (report == null || report.isBlank()) {
+      return results;
+    }
+    for (String line : report.split("\\R")) {
+      String trimmed = line.trim();
+      if (!trimmed.startsWith("row ")) {
+        continue;
+      }
+      int separatorIndex = trimmed.indexOf(':');
+      if (separatorIndex < 5) {
+        continue;
+      }
+      try {
+        Integer rowNumber = Integer.parseInt(trimmed.substring(4, separatorIndex).trim());
+        results.put(rowNumber, trimmed.substring(separatorIndex + 1).trim());
+      } catch (NumberFormatException ignored) {
+        // Ignore malformed report lines so one bad line does not break report download.
+      }
+    }
+    return results;
   }
 
   private BookingOpsApprovalRequest getApproval(Long approvalId) {

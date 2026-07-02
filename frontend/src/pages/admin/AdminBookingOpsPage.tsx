@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import {
   applyAdminCsvApi,
@@ -157,6 +157,56 @@ function openStatusLabel(status: string): string {
     POSTPONED: "연기",
   };
   return labels[status] ?? status;
+}
+
+interface ApprovalDiffRow {
+  field: string;
+  before: string;
+  after: string;
+}
+
+function getApprovalDiffRows(payload: string): ApprovalDiffRow[] {
+  try {
+    const parsed = JSON.parse(payload) as Record<string, unknown>;
+    const before = pickRecord(parsed.before, parsed.from, parsed.previous);
+    const after = pickRecord(parsed.after, parsed.to, parsed.next);
+    if (!before || !after) {
+      return [];
+    }
+    const fields = Array.from(new Set([...Object.keys(before), ...Object.keys(after)])).sort();
+    return fields
+      .filter((field) => JSON.stringify(before[field]) !== JSON.stringify(after[field]))
+      .map((field) => ({
+        field,
+        before: formatPayloadValue(before[field]),
+        after: formatPayloadValue(after[field]),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function formatApprovalPayload(payload: string): string {
+  try {
+    return JSON.stringify(JSON.parse(payload), null, 2);
+  } catch {
+    return payload;
+  }
+}
+
+function pickRecord(...values: unknown[]): Record<string, unknown> | null {
+  const match = values.find(
+    (value): value is Record<string, unknown> =>
+      typeof value === "object" && value !== null && !Array.isArray(value)
+  );
+  return match ?? null;
+}
+
+function formatPayloadValue(value: unknown): string {
+  if (value === null || value === undefined || value === "") {
+    return "-";
+  }
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
 function toNoticeForm(notice: BookingOpsNotice): NoticeFormState {
@@ -565,45 +615,94 @@ export function AdminBookingOpsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {approvals.map((approval) => (
-                      <tr key={approval.approvalId} className="border-t border-line-200">
-                        <td className="px-2 py-2">
-                          <p className="font-semibold text-ink-900">{approval.summary}</p>
-                          <p className="text-ink-500">{approval.requestType}</p>
-                        </td>
-                        <td className="px-2 py-2">{approval.status}</td>
-                        <td className="px-2 py-2">{approval.targetId}</td>
-                        <td className="px-2 py-2">{formatDateTime(approval.createdAt)}</td>
-                        <td className="px-2 py-2">
-                          <div className="flex flex-wrap gap-1">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              disabled={approval.status !== "REQUESTED"}
-                              onClick={() => void handleApprovalAction(approval.approvalId, "APPROVE")}
-                            >
-                              승인
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              disabled={approval.status !== "REQUESTED"}
-                              onClick={() => void handleApprovalAction(approval.approvalId, "REJECT")}
-                            >
-                              반려
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              disabled={approval.status !== "APPROVED"}
-                              onClick={() => void handleApprovalAction(approval.approvalId, "APPLY")}
-                            >
-                              적용
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                    {approvals.map((approval) => {
+                      const diffRows = getApprovalDiffRows(approval.payload);
+
+                      return (
+                        <Fragment key={approval.approvalId}>
+                          <tr className="border-t border-line-200">
+                            <td className="px-2 py-2">
+                              <p className="font-semibold text-ink-900">{approval.summary}</p>
+                              <p className="text-ink-500">{approval.requestType}</p>
+                            </td>
+                            <td className="px-2 py-2">{approval.status}</td>
+                            <td className="px-2 py-2">{approval.targetId}</td>
+                            <td className="px-2 py-2">{formatDateTime(approval.createdAt)}</td>
+                            <td className="px-2 py-2">
+                              <div className="flex flex-wrap gap-1">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  disabled={approval.status !== "REQUESTED"}
+                                  onClick={() =>
+                                    void handleApprovalAction(approval.approvalId, "APPROVE")
+                                  }
+                                >
+                                  승인
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  disabled={approval.status !== "REQUESTED"}
+                                  onClick={() =>
+                                    void handleApprovalAction(approval.approvalId, "REJECT")
+                                  }
+                                >
+                                  반려
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  disabled={approval.status !== "APPROVED"}
+                                  onClick={() =>
+                                    void handleApprovalAction(approval.approvalId, "APPLY")
+                                  }
+                                >
+                                  적용
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                          <tr className="border-t border-line-100 bg-slate-50/70">
+                            <td colSpan={5} className="px-2 py-2">
+                              <details>
+                                <summary className="cursor-pointer font-semibold text-ink-800">
+                                  변경 diff / payload 보기
+                                </summary>
+                                {diffRows.length > 0 ? (
+                                  <table className="mt-2 w-full text-left text-xs">
+                                    <thead className="text-ink-500">
+                                      <tr>
+                                        <th className="px-2 py-1">필드</th>
+                                        <th className="px-2 py-1">변경 전</th>
+                                        <th className="px-2 py-1">변경 후</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {diffRows.map((row) => (
+                                        <tr key={row.field} className="border-t border-line-200">
+                                          <td className="px-2 py-1 font-semibold text-ink-900">
+                                            {row.field}
+                                          </td>
+                                          <td className="px-2 py-1 text-red-700">{row.before}</td>
+                                          <td className="px-2 py-1 text-emerald-700">
+                                            {row.after}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                ) : (
+                                  <pre className="mt-2 max-h-44 overflow-auto rounded-lg bg-white p-2 font-mono text-xs text-ink-700">
+                                    {formatApprovalPayload(approval.payload)}
+                                  </pre>
+                                )}
+                              </details>
+                            </td>
+                          </tr>
+                        </Fragment>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -622,6 +721,10 @@ export function AdminBookingOpsPage() {
                       <p className="text-xs text-ink-500">
                         {job.jobType} · {job.status} · 총 {job.totalRows} / 성공 {job.validRows} /
                         실패 {job.invalidRows}
+                      </p>
+                      <p className="mt-1 text-xs text-ink-500">
+                        반영 {job.appliedRows}행
+                        {job.appliedAt ? ` · 반영 시각 ${formatDateTime(job.appliedAt)}` : ""}
                       </p>
                     </div>
                     <button
@@ -644,6 +747,36 @@ export function AdminBookingOpsPage() {
                     <pre className="mt-2 overflow-auto rounded-lg bg-red-50 p-2 text-xs text-red-700">
                       {job.failureReport}
                     </pre>
+                  ) : null}
+                  {job.previewRows.length > 0 ? (
+                    <div className="mt-3 overflow-auto rounded-xl border border-line-200 bg-white">
+                      <table className="w-full min-w-[520px] text-left text-xs">
+                        <thead className="text-ink-500">
+                          <tr>
+                            <th className="px-2 py-2">row</th>
+                            <th className="px-2 py-2">values</th>
+                            <th className="px-2 py-2">검증</th>
+                            <th className="px-2 py-2">오류</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {job.previewRows.slice(0, 8).map((row) => (
+                            <tr key={row.rowNumber} className="border-t border-line-200">
+                              <td className="px-2 py-2">{row.rowNumber}</td>
+                              <td className="px-2 py-2 font-mono">{row.values.join(" | ")}</td>
+                              <td className="px-2 py-2">
+                                {row.valid ? (
+                                  <span className="text-emerald-700">VALID</span>
+                                ) : (
+                                  <span className="text-red-700">INVALID</span>
+                                )}
+                              </td>
+                              <td className="px-2 py-2">{row.error ?? "-"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   ) : null}
                   {job.applyReport ? (
                     <pre className="mt-2 overflow-auto rounded-lg bg-emerald-50 p-2 text-xs text-emerald-700">
