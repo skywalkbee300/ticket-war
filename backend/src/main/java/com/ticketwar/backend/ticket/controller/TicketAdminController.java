@@ -3,16 +3,22 @@ package com.ticketwar.backend.ticket.controller;
 import com.ticketwar.backend.global.security.AdminAuthorizationService;
 import com.ticketwar.backend.global.security.Role;
 import com.ticketwar.backend.ticket.docs.TicketAdminApiDocs;
+import com.ticketwar.backend.ticket.dto.AdminTicketCheckInStatsResponseDto;
 import com.ticketwar.backend.ticket.dto.TicketVerifyRequestDto;
 import com.ticketwar.backend.ticket.dto.TicketVerifyResponseDto;
+import com.ticketwar.backend.ticket.service.TicketCheckInEventService;
 import com.ticketwar.backend.ticket.service.TicketService;
 import jakarta.validation.Valid;
+import java.time.OffsetDateTime;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -20,11 +26,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class TicketAdminController implements TicketAdminApiDocs {
 
   private final TicketService ticketService;
+  private final TicketCheckInEventService ticketCheckInEventService;
   private final AdminAuthorizationService adminAuthorizationService;
 
   public TicketAdminController(
-      TicketService ticketService, AdminAuthorizationService adminAuthorizationService) {
+      TicketService ticketService,
+      TicketCheckInEventService ticketCheckInEventService,
+      AdminAuthorizationService adminAuthorizationService) {
     this.ticketService = ticketService;
+    this.ticketCheckInEventService = ticketCheckInEventService;
     this.adminAuthorizationService = adminAuthorizationService;
   }
 
@@ -35,7 +45,25 @@ public class TicketAdminController implements TicketAdminApiDocs {
       Authentication authentication,
       @Valid @RequestBody TicketVerifyRequestDto request) {
     adminAuthorizationService.requireAny(authentication, Role.GATE_ADMIN);
-    return ResponseEntity.ok(
-        ticketService.verifyAndCheckIn(adminId, request.qrToken(), request.gate()));
+    try {
+      TicketVerifyResponseDto response =
+          ticketService.verifyAndCheckIn(adminId, request.qrToken(), request.gate());
+      ticketCheckInEventService.recordSuccess(adminId, response);
+      return ResponseEntity.ok(response);
+    } catch (RuntimeException exception) {
+      ticketCheckInEventService.recordFailure(adminId, request.gate(), exception);
+      throw exception;
+    }
+  }
+
+  @GetMapping("/check-in/stats")
+  public ResponseEntity<AdminTicketCheckInStatsResponseDto> getCheckInStats(
+      Authentication authentication,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+          OffsetDateTime from,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+          OffsetDateTime to) {
+    adminAuthorizationService.requireAny(authentication, Role.GATE_ADMIN, Role.OPS_ADMIN, Role.AUDITOR);
+    return ResponseEntity.ok(ticketCheckInEventService.getStats(from, to));
   }
 }

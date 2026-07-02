@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -19,6 +20,8 @@ import com.ticketwar.backend.traffic.service.QueueTokenService;
 import com.ticketwar.backend.traffic.service.TrafficBotProtectionService;
 import com.ticketwar.backend.traffic.service.TrafficCaptchaService;
 import com.ticketwar.backend.traffic.service.TrafficRateLimitService;
+import com.ticketwar.backend.traffic.service.TrafficRiskAssessment;
+import com.ticketwar.backend.traffic.service.TrafficRiskService;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +42,7 @@ class TrafficGuardFilterTest {
   @Mock private TrafficRateLimitService trafficRateLimitService;
   @Mock private TrafficBotProtectionService trafficBotProtectionService;
   @Mock private TrafficCaptchaService trafficCaptchaService;
+  @Mock private TrafficRiskService trafficRiskService;
   @Mock private HandlerExceptionResolver handlerExceptionResolver;
   @Mock private FilterChain filterChain;
 
@@ -62,7 +66,11 @@ class TrafficGuardFilterTest {
             trafficRateLimitService,
             trafficBotProtectionService,
             trafficCaptchaService,
+            trafficRiskService,
             handlerExceptionResolver);
+    lenient()
+        .when(trafficRiskService.inspectAndRecord(any(), any(), any(), any()))
+        .thenReturn(new TrafficRiskAssessment(0, false, "ok"));
   }
 
   @AfterEach
@@ -205,6 +213,32 @@ class TrafficGuardFilterTest {
   }
 
   @Test
+  void doFilterInternal_shouldResolveException_whenTrafficRiskBlocked() throws Exception {
+    SecurityContextHolder.getContext()
+        .setAuthentication(new UsernamePasswordAuthenticationToken(10L, "n/a"));
+
+    MockHttpServletRequest request =
+        new MockHttpServletRequest("POST", "/api/v1/reservations/hold");
+    request.addHeader("User-Agent", "Mozilla/5.0");
+    request.addHeader("X-Queue-Token", "queue-token");
+    request.setRemoteAddr("127.0.0.1");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    when(trafficRiskService.inspectAndRecord(
+            10L, "127.0.0.1", "Mozilla/5.0", "/api/v1/reservations/hold"))
+        .thenThrow(new BusinessException(TrafficErrorCode.TRAFFIC_BLOCKED));
+
+    filter.doFilterInternal(request, response, filterChain);
+
+    verify(handlerExceptionResolver)
+        .resolveException(any(), any(), isNull(), any(BusinessException.class));
+    verify(trafficBotProtectionService, never()).verifyRequest(request);
+    verify(trafficRateLimitService, never()).verifyRequest(any(), any(), any(), anyInt(), anyInt());
+    verify(queueTokenService, never()).verifyActiveSession(any(), any());
+    verify(filterChain, never()).doFilter(request, response);
+  }
+
+  @Test
   void resolveClientIp_shouldUseRemoteAddr_whenForwardedHeaderBlank() throws Exception {
     SecurityContextHolder.getContext()
         .setAuthentication(new UsernamePasswordAuthenticationToken(10L, "n/a"));
@@ -234,6 +268,7 @@ class TrafficGuardFilterTest {
         .setAuthentication(new UsernamePasswordAuthenticationToken(11L, "n/a"));
 
     properties.setCaptchaEnabled(true);
+    properties.setRiskBasedCaptchaEnabled(false);
     properties.setCaptchaTokenHeader("X-Captcha-Token");
 
     MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/queue/token");
@@ -241,6 +276,10 @@ class TrafficGuardFilterTest {
     request.addHeader("X-Captcha-Token", "captcha-token");
     request.setRemoteAddr("172.31.0.1");
     MockHttpServletResponse response = new MockHttpServletResponse();
+
+    when(trafficRiskService.inspectAndRecord(
+            11L, "172.31.0.1", "Mozilla/5.0", "/api/v1/queue/token"))
+        .thenReturn(new TrafficRiskAssessment(0, true, "captcha"));
 
     filter.doFilterInternal(request, response, filterChain);
 
@@ -251,6 +290,30 @@ class TrafficGuardFilterTest {
     verify(queueTokenService, never()).verifyActiveSession(any(), any());
     verify(filterChain).doFilter(request, response);
     verify(handlerExceptionResolver, never()).resolveException(any(), any(), any(), any());
+  }
+
+  @Test
+  void doFilterInternal_shouldRequireCaptcha_whenRiskAssessmentRequiresIt() throws Exception {
+    SecurityContextHolder.getContext()
+        .setAuthentication(new UsernamePasswordAuthenticationToken(11L, "n/a"));
+
+    properties.setCaptchaEnabled(true);
+    properties.setCaptchaTokenHeader("X-Captcha-Token");
+
+    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/queue/token");
+    request.addHeader("User-Agent", "Mozilla/5.0");
+    request.addHeader("X-Captcha-Token", "captcha-token");
+    request.setRemoteAddr("172.31.0.1");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    when(trafficRiskService.inspectAndRecord(
+            11L, "172.31.0.1", "Mozilla/5.0", "/api/v1/queue/token"))
+        .thenReturn(new TrafficRiskAssessment(80, true, "captcha"));
+
+    filter.doFilterInternal(request, response, filterChain);
+
+    verify(trafficCaptchaService).verifyToken("captcha-token", "172.31.0.1");
+    verify(filterChain).doFilter(request, response);
   }
 
   @Test
