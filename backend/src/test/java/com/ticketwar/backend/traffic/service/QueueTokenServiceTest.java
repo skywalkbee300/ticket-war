@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Collections;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -57,6 +58,9 @@ class QueueTokenServiceTest {
     Mockito.lenient().when(redisTemplate.opsForZSet()).thenReturn(zSetOperations);
     Mockito.lenient()
         .when(zSetOperations.range(anyString(), anyLong(), anyLong()))
+        .thenReturn(Collections.emptySet());
+    Mockito.lenient()
+        .when(zSetOperations.rangeByScore(anyString(), anyDouble(), anyDouble()))
         .thenReturn(Collections.emptySet());
     Mockito.lenient().when(zSetOperations.zCard(anyString())).thenReturn(0L);
     Mockito.lenient().when(redisTemplate.hasKey(anyString())).thenReturn(false);
@@ -285,6 +289,23 @@ class QueueTokenServiceTest {
     assertEquals(180L, status.availablePermits());
     assertEquals(0L, status.queuePosition());
     assertEquals(0L, status.estimatedWaitSeconds());
+  }
+
+  @Test
+  void getStatus_shouldCleanupExpiredActiveTokenArtifacts() {
+    long expiredAt = Instant.now(FIXED_CLOCK).minusSeconds(1).getEpochSecond();
+    when(zSetOperations.rangeByScore(eq("traffic:queue:game:active:3"), anyDouble(), anyDouble()))
+        .thenReturn(Set.of("expired-jti"));
+    when(valueOperations.get("traffic:queue:token:expired-jti")).thenReturn("7:3:" + expiredAt);
+    when(zSetOperations.zCard("traffic:queue:game:active:3")).thenReturn(0L);
+    when(zSetOperations.zCard("traffic:queue:game:waiting:3")).thenReturn(0L);
+
+    QueueStatusResponseDto status = service.getStatus(3L);
+
+    assertEquals(0L, status.activePermits());
+    verify(redisTemplate).delete("traffic:queue:token:expired-jti");
+    verify(redisTemplate).delete("traffic:queue:user:3:7");
+    verify(zSetOperations).remove("traffic:queue:game:active:3", "expired-jti");
   }
 
   @Test

@@ -1,4 +1,6 @@
 import { request } from "@/shared/api/http-client";
+import { getAccessToken } from "@/shared/auth/session";
+import { env } from "@/shared/config/env";
 import type {
   QueueStatusResponse,
   QueueTokenRequest,
@@ -35,4 +37,19 @@ export function releaseQueueSessionApi(gameId: number): Promise<void> {
     method: "DELETE",
     auth: true,
   });
+}
+
+export function releaseQueueSessionOnPageExitApi(gameId: number): void {
+  const accessToken = getAccessToken();
+  const headers: Record<string, string> = {};
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  }
+
+  void fetch(`${env.apiBaseUrl}/api/v1/queue/session?gameId=${gameId}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers,
+    keepalive: true,
+  }).catch(() => undefined);
 }

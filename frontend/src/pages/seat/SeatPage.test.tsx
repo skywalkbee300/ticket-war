@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { SeatPage } from "./SeatPage";
@@ -12,10 +12,15 @@ const releaseHoldApiMock = vi.fn();
 const issueQueueTokenApiMock = vi.fn();
 const getQueueStatusApiMock = vi.fn();
 const releaseQueueSessionApiMock = vi.fn();
+const releaseQueueSessionOnPageExitApiMock = vi.fn();
 const paymentBatchEntryApiMock = vi.fn();
 const paymentCheckoutPrepareApiMock = vi.fn();
 const paymentBatchCancelApiMock = vi.fn();
 const getRefundablePaymentsApiMock = vi.fn();
+
+const seatEventsMockState = vi.hoisted(() => ({
+  options: null as null | Record<string, unknown>,
+}));
 
 vi.mock("@/features/seat/api/seat-api", () => ({
   getSeatsApi: (...args: unknown[]) => getSeatsApiMock(...args),
@@ -27,6 +32,8 @@ vi.mock("@/features/queue/api/queue-api", () => ({
   issueQueueTokenApi: (...args: unknown[]) => issueQueueTokenApiMock(...args),
   getQueueStatusApi: (...args: unknown[]) => getQueueStatusApiMock(...args),
   releaseQueueSessionApi: (...args: unknown[]) => releaseQueueSessionApiMock(...args),
+  releaseQueueSessionOnPageExitApi: (...args: unknown[]) =>
+    releaseQueueSessionOnPageExitApiMock(...args),
 }));
 
 vi.mock("@/features/payment/api/payment-api", () => ({
@@ -37,7 +44,10 @@ vi.mock("@/features/payment/api/payment-api", () => ({
 }));
 
 vi.mock("@/features/seat/model/use-seat-events", () => ({
-  useSeatEvents: () => ({ connected: true }),
+  useSeatEvents: (options: Record<string, unknown>) => {
+    seatEventsMockState.options = options;
+    return { connected: true };
+  },
 }));
 
 function renderSeatPage() {
@@ -110,6 +120,7 @@ describe("SeatPage", () => {
     issueQueueTokenApiMock.mockReset();
     getQueueStatusApiMock.mockReset();
     releaseQueueSessionApiMock.mockReset();
+    releaseQueueSessionOnPageExitApiMock.mockReset();
     paymentBatchEntryApiMock.mockReset();
     paymentCheckoutPrepareApiMock.mockReset();
     paymentBatchCancelApiMock.mockReset();
@@ -126,6 +137,7 @@ describe("SeatPage", () => {
     });
     issueQueueTokenApiMock.mockResolvedValue(createQueueResponse());
     releaseQueueSessionApiMock.mockResolvedValue(undefined);
+    seatEventsMockState.options = null;
   });
 
   it("shows fixed refund deadline notice", async () => {
@@ -144,6 +156,58 @@ describe("SeatPage", () => {
       screen.getByText("취소/환불 정책: 경기 시작 30분 전까지 취소/환불 가능합니다.")
     ).toBeTruthy();
     expect(screen.getByText(/순번 0 · 예상 대기 0초/)).toBeTruthy();
+  });
+
+  it("resyncs seats and queue status after websocket reconnect", async () => {
+    getSeatsApiMock
+      .mockResolvedValueOnce({
+        gameId: 1,
+        cancellationDeadlineMinutesBeforeGame: 30,
+        seats: [createAvailableSeat(101, 11)],
+      })
+      .mockResolvedValueOnce({
+        gameId: 1,
+        cancellationDeadlineMinutesBeforeGame: 30,
+        seats: [createAvailableSeat(102, 12)],
+      });
+
+    renderSeatPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "11" })).toBeTruthy();
+    });
+
+    act(() => {
+      (seatEventsMockState.options?.onReconnect as (() => void) | undefined)?.();
+    });
+
+    await waitFor(() => {
+      expect(getSeatsApiMock).toHaveBeenCalledTimes(2);
+    });
+    expect(getQueueStatusApiMock).toHaveBeenCalled();
+    expect(await screen.findByText(/재연결 후 좌석 스냅샷 동기화 중/)).toBeTruthy();
+  });
+
+  it("releases admitted queue session once when page is hidden", async () => {
+    getSeatsApiMock.mockResolvedValueOnce({
+      gameId: 1,
+      cancellationDeadlineMinutesBeforeGame: 30,
+      seats: [createAvailableSeat(101, 11)],
+    });
+
+    renderSeatPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "11" })).toBeTruthy();
+    });
+
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+      window.dispatchEvent(new Event("pagehide"));
+    });
+
+    expect(releaseQueueSessionOnPageExitApiMock).toHaveBeenCalledTimes(1);
+    expect(releaseQueueSessionOnPageExitApiMock).toHaveBeenCalledWith(1);
   });
 
   it("issues queue token on re-entry and shows token countdown", async () => {
