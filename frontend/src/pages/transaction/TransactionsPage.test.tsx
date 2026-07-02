@@ -34,6 +34,15 @@ function bookingFixture(overrides = {}) {
     paymentAmount: 120000,
     paymentRequestedAt: "2026-05-10T18:12:00+09:00",
     paymentRespondedAt: "2026-05-10T18:13:00+09:00",
+    paymentProviderCode: "TICKET_WAR_LIVE",
+    providerTransactionId: "tx_1",
+    paymentMethodType: "CARD",
+    paymentMethodLabel: "신용카드",
+    receiptNumber: "rcpt_1",
+    supplyAmount: 109091,
+    vatAmount: 10909,
+    cashReceiptRequested: false,
+    taxInvoiceRequested: false,
     ticketNumber: "tk_1",
     ticketStatus: "ISSUED",
     ticketIssuedAt: "2026-05-10T18:13:10+09:00",
@@ -72,8 +81,10 @@ describe("TransactionsPage", () => {
     await waitFor(() => {
       expect(getMyBookingsApiMock).toHaveBeenCalledWith("ALL");
     });
-    expect(await screen.findByText("TW-1-1001")).toBeTruthy();
+    expect(await screen.findByText("rcpt_1")).toBeTruthy();
     expect(screen.getByText("결제 완료")).toBeTruthy();
+    expect(screen.getByText("신용카드")).toBeTruthy();
+    expect(screen.getByText("tx_1")).toBeTruthy();
     expect(screen.getAllByText("120,000원").length).toBeGreaterThan(0);
   });
 
@@ -84,6 +95,8 @@ describe("TransactionsPage", () => {
         bookingFixture({
           reservationId: 1002,
           paymentRequestId: "pay_2",
+          providerTransactionId: "tx_2",
+          receiptNumber: "rcpt_2",
           bookingStatus: "REFUNDED",
           paymentStatus: "REFUNDED",
         }),
@@ -91,13 +104,13 @@ describe("TransactionsPage", () => {
     });
 
     renderPage();
-    await screen.findByText("TW-1-1001");
+    await screen.findByText("rcpt_1");
 
     fireEvent.change(screen.getByLabelText("보기"), {
       target: { value: "REFUND" },
     });
 
-    expect(screen.queryByText("TW-1-1001")).toBeNull();
-    expect(screen.getByText("TW-1-1002")).toBeTruthy();
+    expect(screen.queryByText("rcpt_1")).toBeNull();
+    expect(screen.getByText("rcpt_2")).toBeTruthy();
   });
 });

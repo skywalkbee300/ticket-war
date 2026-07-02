@@ -99,6 +99,7 @@ app:
       frontend-base-url: ${PAYMENT_CHECKOUT_FRONTEND_BASE_URL}
       sandbox-path: ${PAYMENT_CHECKOUT_SANDBOX_PATH:/payments/checkout/sandbox}
       callback-path: ${PAYMENT_CHECKOUT_CALLBACK_PATH:/payments/checkout}
+      live-checkout-base-url: ${PAYMENT_CHECKOUT_LIVE_CHECKOUT_BASE_URL}
     webhook:
       enabled: ${PAYMENT_WEBHOOK_ENABLED:true}
       signature-header: ${PAYMENT_WEBHOOK_SIGNATURE_HEADER:X-Payment-Webhook-Signature}

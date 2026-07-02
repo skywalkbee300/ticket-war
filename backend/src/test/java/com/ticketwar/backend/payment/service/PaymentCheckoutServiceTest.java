@@ -19,6 +19,7 @@ import com.ticketwar.backend.payment.dto.PaymentCheckoutPrepareResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookEventType;
 import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.payment.entity.PaymentProviderMetadata;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
 import com.ticketwar.backend.payment.provider.PaymentProviderAdapter;
@@ -166,7 +167,10 @@ class PaymentCheckoutServiceTest {
         .thenReturn(null);
 
     when(paymentService.applyWebhookEvent(
-            eq("pay_1"), eq(PaymentWebhookEventType.PAYMENT_SUCCEEDED), eq(null)))
+            eq("pay_1"),
+            eq(PaymentWebhookEventType.PAYMENT_SUCCEEDED),
+            eq(null),
+            any(PaymentProviderMetadata.class)))
         .thenReturn(
             new PaymentService.WebhookApplyResult(
                 new PaymentResultResponseDto(
@@ -181,7 +185,10 @@ class PaymentCheckoutServiceTest {
                 10L,
                 101L));
     when(paymentService.applyWebhookEvent(
-            eq("pay_2"), eq(PaymentWebhookEventType.PAYMENT_SUCCEEDED), eq(null)))
+            eq("pay_2"),
+            eq(PaymentWebhookEventType.PAYMENT_SUCCEEDED),
+            eq(null),
+            any(PaymentProviderMetadata.class)))
         .thenReturn(
             new PaymentService.WebhookApplyResult(
                 new PaymentResultResponseDto(
@@ -223,10 +230,16 @@ class PaymentCheckoutServiceTest {
         .thenReturn("사용자 카드 한도 초과");
 
     when(paymentService.applyWebhookEvent(
-            eq("pay_1"), eq(PaymentWebhookEventType.PAYMENT_FAILED), eq("사용자 카드 한도 초과")))
+            eq("pay_1"),
+            eq(PaymentWebhookEventType.PAYMENT_FAILED),
+            eq("사용자 카드 한도 초과"),
+            any(PaymentProviderMetadata.class)))
         .thenThrow(new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND));
     when(paymentService.applyWebhookEvent(
-            eq("pay_2"), eq(PaymentWebhookEventType.PAYMENT_FAILED), eq("사용자 카드 한도 초과")))
+            eq("pay_2"),
+            eq(PaymentWebhookEventType.PAYMENT_FAILED),
+            eq("사용자 카드 한도 초과"),
+            any(PaymentProviderMetadata.class)))
         .thenReturn(
             new PaymentService.WebhookApplyResult(
                 new PaymentResultResponseDto(
@@ -285,7 +298,10 @@ class PaymentCheckoutServiceTest {
             PaymentCheckoutOutcome.SUCCESS, null, "tx_approved"))
         .thenReturn(null);
     when(paymentService.applyWebhookEvent(
-            eq("pay_1"), eq(PaymentWebhookEventType.PAYMENT_SUCCEEDED), eq(null)))
+            eq("pay_1"),
+            eq(PaymentWebhookEventType.PAYMENT_SUCCEEDED),
+            eq(null),
+            any(PaymentProviderMetadata.class)))
         .thenReturn(
             new PaymentService.WebhookApplyResult(
                 new PaymentResultResponseDto(

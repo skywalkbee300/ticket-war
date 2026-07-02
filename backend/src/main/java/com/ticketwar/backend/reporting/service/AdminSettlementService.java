@@ -119,6 +119,19 @@ public class AdminSettlementService {
         payments.stream().filter(payment -> payment.getStatus() == PaymentStatus.TIMEOUT).count();
     long failedCount =
         payments.stream().filter(payment -> payment.getStatus() == PaymentStatus.FAILED).count();
+    long missingProviderTransactionCount =
+        payments.stream()
+            .filter(payment -> payment.getStatus() == PaymentStatus.SUCCESS)
+            .filter(
+                payment ->
+                    payment.getProviderTransactionId() == null
+                        || payment.getProviderTransactionId().isBlank())
+            .count();
+    long unknownPaymentMethodCount =
+        payments.stream()
+            .filter(payment -> payment.getStatus() == PaymentStatus.SUCCESS)
+            .filter(payment -> "UNKNOWN".equals(payment.getPaymentMethodType().name()))
+            .count();
 
     List<AdminSettlementValidationIssueDto> issues = new ArrayList<>();
     if (pendingCount > 0) {
@@ -135,6 +148,22 @@ public class AdminSettlementService {
       issues.add(
           new AdminSettlementValidationIssueDto(
               "WARNING", "PAYMENT_FAILED", "실패 결제 내역이 있어 운영 검토가 필요합니다.", failedCount));
+    }
+    if (missingProviderTransactionCount > 0) {
+      issues.add(
+          new AdminSettlementValidationIssueDto(
+              "WARNING",
+              "PAYMENT_PROVIDER_TRANSACTION_MISSING",
+              "PG 거래 ID가 없는 성공 결제 내역이 있어 대사 전 확인이 필요합니다.",
+              missingProviderTransactionCount));
+    }
+    if (unknownPaymentMethodCount > 0) {
+      issues.add(
+          new AdminSettlementValidationIssueDto(
+              "WARNING",
+              "PAYMENT_METHOD_UNKNOWN",
+              "결제수단이 식별되지 않은 성공 결제 내역이 있어 영수증/정산 표시 확인이 필요합니다.",
+              unknownPaymentMethodCount));
     }
     return issues;
   }

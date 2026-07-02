@@ -11,7 +11,7 @@ describe("admin ops report utils", () => {
   it("parses provider transaction csv", () => {
     expect(
       parseProviderTransactions(
-        "paymentRequestId,status,amount,providerTransactionId\npay_1,PAID,10000,tx_1\nbad,PAID,NaN,tx_bad"
+        "paymentRequestId,status,amount,providerTransactionId,paymentMethodType\npay_1,PAID,10000,tx_1,CARD\nbad,PAID,NaN,tx_bad"
       )
     ).toEqual([
       {
@@ -19,6 +19,7 @@ describe("admin ops report utils", () => {
         status: "PAID",
         amount: 10000,
         providerTransactionId: "tx_1",
+        paymentMethodType: "CARD",
       },
     ]);
   });

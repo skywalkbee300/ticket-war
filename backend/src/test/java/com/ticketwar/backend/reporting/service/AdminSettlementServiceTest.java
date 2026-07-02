@@ -130,4 +130,37 @@ class AdminSettlementServiceTest {
         BusinessException.class,
         () -> service.closeSettlement(99L, 1L, new AdminSettlementActionRequestDto("마감")));
   }
+
+  @Test
+  void validateSettlement_shouldWarnWhenSuccessPaymentMissingPgEvidence() {
+    Game game = game(1L);
+    when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+    when(paymentRepository.findReconciliationPayments(1L, null, null))
+        .thenReturn(
+            List.of(
+                payment(
+                    1L,
+                    reservation(
+                        1L,
+                        10L,
+                        game,
+                        seat(1L, game, SeatStatus.BOOKED),
+                        ReservationStatus.CONFIRMED,
+                        null),
+                    "pay_1",
+                    "idem_1",
+                    100000,
+                    PaymentStatus.SUCCESS)));
+    when(gameSettlementRepository.findByGameId(1L)).thenReturn(Optional.empty());
+    when(gameSettlementRepository.save(any(GameSettlement.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    var response = service.validateSettlement(1L);
+
+    assertThat(response.validationStatus()).isEqualTo("WARNING");
+    assertThat(response.warningIssueCount()).isEqualTo(2);
+    assertThat(response.issues())
+        .extracting(issue -> issue.code())
+        .contains("PAYMENT_PROVIDER_TRANSACTION_MISSING", "PAYMENT_METHOD_UNKNOWN");
+  }
 }

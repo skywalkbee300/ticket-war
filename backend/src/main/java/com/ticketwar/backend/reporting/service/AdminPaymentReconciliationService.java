@@ -1,6 +1,7 @@
 package com.ticketwar.backend.reporting.service;
 
 import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.payment.entity.PaymentMethodType;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
 import com.ticketwar.backend.reporting.dto.AdminPaymentReconciliationItemDto;
@@ -39,6 +40,7 @@ public class AdminPaymentReconciliationService {
 
     List<AdminPaymentReconciliationItemDto> items = new ArrayList<>();
     Set<String> seenProviderRequestIds = new HashSet<>();
+    Set<String> seenProviderTransactionIds = new HashSet<>();
     for (AdminPgTransactionDto providerTransaction : request.providerTransactions()) {
       String paymentRequestId = providerTransaction.paymentRequestId().trim();
       if (!seenProviderRequestIds.add(paymentRequestId)) {
@@ -50,6 +52,16 @@ public class AdminPaymentReconciliationService {
                 "동일 결제 요청 ID가 PG 거래 목록에 중복 포함되었습니다."));
         continue;
       }
+      String providerTransactionId = trimToNull(providerTransaction.providerTransactionId());
+      if (providerTransactionId != null && !seenProviderTransactionIds.add(providerTransactionId)) {
+        items.add(
+            item(
+                providerTransaction,
+                null,
+                "DUPLICATE_PROVIDER",
+                "동일 PG 거래 ID가 PG 거래 목록에 중복 포함되었습니다."));
+        continue;
+      }
 
       Payment internal = internalByRequestId.get(paymentRequestId);
       if (internal == null) {
@@ -59,10 +71,35 @@ public class AdminPaymentReconciliationService {
 
       String providerStatus = normalizeProviderStatus(providerTransaction.status());
       String internalStatus = normalizeInternalStatus(internal.getStatus());
+      String internalTransactionId = trimToNull(internal.getProviderTransactionId());
+      String providerPaymentMethod =
+          normalizePaymentMethod(providerTransaction.paymentMethodType());
+      String internalPaymentMethod =
+          internal.getPaymentMethodType() == null
+              ? PaymentMethodType.UNKNOWN.name()
+              : internal.getPaymentMethodType().name();
       if (internal.getAmount().intValue() != providerTransaction.amount().intValue()) {
         items.add(item(providerTransaction, internal, "AMOUNT_MISMATCH", "PG 금액과 내부 결제 금액이 다릅니다."));
       } else if (!internalStatus.equals(providerStatus)) {
         items.add(item(providerTransaction, internal, "STATUS_MISMATCH", "PG 상태와 내부 결제 상태가 다릅니다."));
+      } else if (internalTransactionId != null
+          && providerTransactionId != null
+          && !internalTransactionId.equals(providerTransactionId)) {
+        items.add(
+            item(
+                providerTransaction,
+                internal,
+                "TRANSACTION_ID_MISMATCH",
+                "PG 거래 ID와 내부 결제 거래 ID가 다릅니다."));
+      } else if (!PaymentMethodType.UNKNOWN.name().equals(providerPaymentMethod)
+          && !PaymentMethodType.UNKNOWN.name().equals(internalPaymentMethod)
+          && !internalPaymentMethod.equals(providerPaymentMethod)) {
+        items.add(
+            item(
+                providerTransaction,
+                internal,
+                "PAYMENT_METHOD_MISMATCH",
+                "PG 결제수단과 내부 결제수단이 다릅니다."));
       } else {
         items.add(item(providerTransaction, internal, "MATCHED", "정상 매칭되었습니다."));
       }
@@ -78,6 +115,10 @@ public class AdminPaymentReconciliationService {
                 normalizeInternalStatus(internal.getStatus()),
                 null,
                 internal.getAmount(),
+                null,
+                internal.getPaymentMethodType() == null
+                    ? PaymentMethodType.UNKNOWN.name()
+                    : internal.getPaymentMethodType().name(),
                 null,
                 "내부 결제와 매칭되는 PG 거래가 없습니다."));
       }
@@ -97,6 +138,10 @@ public class AdminPaymentReconciliationService {
         normalizeProviderStatus(providerTransaction.status()),
         internal == null ? null : internal.getAmount(),
         providerTransaction.amount(),
+        internal == null || internal.getPaymentMethodType() == null
+            ? null
+            : internal.getPaymentMethodType().name(),
+        normalizePaymentMethod(providerTransaction.paymentMethodType()),
         message);
   }
 
@@ -108,6 +153,8 @@ public class AdminPaymentReconciliationService {
     int amountMismatch = 0;
     int statusMismatch = 0;
     int duplicateProvider = 0;
+    int transactionIdMismatch = 0;
+    int paymentMethodMismatch = 0;
     for (AdminPaymentReconciliationItemDto item : items) {
       switch (item.result()) {
         case "MATCHED" -> matched++;
@@ -116,6 +163,8 @@ public class AdminPaymentReconciliationService {
         case "AMOUNT_MISMATCH" -> amountMismatch++;
         case "STATUS_MISMATCH" -> statusMismatch++;
         case "DUPLICATE_PROVIDER" -> duplicateProvider++;
+        case "TRANSACTION_ID_MISMATCH" -> transactionIdMismatch++;
+        case "PAYMENT_METHOD_MISMATCH" -> paymentMethodMismatch++;
         default -> {}
       }
     }
@@ -126,13 +175,15 @@ public class AdminPaymentReconciliationService {
         amountMismatch,
         statusMismatch,
         duplicateProvider,
+        transactionIdMismatch,
+        paymentMethodMismatch,
         items.size() - matched);
   }
 
   private String toCsv(List<AdminPaymentReconciliationItemDto> items) {
     StringBuilder builder =
         new StringBuilder(
-            "paymentRequestId,providerTransactionId,result,internalStatus,providerStatus,internalAmount,providerAmount,message\n");
+            "paymentRequestId,providerTransactionId,result,internalStatus,providerStatus,internalAmount,providerAmount,internalPaymentMethodType,providerPaymentMethodType,message\n");
     for (AdminPaymentReconciliationItemDto item : items) {
       builder
           .append(csv(item.paymentRequestId()))
@@ -148,6 +199,10 @@ public class AdminPaymentReconciliationService {
           .append(item.internalAmount() == null ? "" : item.internalAmount())
           .append(',')
           .append(item.providerAmount() == null ? "" : item.providerAmount())
+          .append(',')
+          .append(csv(item.internalPaymentMethodType()))
+          .append(',')
+          .append(csv(item.providerPaymentMethodType()))
           .append(',')
           .append(csv(item.message()))
           .append('\n');
@@ -184,5 +239,16 @@ public class AdminPaymentReconciliationService {
       case "READY", "PENDING" -> "PENDING";
       default -> status.trim().toUpperCase();
     };
+  }
+
+  private String normalizePaymentMethod(String paymentMethodType) {
+    return PaymentMethodType.from(paymentMethodType).name();
+  }
+
+  private String trimToNull(String value) {
+    if (value == null || value.isBlank()) {
+      return null;
+    }
+    return value.trim();
   }
 }

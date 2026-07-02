@@ -20,6 +20,10 @@ function mapProviderStatus(outcome: PaymentCheckoutOutcome): string {
   }
 }
 
+function buildReceiptNumber(provider: string, txId: string): string {
+  return `${provider}-receipt-${txId}`.toLowerCase();
+}
+
 export function PaymentCheckoutSandboxPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -45,7 +49,10 @@ export function PaymentCheckoutSandboxPage() {
     const callbackUrl =
       `${callbackBase}&outcome=${outcome}` +
       `&status=${encodeURIComponent(providerStatus)}` +
-      `&txId=${encodeURIComponent(txId)}`;
+      `&txId=${encodeURIComponent(txId)}` +
+      (outcome === "SUCCESS"
+        ? `&method=CARD&methodLabel=${encodeURIComponent("신용카드")}&receiptNo=${encodeURIComponent(buildReceiptNumber(provider, txId))}`
+        : "");
     await navigate(callbackUrl);
   };
 

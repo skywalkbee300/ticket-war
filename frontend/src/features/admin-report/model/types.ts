@@ -112,6 +112,7 @@ export interface AdminPgTransaction {
   status: string;
   amount: number;
   occurredAt?: string | null;
+  paymentMethodType?: string | null;
 }
 
 export interface AdminPaymentReconciliationRequest {
@@ -130,11 +131,15 @@ export interface AdminPaymentReconciliationItem {
     | "MISSING_PROVIDER"
     | "AMOUNT_MISMATCH"
     | "STATUS_MISMATCH"
-    | "DUPLICATE_PROVIDER";
+    | "DUPLICATE_PROVIDER"
+    | "TRANSACTION_ID_MISMATCH"
+    | "PAYMENT_METHOD_MISMATCH";
   internalStatus: string | null;
   providerStatus: string | null;
   internalAmount: number | null;
   providerAmount: number | null;
+  internalPaymentMethodType: string | null;
+  providerPaymentMethodType: string | null;
   message: string;
 }
 
@@ -145,6 +150,8 @@ export interface AdminPaymentReconciliationSummary {
   amountMismatchCount: number;
   statusMismatchCount: number;
   duplicateProviderCount: number;
+  transactionIdMismatchCount: number;
+  paymentMethodMismatchCount: number;
   totalIssueCount: number;
 }
 

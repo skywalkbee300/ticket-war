@@ -8,4 +8,29 @@ public record AdminPaymentReconciliationItemDto(
     String providerStatus,
     Integer internalAmount,
     Integer providerAmount,
-    String message) {}
+    String internalPaymentMethodType,
+    String providerPaymentMethodType,
+    String message) {
+
+  public AdminPaymentReconciliationItemDto(
+      String paymentRequestId,
+      String providerTransactionId,
+      String result,
+      String internalStatus,
+      String providerStatus,
+      Integer internalAmount,
+      Integer providerAmount,
+      String message) {
+    this(
+        paymentRequestId,
+        providerTransactionId,
+        result,
+        internalStatus,
+        providerStatus,
+        internalAmount,
+        providerAmount,
+        null,
+        null,
+        message);
+  }
+}

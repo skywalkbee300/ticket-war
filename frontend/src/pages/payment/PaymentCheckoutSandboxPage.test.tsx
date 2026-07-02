@@ -47,6 +47,9 @@ describe("PaymentCheckoutSandboxPage", () => {
       expect(location).toContain("status=PAID");
       expect(location).toContain("provider=TICKET_WAR_SANDBOX");
       expect(location).toContain("txId=");
+      expect(location).toContain("method=CARD");
+      expect(location).toContain("methodLabel=");
+      expect(location).toContain("receiptNo=");
     });
   });
 });
