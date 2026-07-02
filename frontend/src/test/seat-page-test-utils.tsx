@@ -10,6 +10,7 @@ export const releaseHoldApiMock = vi.fn();
 export const issueQueueTokenApiMock = vi.fn();
 export const getQueueStatusApiMock = vi.fn();
 export const releaseQueueSessionApiMock = vi.fn();
+export const releaseQueueSessionOnPageExitApiMock = vi.fn();
 export const paymentBatchEntryApiMock = vi.fn();
 export const paymentCheckoutPrepareApiMock = vi.fn();
 export const paymentBatchCancelApiMock = vi.fn();
@@ -25,6 +26,8 @@ vi.mock("@/features/queue/api/queue-api", () => ({
   issueQueueTokenApi: (...args: unknown[]) => issueQueueTokenApiMock(...args),
   getQueueStatusApi: (...args: unknown[]) => getQueueStatusApiMock(...args),
   releaseQueueSessionApi: (...args: unknown[]) => releaseQueueSessionApiMock(...args),
+  releaseQueueSessionOnPageExitApi: (...args: unknown[]) =>
+    releaseQueueSessionOnPageExitApiMock(...args),
 }));
 
 vi.mock("@/features/payment/api/payment-api", () => ({
@@ -46,6 +49,7 @@ export function resetSeatPageTestMocks() {
   issueQueueTokenApiMock.mockReset();
   getQueueStatusApiMock.mockReset();
   releaseQueueSessionApiMock.mockReset();
+  releaseQueueSessionOnPageExitApiMock.mockReset();
   paymentBatchEntryApiMock.mockReset();
   paymentCheckoutPrepareApiMock.mockReset();
   paymentBatchCancelApiMock.mockReset();

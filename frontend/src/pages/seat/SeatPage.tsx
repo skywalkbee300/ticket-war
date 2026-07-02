@@ -17,6 +17,7 @@ import {
   getQueueStatusApi,
   issueQueueTokenApi,
   releaseQueueSessionApi,
+  releaseQueueSessionOnPageExitApi,
 } from "@/features/queue/api/queue-api";
 import { getSeatsApi, holdSeatBatchApi, releaseHoldApi } from "@/features/seat/api/seat-api";
 import {
@@ -122,6 +123,9 @@ export function SeatPage() {
   const processedEventIdsRef = useRef<Set<string>>(new Set());
   const processedEventQueueRef = useRef<string[]>([]);
   const seatLastEventMsRef = useRef<Map<number, number>>(new Map());
+  const parsedGameIdRef = useRef(parsedGameId);
+  const isSeatRoomAdmittedRef = useRef(false);
+  const queueSessionReleasedRef = useRef(false);
 
   const loadSeats = useCallback(async () => {
     if (!Number.isFinite(parsedGameId) || parsedGameId <= 0) {
@@ -196,6 +200,38 @@ export function SeatPage() {
       setQueueStatusError(getApiErrorMessage(err, "대기열 상태를 불러오지 못했습니다."));
     }
   }, [parsedGameId]);
+
+  const releaseQueueSessionOnce = useCallback(async () => {
+    const currentGameId = parsedGameIdRef.current;
+    if (
+      !Number.isFinite(currentGameId) ||
+      currentGameId <= 0 ||
+      !isSeatRoomAdmittedRef.current ||
+      queueSessionReleasedRef.current
+    ) {
+      return;
+    }
+
+    queueSessionReleasedRef.current = true;
+    await releaseQueueSessionApi(currentGameId).catch(() => {
+      releaseQueueSessionOnPageExitApi(currentGameId);
+    });
+  }, []);
+
+  const releaseQueueSessionOnExit = useCallback(() => {
+    const currentGameId = parsedGameIdRef.current;
+    if (
+      !Number.isFinite(currentGameId) ||
+      currentGameId <= 0 ||
+      !isSeatRoomAdmittedRef.current ||
+      queueSessionReleasedRef.current
+    ) {
+      return;
+    }
+
+    queueSessionReleasedRef.current = true;
+    releaseQueueSessionOnPageExitApi(currentGameId);
+  }, []);
 
   const requestQueueToken = useCallback(
     async () => {
@@ -291,6 +327,17 @@ export function SeatPage() {
   const isGameCanceled = gameStatus === "CANCELED";
   const maxSelectableSeatCount = Math.max(0, MAX_HOLD_COUNT - myHeldSeats.length);
 
+  useEffect(() => {
+    parsedGameIdRef.current = parsedGameId;
+    isSeatRoomAdmittedRef.current = isSeatRoomAdmitted;
+  }, [isSeatRoomAdmitted, parsedGameId]);
+
+  useEffect(() => {
+    if (isSeatRoomAdmitted) {
+      queueSessionReleasedRef.current = false;
+    }
+  }, [isSeatRoomAdmitted, queueTokenState?.value]);
+
   const seatFilterOptions = useMemo(() => getSeatFilterOptions(seats), [seats]);
   const filteredSeats = useMemo(
     () => filterAndSortSeats(seats, seatFilters),
@@ -353,6 +400,17 @@ export function SeatPage() {
     setQueueTokenState(null);
     setQueueReentryRequired(true);
   }, [queueTokenRemainingSeconds, queueTokenState]);
+
+  useEffect(() => {
+    window.addEventListener("pagehide", releaseQueueSessionOnExit);
+    window.addEventListener("beforeunload", releaseQueueSessionOnExit);
+
+    return () => {
+      window.removeEventListener("pagehide", releaseQueueSessionOnExit);
+      window.removeEventListener("beforeunload", releaseQueueSessionOnExit);
+      releaseQueueSessionOnExit();
+    };
+  }, [releaseQueueSessionOnExit]);
 
   useEffect(() => {
     setSelectedSeatIds((prev) => {
@@ -700,7 +758,7 @@ export function SeatPage() {
         storedAt: new Date().toISOString(),
       });
 
-      await releaseQueueSessionApi(parsedGameId).catch(() => undefined);
+      await releaseQueueSessionOnce();
       setQueueTokenState(null);
       setQueueReentryRequired(false);
 
@@ -732,6 +790,7 @@ export function SeatPage() {
     parsedGameId,
     paymentAction,
     queueReentrying,
+    releaseQueueSessionOnce,
     refundDeadlineMinutes,
     isGameCanceled,
     selectedSeatIds.length,
@@ -794,8 +853,13 @@ export function SeatPage() {
   }, [confirmDialog, executePaymentRefund]);
 
   const handleReconnect = useCallback(() => {
+    processedEventIdsRef.current.clear();
+    processedEventQueueRef.current = [];
+    seatLastEventMsRef.current.clear();
+    setLastEvent("재연결 후 좌석 스냅샷 동기화 중");
     void loadSeats();
-  }, [loadSeats]);
+    void loadQueueStatus();
+  }, [loadQueueStatus, loadSeats]);
 
   useEffect(() => {
     void loadQueueStatus();
@@ -898,6 +962,9 @@ export function SeatPage() {
 
   const handleSeatEvent = useCallback(
     (event: SeatStatusEvent) => {
+      if (event.gameId !== parsedGameId) {
+        return;
+      }
       if (!Number.isFinite(event.seatId) || event.seatId <= 0) {
         return;
       }
@@ -968,7 +1035,7 @@ export function SeatPage() {
 
       setLastEvent(`${event.eventType} (${event.eventId.slice(0, 8)})`);
     },
-    []
+    [parsedGameId]
   );
 
   const { connected } = useSeatEvents({

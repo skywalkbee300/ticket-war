@@ -1,16 +1,37 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "@/shared/api/http-client";
-import { getQueueStatusApi, issueQueueTokenApi, releaseQueueSessionApi } from "./queue-api";
+import { getAccessToken } from "@/shared/auth/session";
+import {
+  getQueueStatusApi,
+  issueQueueTokenApi,
+  releaseQueueSessionApi,
+  releaseQueueSessionOnPageExitApi,
+} from "./queue-api";
 
 vi.mock("@/shared/api/http-client", () => ({
   request: vi.fn(),
 }));
 
+vi.mock("@/shared/auth/session", () => ({
+  getAccessToken: vi.fn(),
+}));
+
+vi.mock("@/shared/config/env", () => ({
+  env: {
+    apiBaseUrl: "http://localhost:8080",
+    apiTimeoutMs: 10000,
+    wsBaseUrl: "ws://localhost:8080/ws",
+  },
+}));
+
 describe("queue api", () => {
   const requestMock = vi.mocked(request);
+  const getAccessTokenMock = vi.mocked(getAccessToken);
 
   beforeEach(() => {
     requestMock.mockReset();
+    getAccessTokenMock.mockReset();
+    vi.unstubAllGlobals();
   });
 
   it("calls queue token issue endpoint", async () => {
@@ -83,6 +104,23 @@ describe("queue api", () => {
     expect(requestMock).toHaveBeenCalledWith("/api/v1/queue/session?gameId=1", {
       method: "DELETE",
       auth: true,
+    });
+  });
+
+  it("releases queue session with keepalive on page exit", () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    getAccessTokenMock.mockReturnValue("access-token-1");
+
+    releaseQueueSessionOnPageExitApi(1);
+
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8080/api/v1/queue/session?gameId=1", {
+      method: "DELETE",
+      credentials: "include",
+      headers: {
+        Authorization: "Bearer access-token-1",
+      },
+      keepalive: true,
     });
   });
 });

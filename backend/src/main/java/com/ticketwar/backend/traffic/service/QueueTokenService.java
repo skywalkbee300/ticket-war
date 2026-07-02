@@ -217,10 +217,20 @@ public class QueueTokenService {
   }
 
   private void cleanupExpiredActivePermits(Long gameId) {
-    redisTemplate
-        .opsForZSet()
-        .removeRangeByScore(
-            toGameActiveZsetKey(gameId), Double.NEGATIVE_INFINITY, nowInstant().getEpochSecond());
+    String activeKey = toGameActiveZsetKey(gameId);
+    Set<String> expiredJtis =
+        redisTemplate
+            .opsForZSet()
+            .rangeByScore(activeKey, Double.NEGATIVE_INFINITY, nowInstant().getEpochSecond());
+    if (expiredJtis == null || expiredJtis.isEmpty()) {
+      return;
+    }
+
+    for (String jti : expiredJtis) {
+      TokenBinding binding = parseTokenBinding(redisTemplate.opsForValue().get(toTokenKey(jti)));
+      cleanupTokenArtifacts(jti, binding);
+      redisTemplate.opsForZSet().remove(activeKey, jti);
+    }
   }
 
   private void cleanupStaleEntries(Long gameId, String queueKey) {
