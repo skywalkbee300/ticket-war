@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -13,6 +15,7 @@ import com.ticketwar.backend.payment.config.PaymentWebhookProperties;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookEventType;
 import com.ticketwar.backend.payment.dto.PaymentWebhookResponseDto;
+import com.ticketwar.backend.payment.entity.PaymentProviderMetadata;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.OffsetDateTime;
@@ -49,7 +52,11 @@ class PaymentWebhookServiceTest {
     PaymentService.WebhookApplyResult applyResult = webhookResult(true, null, "SUCCESS");
 
     when(eventStore.markProcessingIfAbsent("evt_1")).thenReturn(true);
-    when(paymentService.applyWebhookEvent("pay_1", PaymentWebhookEventType.PAYMENT_SUCCEEDED, null))
+    when(paymentService.applyWebhookEvent(
+            eq("pay_1"),
+            eq(PaymentWebhookEventType.PAYMENT_SUCCEEDED),
+            eq(null),
+            any(PaymentProviderMetadata.class)))
         .thenReturn(applyResult);
 
     PaymentWebhookResponseDto response = webhookService.handle(request, rawBody);
@@ -60,7 +67,11 @@ class PaymentWebhookServiceTest {
     verify(signatureVerifier).verify(rawBody, "1712289600", "sha256=signature");
     verify(eventStore).markProcessed("evt_1");
     verify(paymentService)
-        .applyWebhookEvent("pay_1", PaymentWebhookEventType.PAYMENT_SUCCEEDED, null);
+        .applyWebhookEvent(
+            eq("pay_1"),
+            eq(PaymentWebhookEventType.PAYMENT_SUCCEEDED),
+            eq(null),
+            any(PaymentProviderMetadata.class));
   }
 
   @Test
@@ -109,7 +120,10 @@ class PaymentWebhookServiceTest {
 
     when(eventStore.markProcessingIfAbsent("evt_cancel_1")).thenReturn(true);
     when(paymentService.applyWebhookEvent(
-            "pay_1", PaymentWebhookEventType.PAYMENT_CANCELLED, "pg 취소"))
+            eq("pay_1"),
+            eq(PaymentWebhookEventType.PAYMENT_CANCELLED),
+            eq("pg 취소"),
+            any(PaymentProviderMetadata.class)))
         .thenReturn(applyResult);
 
     PaymentWebhookResponseDto response = webhookService.handle(request, rawBody);
@@ -118,7 +132,11 @@ class PaymentWebhookServiceTest {
     assertEquals("PAYMENT_CANCELLED", response.eventType());
     assertEquals("CANCELLED", response.paymentStatus());
     verify(paymentService)
-        .applyWebhookEvent("pay_1", PaymentWebhookEventType.PAYMENT_CANCELLED, "pg 취소");
+        .applyWebhookEvent(
+            eq("pay_1"),
+            eq(PaymentWebhookEventType.PAYMENT_CANCELLED),
+            eq("pg 취소"),
+            any(PaymentProviderMetadata.class));
     verify(eventStore).markProcessed("evt_cancel_1");
   }
 
@@ -128,7 +146,11 @@ class PaymentWebhookServiceTest {
     String rawBody =
         "{\"eventId\":\"evt_fail_1\",\"paymentRequestId\":\"pay_1\",\"eventType\":\"PAYMENT_SUCCEEDED\"}";
     when(eventStore.markProcessingIfAbsent("evt_fail_1")).thenReturn(true);
-    when(paymentService.applyWebhookEvent("pay_1", PaymentWebhookEventType.PAYMENT_SUCCEEDED, null))
+    when(paymentService.applyWebhookEvent(
+            eq("pay_1"),
+            eq(PaymentWebhookEventType.PAYMENT_SUCCEEDED),
+            eq(null),
+            any(PaymentProviderMetadata.class)))
         .thenThrow(new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND));
 
     BusinessException exception =

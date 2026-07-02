@@ -8,8 +8,8 @@ public record PaymentProviderMetadata(
     String receiptNumber,
     Integer supplyAmount,
     Integer vatAmount,
-    boolean cashReceiptRequested,
-    boolean taxInvoiceRequested) {
+    Boolean cashReceiptRequested,
+    Boolean taxInvoiceRequested) {
 
   public static PaymentProviderMetadata empty() {
     return new PaymentProviderMetadata(null, null, null, null, null, null, null, false, false);
@@ -28,13 +28,15 @@ public record PaymentProviderMetadata(
     return new PaymentProviderMetadata(
         providerCode,
         providerTransactionId,
-        PaymentMethodType.from(paymentMethodType),
+        paymentMethodType == null || paymentMethodType.isBlank()
+            ? null
+            : PaymentMethodType.from(paymentMethodType),
         paymentMethodLabel,
         receiptNumber,
         supplyAmount,
         vatAmount,
-        Boolean.TRUE.equals(cashReceiptRequested),
-        Boolean.TRUE.equals(taxInvoiceRequested));
+        cashReceiptRequested,
+        taxInvoiceRequested);
   }
 
   public boolean hasProviderPayload() {
@@ -45,8 +47,8 @@ public record PaymentProviderMetadata(
         || hasText(receiptNumber)
         || supplyAmount != null
         || vatAmount != null
-        || cashReceiptRequested
-        || taxInvoiceRequested;
+        || cashReceiptRequested != null
+        || taxInvoiceRequested != null;
   }
 
   private static boolean hasText(String value) {

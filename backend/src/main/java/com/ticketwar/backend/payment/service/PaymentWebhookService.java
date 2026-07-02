@@ -7,6 +7,7 @@ import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookEventType;
 import com.ticketwar.backend.payment.dto.PaymentWebhookRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookResponseDto;
+import com.ticketwar.backend.payment.entity.PaymentProviderMetadata;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -63,7 +64,19 @@ public class PaymentWebhookService {
     try {
       result =
           paymentService.applyWebhookEvent(
-              webhookRequest.paymentRequestId(), eventType, webhookRequest.reason());
+              webhookRequest.paymentRequestId(),
+              eventType,
+              webhookRequest.reason(),
+              PaymentProviderMetadata.fromCheckout(
+                  webhookRequest.providerCode(),
+                  webhookRequest.providerTransactionId(),
+                  webhookRequest.paymentMethodType(),
+                  webhookRequest.paymentMethodLabel(),
+                  webhookRequest.receiptNumber(),
+                  webhookRequest.supplyAmount(),
+                  webhookRequest.vatAmount(),
+                  webhookRequest.cashReceiptRequested(),
+                  webhookRequest.taxInvoiceRequested()));
       eventStore.markProcessed(webhookRequest.eventId());
 
       logWebhookResult(webhookRequest, eventType, result, false);

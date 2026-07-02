@@ -202,8 +202,12 @@ public class Payment extends BaseTimeEntity {
     if (metadata.vatAmount() != null) {
       this.vatAmount = metadata.vatAmount();
     }
-    this.cashReceiptRequested = metadata.cashReceiptRequested();
-    this.taxInvoiceRequested = metadata.taxInvoiceRequested();
+    if (metadata.cashReceiptRequested() != null) {
+      this.cashReceiptRequested = metadata.cashReceiptRequested();
+    }
+    if (metadata.taxInvoiceRequested() != null) {
+      this.taxInvoiceRequested = metadata.taxInvoiceRequested();
+    }
   }
 
   public void ensureOperationalProofDefaults() {
