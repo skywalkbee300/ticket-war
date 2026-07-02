@@ -14,8 +14,20 @@ const GAME_STATUS_LABEL: Record<string, string> = {
   CANCELED: "예매 중단",
 };
 
+const sportTabs = ["야구", "축구", "농구", "배구"];
+
 function toGameStatusLabel(status: string): string {
   return GAME_STATUS_LABEL[status] ?? status;
+}
+
+function statusBadgeClass(status: string): string {
+  if (status === "SCHEDULED") {
+    return "bg-brand-50 text-brand-700";
+  }
+  if (status === "POSTPONED") {
+    return "bg-accent-100 text-accent-700";
+  }
+  return "bg-surface-100 text-ink-700";
 }
 
 function formatGameDate(value: string): string {
@@ -130,17 +142,37 @@ export function SportsPage() {
     <main className="app-shell">
       <NoticeBanner screen="HOME" />
 
-      <section className="service-hero relative">
-        <div className="absolute right-[-5rem] top-[-6rem] h-60 w-60 rounded-full bg-accent-100 blur-3xl" />
-        <div className="relative grid gap-8 lg:grid-cols-[1.25fr_0.75fr] lg:items-end">
+      <section className="service-hero">
+        <div className="grid gap-6 lg:grid-cols-[1.35fr_0.65fr] lg:items-end">
           <div>
-            <p className="eyebrow">opening day ready</p>
-            <h1 className="section-title mt-4">오늘의 경기부터 빠르게 예매하세요.</h1>
+            <p className="eyebrow">sports ticket</p>
+            <h1 className="section-title mt-3">스포츠</h1>
             <p className="section-desc">
-              원하는 경기를 찾고 좌석을 선택한 뒤, 결제와 티켓 확인까지 한 흐름으로 이어집니다.
-              운영 상태가 아니라 사용자가 해야 할 다음 행동만 보여드립니다.
+              종목을 선택하고 경기 일정에서 원하는 경기를 예매하세요. 지금은 야구 예매 흐름을
+              중심으로 제공합니다.
             </p>
-            <div className="mt-6 flex flex-wrap gap-3">
+            <div className="mt-5 flex flex-wrap gap-2">
+              {sportTabs.map((sport) => {
+                const active = sport === "야구";
+                return (
+                  <button
+                    key={sport}
+                    type="button"
+                    disabled={!active}
+                    className={[
+                      "min-h-10 rounded-lg border px-5 text-sm font-black transition",
+                      active
+                        ? "border-brand-700 bg-brand-700 text-white"
+                        : "border-line-200 bg-white text-ink-500",
+                    ].join(" ")}
+                  >
+                    {sport}
+                    {!active ? <span className="ml-2 text-[11px] font-bold">준비중</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-5 flex flex-wrap gap-2">
               {nextAvailableGame ? (
                 <Link to={`/games/${nextAvailableGame.gameId}/seats`}>
                   <Button type="button">가장 빠른 경기 예매</Button>
@@ -159,20 +191,22 @@ export function SportsPage() {
             </div>
           </div>
 
-          <div className="grid gap-3 rounded-[1.5rem] border border-white/70 bg-white/65 p-4">
-            <div className="rounded-2xl bg-ink-900 p-4 text-white">
-              <p className="text-xs font-bold text-brand-100">예매 가능 경기</p>
-              <p className="mt-2 text-4xl font-black tracking-[-0.06em]">{scheduledCount}</p>
+          <div className="overflow-hidden rounded-2xl border border-line-200 bg-white">
+            <div className="border-b border-line-200 p-4">
+              <p className="text-xs font-bold text-ink-600">예매 가능 경기</p>
+              <p className="mt-2 text-4xl font-black tracking-[-0.06em] text-brand-700">
+                {scheduledCount}
+              </p>
             </div>
             <Link
               to="/notifications"
-              className="rounded-2xl border border-line-200 bg-white/80 p-4 text-sm font-extrabold text-ink-900 hover:border-brand-100 hover:bg-brand-50"
+              className="block border-b border-line-200 px-4 py-3 text-sm font-extrabold text-ink-900 hover:bg-brand-50"
             >
               새 알림 {unreadNotificationCount > 0 ? `${unreadNotificationCount}건 확인` : "없음"}
             </Link>
             <Link
               to="/memberships"
-              className="rounded-2xl border border-line-200 bg-white/80 p-4 text-sm font-extrabold text-ink-900 hover:border-brand-100 hover:bg-brand-50"
+              className="block px-4 py-3 text-sm font-extrabold text-ink-900 hover:bg-brand-50"
             >
               선예매/멤버십 혜택 보기
             </Link>
@@ -200,11 +234,11 @@ export function SportsPage() {
 
       <section className="mt-6">
         <Card title="경기 찾기" description="팀, 구장, 날짜, 예매 상태로 원하는 경기를 좁혀보세요.">
-          <div className="mb-5 grid gap-3 rounded-[1.5rem] border border-white/80 bg-surface-50/80 p-4 md:grid-cols-5">
+          <div className="mb-5 grid gap-3 rounded-xl border border-line-200 bg-surface-50 p-4 md:grid-cols-5">
             <label className="text-sm font-extrabold text-ink-800 md:col-span-2">
               경기 검색
               <input
-                className="mt-2 min-h-12 w-full rounded-2xl border border-line-200 bg-white/90 px-4 text-sm font-medium text-ink-900 outline-none transition placeholder:text-ink-500 focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
+                className="mt-2 min-h-11 w-full rounded-lg border border-line-200 bg-white px-4 text-sm font-medium text-ink-900 outline-none transition placeholder:text-ink-500 focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
                 value={gameSearch}
                 onChange={(event) => setGameSearch(event.target.value)}
                 placeholder="팀, 구장 검색"
@@ -213,7 +247,7 @@ export function SportsPage() {
             <label className="text-sm font-extrabold text-ink-800">
               상태
               <select
-                className="mt-2 min-h-12 w-full rounded-2xl border border-line-200 bg-white/90 px-4 text-sm font-medium text-ink-900"
+                className="mt-2 min-h-11 w-full rounded-lg border border-line-200 bg-white px-4 text-sm font-medium text-ink-900"
                 value={gameStatusFilter}
                 onChange={handleStatusFilterChange}
               >
@@ -226,7 +260,7 @@ export function SportsPage() {
             <label className="text-sm font-extrabold text-ink-800">
               구장
               <select
-                className="mt-2 min-h-12 w-full rounded-2xl border border-line-200 bg-white/90 px-4 text-sm font-medium text-ink-900"
+                className="mt-2 min-h-11 w-full rounded-lg border border-line-200 bg-white px-4 text-sm font-medium text-ink-900"
                 value={stadiumFilter}
                 onChange={(event) => setStadiumFilter(event.target.value)}
               >
@@ -241,7 +275,7 @@ export function SportsPage() {
             <label className="text-sm font-extrabold text-ink-800">
               팀
               <select
-                className="mt-2 min-h-12 w-full rounded-2xl border border-line-200 bg-white/90 px-4 text-sm font-medium text-ink-900"
+                className="mt-2 min-h-11 w-full rounded-lg border border-line-200 bg-white px-4 text-sm font-medium text-ink-900"
                 value={teamFilter}
                 onChange={(event) => setTeamFilter(event.target.value)}
               >
@@ -257,7 +291,7 @@ export function SportsPage() {
               날짜
               <input
                 type="date"
-                className="mt-2 min-h-12 w-full rounded-2xl border border-line-200 bg-white/90 px-4 text-sm font-medium text-ink-900"
+                className="mt-2 min-h-11 w-full rounded-lg border border-line-200 bg-white px-4 text-sm font-medium text-ink-900"
                 value={dateFilter}
                 onChange={(event) => setDateFilter(event.target.value)}
               />
@@ -277,10 +311,21 @@ export function SportsPage() {
             <p className="text-sm text-ink-700">조건에 맞는 경기가 없습니다.</p>
           ) : null}
 
-          <ul className="grid gap-3 md:grid-cols-2">
+          <ul className="divide-y divide-line-200 overflow-hidden rounded-xl border border-line-200">
             {filteredGames.map((game) => (
-              <li key={game.gameId} className="rounded-[1.4rem] border border-line-200 bg-white/80 p-4">
-                <div className="flex items-start justify-between gap-3">
+              <li
+                key={game.gameId}
+                className="grid gap-3 bg-white p-4 transition hover:bg-surface-50 md:grid-cols-[1fr_auto] md:items-center"
+              >
+                <div className="flex items-start gap-4">
+                  <time className="min-w-16 rounded-lg border border-line-200 bg-surface-50 px-3 py-2 text-center">
+                    <span className="block text-xs font-bold text-ink-600">
+                      {new Date(game.startsAt).toLocaleDateString(undefined, { month: "short" })}
+                    </span>
+                    <span className="block text-2xl font-black text-ink-900">
+                      {new Date(game.startsAt).getDate()}
+                    </span>
+                  </time>
                   <div>
                     <p className="text-lg font-black tracking-[-0.04em] text-ink-900">
                       {game.homeTeam} vs {game.awayTeam}
@@ -288,21 +333,28 @@ export function SportsPage() {
                     <p className="mt-1 text-sm font-medium text-ink-600">
                       {game.stadiumName} · {formatGameDate(game.startsAt)}
                     </p>
+                    {game.status !== "SCHEDULED" ? (
+                      <p className="mt-2 text-xs font-bold text-brand-700">
+                        {game.statusReason ?? "경기 운영 상태가 변경되었습니다."}
+                      </p>
+                    ) : null}
                   </div>
-                  <span className="rounded-full bg-accent-100 px-3 py-1 text-xs font-black text-accent-700">
+                </div>
+                <div className="flex flex-wrap items-center gap-2 md:justify-end">
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-black ${statusBadgeClass(game.status)}`}
+                  >
                     {toGameStatusLabel(game.status)}
                   </span>
+                  <Link to={`/games/${game.gameId}/seats`}>
+                    <Button
+                      type="button"
+                      variant={game.status === "SCHEDULED" ? "primary" : "ghost"}
+                    >
+                      {game.status === "SCHEDULED" ? "좌석 선택" : "상세 확인"}
+                    </Button>
+                  </Link>
                 </div>
-                {game.status !== "SCHEDULED" ? (
-                  <p className="mt-3 rounded-2xl bg-brand-50 px-3 py-2 text-xs font-bold text-brand-700">
-                    {game.statusReason ?? "경기 운영 상태가 변경되었습니다."}
-                  </p>
-                ) : null}
-                <Link to={`/games/${game.gameId}/seats`} className="mt-4 inline-block">
-                  <Button type="button" variant={game.status === "SCHEDULED" ? "primary" : "ghost"}>
-                    {game.status === "SCHEDULED" ? "좌석 선택" : "상세 확인"}
-                  </Button>
-                </Link>
               </li>
             ))}
           </ul>

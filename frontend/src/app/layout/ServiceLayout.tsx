@@ -31,8 +31,10 @@ const adminEntryRoutes: { domain: AdminDomain; to: string }[] = [
 
 function navClass({ isActive }: { isActive: boolean }) {
   return [
-    "rounded-full px-3 py-2 text-sm font-extrabold transition",
-    isActive ? "bg-ink-900 text-white" : "text-ink-700 hover:bg-white/80 hover:text-ink-900",
+    "border-b-2 px-2 py-4 text-sm font-extrabold transition md:px-3",
+    isActive
+      ? "border-brand-700 text-brand-700"
+      : "border-transparent text-ink-700 hover:border-line-200 hover:text-ink-900",
   ].join(" ");
 }
 
@@ -43,15 +45,15 @@ export function ServiceLayout() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-white/70 bg-surface-50/85 backdrop-blur-xl">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-4 md:flex-row md:items-center md:justify-between md:px-8">
-          <div className="flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 border-b border-line-200 bg-white">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-0 px-4 md:flex-row md:items-center md:justify-between md:px-8">
+          <div className="flex items-center justify-between gap-3 py-3 md:py-0">
             <Link to="/" className="group flex items-center gap-3">
-              <span className="grid h-11 w-11 place-items-center rounded-2xl bg-ink-900 text-sm font-black text-white shadow-lg">
+              <span className="grid h-10 w-10 place-items-center rounded-lg bg-brand-700 text-sm font-black text-white shadow-sm">
                 TW
               </span>
               <span>
-                <span className="block text-xs font-black uppercase tracking-[0.24em] text-brand-700">
+                <span className="block text-[11px] font-black uppercase tracking-[0.2em] text-brand-700">
                   ticket-war
                 </span>
                 <span className="block text-lg font-black tracking-[-0.05em] text-ink-900">
@@ -61,7 +63,7 @@ export function ServiceLayout() {
             </Link>
           </div>
 
-          <nav className="flex flex-wrap items-center gap-1 rounded-full border border-white/80 bg-white/60 p-1 shadow-sm">
+          <nav className="flex flex-wrap items-center gap-1 overflow-x-auto">
             {userNavItems.map((item) => (
               <NavLink key={item.to} to={item.to} className={navClass} end={item.to === "/"}>
                 {item.label}
@@ -69,10 +71,10 @@ export function ServiceLayout() {
             ))}
           </nav>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 py-3 md:py-0">
             {canUseAdminConsole ? (
               <Link to={adminEntryPath}>
-                <Button type="button" variant="ghost" className="min-h-10 px-4">
+                <Button type="button" variant="ghost" className="min-h-9 px-3 text-xs">
                   관리자 콘솔
                 </Button>
               </Link>
@@ -80,7 +82,7 @@ export function ServiceLayout() {
             <Button
               type="button"
               variant="quiet"
-              className="min-h-10 px-4"
+              className="min-h-9 px-3 text-xs"
               onClick={() => void logout()}
             >
               로그아웃

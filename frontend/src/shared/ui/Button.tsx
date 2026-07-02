@@ -9,16 +9,16 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const baseClass =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-extrabold tracking-[-0.01em] transition disabled:cursor-not-allowed disabled:opacity-55";
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-extrabold tracking-[-0.01em] transition disabled:cursor-not-allowed disabled:opacity-55";
 
 const variantClass: Record<ButtonVariant, string> = {
   primary:
-    "bg-ink-900 text-white shadow-[0_14px_30px_rgba(22,18,15,0.22)] hover:-translate-y-0.5 hover:bg-brand-700",
+    "bg-brand-700 text-white shadow-sm hover:bg-brand-500",
   ghost:
-    "border border-line-200 bg-white/80 text-ink-900 shadow-sm hover:-translate-y-0.5 hover:border-brand-100 hover:bg-brand-50",
-  quiet: "bg-transparent text-ink-700 hover:bg-white/70 hover:text-ink-900",
+    "border border-line-200 bg-white text-ink-900 shadow-sm hover:border-brand-100 hover:bg-brand-50 hover:text-brand-700",
+  quiet: "bg-transparent text-ink-700 hover:bg-surface-100 hover:text-ink-900",
   danger:
-    "border border-red-200 bg-red-50 text-red-700 hover:-translate-y-0.5 hover:bg-red-100",
+    "border border-red-200 bg-red-50 text-red-700 hover:bg-red-100",
 };
 
 export function Button({

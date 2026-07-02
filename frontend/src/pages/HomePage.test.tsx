@@ -60,7 +60,7 @@ describe("HomePage", () => {
   it("renders service landing without debug or admin cards", async () => {
     renderPage();
 
-    expect(screen.getByText("야구장 예매를 더 빠르고 선명하게.")).toBeTruthy();
+    expect(screen.getByText("스포츠 티켓 예매를 한 곳에서.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "스포츠 예매 시작" })).toBeTruthy();
     expect(screen.getByText("스포츠 선택")).toBeTruthy();
     expect(await screen.findByText("두산 vs LG")).toBeTruthy();
