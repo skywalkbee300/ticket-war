@@ -1,5 +1,6 @@
 import { request } from "@/shared/api/http-client";
 import type {
+  AdminTicketCheckInStatsResponse,
   TicketListResponse,
   TicketGiftRequest,
   TicketSummary,
@@ -25,6 +26,22 @@ export function adminVerifyTicketApi(payload: TicketVerifyRequest): Promise<Tick
     body: payload,
     auth: true,
   });
+}
+
+export function getAdminTicketCheckInStatsApi(params: {
+  from?: string;
+  to?: string;
+} = {}): Promise<AdminTicketCheckInStatsResponse> {
+  const query = new URLSearchParams();
+  if (params.from) query.set("from", params.from);
+  if (params.to) query.set("to", params.to);
+  const queryString = query.toString();
+  return request<AdminTicketCheckInStatsResponse>(
+    `/api/v1/admin/tickets/check-in/stats${queryString ? `?${queryString}` : ""}`,
+    {
+      auth: true,
+    }
+  );
 }
 
 export function giftTicketApi(

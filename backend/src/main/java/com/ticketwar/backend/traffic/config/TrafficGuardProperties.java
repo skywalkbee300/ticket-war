@@ -50,6 +50,20 @@ public class TrafficGuardProperties {
 
   @NotBlank private String queueTokenSecret = "change-this-queue-secret";
 
+  private boolean riskDetectionEnabled = true;
+
+  private boolean riskBasedCaptchaEnabled = true;
+
+  @Positive private int captchaRiskScoreThreshold = 60;
+
+  @Positive private int autoBlockRiskScoreThreshold = 100;
+
+  @Positive private int riskCooldownSeconds = 300;
+
+  @Positive private int suspiciousQueueTokenRequestsPerMinuteByIp = 20;
+
+  @Positive private int suspiciousSeatHoldRequestsPerMinuteByUser = 30;
+
   public boolean isEnabled() {
     return enabled;
   }
@@ -169,6 +183,64 @@ public class TrafficGuardProperties {
 
   public void setCaptchaSecret(String captchaSecret) {
     this.captchaSecret = captchaSecret;
+  }
+
+  public boolean isRiskDetectionEnabled() {
+    return riskDetectionEnabled;
+  }
+
+  public void setRiskDetectionEnabled(boolean riskDetectionEnabled) {
+    this.riskDetectionEnabled = riskDetectionEnabled;
+  }
+
+  public boolean isRiskBasedCaptchaEnabled() {
+    return riskBasedCaptchaEnabled;
+  }
+
+  public void setRiskBasedCaptchaEnabled(boolean riskBasedCaptchaEnabled) {
+    this.riskBasedCaptchaEnabled = riskBasedCaptchaEnabled;
+  }
+
+  public int getCaptchaRiskScoreThreshold() {
+    return captchaRiskScoreThreshold;
+  }
+
+  public void setCaptchaRiskScoreThreshold(int captchaRiskScoreThreshold) {
+    this.captchaRiskScoreThreshold = captchaRiskScoreThreshold;
+  }
+
+  public int getAutoBlockRiskScoreThreshold() {
+    return autoBlockRiskScoreThreshold;
+  }
+
+  public void setAutoBlockRiskScoreThreshold(int autoBlockRiskScoreThreshold) {
+    this.autoBlockRiskScoreThreshold = autoBlockRiskScoreThreshold;
+  }
+
+  public int getRiskCooldownSeconds() {
+    return riskCooldownSeconds;
+  }
+
+  public void setRiskCooldownSeconds(int riskCooldownSeconds) {
+    this.riskCooldownSeconds = riskCooldownSeconds;
+  }
+
+  public int getSuspiciousQueueTokenRequestsPerMinuteByIp() {
+    return suspiciousQueueTokenRequestsPerMinuteByIp;
+  }
+
+  public void setSuspiciousQueueTokenRequestsPerMinuteByIp(
+      int suspiciousQueueTokenRequestsPerMinuteByIp) {
+    this.suspiciousQueueTokenRequestsPerMinuteByIp = suspiciousQueueTokenRequestsPerMinuteByIp;
+  }
+
+  public int getSuspiciousSeatHoldRequestsPerMinuteByUser() {
+    return suspiciousSeatHoldRequestsPerMinuteByUser;
+  }
+
+  public void setSuspiciousSeatHoldRequestsPerMinuteByUser(
+      int suspiciousSeatHoldRequestsPerMinuteByUser) {
+    this.suspiciousSeatHoldRequestsPerMinuteByUser = suspiciousSeatHoldRequestsPerMinuteByUser;
   }
 
   @AssertTrue(message = "queue-token-secret must be configured when traffic guard is enabled")

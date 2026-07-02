@@ -13,6 +13,7 @@ import { AdminPolicyPage } from "@/pages/admin/AdminPolicyPage";
 import { AdminPricingPage } from "@/pages/admin/AdminPricingPage";
 import { AdminSalesChannelPage } from "@/pages/admin/AdminSalesChannelPage";
 import { AdminSupportPage } from "@/pages/admin/AdminSupportPage";
+import { AdminTrafficSecurityPage } from "@/pages/admin/AdminTrafficSecurityPage";
 import { TicketCheckInPage } from "@/pages/admin/TicketCheckInPage";
 import { LoginPage } from "@/pages/auth/LoginPage";
 import { SignupPage } from "@/pages/auth/SignupPage";
@@ -67,6 +68,9 @@ export function AppRouter() {
           </Route>
           <Route element={<AdminRoute requiredRoles={["OPS_ADMIN", "PAYMENT_ADMIN"]} />}>
             <Route path="/admin/ops" element={<AdminOpsPage />} />
+          </Route>
+          <Route element={<AdminRoute requiredRoles={["OPS_ADMIN", "AUDITOR"]} />}>
+            <Route path="/admin/traffic-security" element={<AdminTrafficSecurityPage />} />
           </Route>
           <Route element={<AdminRoute requiredRoles={["OPS_ADMIN", "AUDITOR"]} />}>
             <Route path="/admin/support" element={<AdminSupportPage />} />

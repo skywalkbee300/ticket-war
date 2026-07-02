@@ -7,6 +7,8 @@ import com.ticketwar.backend.traffic.service.QueueTokenService;
 import com.ticketwar.backend.traffic.service.TrafficBotProtectionService;
 import com.ticketwar.backend.traffic.service.TrafficCaptchaService;
 import com.ticketwar.backend.traffic.service.TrafficRateLimitService;
+import com.ticketwar.backend.traffic.service.TrafficRiskAssessment;
+import com.ticketwar.backend.traffic.service.TrafficRiskService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,6 +37,7 @@ public class TrafficGuardFilter extends OncePerRequestFilter {
   private final TrafficRateLimitService trafficRateLimitService;
   private final TrafficBotProtectionService trafficBotProtectionService;
   private final TrafficCaptchaService trafficCaptchaService;
+  private final TrafficRiskService trafficRiskService;
   private final HandlerExceptionResolver handlerExceptionResolver;
 
   public TrafficGuardFilter(
@@ -43,12 +46,14 @@ public class TrafficGuardFilter extends OncePerRequestFilter {
       TrafficRateLimitService trafficRateLimitService,
       TrafficBotProtectionService trafficBotProtectionService,
       TrafficCaptchaService trafficCaptchaService,
+      TrafficRiskService trafficRiskService,
       HandlerExceptionResolver handlerExceptionResolver) {
     this.properties = properties;
     this.queueTokenService = queueTokenService;
     this.trafficRateLimitService = trafficRateLimitService;
     this.trafficBotProtectionService = trafficBotProtectionService;
     this.trafficCaptchaService = trafficCaptchaService;
+    this.trafficRiskService = trafficRiskService;
     this.handlerExceptionResolver = handlerExceptionResolver;
   }
 
@@ -69,6 +74,9 @@ public class TrafficGuardFilter extends OncePerRequestFilter {
       String requestPath = request.getRequestURI();
       Long userId = resolveUserId();
       String clientIp = resolveClientIp(request);
+      TrafficRiskAssessment riskAssessment =
+          trafficRiskService.inspectAndRecord(
+              userId, clientIp, request.getHeader("User-Agent"), requestPath);
       trafficBotProtectionService.verifyRequest(request);
       String pathKey = requestPath.replace('/', ':');
       RateLimitProfile rateLimitProfile = resolveRateLimitProfile(requestPath);
@@ -79,7 +87,7 @@ public class TrafficGuardFilter extends OncePerRequestFilter {
           rateLimitProfile.ipLimitPerMinute(),
           rateLimitProfile.userLimitPerMinute());
 
-      if (requiresCaptcha(requestPath)) {
+      if (requiresCaptcha(requestPath, riskAssessment)) {
         String captchaToken = request.getHeader(properties.getCaptchaTokenHeader());
         trafficCaptchaService.verifyToken(captchaToken, clientIp);
       }
@@ -139,8 +147,9 @@ public class TrafficGuardFilter extends OncePerRequestFilter {
     return "/api/v1/queue/token".equals(requestPath);
   }
 
-  private boolean requiresCaptcha(String requestPath) {
-    return CAPTCHA_REQUIRED_PATHS.contains(requestPath);
+  private boolean requiresCaptcha(String requestPath, TrafficRiskAssessment riskAssessment) {
+    return CAPTCHA_REQUIRED_PATHS.contains(requestPath)
+        && (riskAssessment == null || riskAssessment.captchaRequired());
   }
 
   private RateLimitProfile resolveRateLimitProfile(String requestPath) {
