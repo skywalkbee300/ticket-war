@@ -1,5 +1,6 @@
 package com.ticketwar.backend.bookingops.controller;
 
+import com.ticketwar.backend.bookingops.dto.BookingOpsContentListResponseDto;
 import com.ticketwar.backend.bookingops.dto.BookingOpsNoticeListResponseDto;
 import com.ticketwar.backend.bookingops.service.BookingOpsGovernanceService;
 import org.springframework.http.ResponseEntity;
@@ -22,5 +23,11 @@ public class BookingOpsNoticeController {
   public ResponseEntity<BookingOpsNoticeListResponseDto> getActiveNotices(
       @RequestParam(defaultValue = "HOME") String screen) {
     return ResponseEntity.ok(bookingOpsGovernanceService.getActiveNotices(screen));
+  }
+
+  @GetMapping("/contents")
+  public ResponseEntity<BookingOpsContentListResponseDto> getActiveContents(
+      @RequestParam(defaultValue = "SEAT") String screen) {
+    return ResponseEntity.ok(bookingOpsGovernanceService.getActiveContents(screen));
   }
 }

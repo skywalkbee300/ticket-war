@@ -3,6 +3,7 @@ package com.ticketwar.backend.pricing.service;
 import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
 import com.ticketwar.backend.game.exception.GameErrorCode;
 import com.ticketwar.backend.game.repository.GameRepository;
+import com.ticketwar.backend.global.cache.OpsCacheNames;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.pricing.dto.AdminBookingAccessGrantListResponseDto;
@@ -25,6 +26,7 @@ import com.ticketwar.backend.pricing.repository.PromotionCodeRepository;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.util.Locale;
 import java.util.Objects;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,6 +64,7 @@ public class PricingAdminService {
   }
 
   @Transactional
+  @CacheEvict(cacheNames = OpsCacheNames.ACTIVE_PRICING_POLICIES, allEntries = true)
   public AdminPricingPolicyResponseDto createPricingPolicy(AdminPricingPolicyRequestDto request) {
     validatePricingPolicy(request);
     PricingPolicy policy =
@@ -81,6 +84,7 @@ public class PricingAdminService {
   }
 
   @Transactional
+  @CacheEvict(cacheNames = OpsCacheNames.ACTIVE_PRICING_POLICIES, allEntries = true)
   public AdminPricingPolicyResponseDto updatePricingPolicy(
       Long policyId, AdminPricingPolicyRequestDto request) {
     validatePricingPolicy(request);

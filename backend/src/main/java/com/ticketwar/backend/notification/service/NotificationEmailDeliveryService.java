@@ -5,6 +5,7 @@ import com.ticketwar.backend.notification.entity.NotificationEmailStatus;
 import com.ticketwar.backend.notification.entity.UserNotification;
 import com.ticketwar.backend.notification.preference.service.NotificationPreferenceService;
 import com.ticketwar.backend.notification.repository.UserNotificationRepository;
+import com.ticketwar.backend.reporting.service.OpsMetrics;
 import com.ticketwar.backend.user.entity.User;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.Clock;
@@ -76,6 +77,7 @@ public class NotificationEmailDeliveryService {
                 NotificationEmailStatus.FAILED),
             now,
             PageRequest.of(0, Math.max(1, emailProperties.getRetryBatchSize())));
+    notificationIds.forEach(ignored -> OpsMetrics.notificationRetried("email"));
     notificationIds.forEach(this::deliver);
     return notificationIds.size();
   }
@@ -138,6 +140,7 @@ public class NotificationEmailDeliveryService {
           now(),
           Math.max(1, emailProperties.getMaxRetryCount()),
           emailProperties.getRetryDelaySeconds());
+      OpsMetrics.notificationFailed("email");
     }
   }
 

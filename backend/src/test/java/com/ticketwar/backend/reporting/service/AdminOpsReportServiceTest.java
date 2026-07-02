@@ -17,13 +17,24 @@ import com.ticketwar.backend.game.entity.SeatGrade;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
+import com.ticketwar.backend.notification.entity.NotificationEmailStatus;
+import com.ticketwar.backend.notification.entity.NotificationSmsStatus;
+import com.ticketwar.backend.notification.repository.UserNotificationRepository;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
 import com.ticketwar.backend.reporting.repository.GameSettlementRepository;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import com.ticketwar.backend.reservation.service.ReservationPolicyService;
+import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
+import com.ticketwar.backend.supportinquiry.entity.SupportInquiryStatus;
+import com.ticketwar.backend.supportinquiry.repository.SupportInquiryRepository;
+import com.ticketwar.backend.traffic.service.QueueTokenService;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,6 +50,11 @@ class AdminOpsReportServiceTest {
   @Mock private SeatRepository seatRepository;
   @Mock private PaymentRepository paymentRepository;
   @Mock private GameSettlementRepository gameSettlementRepository;
+  @Mock private QueueTokenService queueTokenService;
+  @Mock private UserNotificationRepository userNotificationRepository;
+  @Mock private SupportInquiryRepository supportInquiryRepository;
+  @Mock private ReservationPolicyService reservationPolicyService;
+  @Mock private Clock clock;
 
   @InjectMocks private AdminOpsReportService adminOpsReportService;
 
@@ -112,6 +128,49 @@ class AdminOpsReportServiceTest {
     assertThat(response.games()).isEmpty();
     assertThat(response.totals().gameCount()).isZero();
     assertThat(response.totals().netRevenue()).isZero();
+  }
+
+  @Test
+  void getDashboard_shouldSummarizeTodayMoneyFailuresAndOpenStatus() {
+    Clock fixedClock = Clock.fixed(Instant.parse("2026-06-15T06:00:00Z"), ZoneId.of("Asia/Seoul"));
+    when(clock.instant()).thenReturn(fixedClock.instant());
+    when(clock.getZone()).thenReturn(fixedClock.getZone());
+    Game game = game(1L);
+    ReflectionTestUtils.setField(
+        game, "startsAt", OffsetDateTime.parse("2026-06-15T18:30:00+09:00"));
+    Seat seat = seat(101L, game, SeatStatus.BOOKED);
+    Payment success =
+        reportPayment(
+            201L, 301L, 10L, game, seat, BookingChannel.ONLINE, 100000, PaymentStatus.SUCCESS);
+    Payment failed =
+        reportPayment(
+            202L, 302L, 11L, game, seat, BookingChannel.ONLINE, 100000, PaymentStatus.FAILED);
+    ReflectionTestUtils.setField(
+        success, "requestedAt", OffsetDateTime.parse("2026-06-15T10:00:00+09:00"));
+    ReflectionTestUtils.setField(
+        failed, "requestedAt", OffsetDateTime.parse("2026-06-15T11:00:00+09:00"));
+    when(paymentRepository.findReconciliationPayments(eq(null), any(), any()))
+        .thenReturn(List.of(success, failed));
+    when(gameRepository.findAllByOrderByStartsAtAsc()).thenReturn(List.of(game));
+    when(reservationPolicyService.resolveForGame(game))
+        .thenReturn(new ReservationPolicySnapshot(2, 10080, 10, 30));
+    when(userNotificationRepository.countByEmailStatusIn(
+            List.of(NotificationEmailStatus.FAILED, NotificationEmailStatus.PERMANENTLY_FAILED)))
+        .thenReturn(2L);
+    when(userNotificationRepository.countBySmsStatusIn(
+            List.of(NotificationSmsStatus.FAILED, NotificationSmsStatus.PERMANENTLY_FAILED)))
+        .thenReturn(1L);
+    when(supportInquiryRepository.countByStatusIn(
+            List.of(SupportInquiryStatus.RECEIVED, SupportInquiryStatus.IN_PROGRESS)))
+        .thenReturn(4L);
+
+    var response = adminOpsReportService.getDashboard();
+
+    assertThat(response.money().grossRevenue()).isEqualTo(100000);
+    assertThat(response.failures().paymentFailureCount()).isEqualTo(1);
+    assertThat(response.failures().notificationFailureCount()).isEqualTo(3);
+    assertThat(response.failures().pendingInquiryCount()).isEqualTo(4);
+    assertThat(response.games().getFirst().openStatus()).isEqualTo("OPEN");
   }
 
   private Payment reportPayment(

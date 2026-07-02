@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import {
+  applyAdminCsvApi,
   applyAdminApprovalApi,
   approveAdminApprovalApi,
+  createAdminBookingContentApi,
   createAdminApprovalApi,
   createAdminBookingNoticeApi,
   downloadAdminCsvReportApi,
   getAdminApprovalsApi,
   getAdminBookingCalendarApi,
+  getAdminBookingContentsApi,
   getAdminBookingNoticesApi,
   getAdminCsvJobsApi,
   previewAdminCsvApi,
   rejectAdminApprovalApi,
+  updateAdminBookingContentApi,
   updateAdminBookingCalendarApi,
   updateAdminBookingNoticeApi,
 } from "@/features/booking-ops/api/booking-ops-api";
@@ -19,6 +23,8 @@ import type {
   AdminApproval,
   AdminApprovalRequestType,
   AdminBookingCalendarItem,
+  BookingOpsContent,
+  BookingOpsContentType,
   AdminCsvJob,
   AdminCsvJobType,
   BookingNoticeTargetScreen,
@@ -29,6 +35,12 @@ import { Button, Card, FormField, Input } from "@/shared/ui";
 import { AdminFeedback } from "./components/AdminFeedback";
 
 const NOTICE_SCREENS: BookingNoticeTargetScreen[] = ["GLOBAL", "HOME", "SEAT", "PAYMENT", "TICKET"];
+const CONTENT_TYPES: BookingOpsContentType[] = [
+  "SEAT_SECTION_GUIDE",
+  "SEAT_VIEW_IMAGE",
+  "SEAT_TYPE_GUIDE",
+  "NOTIFICATION_TEMPLATE",
+];
 const APPROVAL_TYPES: AdminApprovalRequestType[] = [
   "PRICING_CHANGE",
   "SEAT_STATUS_CHANGE",
@@ -45,6 +57,18 @@ interface NoticeFormState {
   priority: string;
   startsAt: string;
   endsAt: string;
+  active: boolean;
+}
+
+interface ContentFormState {
+  contentId: number | null;
+  contentType: BookingOpsContentType;
+  contentKey: string;
+  title: string;
+  body: string;
+  imageUrl: string;
+  targetScreen: BookingNoticeTargetScreen;
+  priority: string;
   active: boolean;
 }
 
@@ -70,6 +94,18 @@ const EMPTY_NOTICE_FORM: NoticeFormState = {
   priority: "0",
   startsAt: "",
   endsAt: "",
+  active: true,
+};
+
+const EMPTY_CONTENT_FORM: ContentFormState = {
+  contentId: null,
+  contentType: "SEAT_SECTION_GUIDE",
+  contentKey: "seat-section-guide",
+  title: "",
+  body: "",
+  imageUrl: "",
+  targetScreen: "SEAT",
+  priority: "0",
   active: true,
 };
 
@@ -136,12 +172,28 @@ function toNoticeForm(notice: BookingOpsNotice): NoticeFormState {
   };
 }
 
+function toContentForm(content: BookingOpsContent): ContentFormState {
+  return {
+    contentId: content.contentId,
+    contentType: content.contentType as BookingOpsContentType,
+    contentKey: content.contentKey,
+    title: content.title,
+    body: content.body,
+    imageUrl: content.imageUrl ?? "",
+    targetScreen: content.targetScreen as BookingNoticeTargetScreen,
+    priority: String(content.priority),
+    active: content.active,
+  };
+}
+
 export function AdminBookingOpsPage() {
   const [calendar, setCalendar] = useState<AdminBookingCalendarItem[]>([]);
   const [notices, setNotices] = useState<BookingOpsNotice[]>([]);
+  const [contents, setContents] = useState<BookingOpsContent[]>([]);
   const [approvals, setApprovals] = useState<AdminApproval[]>([]);
   const [csvJobs, setCsvJobs] = useState<AdminCsvJob[]>([]);
   const [noticeForm, setNoticeForm] = useState<NoticeFormState>(EMPTY_NOTICE_FORM);
+  const [contentForm, setContentForm] = useState<ContentFormState>(EMPTY_CONTENT_FORM);
   const [approvalForm, setApprovalForm] = useState<ApprovalFormState>(EMPTY_APPROVAL_FORM);
   const [csvForm, setCsvForm] = useState<CsvFormState>(EMPTY_CSV_FORM);
   const [selectedGameId, setSelectedGameId] = useState("");
@@ -167,8 +219,10 @@ export function AdminBookingOpsPage() {
         getAdminApprovalsApi(),
         getAdminCsvJobsApi(),
       ]);
+      const contentResponse = await getAdminBookingContentsApi();
       setCalendar(calendarResponse.games);
       setNotices(noticeResponse.notices);
+      setContents(contentResponse.contents);
       setApprovals(approvalResponse.approvals);
       setCsvJobs(csvResponse.jobs);
     } catch (error) {
@@ -240,6 +294,36 @@ export function AdminBookingOpsPage() {
     }
   }
 
+  async function handleContentSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setErrorMessage(null);
+    setNotice(null);
+    try {
+      const payload = {
+        contentType: contentForm.contentType,
+        contentKey: contentForm.contentKey.trim(),
+        title: contentForm.title.trim(),
+        body: contentForm.body.trim(),
+        imageUrl: contentForm.imageUrl.trim() || null,
+        targetScreen: contentForm.targetScreen,
+        priority: Number(contentForm.priority) || 0,
+        active: contentForm.active,
+      };
+      const saved =
+        contentForm.contentId === null
+          ? await createAdminBookingContentApi(payload)
+          : await updateAdminBookingContentApi(contentForm.contentId, payload);
+      setContents((current) => [
+        saved,
+        ...current.filter((item) => item.contentId !== saved.contentId),
+      ]);
+      setContentForm(EMPTY_CONTENT_FORM);
+      setNotice(`운영 콘텐츠를 저장했습니다. (${saved.title})`);
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "운영 콘텐츠 저장 중 오류가 발생했습니다."));
+    }
+  }
+
   async function handleApprovalSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
@@ -296,6 +380,20 @@ export function AdminBookingOpsPage() {
       setNotice(`CSV validation preview를 생성했습니다. (${job.status})`);
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "CSV preview 생성 중 오류가 발생했습니다."));
+    }
+  }
+
+  async function handleCsvApply(job: AdminCsvJob) {
+    setErrorMessage(null);
+    setNotice(null);
+    try {
+      const applied = await applyAdminCsvApi(job.jobId);
+      setCsvJobs((current) =>
+        current.map((item) => (item.jobId === applied.jobId ? applied : item))
+      );
+      setNotice(`CSV apply를 완료했습니다. (${applied.status}, ${applied.appliedRows}행 반영)`);
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "CSV apply 중 오류가 발생했습니다."));
     }
   }
 
@@ -413,6 +511,38 @@ export function AdminBookingOpsPage() {
             </div>
           </Card>
 
+          <Card title="운영 콘텐츠 CMS" description="좌석 구역 설명, 시야 이미지 URL, 알림 템플릿 문구를 관리합니다.">
+            <div className="grid gap-3 md:grid-cols-2">
+              {contents.map((item) => (
+                <article key={item.contentId} className="rounded-xl border border-line-200 p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-ink-900">{item.title}</p>
+                      <p className="text-xs text-ink-500">
+                        {item.contentType} · {item.targetScreen} · key {item.contentKey}
+                      </p>
+                    </div>
+                    <Button type="button" variant="ghost" onClick={() => setContentForm(toContentForm(item))}>
+                      수정
+                    </Button>
+                  </div>
+                  {item.imageUrl ? (
+                    <img
+                      src={item.imageUrl}
+                      alt=""
+                      className="mt-2 h-24 w-full rounded-lg object-cover"
+                    />
+                  ) : null}
+                  <p className="mt-2 whitespace-pre-line text-sm text-ink-700">{item.body}</p>
+                  <p className="mt-2 text-xs text-ink-500">
+                    우선순위 {item.priority} · {item.active ? "활성" : "비활성"} ·{" "}
+                    {formatDateTime(item.updatedAt)}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </Card>
+
           <Card title="승인 요청 목록" description="정책/좌석/가격 변경의 승인 상태를 관리합니다.">
             <div className="space-y-3">
               <FormField label="승인/반려 사유" htmlFor="decisionReason">
@@ -501,10 +631,23 @@ export function AdminBookingOpsPage() {
                     >
                       CSV 리포트 다운로드
                     </button>
+                    <button
+                      type="button"
+                      className="text-sm font-semibold text-brand-700"
+                      disabled={job.status === "APPLIED" || job.status === "PARTIALLY_APPLIED"}
+                      onClick={() => void handleCsvApply(job)}
+                    >
+                      CSV apply
+                    </button>
                   </div>
                   {job.failureReport ? (
                     <pre className="mt-2 overflow-auto rounded-lg bg-red-50 p-2 text-xs text-red-700">
                       {job.failureReport}
+                    </pre>
+                  ) : null}
+                  {job.applyReport ? (
+                    <pre className="mt-2 overflow-auto rounded-lg bg-emerald-50 p-2 text-xs text-emerald-700">
+                      {job.applyReport}
                     </pre>
                   ) : null}
                 </article>
@@ -638,6 +781,119 @@ export function AdminBookingOpsPage() {
                 {noticeForm.noticeId ? (
                   <Button type="button" variant="ghost" onClick={() => setNoticeForm(EMPTY_NOTICE_FORM)}>
                     새 공지
+                  </Button>
+                ) : null}
+              </div>
+            </form>
+          </Card>
+
+          <Card title="운영 콘텐츠 저장" description="좌석/알림/화면 안내 콘텐츠를 등록합니다.">
+            <form className="space-y-3" onSubmit={(event) => void handleContentSubmit(event)}>
+              <FormField label="콘텐츠 유형" htmlFor="contentType">
+                <select
+                  id="contentType"
+                  className="w-full rounded-xl border border-line-200 px-3 py-2 text-sm"
+                  value={contentForm.contentType}
+                  onChange={(event) =>
+                    setContentForm({
+                      ...contentForm,
+                      contentType: event.target.value as BookingOpsContentType,
+                    })
+                  }
+                >
+                  {CONTENT_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              <FormField label="콘텐츠 key" htmlFor="contentKey">
+                <Input
+                  id="contentKey"
+                  value={contentForm.contentKey}
+                  onChange={(event) =>
+                    setContentForm({ ...contentForm, contentKey: event.target.value })
+                  }
+                />
+              </FormField>
+              <FormField label="제목" htmlFor="contentTitle">
+                <Input
+                  id="contentTitle"
+                  value={contentForm.title}
+                  onChange={(event) =>
+                    setContentForm({ ...contentForm, title: event.target.value })
+                  }
+                />
+              </FormField>
+              <FormField label="내용" htmlFor="contentBody">
+                <textarea
+                  id="contentBody"
+                  className="min-h-24 w-full rounded-xl border border-line-200 px-3 py-2 text-sm"
+                  value={contentForm.body}
+                  onChange={(event) =>
+                    setContentForm({ ...contentForm, body: event.target.value })
+                  }
+                />
+              </FormField>
+              <FormField label="이미지 URL" htmlFor="contentImageUrl">
+                <Input
+                  id="contentImageUrl"
+                  value={contentForm.imageUrl}
+                  onChange={(event) =>
+                    setContentForm({ ...contentForm, imageUrl: event.target.value })
+                  }
+                  placeholder="https://..."
+                />
+              </FormField>
+              <div className="grid gap-3 md:grid-cols-2">
+                <FormField label="대상 화면" htmlFor="contentScreen">
+                  <select
+                    id="contentScreen"
+                    className="w-full rounded-xl border border-line-200 px-3 py-2 text-sm"
+                    value={contentForm.targetScreen}
+                    onChange={(event) =>
+                      setContentForm({
+                        ...contentForm,
+                        targetScreen: event.target.value as BookingNoticeTargetScreen,
+                      })
+                    }
+                  >
+                    {NOTICE_SCREENS.map((screen) => (
+                      <option key={screen} value={screen}>
+                        {screen}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+                <FormField label="우선순위" htmlFor="contentPriority">
+                  <Input
+                    id="contentPriority"
+                    type="number"
+                    value={contentForm.priority}
+                    onChange={(event) =>
+                      setContentForm({ ...contentForm, priority: event.target.value })
+                    }
+                  />
+                </FormField>
+              </div>
+              <label className="flex items-center gap-2 text-sm text-ink-700">
+                <input
+                  type="checkbox"
+                  checked={contentForm.active}
+                  onChange={(event) =>
+                    setContentForm({ ...contentForm, active: event.target.checked })
+                  }
+                />
+                활성 콘텐츠
+              </label>
+              <div className="flex gap-2">
+                <Button type="submit">
+                  {contentForm.contentId ? "콘텐츠 수정" : "콘텐츠 생성"}
+                </Button>
+                {contentForm.contentId ? (
+                  <Button type="button" variant="ghost" onClick={() => setContentForm(EMPTY_CONTENT_FORM)}>
+                    새 콘텐츠
                   </Button>
                 ) : null}
               </div>

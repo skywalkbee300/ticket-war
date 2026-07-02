@@ -41,6 +41,41 @@ export interface BookingOpsNoticeListResponse {
   notices: BookingOpsNotice[];
 }
 
+export type BookingOpsContentType =
+  | "SEAT_SECTION_GUIDE"
+  | "SEAT_VIEW_IMAGE"
+  | "SEAT_TYPE_GUIDE"
+  | "NOTIFICATION_TEMPLATE";
+
+export interface BookingOpsContent {
+  contentId: number;
+  contentType: BookingOpsContentType | string;
+  contentKey: string;
+  title: string;
+  body: string;
+  imageUrl: string | null;
+  targetScreen: BookingNoticeTargetScreen | string;
+  priority: number;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BookingOpsContentListResponse {
+  contents: BookingOpsContent[];
+}
+
+export interface AdminBookingOpsContentRequest {
+  contentType: BookingOpsContentType;
+  contentKey: string;
+  title: string;
+  body: string;
+  imageUrl?: string | null;
+  targetScreen: BookingNoticeTargetScreen;
+  priority: number;
+  active: boolean;
+}
+
 export interface AdminBookingOpsNoticeRequest {
   title: string;
   message: string;
@@ -116,6 +151,9 @@ export interface AdminCsvJob {
   headers: string[];
   previewRows: AdminCsvRowPreview[];
   failureReport: string | null;
+  appliedRows: number;
+  applyReport: string | null;
+  appliedAt: string | null;
   createdAt: string;
 }
 

@@ -18,6 +18,7 @@ import com.ticketwar.backend.game.exception.GameErrorCode;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.game.repository.StadiumSeatTemplateRepository;
+import com.ticketwar.backend.global.cache.OpsCacheNames;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
@@ -25,6 +26,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,6 +59,7 @@ public class StadiumSeatTemplateAdminService {
   }
 
   @Transactional(readOnly = true)
+  @Cacheable(cacheNames = OpsCacheNames.STADIUM_SEAT_TEMPLATES)
   public AdminStadiumSeatTemplateListResponseDto getTemplates() {
     return new AdminStadiumSeatTemplateListResponseDto(
         templateRepository.findAllByOrderByStadiumNameAscNameAsc().stream()
@@ -63,6 +67,7 @@ public class StadiumSeatTemplateAdminService {
             .toList());
   }
 
+  @CacheEvict(cacheNames = OpsCacheNames.STADIUM_SEAT_TEMPLATES, allEntries = true)
   public AdminStadiumSeatTemplateResponseDto createTemplate(
       AdminStadiumSeatTemplateUpsertRequestDto request) {
     String name = normalizeRequired(request.name());
@@ -83,6 +88,7 @@ public class StadiumSeatTemplateAdminService {
     return toTemplateResponse(templateRepository.save(template));
   }
 
+  @CacheEvict(cacheNames = OpsCacheNames.STADIUM_SEAT_TEMPLATES, allEntries = true)
   public AdminStadiumSeatTemplateResponseDto updateTemplate(
       Long templateId, AdminStadiumSeatTemplateUpsertRequestDto request) {
     StadiumSeatTemplate template = getTemplate(templateId);

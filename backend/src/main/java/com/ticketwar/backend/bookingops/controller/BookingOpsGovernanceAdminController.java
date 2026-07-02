@@ -7,10 +7,13 @@ import com.ticketwar.backend.bookingops.dto.AdminApprovalResponseDto;
 import com.ticketwar.backend.bookingops.dto.AdminBookingCalendarItemResponseDto;
 import com.ticketwar.backend.bookingops.dto.AdminBookingCalendarResponseDto;
 import com.ticketwar.backend.bookingops.dto.AdminBookingCalendarUpdateRequestDto;
+import com.ticketwar.backend.bookingops.dto.AdminBookingOpsContentRequestDto;
 import com.ticketwar.backend.bookingops.dto.AdminBookingOpsNoticeRequestDto;
 import com.ticketwar.backend.bookingops.dto.AdminCsvJobListResponseDto;
 import com.ticketwar.backend.bookingops.dto.AdminCsvJobResponseDto;
 import com.ticketwar.backend.bookingops.dto.AdminCsvPreviewRequestDto;
+import com.ticketwar.backend.bookingops.dto.BookingOpsContentListResponseDto;
+import com.ticketwar.backend.bookingops.dto.BookingOpsContentResponseDto;
 import com.ticketwar.backend.bookingops.dto.BookingOpsNoticeListResponseDto;
 import com.ticketwar.backend.bookingops.dto.BookingOpsNoticeResponseDto;
 import com.ticketwar.backend.bookingops.service.BookingOpsGovernanceService;
@@ -96,6 +99,39 @@ public class BookingOpsGovernanceAdminController {
         adminAuthorizationService.resolveActorRole(authentication, Role.OPS_ADMIN, Role.GAME_ADMIN);
     return ResponseEntity.ok(
         bookingOpsGovernanceService.updateNotice(adminId, actorRole, noticeId, request));
+  }
+
+  @GetMapping("/contents")
+  public ResponseEntity<BookingOpsContentListResponseDto> getContents(
+      Authentication authentication) {
+    adminAuthorizationService.requireAny(
+        authentication, Role.OPS_ADMIN, Role.GAME_ADMIN, Role.SEAT_ADMIN, Role.AUDITOR);
+    return ResponseEntity.ok(bookingOpsGovernanceService.getAdminContents());
+  }
+
+  @PostMapping("/contents")
+  public ResponseEntity<BookingOpsContentResponseDto> createContent(
+      @AuthenticationPrincipal Long adminId,
+      Authentication authentication,
+      @Valid @RequestBody AdminBookingOpsContentRequestDto request) {
+    adminAuthorizationService.requireAny(authentication, Role.OPS_ADMIN, Role.SEAT_ADMIN);
+    String actorRole =
+        adminAuthorizationService.resolveActorRole(authentication, Role.OPS_ADMIN, Role.SEAT_ADMIN);
+    return ResponseEntity.ok(
+        bookingOpsGovernanceService.createContent(adminId, actorRole, request));
+  }
+
+  @PutMapping("/contents/{contentId}")
+  public ResponseEntity<BookingOpsContentResponseDto> updateContent(
+      @AuthenticationPrincipal Long adminId,
+      Authentication authentication,
+      @PathVariable Long contentId,
+      @Valid @RequestBody AdminBookingOpsContentRequestDto request) {
+    adminAuthorizationService.requireAny(authentication, Role.OPS_ADMIN, Role.SEAT_ADMIN);
+    String actorRole =
+        adminAuthorizationService.resolveActorRole(authentication, Role.OPS_ADMIN, Role.SEAT_ADMIN);
+    return ResponseEntity.ok(
+        bookingOpsGovernanceService.updateContent(adminId, actorRole, contentId, request));
   }
 
   @GetMapping("/approvals")
@@ -206,5 +242,18 @@ public class BookingOpsGovernanceAdminController {
         .header(
             HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"booking-ops-csv-report.csv\"")
         .body(csv);
+  }
+
+  @PostMapping("/csv/{jobId}/apply")
+  public ResponseEntity<AdminCsvJobResponseDto> applyCsv(
+      @AuthenticationPrincipal Long adminId,
+      Authentication authentication,
+      @PathVariable Long jobId) {
+    adminAuthorizationService.requireAny(
+        authentication, Role.OPS_ADMIN, Role.GAME_ADMIN, Role.POLICY_ADMIN, Role.SEAT_ADMIN);
+    String actorRole =
+        adminAuthorizationService.resolveActorRole(
+            authentication, Role.OPS_ADMIN, Role.GAME_ADMIN, Role.POLICY_ADMIN, Role.SEAT_ADMIN);
+    return ResponseEntity.ok(bookingOpsGovernanceService.applyCsv(adminId, actorRole, jobId));
   }
 }

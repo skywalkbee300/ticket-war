@@ -20,6 +20,10 @@ public interface UserNotificationRepository extends JpaRepository<UserNotificati
 
   long countByUserIdAndReadFalse(Long userId);
 
+  long countByEmailStatusIn(Collection<NotificationEmailStatus> statuses);
+
+  long countBySmsStatusIn(Collection<NotificationSmsStatus> statuses);
+
   List<UserNotification> findByUserIdOrderByCreatedAtDescIdDesc(Long userId);
 
   List<UserNotification> findByUserIdAndReadFalse(Long userId);

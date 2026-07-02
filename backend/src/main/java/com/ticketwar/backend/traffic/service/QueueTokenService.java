@@ -204,7 +204,7 @@ public class QueueTokenService {
     return count != null ? count : 0L;
   }
 
-  private long waitingPermits(Long gameId) {
+  public long waitingPermits(Long gameId) {
     Long count = redisTemplate.opsForZSet().zCard(toGameWaitingZsetKey(gameId));
     return count != null ? count : 0L;
   }

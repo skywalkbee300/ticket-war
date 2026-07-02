@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
+import com.ticketwar.backend.booking.entity.BookingAudienceType;
+import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.bookingops.dto.AdminApprovalDecisionRequestDto;
 import com.ticketwar.backend.bookingops.dto.AdminApprovalListResponseDto;
 import com.ticketwar.backend.bookingops.dto.AdminApprovalRequestDto;
@@ -11,38 +13,60 @@ import com.ticketwar.backend.bookingops.dto.AdminApprovalResponseDto;
 import com.ticketwar.backend.bookingops.dto.AdminBookingCalendarItemResponseDto;
 import com.ticketwar.backend.bookingops.dto.AdminBookingCalendarResponseDto;
 import com.ticketwar.backend.bookingops.dto.AdminBookingCalendarUpdateRequestDto;
+import com.ticketwar.backend.bookingops.dto.AdminBookingOpsContentRequestDto;
 import com.ticketwar.backend.bookingops.dto.AdminBookingOpsNoticeRequestDto;
 import com.ticketwar.backend.bookingops.dto.AdminCsvJobListResponseDto;
 import com.ticketwar.backend.bookingops.dto.AdminCsvJobResponseDto;
 import com.ticketwar.backend.bookingops.dto.AdminCsvPreviewRequestDto;
 import com.ticketwar.backend.bookingops.dto.AdminCsvRowPreviewDto;
+import com.ticketwar.backend.bookingops.dto.BookingOpsContentListResponseDto;
+import com.ticketwar.backend.bookingops.dto.BookingOpsContentResponseDto;
 import com.ticketwar.backend.bookingops.dto.BookingOpsNoticeListResponseDto;
 import com.ticketwar.backend.bookingops.dto.BookingOpsNoticeResponseDto;
 import com.ticketwar.backend.bookingops.entity.BookingOpsApprovalRequest;
 import com.ticketwar.backend.bookingops.entity.BookingOpsApprovalRequestType;
 import com.ticketwar.backend.bookingops.entity.BookingOpsApprovalStatus;
+import com.ticketwar.backend.bookingops.entity.BookingOpsContent;
+import com.ticketwar.backend.bookingops.entity.BookingOpsContentType;
 import com.ticketwar.backend.bookingops.entity.BookingOpsCsvJob;
 import com.ticketwar.backend.bookingops.entity.BookingOpsCsvJobStatus;
 import com.ticketwar.backend.bookingops.entity.BookingOpsCsvJobType;
 import com.ticketwar.backend.bookingops.entity.BookingOpsNotice;
 import com.ticketwar.backend.bookingops.entity.BookingOpsNoticeTargetScreen;
 import com.ticketwar.backend.bookingops.repository.BookingOpsApprovalRequestRepository;
+import com.ticketwar.backend.bookingops.repository.BookingOpsContentRepository;
 import com.ticketwar.backend.bookingops.repository.BookingOpsCsvJobRepository;
 import com.ticketwar.backend.bookingops.repository.BookingOpsNoticeRepository;
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.GameStatus;
+import com.ticketwar.backend.game.entity.Seat;
+import com.ticketwar.backend.game.entity.SeatGrade;
+import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.exception.GameErrorCode;
 import com.ticketwar.backend.game.repository.GameRepository;
+import com.ticketwar.backend.game.repository.SeatRepository;
+import com.ticketwar.backend.global.cache.OpsCacheNames;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.pricing.entity.BookingAccessGrant;
+import com.ticketwar.backend.pricing.entity.DiscountType;
+import com.ticketwar.backend.pricing.entity.PricingPolicy;
+import com.ticketwar.backend.pricing.entity.TicketType;
+import com.ticketwar.backend.pricing.repository.BookingAccessGrantRepository;
+import com.ticketwar.backend.pricing.repository.PricingPolicyRepository;
 import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
+import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,27 +79,42 @@ public class BookingOpsGovernanceService {
   private static final TypeReference<CsvPreviewPayload> CSV_PREVIEW_TYPE = new TypeReference<>() {};
 
   private final GameRepository gameRepository;
+  private final SeatRepository seatRepository;
   private final ReservationPolicyService reservationPolicyService;
   private final BookingOpsNoticeRepository noticeRepository;
+  private final BookingOpsContentRepository contentRepository;
   private final BookingOpsApprovalRequestRepository approvalRequestRepository;
   private final BookingOpsCsvJobRepository csvJobRepository;
+  private final PricingPolicyRepository pricingPolicyRepository;
+  private final BookingAccessGrantRepository bookingAccessGrantRepository;
+  private final UserRepository userRepository;
   private final AdminAuditLogService adminAuditLogService;
   private final ObjectMapper objectMapper = new ObjectMapper();
   private final Clock clock;
 
   public BookingOpsGovernanceService(
       GameRepository gameRepository,
+      SeatRepository seatRepository,
       ReservationPolicyService reservationPolicyService,
       BookingOpsNoticeRepository noticeRepository,
+      BookingOpsContentRepository contentRepository,
       BookingOpsApprovalRequestRepository approvalRequestRepository,
       BookingOpsCsvJobRepository csvJobRepository,
+      PricingPolicyRepository pricingPolicyRepository,
+      BookingAccessGrantRepository bookingAccessGrantRepository,
+      UserRepository userRepository,
       AdminAuditLogService adminAuditLogService,
       Clock clock) {
     this.gameRepository = gameRepository;
+    this.seatRepository = seatRepository;
     this.reservationPolicyService = reservationPolicyService;
     this.noticeRepository = noticeRepository;
+    this.contentRepository = contentRepository;
     this.approvalRequestRepository = approvalRequestRepository;
     this.csvJobRepository = csvJobRepository;
+    this.pricingPolicyRepository = pricingPolicyRepository;
+    this.bookingAccessGrantRepository = bookingAccessGrantRepository;
+    this.userRepository = userRepository;
     this.adminAuditLogService = adminAuditLogService;
     this.clock = clock;
   }
@@ -186,6 +225,86 @@ public class BookingOpsGovernanceService {
         "SCREEN",
         notice.getTargetScreen().name());
     return toNoticeResponse(notice);
+  }
+
+  @Transactional(readOnly = true)
+  public BookingOpsContentListResponseDto getAdminContents() {
+    return new BookingOpsContentListResponseDto(
+        contentRepository.findAllByOrderByPriorityDescIdDesc().stream()
+            .map(this::toContentResponse)
+            .toList());
+  }
+
+  @Transactional(readOnly = true)
+  public BookingOpsContentListResponseDto getActiveContents(String targetScreen) {
+    BookingOpsNoticeTargetScreen screen = parseTargetScreen(targetScreen);
+    return new BookingOpsContentListResponseDto(
+        contentRepository
+            .findAllByActiveTrueAndTargetScreenInOrderByPriorityDescIdDesc(
+                List.of(BookingOpsNoticeTargetScreen.GLOBAL, screen))
+            .stream()
+            .map(this::toContentResponse)
+            .toList());
+  }
+
+  @Transactional
+  public BookingOpsContentResponseDto createContent(
+      Long adminId, String actorRole, AdminBookingOpsContentRequestDto request) {
+    BookingOpsContent content =
+        BookingOpsContent.create(
+            parseContentType(request.contentType()),
+            normalizeRequired(request.contentKey(), "콘텐츠 key는 필수입니다."),
+            normalizeRequired(request.title(), "콘텐츠 제목은 필수입니다."),
+            normalizeRequired(request.body(), "콘텐츠 내용은 필수입니다."),
+            normalizeOptional(request.imageUrl()),
+            parseTargetScreen(request.targetScreen()),
+            request.priority(),
+            request.active(),
+            adminId,
+            now());
+    BookingOpsContent saved = contentRepository.save(content);
+    adminAuditLogService.record(
+        adminId,
+        actorRole,
+        "BOOKING_OPS_CONTENT_CREATED",
+        "CONTENT",
+        String.valueOf(saved.getId()),
+        saved.getTitle(),
+        null,
+        saved.getContentType().name(),
+        saved.getContentKey());
+    return toContentResponse(saved);
+  }
+
+  @Transactional
+  public BookingOpsContentResponseDto updateContent(
+      Long adminId, String actorRole, Long contentId, AdminBookingOpsContentRequestDto request) {
+    BookingOpsContent content =
+        contentRepository
+            .findById(contentId)
+            .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+    content.update(
+        parseContentType(request.contentType()),
+        normalizeRequired(request.contentKey(), "콘텐츠 key는 필수입니다."),
+        normalizeRequired(request.title(), "콘텐츠 제목은 필수입니다."),
+        normalizeRequired(request.body(), "콘텐츠 내용은 필수입니다."),
+        normalizeOptional(request.imageUrl()),
+        parseTargetScreen(request.targetScreen()),
+        request.priority(),
+        request.active(),
+        adminId,
+        now());
+    adminAuditLogService.record(
+        adminId,
+        actorRole,
+        "BOOKING_OPS_CONTENT_UPDATED",
+        "CONTENT",
+        String.valueOf(content.getId()),
+        content.getTitle(),
+        null,
+        content.getContentType().name(),
+        content.getContentKey());
+    return toContentResponse(content);
   }
 
   @Transactional(readOnly = true)
@@ -313,6 +432,61 @@ public class BookingOpsGovernanceService {
     return toCsvJobResponse(saved);
   }
 
+  @Transactional
+  @Caching(
+      evict = {
+        @CacheEvict(cacheNames = OpsCacheNames.GAME_LIST, allEntries = true),
+        @CacheEvict(cacheNames = OpsCacheNames.ACTIVE_PRICING_POLICIES, allEntries = true)
+      })
+  public AdminCsvJobResponseDto applyCsv(Long adminId, String actorRole, Long jobId) {
+    BookingOpsCsvJob job =
+        csvJobRepository
+            .findById(jobId)
+            .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+    if (job.getStatus() == BookingOpsCsvJobStatus.APPLIED
+        || job.getStatus() == BookingOpsCsvJobStatus.PARTIALLY_APPLIED) {
+      return toCsvJobResponse(job);
+    }
+
+    CsvPreviewPayload payload = readPreviewPayload(job.getPreviewJson());
+    int appliedRows = 0;
+    int failedRows = 0;
+    StringBuilder applyReport = new StringBuilder();
+    for (AdminCsvRowPreviewDto row : payload.applyRows()) {
+      if (!row.valid()) {
+        failedRows++;
+        appendApplyReport(applyReport, row.rowNumber(), row.error());
+        continue;
+      }
+      try {
+        applyCsvRow(job.getJobType(), payload.headers(), row.values());
+        appliedRows++;
+        appendApplyReport(applyReport, row.rowNumber(), "APPLIED");
+      } catch (RuntimeException exception) {
+        failedRows++;
+        appendApplyReport(applyReport, row.rowNumber(), exception.getMessage());
+      }
+    }
+
+    BookingOpsCsvJobStatus status =
+        failedRows == 0 ? BookingOpsCsvJobStatus.APPLIED : BookingOpsCsvJobStatus.PARTIALLY_APPLIED;
+    if (appliedRows == 0 && failedRows > 0) {
+      status = BookingOpsCsvJobStatus.FAILED;
+    }
+    job.markApplied(status, appliedRows, applyReport.toString(), adminId, now());
+    adminAuditLogService.record(
+        adminId,
+        actorRole,
+        "BOOKING_OPS_CSV_APPLIED",
+        "CSV_JOB",
+        String.valueOf(job.getId()),
+        "appliedRows=" + appliedRows + ", failedRows=" + failedRows,
+        null,
+        job.getJobType().name(),
+        String.valueOf(job.getId()));
+    return toCsvJobResponse(job);
+  }
+
   @Transactional(readOnly = true)
   public AdminCsvJobListResponseDto getCsvJobs() {
     return new AdminCsvJobListResponseDto(
@@ -401,6 +575,7 @@ public class BookingOpsGovernanceService {
     }
 
     List<AdminCsvRowPreviewDto> rows = new ArrayList<>();
+    List<AdminCsvRowPreviewDto> previewRows = new ArrayList<>();
     int validRows = 0;
     int invalidRows = 0;
     for (int i = 1; i < lines.size(); i++) {
@@ -412,11 +587,14 @@ public class BookingOpsGovernanceService {
       } else {
         invalidRows++;
       }
-      if (rows.size() < MAX_CSV_PREVIEW_ROWS) {
-        rows.add(new AdminCsvRowPreviewDto(i + 1, values, valid, error));
+      AdminCsvRowPreviewDto row = new AdminCsvRowPreviewDto(i + 1, values, valid, error);
+      rows.add(row);
+      if (previewRows.size() < MAX_CSV_PREVIEW_ROWS) {
+        previewRows.add(row);
       }
     }
-    return new CsvPreviewPayload(headers, rows, lines.size() - 1, validRows, invalidRows);
+    return new CsvPreviewPayload(
+        headers, rows, previewRows, lines.size() - 1, validRows, invalidRows);
   }
 
   private List<String> splitCsvLine(String line) {
@@ -479,6 +657,21 @@ public class BookingOpsGovernanceService {
         notice.getUpdatedAt());
   }
 
+  private BookingOpsContentResponseDto toContentResponse(BookingOpsContent content) {
+    return new BookingOpsContentResponseDto(
+        content.getId(),
+        content.getContentType().name(),
+        content.getContentKey(),
+        content.getTitle(),
+        content.getBody(),
+        content.getImageUrl(),
+        content.getTargetScreen().name(),
+        content.getPriority(),
+        content.isActive(),
+        content.getCreatedAt(),
+        content.getUpdatedAt());
+  }
+
   private AdminApprovalResponseDto toApprovalResponse(BookingOpsApprovalRequest approval) {
     return new AdminApprovalResponseDto(
         approval.getId(),
@@ -508,7 +701,116 @@ public class BookingOpsGovernanceService {
         payload.headers(),
         payload.previewRows(),
         job.getFailureReport(),
+        job.getAppliedRows(),
+        job.getApplyReport(),
+        job.getAppliedAt(),
         job.getCreatedAt());
+  }
+
+  private void applyCsvRow(
+      BookingOpsCsvJobType jobType, List<String> headers, List<String> values) {
+    Map<String, String> row = toRowMap(headers, values);
+    switch (jobType) {
+      case GAMES -> applyGameRow(row);
+      case SEATS -> applySeatRow(row);
+      case PRICING -> applyPricingRow(row);
+      case MEMBERSHIP_TARGETS -> applyMembershipTargetRow(row);
+    }
+  }
+
+  private void applyGameRow(Map<String, String> row) {
+    Game game =
+        Game.create(
+            required(row, "hometeam"),
+            required(row, "awayteam"),
+            parseOffsetDateTime(required(row, "startsat")),
+            required(row, "stadiumname"));
+    gameRepository.save(game);
+  }
+
+  private void applySeatRow(Map<String, String> row) {
+    Long gameId = parseLong(required(row, "gameid"));
+    Game game = getGame(gameId);
+    String section = required(row, "section");
+    String rowLabel = required(row, "rowlabel");
+    Integer seatNumber = parseInteger(required(row, "seatnumber"));
+    SeatGrade grade = parseEnum(SeatGrade.class, required(row, "grade"));
+    Integer price = parseInteger(required(row, "price"));
+    Seat seat =
+        seatRepository
+            .findByGameIdAndSectionAndRowLabelAndSeatNumber(gameId, section, rowLabel, seatNumber)
+            .orElse(null);
+    if (seat == null) {
+      seatRepository.save(
+          Seat.create(game, section, rowLabel, seatNumber, grade, price, SeatStatus.AVAILABLE));
+      return;
+    }
+    seat.updateInventoryInfo(section, rowLabel, seatNumber, grade, price);
+  }
+
+  private void applyPricingRow(Map<String, String> row) {
+    PricingPolicy policy =
+        PricingPolicy.create(
+            required(row, "name"),
+            parseNullableLong(row.get("gameid")),
+            normalizeOptional(row.get("section")),
+            parseNullableEnum(SeatGrade.class, row.get("grade")),
+            parseNullableEnum(BookingChannel.class, row.get("bookingchannel")),
+            parseNullableEnum(TicketType.class, row.get("tickettype")),
+            parseNullableInteger(row.get("basepriceoverride")),
+            parseNullableEnum(DiscountType.class, row.get("discounttype")),
+            parseNullableInteger(row.get("discountvalue")),
+            parseNullableBoolean(row.get("active"), true),
+            parseNullableInteger(row.get("priority")));
+    pricingPolicyRepository.save(policy);
+  }
+
+  private void applyMembershipTargetRow(Map<String, String> row) {
+    Long userId = parseLong(required(row, "userid"));
+    if (!userRepository.existsById(userId)) {
+      throw new BusinessException(CommonErrorCode.NOT_FOUND, "사용자를 찾을 수 없습니다.");
+    }
+    Long gameId = parseNullableLong(row.get("gameid"));
+    if (gameId != null && !gameRepository.existsById(gameId)) {
+      throw new BusinessException(GameErrorCode.GAME_NOT_FOUND);
+    }
+    BookingAccessGrant grant =
+        BookingAccessGrant.create(
+            userId,
+            gameId,
+            parseEnum(BookingAudienceType.class, required(row, "audiencetype")),
+            parseOffsetDateTime(required(row, "startsat")),
+            parseOffsetDateTime(required(row, "endsat")),
+            parseNullableBoolean(row.get("active"), true));
+    bookingAccessGrantRepository.save(grant);
+  }
+
+  private Map<String, String> toRowMap(List<String> headers, List<String> values) {
+    Map<String, String> row = new LinkedHashMap<>();
+    for (int index = 0; index < headers.size(); index++) {
+      row.put(normalizeHeader(headers.get(index)), values.get(index));
+    }
+    return row;
+  }
+
+  private String normalizeHeader(String header) {
+    return header == null
+        ? ""
+        : header.replace("_", "").replace("-", "").trim().toLowerCase(Locale.ROOT);
+  }
+
+  private String required(Map<String, String> row, String key) {
+    String value = normalizeOptional(row.get(key));
+    if (value == null) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "필수 컬럼이 누락되었습니다: " + key);
+    }
+    return value;
+  }
+
+  private void appendApplyReport(StringBuilder builder, int rowNumber, String message) {
+    builder.append("row ").append(rowNumber).append(": ");
+    builder.append(message == null || message.isBlank() ? "FAILED" : message.replace(",", " "));
+    builder.append("\n");
   }
 
   private BookingOpsApprovalRequest getApproval(Long approvalId) {
@@ -539,10 +841,58 @@ public class BookingOpsGovernanceService {
     return parseEnum(BookingOpsCsvJobType.class, value);
   }
 
+  private BookingOpsContentType parseContentType(String value) {
+    return parseEnum(BookingOpsContentType.class, value);
+  }
+
   private <T extends Enum<T>> T parseEnum(Class<T> enumType, String value) {
     try {
       return Enum.valueOf(enumType, normalizeRequired(value, "필수 값입니다.").toUpperCase(Locale.ROOT));
     } catch (IllegalArgumentException exception) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
+  }
+
+  private <T extends Enum<T>> T parseNullableEnum(Class<T> enumType, String value) {
+    String normalized = normalizeOptional(value);
+    return normalized == null ? null : parseEnum(enumType, normalized);
+  }
+
+  private Long parseLong(String value) {
+    try {
+      return Long.parseLong(value);
+    } catch (NumberFormatException exception) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
+  }
+
+  private Long parseNullableLong(String value) {
+    String normalized = normalizeOptional(value);
+    return normalized == null ? null : parseLong(normalized);
+  }
+
+  private Integer parseInteger(String value) {
+    try {
+      return Integer.parseInt(value);
+    } catch (NumberFormatException exception) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
+  }
+
+  private Integer parseNullableInteger(String value) {
+    String normalized = normalizeOptional(value);
+    return normalized == null ? null : parseInteger(normalized);
+  }
+
+  private Boolean parseNullableBoolean(String value, Boolean fallback) {
+    String normalized = normalizeOptional(value);
+    return normalized == null ? fallback : Boolean.parseBoolean(normalized);
+  }
+
+  private OffsetDateTime parseOffsetDateTime(String value) {
+    try {
+      return OffsetDateTime.parse(value);
+    } catch (RuntimeException exception) {
       throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
     }
   }
@@ -568,8 +918,13 @@ public class BookingOpsGovernanceService {
 
   private record CsvPreviewPayload(
       List<String> headers,
+      List<AdminCsvRowPreviewDto> rows,
       List<AdminCsvRowPreviewDto> previewRows,
       int totalRows,
       int validRows,
-      int invalidRows) {}
+      int invalidRows) {
+    private List<AdminCsvRowPreviewDto> applyRows() {
+      return rows == null ? previewRows : rows;
+    }
+  }
 }
