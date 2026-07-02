@@ -20,7 +20,10 @@ import com.ticketwar.backend.membership.repository.MembershipPlanRepository;
 import com.ticketwar.backend.membership.repository.MembershipSubscriptionRepository;
 import com.ticketwar.backend.user.entity.User;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +35,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class MembershipServiceTest {
+
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
+  private static final OffsetDateTime NOW = OffsetDateTime.now(FIXED_CLOCK);
 
   @Mock private MembershipPlanRepository membershipPlanRepository;
   @Mock private MembershipBenefitRepository membershipBenefitRepository;
@@ -47,7 +54,8 @@ class MembershipServiceTest {
             membershipPlanRepository,
             membershipBenefitRepository,
             membershipSubscriptionRepository,
-            userRepository);
+            userRepository,
+            FIXED_CLOCK);
   }
 
   @Test
@@ -57,8 +65,7 @@ class MembershipServiceTest {
     MembershipBenefit benefit =
         MembershipBenefit.create(plan, BookingAudienceType.PRESALE, null, null, null, true);
     MembershipSubscription subscription =
-        MembershipSubscription.create(
-            userId, plan, OffsetDateTime.now().minusDays(1), OffsetDateTime.now().plusDays(364));
+        MembershipSubscription.create(userId, plan, NOW.minusDays(1), NOW.plusDays(364));
     when(userRepository.existsById(userId)).thenReturn(true);
     when(membershipPlanRepository.findByActiveTrueOrderByIdAsc()).thenReturn(List.of(plan));
     when(membershipBenefitRepository.findByPlanIdInAndActiveTrueOrderByIdAsc(List.of(1L)))
@@ -104,8 +111,7 @@ class MembershipServiceTest {
     Long userId = 10L;
     MembershipPlan plan = plan(1L, "PRESALE_BASIC");
     MembershipSubscription subscription =
-        MembershipSubscription.create(
-            userId, plan, OffsetDateTime.now().minusDays(1), OffsetDateTime.now().plusDays(364));
+        MembershipSubscription.create(userId, plan, NOW.minusDays(1), NOW.plusDays(364));
     when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user(userId)));
     when(membershipPlanRepository.findByCodeAndActiveTrue(plan.getCode()))
         .thenReturn(Optional.of(plan));
@@ -128,17 +134,9 @@ class MembershipServiceTest {
     MembershipPlan presalePlan = plan(1L, "PRESALE_BASIC");
     MembershipPlan earlyPlan = plan(2L, "EARLY_PRESALE_PREMIUM");
     MembershipSubscription presaleSubscription =
-        MembershipSubscription.create(
-            userId,
-            presalePlan,
-            OffsetDateTime.now().minusDays(1),
-            OffsetDateTime.now().plusDays(364));
+        MembershipSubscription.create(userId, presalePlan, NOW.minusDays(1), NOW.plusDays(364));
     MembershipSubscription earlySubscription =
-        MembershipSubscription.create(
-            userId,
-            earlyPlan,
-            OffsetDateTime.now().minusDays(1),
-            OffsetDateTime.now().plusDays(364));
+        MembershipSubscription.create(userId, earlyPlan, NOW.minusDays(1), NOW.plusDays(364));
     MembershipBenefit presaleBenefit =
         MembershipBenefit.create(presalePlan, BookingAudienceType.PRESALE, null, null, null, true);
     MembershipBenefit earlyBenefit =

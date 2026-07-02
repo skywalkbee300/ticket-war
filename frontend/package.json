@@ -9,6 +9,9 @@
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "vitest run src/e2e",
+    "test:a11y": "vitest run src/accessibility",
+    "test:quality": "npm run test:e2e && npm run test:a11y",
     "test:coverage": "vitest run --coverage",
     "preview": "vite preview"
   },

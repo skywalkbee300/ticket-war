@@ -28,7 +28,10 @@ import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
 import com.ticketwar.backend.ticket.entity.Ticket;
 import com.ticketwar.backend.ticket.entity.TicketStatus;
 import com.ticketwar.backend.ticket.repository.TicketRepository;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +42,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class BookingHistoryServiceTest {
+
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
+  private static final OffsetDateTime NOW = OffsetDateTime.now(FIXED_CLOCK);
 
   @Mock private ReservationRepository reservationRepository;
   @Mock private PaymentRepository paymentRepository;
@@ -51,23 +58,21 @@ class BookingHistoryServiceTest {
   void setUp() {
     bookingHistoryService =
         new BookingHistoryService(
-            reservationRepository, paymentRepository, ticketRepository, reservationPolicyService);
+            reservationRepository,
+            paymentRepository,
+            ticketRepository,
+            reservationPolicyService,
+            FIXED_CLOCK);
   }
 
   @Test
   void getMyBookingHistory_shouldReturnConfirmedBookingWithRefundableFlag() {
     Long userId = 10L;
     Game game = game(1L);
-    ReflectionTestUtils.setField(game, "startsAt", OffsetDateTime.now().plusHours(3));
+    ReflectionTestUtils.setField(game, "startsAt", NOW.plusHours(3));
     Seat seat = seat(101L, game, SeatStatus.BOOKED);
     Reservation reservation =
-        reservation(
-            1001L,
-            userId,
-            game,
-            seat,
-            ReservationStatus.CONFIRMED,
-            OffsetDateTime.now().plusMinutes(5));
+        reservation(1001L, userId, game, seat, ReservationStatus.CONFIRMED, NOW.plusMinutes(5));
     Payment payment = payment(2001L, reservation, "pay_1", "idem_1", 120000, PaymentStatus.SUCCESS);
     ReflectionTestUtils.setField(
         payment, "respondedAt", OffsetDateTime.parse("2026-05-10T18:12:00+09:00"));
@@ -96,13 +101,7 @@ class BookingHistoryServiceTest {
     Game game = game(1L);
     Seat seat = seat(101L, game, SeatStatus.AVAILABLE);
     Reservation reservation =
-        reservation(
-            1001L,
-            userId,
-            game,
-            seat,
-            ReservationStatus.CANCELLED,
-            OffsetDateTime.now().plusMinutes(5));
+        reservation(1001L, userId, game, seat, ReservationStatus.CANCELLED, NOW.plusMinutes(5));
     Payment payment =
         payment(2001L, reservation, "pay_1", "idem_1", 120000, PaymentStatus.CANCELLED);
     Ticket ticket = ticket(3001L, reservation, payment, "tk_1", "nonce_1", TicketStatus.ISSUED);
@@ -125,7 +124,7 @@ class BookingHistoryServiceTest {
   void getMyBookingHistory_shouldReturnSeasonTicketDisplayTextInsteadOfZeroAmountCopy() {
     Long userId = 10L;
     Game game = game(1L);
-    ReflectionTestUtils.setField(game, "startsAt", OffsetDateTime.now().plusHours(3));
+    ReflectionTestUtils.setField(game, "startsAt", NOW.plusHours(3));
     Seat seat = seat(101L, game, SeatStatus.BOOKED);
     Reservation reservation =
         new Reservation(

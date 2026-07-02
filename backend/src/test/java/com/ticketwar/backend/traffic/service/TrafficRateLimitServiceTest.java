@@ -11,7 +11,10 @@ import static org.mockito.Mockito.when;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.traffic.config.TrafficGuardProperties;
 import com.ticketwar.backend.traffic.exception.TrafficErrorCode;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +29,9 @@ import org.springframework.data.redis.core.ValueOperations;
 @ExtendWith(MockitoExtension.class)
 class TrafficRateLimitServiceTest {
 
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
+
   @Mock private StringRedisTemplate redisTemplate;
   @Mock private ValueOperations<String, String> valueOperations;
 
@@ -38,7 +44,7 @@ class TrafficRateLimitServiceTest {
     properties.setRateLimitPerMinuteByUser(2);
 
     Mockito.lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-    service = new TrafficRateLimitService(redisTemplate, properties);
+    service = new TrafficRateLimitService(redisTemplate, properties, FIXED_CLOCK);
   }
 
   @Test

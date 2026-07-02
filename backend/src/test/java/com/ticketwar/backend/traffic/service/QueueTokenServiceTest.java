@@ -18,8 +18,10 @@ import com.ticketwar.backend.traffic.config.TrafficGuardProperties;
 import com.ticketwar.backend.traffic.dto.QueueStatusResponseDto;
 import com.ticketwar.backend.traffic.dto.QueueTokenResponseDto;
 import com.ticketwar.backend.traffic.exception.TrafficErrorCode;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Collections;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,9 @@ import org.springframework.data.redis.core.ZSetOperations;
 
 @ExtendWith(MockitoExtension.class)
 class QueueTokenServiceTest {
+
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
 
   @Mock private StringRedisTemplate redisTemplate;
   @Mock private ValueOperations<String, String> valueOperations;
@@ -58,7 +63,7 @@ class QueueTokenServiceTest {
     Mockito.lenient().when(redisTemplate.delete(anyString())).thenReturn(true);
     Mockito.lenient().when(valueOperations.increment(anyString())).thenReturn(1L);
 
-    service = new QueueTokenService(redisTemplate, properties, queueTokenCodec);
+    service = new QueueTokenService(redisTemplate, properties, queueTokenCodec, FIXED_CLOCK);
   }
 
   @Test
@@ -84,7 +89,11 @@ class QueueTokenServiceTest {
     String existingToken = "existing-token";
     QueueTokenPayload payload =
         new QueueTokenPayload(
-            "jti-existing", userId, gameId, Instant.now().plusSeconds(20).getEpochSecond(), "v2");
+            "jti-existing",
+            userId,
+            gameId,
+            Instant.now(FIXED_CLOCK).plusSeconds(20).getEpochSecond(),
+            "v2");
 
     when(valueOperations.get("traffic:queue:user:3:7")).thenReturn(existingToken);
     when(queueTokenCodec.decodeAndValidate(existingToken)).thenReturn(payload);
@@ -165,7 +174,7 @@ class QueueTokenServiceTest {
   void verifyActiveSession_shouldThrowQueueRequired_whenTokenStillWaiting() {
     QueueTokenPayload payload =
         new QueueTokenPayload(
-            "jti-1", 7L, 3L, Instant.now().plusSeconds(30).getEpochSecond(), "v2");
+            "jti-1", 7L, 3L, Instant.now(FIXED_CLOCK).plusSeconds(30).getEpochSecond(), "v2");
     when(queueTokenCodec.decodeAndValidate("token")).thenReturn(payload);
     when(valueOperations.get("traffic:queue:token:jti-1"))
         .thenReturn("7:3:" + payload.expiresAtEpochSeconds());
@@ -182,7 +191,7 @@ class QueueTokenServiceTest {
   void verifyActiveSession_shouldKeepSession_whenActiveTokenValid() {
     QueueTokenPayload payload =
         new QueueTokenPayload(
-            "jti-1", 7L, 3L, Instant.now().plusSeconds(30).getEpochSecond(), "v2");
+            "jti-1", 7L, 3L, Instant.now(FIXED_CLOCK).plusSeconds(30).getEpochSecond(), "v2");
     when(queueTokenCodec.decodeAndValidate("token")).thenReturn(payload);
     when(valueOperations.get("traffic:queue:token:jti-1"))
         .thenReturn("7:3:" + payload.expiresAtEpochSeconds());
@@ -198,7 +207,7 @@ class QueueTokenServiceTest {
   void verifyActiveSession_shouldThrowReused_whenTokenValueMissing() {
     QueueTokenPayload payload =
         new QueueTokenPayload(
-            "jti-1", 7L, 3L, Instant.now().plusSeconds(30).getEpochSecond(), "v2");
+            "jti-1", 7L, 3L, Instant.now(FIXED_CLOCK).plusSeconds(30).getEpochSecond(), "v2");
     when(queueTokenCodec.decodeAndValidate("token")).thenReturn(payload);
     when(valueOperations.get("traffic:queue:token:jti-1")).thenReturn(null);
 
@@ -212,7 +221,7 @@ class QueueTokenServiceTest {
   void verifyActiveSession_shouldThrowInvalid_whenBindingMalformed() {
     QueueTokenPayload payload =
         new QueueTokenPayload(
-            "jti-1", 7L, 3L, Instant.now().plusSeconds(30).getEpochSecond(), "v2");
+            "jti-1", 7L, 3L, Instant.now(FIXED_CLOCK).plusSeconds(30).getEpochSecond(), "v2");
     when(queueTokenCodec.decodeAndValidate("token")).thenReturn(payload);
     when(valueOperations.get("traffic:queue:token:jti-1")).thenReturn("malformed-binding");
 
@@ -226,7 +235,7 @@ class QueueTokenServiceTest {
   void verifyActiveSession_shouldThrowExpired_whenActiveMembershipMissing() {
     QueueTokenPayload payload =
         new QueueTokenPayload(
-            "jti-1", 7L, 3L, Instant.now().plusSeconds(30).getEpochSecond(), "v2");
+            "jti-1", 7L, 3L, Instant.now(FIXED_CLOCK).plusSeconds(30).getEpochSecond(), "v2");
     when(queueTokenCodec.decodeAndValidate("token")).thenReturn(payload);
     when(valueOperations.get("traffic:queue:token:jti-1"))
         .thenReturn("7:3:" + payload.expiresAtEpochSeconds());
@@ -243,7 +252,7 @@ class QueueTokenServiceTest {
   void releaseSession_shouldRemoveActiveSessionAndPromoteWaitingTokens() {
     QueueTokenPayload payload =
         new QueueTokenPayload(
-            "jti-1", 7L, 3L, Instant.now().plusSeconds(30).getEpochSecond(), "v2");
+            "jti-1", 7L, 3L, Instant.now(FIXED_CLOCK).plusSeconds(30).getEpochSecond(), "v2");
     when(valueOperations.get("traffic:queue:user:3:7")).thenReturn("token");
     when(queueTokenCodec.decodeAndValidate("token")).thenReturn(payload);
     when(zSetOperations.range("traffic:queue:game:waiting:3", 0, 0))

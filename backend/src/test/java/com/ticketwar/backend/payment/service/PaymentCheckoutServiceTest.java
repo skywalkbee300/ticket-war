@@ -26,7 +26,10 @@ import com.ticketwar.backend.payment.provider.PaymentProviderResolver;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.support.DomainFixtures;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +40,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentCheckoutServiceTest {
+
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
+  private static final OffsetDateTime NOW = OffsetDateTime.now(FIXED_CLOCK);
 
   @Mock private PaymentRepository paymentRepository;
   @Mock private PaymentCheckoutTokenCodec tokenCodec;
@@ -59,7 +66,8 @@ class PaymentCheckoutServiceTest {
             tokenCodec,
             sessionStore,
             paymentService,
-            paymentProviderResolver);
+            paymentProviderResolver,
+            FIXED_CLOCK);
   }
 
   @Test
@@ -110,6 +118,9 @@ class PaymentCheckoutServiceTest {
     assertEquals(10L, payloadCaptor.getValue().gameId());
     assertEquals("TICKET_WAR_SANDBOX", payloadCaptor.getValue().provider());
     assertEquals(List.of("pay_1"), payloadCaptor.getValue().paymentRequestIds());
+    assertEquals(
+        Instant.parse("2026-07-01T00:02:00Z").getEpochSecond(),
+        payloadCaptor.getValue().expiresAtEpochSeconds());
   }
 
   @Test
@@ -309,7 +320,7 @@ class PaymentCheckoutServiceTest {
             game,
             seat,
             ReservationStatus.PAYMENT_PENDING,
-            OffsetDateTime.now().plusMinutes(3));
+            NOW.plusMinutes(3));
     return DomainFixtures.payment(
         2000L + seatId,
         reservation,

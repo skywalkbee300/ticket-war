@@ -9,7 +9,9 @@ import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.traffic.config.TrafficGuardProperties;
 import com.ticketwar.backend.traffic.exception.TrafficErrorCode;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
@@ -21,6 +23,8 @@ import org.junit.jupiter.api.Test;
 class QueueTokenCodecTest {
 
   private static final String SECRET = "queue-secret-for-test-123456";
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
 
   private QueueTokenCodec codec;
 
@@ -28,14 +32,14 @@ class QueueTokenCodecTest {
   void setUp() {
     TrafficGuardProperties properties = new TrafficGuardProperties();
     properties.setQueueTokenSecret(SECRET);
-    codec = new QueueTokenCodec(properties);
+    codec = new QueueTokenCodec(properties, FIXED_CLOCK);
   }
 
   @Test
   void encodeDecode_shouldRoundTrip_whenTokenIsValid() {
     QueueTokenPayload payload =
         new QueueTokenPayload(
-            "jti-1", 10L, 20L, Instant.now().plusSeconds(60).getEpochSecond(), "v1");
+            "jti-1", 10L, 20L, Instant.now(FIXED_CLOCK).plusSeconds(60).getEpochSecond(), "v1");
 
     String token = codec.encode(payload);
     QueueTokenPayload decoded = codec.decodeAndValidate(token);
@@ -67,7 +71,7 @@ class QueueTokenCodecTest {
   void decode_shouldThrowInvalid_whenSignatureIsTampered() {
     QueueTokenPayload payload =
         new QueueTokenPayload(
-            "jti-2", 1L, 2L, Instant.now().plusSeconds(60).getEpochSecond(), "v1");
+            "jti-2", 1L, 2L, Instant.now(FIXED_CLOCK).plusSeconds(60).getEpochSecond(), "v1");
     String token = codec.encode(payload);
     String[] parts = token.split("\\.");
     String signature = parts[1];
@@ -88,7 +92,7 @@ class QueueTokenCodecTest {
   void decode_shouldThrowExpired_whenTokenExpirationIsPast() {
     QueueTokenPayload payload =
         new QueueTokenPayload(
-            "jti-3", 1L, 2L, Instant.now().minusSeconds(1).getEpochSecond(), "v1");
+            "jti-3", 1L, 2L, Instant.now(FIXED_CLOCK).minusSeconds(1).getEpochSecond(), "v1");
     String token = codec.encode(payload);
 
     BusinessException exception =
@@ -103,7 +107,7 @@ class QueueTokenCodecTest {
     payloadMap.put("jti", "jti-4");
     payloadMap.put("uid", "not-number");
     payloadMap.put("gid", 2L);
-    payloadMap.put("exp", Instant.now().plusSeconds(60).getEpochSecond());
+    payloadMap.put("exp", Instant.now(FIXED_CLOCK).plusSeconds(60).getEpochSecond());
     payloadMap.put("ver", "v1");
 
     String token = signToken(payloadMap);

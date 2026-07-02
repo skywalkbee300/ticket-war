@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.payment.config.PaymentCheckoutProperties;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,13 +16,16 @@ import org.junit.jupiter.api.Test;
 
 class PaymentCheckoutTokenCodecTest {
 
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
+
   private PaymentCheckoutTokenCodec codec;
 
   @BeforeEach
   void setUp() {
     PaymentCheckoutProperties properties = new PaymentCheckoutProperties();
     properties.setTokenSecret("test-payment-checkout-token-secret");
-    codec = new PaymentCheckoutTokenCodec(properties);
+    codec = new PaymentCheckoutTokenCodec(properties, FIXED_CLOCK);
   }
 
   @Test
@@ -32,7 +37,7 @@ class PaymentCheckoutTokenCodecTest {
             10L,
             "TICKET_WAR_SANDBOX",
             List.of("pay_1", "pay_2"),
-            Instant.now().plusSeconds(60).getEpochSecond(),
+            Instant.now(FIXED_CLOCK).plusSeconds(60).getEpochSecond(),
             "v1");
 
     String token = codec.encode(payload);
@@ -54,7 +59,7 @@ class PaymentCheckoutTokenCodecTest {
             10L,
             "TICKET_WAR_SANDBOX",
             List.of("pay_1"),
-            Instant.now().plusSeconds(60).getEpochSecond(),
+            Instant.now(FIXED_CLOCK).plusSeconds(60).getEpochSecond(),
             "v1");
 
     String token = codec.encode(payload);
@@ -80,7 +85,7 @@ class PaymentCheckoutTokenCodecTest {
             10L,
             "TICKET_WAR_SANDBOX",
             List.of("pay_1"),
-            Instant.now().minusSeconds(1).getEpochSecond(),
+            Instant.now(FIXED_CLOCK).minusSeconds(1).getEpochSecond(),
             "v1");
 
     String token = codec.encode(payload);

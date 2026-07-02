@@ -15,6 +15,7 @@ import com.ticketwar.backend.membership.repository.MembershipBenefitRepository;
 import com.ticketwar.backend.membership.repository.MembershipPlanRepository;
 import com.ticketwar.backend.membership.repository.MembershipSubscriptionRepository;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -30,22 +31,25 @@ public class MembershipService {
   private final MembershipBenefitRepository membershipBenefitRepository;
   private final MembershipSubscriptionRepository membershipSubscriptionRepository;
   private final UserRepository userRepository;
+  private final Clock clock;
 
   public MembershipService(
       MembershipPlanRepository membershipPlanRepository,
       MembershipBenefitRepository membershipBenefitRepository,
       MembershipSubscriptionRepository membershipSubscriptionRepository,
-      UserRepository userRepository) {
+      UserRepository userRepository,
+      Clock clock) {
     this.membershipPlanRepository = membershipPlanRepository;
     this.membershipBenefitRepository = membershipBenefitRepository;
     this.membershipSubscriptionRepository = membershipSubscriptionRepository;
     this.userRepository = userRepository;
+    this.clock = clock;
   }
 
   @Transactional(readOnly = true)
   public MembershipPlanListResponseDto getPlans(Long userId) {
     validateUser(userId);
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     List<MembershipPlan> plans = membershipPlanRepository.findByActiveTrueOrderByIdAsc();
     Map<Long, List<MembershipBenefit>> benefitsByPlanId = findBenefitsByPlanId(plans);
     Map<String, MembershipSubscription> activeSubscriptionsByPlanCode =
@@ -72,7 +76,7 @@ public class MembershipService {
   @Transactional(readOnly = true)
   public MyMembershipListResponseDto getMyMemberships(Long userId) {
     validateUser(userId);
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     List<MembershipSubscription> subscriptions =
         membershipSubscriptionRepository.findActiveByUserId(
             userId, now, MembershipSubscriptionStatus.ACTIVE);
@@ -92,7 +96,7 @@ public class MembershipService {
   @Transactional
   public MembershipSubscriptionResponseDto subscribe(Long userId, String planCode) {
     lockUserForSubscription(userId);
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     MembershipPlan plan =
         membershipPlanRepository
             .findByCodeAndActiveTrue(planCode)
@@ -183,5 +187,9 @@ public class MembershipService {
 
   private List<BookingAudienceType> toAudienceTypes(List<MembershipBenefit> benefits) {
     return benefits.stream().map(MembershipBenefit::getAudienceType).distinct().toList();
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock);
   }
 }

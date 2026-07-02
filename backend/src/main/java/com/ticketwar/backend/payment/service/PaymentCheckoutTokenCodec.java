@@ -6,6 +6,7 @@ import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.payment.config.PaymentCheckoutProperties;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
@@ -19,10 +20,12 @@ public class PaymentCheckoutTokenCodec {
   private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
 
   private final PaymentCheckoutProperties properties;
+  private final Clock clock;
   private final ObjectMapper objectMapper = new ObjectMapper();
 
-  public PaymentCheckoutTokenCodec(PaymentCheckoutProperties properties) {
+  public PaymentCheckoutTokenCodec(PaymentCheckoutProperties properties, Clock clock) {
     this.properties = properties;
+    this.clock = clock;
   }
 
   public String encode(PaymentCheckoutTokenPayload payload) {
@@ -68,7 +71,7 @@ public class PaymentCheckoutTokenCodec {
       byte[] payloadBytes = Base64.getUrlDecoder().decode(payloadBase64);
       Map<String, Object> payloadMap = objectMapper.readValue(payloadBytes, MAP_TYPE);
       PaymentCheckoutTokenPayload payload = PaymentCheckoutTokenPayload.from(payloadMap);
-      if (payload.expiresAtEpochSeconds() <= Instant.now().getEpochSecond()) {
+      if (payload.expiresAtEpochSeconds() <= Instant.now(clock).getEpochSecond()) {
         throw new BusinessException(PaymentErrorCode.PAYMENT_CHECKOUT_TOKEN_EXPIRED);
       }
       return payload;

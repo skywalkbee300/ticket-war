@@ -17,6 +17,7 @@ import com.ticketwar.backend.payment.exception.PaymentErrorCode;
 import com.ticketwar.backend.payment.provider.PaymentProviderAdapter;
 import com.ticketwar.backend.payment.provider.PaymentProviderResolver;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -42,6 +43,7 @@ public class PaymentCheckoutService {
   private final PaymentCheckoutSessionStore sessionStore;
   private final PaymentService paymentService;
   private final PaymentProviderResolver paymentProviderResolver;
+  private final Clock clock;
 
   public PaymentCheckoutService(
       PaymentCheckoutProperties properties,
@@ -49,13 +51,15 @@ public class PaymentCheckoutService {
       PaymentCheckoutTokenCodec tokenCodec,
       PaymentCheckoutSessionStore sessionStore,
       PaymentService paymentService,
-      PaymentProviderResolver paymentProviderResolver) {
+      PaymentProviderResolver paymentProviderResolver,
+      Clock clock) {
     this.properties = properties;
     this.paymentRepository = paymentRepository;
     this.tokenCodec = tokenCodec;
     this.sessionStore = sessionStore;
     this.paymentService = paymentService;
     this.paymentProviderResolver = paymentProviderResolver;
+    this.clock = clock;
   }
 
   @Transactional(readOnly = true)
@@ -75,7 +79,7 @@ public class PaymentCheckoutService {
         checkoutTargets.stream().map(Payment::getPaymentRequestId).toList();
     int totalAmount = checkoutTargets.stream().mapToInt(Payment::getAmount).sum();
     long expiresAtEpochSeconds =
-        Instant.now().plusSeconds(properties.getTtlSeconds()).getEpochSecond();
+        Instant.now(clock).plusSeconds(properties.getTtlSeconds()).getEpochSecond();
     String jti = UUID.randomUUID().toString().replace("-", "");
 
     PaymentCheckoutTokenPayload payload =

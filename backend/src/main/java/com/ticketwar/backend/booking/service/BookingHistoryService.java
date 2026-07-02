@@ -16,6 +16,7 @@ import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
 import com.ticketwar.backend.ticket.entity.Ticket;
 import com.ticketwar.backend.ticket.entity.TicketStatus;
 import com.ticketwar.backend.ticket.repository.TicketRepository;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
@@ -38,16 +39,19 @@ public class BookingHistoryService {
   private final PaymentRepository paymentRepository;
   private final TicketRepository ticketRepository;
   private final ReservationPolicyService reservationPolicyService;
+  private final Clock clock;
 
   public BookingHistoryService(
       ReservationRepository reservationRepository,
       PaymentRepository paymentRepository,
       TicketRepository ticketRepository,
-      ReservationPolicyService reservationPolicyService) {
+      ReservationPolicyService reservationPolicyService,
+      Clock clock) {
     this.reservationRepository = reservationRepository;
     this.paymentRepository = paymentRepository;
     this.ticketRepository = ticketRepository;
     this.reservationPolicyService = reservationPolicyService;
+    this.clock = clock;
   }
 
   @Transactional(readOnly = true)
@@ -66,7 +70,7 @@ public class BookingHistoryService {
     Map<Long, Payment> latestPaymentByReservationId = latestPaymentByReservationId(reservationIds);
     Map<Long, Ticket> ticketByReservationId = ticketByReservationId(reservationIds);
     Map<Long, ReservationPolicySnapshot> policyByGameId = new LinkedHashMap<>();
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = OffsetDateTime.now(clock);
 
     List<BookingHistoryItemResponseDto> items =
         reservations.stream()
