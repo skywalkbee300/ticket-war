@@ -2,13 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "@/shared/api/http-client";
 import { getAccessToken, refreshAccessToken } from "@/shared/auth/session";
 import {
+  applyAdminCsvApi,
   approveAdminApprovalApi,
+  createAdminBookingContentApi,
   createAdminBookingNoticeApi,
   downloadAdminCsvReportApi,
+  getActiveBookingContentsApi,
   getActiveBookingNoticesApi,
   getAdminApprovalsApi,
   getAdminBookingCalendarApi,
+  getAdminBookingContentsApi,
   previewAdminCsvApi,
+  updateAdminBookingContentApi,
   updateAdminBookingCalendarApi,
 } from "./booking-ops-api";
 
@@ -59,6 +64,16 @@ describe("booking ops api", () => {
     await getActiveBookingNoticesApi("HOME");
 
     expect(requestMock).toHaveBeenCalledWith("/api/v1/notices?screen=HOME", { auth: true });
+  });
+
+  it("calls active content endpoint with screen", async () => {
+    requestMock.mockResolvedValueOnce({ contents: [] });
+
+    await getActiveBookingContentsApi("SEAT");
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/notices/contents?screen=SEAT", {
+      auth: true,
+    });
   });
 
   it("calls admin calendar endpoints", async () => {
@@ -118,6 +133,39 @@ describe("booking ops api", () => {
     );
   });
 
+  it("calls content admin endpoints", async () => {
+    requestMock.mockResolvedValue({});
+
+    const payload = {
+      contentType: "SEAT_SECTION_GUIDE" as const,
+      contentKey: "first-base",
+      title: "1루 안내",
+      body: "응원석 안내",
+      imageUrl: "https://example.com/seat.jpg",
+      targetScreen: "SEAT" as const,
+      priority: 10,
+      active: true,
+    };
+
+    await getAdminBookingContentsApi();
+    await createAdminBookingContentApi(payload);
+    await updateAdminBookingContentApi(3, payload);
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/admin/booking-ops/contents", {
+      auth: true,
+    });
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/admin/booking-ops/contents", {
+      method: "POST",
+      body: payload,
+      auth: true,
+    });
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/admin/booking-ops/contents/3", {
+      method: "PUT",
+      body: payload,
+      auth: true,
+    });
+  });
+
   it("calls csv preview endpoint", async () => {
     requestMock.mockResolvedValueOnce({ jobId: 1 });
 
@@ -134,6 +182,17 @@ describe("booking ops api", () => {
         fileName: "seats.csv",
         content: "section,row,seat\nA,1,1",
       },
+      auth: true,
+    });
+  });
+
+  it("calls csv apply endpoint", async () => {
+    requestMock.mockResolvedValueOnce({ jobId: 7 });
+
+    await applyAdminCsvApi(7);
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/admin/booking-ops/csv/7/apply", {
+      method: "POST",
       auth: true,
     });
   });

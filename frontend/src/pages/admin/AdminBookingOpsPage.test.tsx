@@ -8,6 +8,9 @@ const updateAdminBookingCalendarApiMock = vi.fn();
 const getAdminBookingNoticesApiMock = vi.fn();
 const createAdminBookingNoticeApiMock = vi.fn();
 const updateAdminBookingNoticeApiMock = vi.fn();
+const getAdminBookingContentsApiMock = vi.fn();
+const createAdminBookingContentApiMock = vi.fn();
+const updateAdminBookingContentApiMock = vi.fn();
 const getAdminApprovalsApiMock = vi.fn();
 const createAdminApprovalApiMock = vi.fn();
 const approveAdminApprovalApiMock = vi.fn();
@@ -23,6 +26,9 @@ vi.mock("@/features/booking-ops/api/booking-ops-api", () => ({
   getAdminBookingNoticesApi: (...args: unknown[]) => getAdminBookingNoticesApiMock(...args),
   createAdminBookingNoticeApi: (...args: unknown[]) => createAdminBookingNoticeApiMock(...args),
   updateAdminBookingNoticeApi: (...args: unknown[]) => updateAdminBookingNoticeApiMock(...args),
+  getAdminBookingContentsApi: (...args: unknown[]) => getAdminBookingContentsApiMock(...args),
+  createAdminBookingContentApi: (...args: unknown[]) => createAdminBookingContentApiMock(...args),
+  updateAdminBookingContentApi: (...args: unknown[]) => updateAdminBookingContentApiMock(...args),
   getAdminApprovalsApi: (...args: unknown[]) => getAdminApprovalsApiMock(...args),
   createAdminApprovalApi: (...args: unknown[]) => createAdminApprovalApiMock(...args),
   approveAdminApprovalApi: (...args: unknown[]) => approveAdminApprovalApiMock(...args),
@@ -72,6 +78,23 @@ function setupApiMocks() {
         priority: 10,
         startsAt: "2026-07-01T00:00:00.000Z",
         endsAt: "2026-07-02T00:00:00.000Z",
+        active: true,
+        createdAt: "2026-07-01T00:00:00.000Z",
+        updatedAt: "2026-07-01T00:00:00.000Z",
+      },
+    ],
+  });
+  getAdminBookingContentsApiMock.mockResolvedValue({
+    contents: [
+      {
+        contentId: 7,
+        contentType: "SEAT_SECTION_GUIDE",
+        contentKey: "first-base",
+        title: "1루 응원석 안내",
+        body: "홈팀 응원 구역입니다.",
+        imageUrl: "https://example.com/first-base.jpg",
+        targetScreen: "SEAT",
+        priority: 10,
         active: true,
         createdAt: "2026-07-01T00:00:00.000Z",
         updatedAt: "2026-07-01T00:00:00.000Z",
@@ -128,6 +151,7 @@ describe("AdminBookingOpsPage", () => {
     expect(await screen.findByText("예매 운영/관리자 거버넌스")).toBeTruthy();
     expect(screen.getAllByText("#1 두산 vs LG").length).toBeGreaterThan(0);
     expect(screen.getByText("우천 지연")).toBeTruthy();
+    expect(screen.getByText("1루 응원석 안내")).toBeTruthy();
     expect(screen.getByText("가격 변경")).toBeTruthy();
     expect(screen.getByText("#20 seats.csv")).toBeTruthy();
   });
@@ -149,9 +173,15 @@ describe("AdminBookingOpsPage", () => {
     renderPage();
     expect(await screen.findByText("우천 지연")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("제목"), { target: { value: "결제 장애" } });
-    fireEvent.change(screen.getByLabelText("내용"), { target: { value: "결제 장애 안내" } });
-    fireEvent.change(screen.getByLabelText("대상 화면"), { target: { value: "PAYMENT" } });
+    fireEvent.change(screen.getByLabelText("제목", { selector: "#noticeTitle" }), {
+      target: { value: "결제 장애" },
+    });
+    fireEvent.change(screen.getByLabelText("내용", { selector: "#noticeMessage" }), {
+      target: { value: "결제 장애 안내" },
+    });
+    fireEvent.change(screen.getByLabelText("대상 화면", { selector: "#noticeScreen" }), {
+      target: { value: "PAYMENT" },
+    });
     fireEvent.change(screen.getByLabelText("노출 시작"), {
       target: { value: "2026-07-01T09:00" },
     });

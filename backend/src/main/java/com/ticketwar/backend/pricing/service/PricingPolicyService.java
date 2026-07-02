@@ -3,12 +3,14 @@ package com.ticketwar.backend.pricing.service;
 import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
+import com.ticketwar.backend.global.cache.OpsCacheNames;
 import com.ticketwar.backend.pricing.entity.DiscountType;
 import com.ticketwar.backend.pricing.entity.PricingPolicy;
 import com.ticketwar.backend.pricing.entity.TicketType;
 import com.ticketwar.backend.pricing.repository.PricingPolicyRepository;
 import java.util.Comparator;
 import java.util.List;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +35,7 @@ public class PricingPolicyService {
   }
 
   @Transactional(readOnly = true)
+  @Cacheable(cacheNames = OpsCacheNames.ACTIVE_PRICING_POLICIES)
   public List<PricingPolicy> getActivePolicies() {
     return pricingPolicyRepository.findByActiveTrue();
   }

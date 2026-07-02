@@ -9,6 +9,7 @@ import com.ticketwar.backend.payment.dto.PaymentWebhookRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookResponseDto;
 import com.ticketwar.backend.payment.entity.PaymentProviderMetadata;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
+import com.ticketwar.backend.reporting.service.OpsMetrics;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,6 +56,7 @@ public class PaymentWebhookService {
     PaymentService.WebhookApplyResult result;
     boolean processingAcquired = eventStore.markProcessingIfAbsent(webhookRequest.eventId());
     if (!processingAcquired) {
+      OpsMetrics.webhookDuplicate();
       result =
           paymentService.getWebhookSnapshot(webhookRequest.paymentRequestId(), "DUPLICATE_EVENT");
       logWebhookResult(webhookRequest, eventType, result, true);
@@ -82,6 +84,7 @@ public class PaymentWebhookService {
       logWebhookResult(webhookRequest, eventType, result, false);
       return toResponse(webhookRequest, eventType, result, false);
     } catch (RuntimeException exception) {
+      OpsMetrics.webhookFailed();
       eventStore.clearProcessing(webhookRequest.eventId());
       throw exception;
     }

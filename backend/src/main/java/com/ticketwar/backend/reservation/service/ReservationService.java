@@ -17,6 +17,7 @@ import com.ticketwar.backend.pricing.service.PromotionDiscount;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
+import com.ticketwar.backend.reporting.service.OpsMetrics;
 import com.ticketwar.backend.reservation.config.ReservationProperties;
 import com.ticketwar.backend.reservation.dto.AdminForceReleaseResponseDto;
 import com.ticketwar.backend.reservation.dto.HoldSeatBatchRequestDto;
@@ -96,17 +97,23 @@ public class ReservationService {
 
   @Transactional
   public HoldSeatResponseDto hold(Long userId, HoldSeatRequestDto request) {
-    Reservation reservation =
-        holdInternal(
-            userId,
-            request.gameId(),
-            request.seatId(),
-            false,
-            null,
-            request.ticketType(),
-            request.promotionCode(),
-            request.deliveryMethod());
-    return toResponse(reservation);
+    try {
+      Reservation reservation =
+          holdInternal(
+              userId,
+              request.gameId(),
+              request.seatId(),
+              false,
+              null,
+              request.ticketType(),
+              request.promotionCode(),
+              request.deliveryMethod());
+      OpsMetrics.holdSucceeded();
+      return toResponse(reservation);
+    } catch (RuntimeException exception) {
+      OpsMetrics.holdFailed();
+      throw exception;
+    }
   }
 
   @Transactional
@@ -142,6 +149,17 @@ public class ReservationService {
 
   @Transactional
   public HoldSeatBatchResponseDto holdBatch(Long userId, HoldSeatBatchRequestDto request) {
+    try {
+      HoldSeatBatchResponseDto response = holdBatchInternal(userId, request);
+      OpsMetrics.holdSucceeded();
+      return response;
+    } catch (RuntimeException exception) {
+      OpsMetrics.holdFailed();
+      throw exception;
+    }
+  }
+
+  private HoldSeatBatchResponseDto holdBatchInternal(Long userId, HoldSeatBatchRequestDto request) {
     if (userId == null) {
       throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
     }

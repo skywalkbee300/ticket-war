@@ -14,4 +14,7 @@ public record AdminCsvJobResponseDto(
     List<String> headers,
     List<AdminCsvRowPreviewDto> previewRows,
     String failureReport,
+    int appliedRows,
+    String applyReport,
+    OffsetDateTime appliedAt,
     OffsetDateTime createdAt) {}

@@ -62,6 +62,7 @@ import {
   isQueueReentryRequiredError,
 } from "./seat-page-errors";
 import type { ConfirmDialogState, PaymentAction, QueueTokenState } from "./seat-page-types";
+import { ContentGuidePanel } from "@/features/booking-ops/ui/ContentGuidePanel";
 import { NoticeBanner } from "@/features/booking-ops/ui/NoticeBanner";
 
 export function SeatPage() {
@@ -995,6 +996,7 @@ export function SeatPage() {
   return (
     <main className="app-shell">
       <NoticeBanner screen="SEAT" />
+      <ContentGuidePanel screen="SEAT" />
 
       <header className="mb-6 rounded-2xl border border-brand-100 bg-brand-50 p-6">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">seat realtime</p>

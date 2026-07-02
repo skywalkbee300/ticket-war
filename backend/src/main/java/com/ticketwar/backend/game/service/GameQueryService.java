@@ -9,6 +9,7 @@ import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.exception.GameErrorCode;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
+import com.ticketwar.backend.global.cache.OpsCacheNames;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.pricing.entity.PricingPolicy;
 import com.ticketwar.backend.pricing.service.PricingPolicyService;
@@ -23,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +53,7 @@ public class GameQueryService {
     this.pricingPolicyService = pricingPolicyService;
   }
 
+  @Cacheable(cacheNames = OpsCacheNames.GAME_LIST)
   public GameListResponseDto getGames() {
     List<GameSummaryResponseDto> games =
         gameRepository.findAllByOrderByStartsAtAsc().stream().map(this::toGameSummary).toList();

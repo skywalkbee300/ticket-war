@@ -20,6 +20,7 @@ import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.exception.GameErrorCode;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
+import com.ticketwar.backend.global.cache.OpsCacheNames;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.notification.service.UserNotificationService;
@@ -32,6 +33,7 @@ import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -68,6 +70,7 @@ public class GameAdminService {
     return new AdminGameListResponseDto(games);
   }
 
+  @CacheEvict(cacheNames = OpsCacheNames.GAME_LIST, allEntries = true)
   public AdminGameResponseDto createGame(AdminGameUpsertRequestDto request) {
     Game game =
         Game.create(
@@ -79,6 +82,7 @@ public class GameAdminService {
     return toGameResponse(gameRepository.save(game));
   }
 
+  @CacheEvict(cacheNames = OpsCacheNames.GAME_LIST, allEntries = true)
   public AdminGameResponseDto updateGame(Long gameId, AdminGameUpsertRequestDto request) {
     Game game = getGame(gameId);
     game.updateBasicInfo(
@@ -90,6 +94,7 @@ public class GameAdminService {
     return toGameResponse(game);
   }
 
+  @CacheEvict(cacheNames = OpsCacheNames.GAME_LIST, allEntries = true)
   public AdminGameOperationResponseDto cancelGame(
       Long adminId, Long gameId, AdminGameCancelRequestDto request) {
     if (adminId == null) {
@@ -137,6 +142,7 @@ public class GameAdminService {
         paymentRequestIds.size() - result.payments().size());
   }
 
+  @CacheEvict(cacheNames = OpsCacheNames.GAME_LIST, allEntries = true)
   public AdminGameOperationResponseDto postponeGame(
       Long adminId, Long gameId, AdminGamePostponeRequestDto request) {
     if (adminId == null) {

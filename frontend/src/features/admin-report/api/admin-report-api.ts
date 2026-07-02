@@ -2,6 +2,7 @@ import { request } from "@/shared/api/http-client";
 import type {
   AdminPaymentReconciliationRequest,
   AdminPaymentReconciliationResponse,
+  AdminOpsDashboardResponse,
   AdminOpsReportResponse,
   AdminOpsReportSearchParams,
   AdminSettlementResponse,
@@ -21,6 +22,12 @@ export function getAdminOpsReportApi(
   params: AdminOpsReportSearchParams = {}
 ): Promise<AdminOpsReportResponse> {
   return request<AdminOpsReportResponse>(`/api/v1/admin/reports/ops${toQuery(params)}`, {
+    auth: true,
+  });
+}
+
+export function getAdminOpsDashboardApi(): Promise<AdminOpsDashboardResponse> {
+  return request<AdminOpsDashboardResponse>("/api/v1/admin/reports/ops/dashboard", {
     auth: true,
   });
 }

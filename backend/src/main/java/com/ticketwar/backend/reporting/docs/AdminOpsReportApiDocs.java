@@ -1,6 +1,7 @@
 package com.ticketwar.backend.reporting.docs;
 
 import com.ticketwar.backend.game.entity.GameStatus;
+import com.ticketwar.backend.reporting.dto.AdminOpsDashboardResponseDto;
 import com.ticketwar.backend.reporting.dto.AdminOpsReportResponseDto;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -34,4 +35,20 @@ public interface AdminOpsReportApiDocs {
       OffsetDateTime from,
       OffsetDateTime to,
       GameStatus status);
+
+  @Operation(summary = "운영 대시보드 홈 조회", description = "오늘 매출/환불, 대기열, 실패 건수, 경기 오픈 상태를 조회합니다.")
+  @ApiResponses(
+      value = {
+        @ApiResponse(
+            responseCode = "200",
+            description = "운영 대시보드 조회 성공",
+            content =
+                @Content(schema = @Schema(implementation = AdminOpsDashboardResponseDto.class))),
+        @ApiResponse(
+            responseCode = "403",
+            description = "운영 대시보드 조회 권한 없음",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+      })
+  ResponseEntity<AdminOpsDashboardResponseDto> getDashboard(
+      @Parameter(hidden = true) Authentication authentication);
 }

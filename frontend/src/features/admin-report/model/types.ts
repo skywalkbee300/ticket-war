@@ -76,6 +76,51 @@ export interface AdminOpsReportResponse {
   games: AdminOpsGameReport[];
 }
 
+export interface AdminOpsDashboardMoney {
+  grossRevenue: number;
+  refundAmount: number;
+  netRevenue: number;
+  successfulPaymentCount: number;
+}
+
+export interface AdminOpsDashboardQueue {
+  activePermits: number;
+  waitingPermits: number;
+  availablePermits: number;
+  maxConcurrentPermits: number;
+}
+
+export interface AdminOpsDashboardFailure {
+  paymentFailureCount: number;
+  paymentFailureRate: number;
+  notificationFailureCount: number;
+  pendingInquiryCount: number;
+}
+
+export interface AdminOpsDashboardOpenStatus {
+  gameId: number;
+  gameLabel: string;
+  stadiumName: string;
+  startsAt: string;
+  gameStatus: string;
+  openStatus: string;
+}
+
+export interface AdminOpsDashboardMetric {
+  name: string;
+  description: string;
+  source: string;
+}
+
+export interface AdminOpsDashboardResponse {
+  generatedAt: string;
+  money: AdminOpsDashboardMoney;
+  queue: AdminOpsDashboardQueue;
+  failures: AdminOpsDashboardFailure;
+  games: AdminOpsDashboardOpenStatus[];
+  metrics: AdminOpsDashboardMetric[];
+}
+
 export interface AdminSettlementValidationIssue {
   severity: "BLOCKING" | "WARNING";
   code: string;

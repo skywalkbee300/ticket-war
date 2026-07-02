@@ -28,6 +28,7 @@ import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
 import com.ticketwar.backend.reporting.entity.SettlementStatus;
 import com.ticketwar.backend.reporting.repository.GameSettlementRepository;
+import com.ticketwar.backend.reporting.service.OpsMetrics;
 import com.ticketwar.backend.resale.exception.ResaleErrorCode;
 import com.ticketwar.backend.resale.service.ResaleService;
 import com.ticketwar.backend.reservation.config.ReservationProperties;
@@ -514,6 +515,7 @@ public class PaymentService {
     Seat seat = reservation.getSeat();
 
     payment.markSuccess();
+    OpsMetrics.paymentSucceeded();
     reservation.confirm();
     seat.markBooked();
     ticketService.issueForPaymentSuccess(payment);
@@ -617,6 +619,7 @@ public class PaymentService {
     Seat seat = reservation.getSeat();
 
     payment.markFailed(reason == null || reason.isBlank() ? DEFAULT_FAIL_REASON : reason);
+    OpsMetrics.paymentFailed();
     reservation.fail(payment.getFailReason());
     if (seat.getStatus() == SeatStatus.HELD) {
       seat.markAvailable();
@@ -742,6 +745,7 @@ public class PaymentService {
     String normalizedReason = normalizeCancelReason(reason, defaultReason);
     PaymentStatus previousStatus = payment.getStatus();
     payment.markCancelled(normalizedReason);
+    OpsMetrics.paymentCancelled();
     reservation.cancel();
     if (seat.getStatus() == SeatStatus.HELD || seat.getStatus() == SeatStatus.BOOKED) {
       seat.markAvailable();

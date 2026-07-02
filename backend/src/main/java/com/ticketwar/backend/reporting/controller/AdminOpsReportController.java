@@ -4,6 +4,7 @@ import com.ticketwar.backend.game.entity.GameStatus;
 import com.ticketwar.backend.global.security.AdminAuthorizationService;
 import com.ticketwar.backend.global.security.Role;
 import com.ticketwar.backend.reporting.docs.AdminOpsReportApiDocs;
+import com.ticketwar.backend.reporting.dto.AdminOpsDashboardResponseDto;
 import com.ticketwar.backend.reporting.dto.AdminOpsReportResponseDto;
 import com.ticketwar.backend.reporting.dto.AdminPaymentReconciliationRequestDto;
 import com.ticketwar.backend.reporting.dto.AdminPaymentReconciliationResponseDto;
@@ -59,6 +60,13 @@ public class AdminOpsReportController implements AdminOpsReportApiDocs {
     adminAuthorizationService.requireAny(
         authentication, Role.OPS_ADMIN, Role.PAYMENT_ADMIN, Role.AUDITOR);
     return ResponseEntity.ok(adminOpsReportService.getReport(from, to, status));
+  }
+
+  @GetMapping("/dashboard")
+  public ResponseEntity<AdminOpsDashboardResponseDto> getDashboard(Authentication authentication) {
+    adminAuthorizationService.requireAny(
+        authentication, Role.OPS_ADMIN, Role.PAYMENT_ADMIN, Role.AUDITOR);
+    return ResponseEntity.ok(adminOpsReportService.getDashboard());
   }
 
   @GetMapping("/settlements/{gameId}")

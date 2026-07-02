@@ -10,11 +10,14 @@ import type {
   AdminBookingCalendarItem,
   AdminBookingCalendarResponse,
   AdminBookingCalendarUpdateRequest,
+  AdminBookingOpsContentRequest,
   AdminBookingOpsNoticeRequest,
   AdminCsvJob,
   AdminCsvJobListResponse,
   AdminCsvPreviewRequest,
   BookingNoticeTargetScreen,
+  BookingOpsContent,
+  BookingOpsContentListResponse,
   BookingOpsNotice,
   BookingOpsNoticeListResponse,
 } from "@/features/booking-ops/model/types";
@@ -36,6 +39,17 @@ export function getActiveBookingNoticesApi(
   return request<BookingOpsNoticeListResponse>(appendQuery("/api/v1/notices", { screen }), {
     auth: true,
   });
+}
+
+export function getActiveBookingContentsApi(
+  screen: BookingNoticeTargetScreen
+): Promise<BookingOpsContentListResponse> {
+  return request<BookingOpsContentListResponse>(
+    appendQuery("/api/v1/notices/contents", { screen }),
+    {
+      auth: true,
+    }
+  );
 }
 
 export function getAdminBookingCalendarApi(): Promise<AdminBookingCalendarResponse> {
@@ -76,6 +90,33 @@ export function updateAdminBookingNoticeApi(
   payload: AdminBookingOpsNoticeRequest
 ): Promise<BookingOpsNotice> {
   return request<BookingOpsNotice>(`/api/v1/admin/booking-ops/notices/${noticeId}`, {
+    method: "PUT",
+    body: payload,
+    auth: true,
+  });
+}
+
+export function getAdminBookingContentsApi(): Promise<BookingOpsContentListResponse> {
+  return request<BookingOpsContentListResponse>("/api/v1/admin/booking-ops/contents", {
+    auth: true,
+  });
+}
+
+export function createAdminBookingContentApi(
+  payload: AdminBookingOpsContentRequest
+): Promise<BookingOpsContent> {
+  return request<BookingOpsContent>("/api/v1/admin/booking-ops/contents", {
+    method: "POST",
+    body: payload,
+    auth: true,
+  });
+}
+
+export function updateAdminBookingContentApi(
+  contentId: number,
+  payload: AdminBookingOpsContentRequest
+): Promise<BookingOpsContent> {
+  return request<BookingOpsContent>(`/api/v1/admin/booking-ops/contents/${contentId}`, {
     method: "PUT",
     body: payload,
     auth: true,
@@ -136,6 +177,13 @@ export function previewAdminCsvApi(payload: AdminCsvPreviewRequest): Promise<Adm
 
 export function getAdminCsvJobsApi(): Promise<AdminCsvJobListResponse> {
   return request<AdminCsvJobListResponse>("/api/v1/admin/booking-ops/csv", {
+    auth: true,
+  });
+}
+
+export function applyAdminCsvApi(jobId: number): Promise<AdminCsvJob> {
+  return request<AdminCsvJob>(`/api/v1/admin/booking-ops/csv/${jobId}/apply`, {
+    method: "POST",
     auth: true,
   });
 }

@@ -44,10 +44,20 @@ public class BookingOpsCsvJob {
   @Column(columnDefinition = "TEXT")
   private String failureReport;
 
+  @Column(nullable = false)
+  private int appliedRows;
+
+  @Column(columnDefinition = "TEXT")
+  private String applyReport;
+
   @Column private Long createdBy;
+
+  @Column private Long appliedBy;
 
   @Column(nullable = false)
   private OffsetDateTime createdAt;
+
+  @Column private OffsetDateTime appliedAt;
 
   protected BookingOpsCsvJob() {}
 
@@ -74,6 +84,19 @@ public class BookingOpsCsvJob {
     job.createdBy = createdBy;
     job.createdAt = createdAt;
     return job;
+  }
+
+  public void markApplied(
+      BookingOpsCsvJobStatus status,
+      int appliedRows,
+      String applyReport,
+      Long appliedBy,
+      OffsetDateTime appliedAt) {
+    this.status = status;
+    this.appliedRows = appliedRows;
+    this.applyReport = applyReport;
+    this.appliedBy = appliedBy;
+    this.appliedAt = appliedAt;
   }
 
   public Long getId() {
@@ -112,11 +135,27 @@ public class BookingOpsCsvJob {
     return failureReport;
   }
 
+  public int getAppliedRows() {
+    return appliedRows;
+  }
+
+  public String getApplyReport() {
+    return applyReport;
+  }
+
   public Long getCreatedBy() {
     return createdBy;
   }
 
+  public Long getAppliedBy() {
+    return appliedBy;
+  }
+
   public OffsetDateTime getCreatedAt() {
     return createdAt;
+  }
+
+  public OffsetDateTime getAppliedAt() {
+    return appliedAt;
   }
 }

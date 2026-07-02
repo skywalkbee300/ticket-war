@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import {
   adminCancelPaymentApi,
@@ -6,6 +6,8 @@ import {
   adminForceReleaseReservationApi,
 } from "@/features/admin-ops/api/admin-ops-api";
 import type { AdminForceReleaseResponse } from "@/features/admin-ops/model/types";
+import { getAdminOpsDashboardApi } from "@/features/admin-report/api/admin-report-api";
+import type { AdminOpsDashboardResponse } from "@/features/admin-report/model/types";
 import type { PaymentResultResponse } from "@/features/payment/model/types";
 import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card, FormField, Input } from "@/shared/ui";
@@ -40,7 +42,25 @@ function formatDate(value: string | null): string {
   return parsed.toLocaleString();
 }
 
+function formatCurrency(value: number): string {
+  return value.toLocaleString("ko-KR") + "원";
+}
+
+function openStatusLabel(status: string): string {
+  const labels: Record<string, string> = {
+    SCHEDULED: "예정",
+    OPEN: "진행 중",
+    CLOSED: "마감",
+    CANCELED: "취소",
+    POSTPONED: "연기",
+  };
+  return labels[status] ?? status;
+}
+
 export function AdminOpsPage() {
+  const [dashboard, setDashboard] = useState<AdminOpsDashboardResponse | null>(null);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
+
   const [reservationId, setReservationId] = useState("");
   const [forceReleaseReason, setForceReleaseReason] = useState("");
   const [forceReleaseLoading, setForceReleaseLoading] = useState(false);
@@ -65,6 +85,20 @@ export function AdminOpsPage() {
     () => parsePaymentRequestIds(batchPaymentRequestIds),
     [batchPaymentRequestIds]
   );
+
+  const loadDashboard = useCallback(async () => {
+    setDashboardError(null);
+    try {
+      const response = await getAdminOpsDashboardApi();
+      setDashboard(response);
+    } catch (error) {
+      setDashboardError(getApiErrorMessage(error, "운영 대시보드를 조회하는 중 오류가 발생했습니다."));
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDashboard();
+  }, [loadDashboard]);
 
   const handleForceRelease = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
@@ -214,7 +248,91 @@ export function AdminOpsPage() {
         </Link>
       </div>
 
-      <section className="grid gap-4">
+      <section className="mb-6 grid gap-4 lg:grid-cols-4">
+        <Card title="오늘 매출" description="성공 결제 기준 총매출/환불/순매출">
+          {dashboard ? (
+            <div className="space-y-1 text-sm text-ink-700">
+              <p className="text-2xl font-bold text-ink-900">
+                {formatCurrency(dashboard.money.netRevenue)}
+              </p>
+              <p>총매출: {formatCurrency(dashboard.money.grossRevenue)}</p>
+              <p>환불: {formatCurrency(dashboard.money.refundAmount)}</p>
+              <p>성공 결제: {dashboard.money.successfulPaymentCount}건</p>
+            </div>
+          ) : (
+            <p className="text-sm text-ink-500">대시보드 로딩 중...</p>
+          )}
+        </Card>
+
+        <Card title="대기열" description="경기별 좌석 선택방 slot 합산">
+          {dashboard ? (
+            <div className="space-y-1 text-sm text-ink-700">
+              <p className="text-2xl font-bold text-ink-900">
+                {dashboard.queue.activePermits}/{dashboard.queue.maxConcurrentPermits}
+              </p>
+              <p>대기: {dashboard.queue.waitingPermits}명</p>
+              <p>가용 slot: {dashboard.queue.availablePermits}</p>
+            </div>
+          ) : (
+            <p className="text-sm text-ink-500">대기열 집계 중...</p>
+          )}
+        </Card>
+
+        <Card title="실패/문의" description="결제 실패율, 알림 실패, 미처리 문의">
+          {dashboard ? (
+            <div className="space-y-1 text-sm text-ink-700">
+              <p>결제 실패: {dashboard.failures.paymentFailureCount}건</p>
+              <p>결제 실패율: {dashboard.failures.paymentFailureRate}%</p>
+              <p>알림 실패: {dashboard.failures.notificationFailureCount}건</p>
+              <p>미처리 문의: {dashboard.failures.pendingInquiryCount}건</p>
+            </div>
+          ) : (
+            <p className="text-sm text-ink-500">실패 지표 집계 중...</p>
+          )}
+        </Card>
+
+        <Card title="관측 metric" description="Micrometer counter 기준">
+          {dashboard ? (
+            <ul className="space-y-1 text-xs text-ink-700">
+              {dashboard.metrics.map((metric) => (
+                <li key={metric.name}>
+                  <span className="font-semibold text-ink-900">{metric.name}</span> ·{" "}
+                  {metric.description}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-ink-500">metric 목록 로딩 중...</p>
+          )}
+        </Card>
+      </section>
+
+      {dashboardError ? <p className="mb-4 text-sm text-red-600">{dashboardError}</p> : null}
+
+      {dashboard ? (
+        <Card title="경기별 오픈 상태 요약" description="최근 등록 경기 기준으로 예매 오픈 상태를 빠르게 확인합니다.">
+          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+            {dashboard.games.map((game) => (
+              <article key={game.gameId} className="rounded-xl border border-line-200 p-3 text-sm">
+                <p className="font-semibold text-ink-900">
+                  #{game.gameId} {game.gameLabel}
+                </p>
+                <p className="text-ink-600">{game.stadiumName}</p>
+                <p className="mt-1 text-ink-700">
+                  {formatDate(game.startsAt)} · {openStatusLabel(game.openStatus)}
+                </p>
+              </article>
+            ))}
+          </div>
+          <div className="mt-4">
+            <Button type="button" variant="ghost" onClick={() => void loadDashboard()}>
+              대시보드 새로고침
+            </Button>
+          </div>
+        </Card>
+      ) : null}
+
+      <section className="mt-6 grid gap-4">
         <Card
           title="예약 강제 해제"
           description="예약 ID 기준으로 즉시 좌석을 반환하고 예약 상태를 실패로 전환합니다."
