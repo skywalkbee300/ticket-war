@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "@/shared/api/http-client";
 import {
   closeAdminSettlementApi,
+  getAdminOpsDashboardApi,
   getAdminOpsReportApi,
   reconcileAdminPaymentsApi,
   reopenAdminSettlementApi,
@@ -42,6 +43,22 @@ describe("admin report api", () => {
       "/api/v1/admin/reports/ops?from=2026-06-01T00%3A00%3A00.000Z&to=2026-06-30T14%3A59%3A59.000Z&status=SCHEDULED",
       { auth: true }
     );
+  });
+
+  it("calls ops dashboard endpoint", async () => {
+    requestMock.mockResolvedValueOnce({
+      money: {},
+      queue: {},
+      failures: {},
+      openStatuses: [],
+      metrics: [],
+    });
+
+    await getAdminOpsDashboardApi();
+
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/admin/reports/ops/dashboard", {
+      auth: true,
+    });
   });
 
   it("calls settlement action and reconciliation endpoints", async () => {

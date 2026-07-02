@@ -311,9 +311,9 @@ class BookingOpsGovernanceServiceTest {
             "SEATS",
             "seats.csv",
             """
-            section,row,seat
-            A,1,1
-            A,,2
+            gameId,section,rowLabel,seatNumber,grade,price
+            10,1루,A,1,R,120000
+            10,1루,,2,R,120000
             """);
     ArgumentCaptor<BookingOpsCsvJob> captor = ArgumentCaptor.forClass(BookingOpsCsvJob.class);
     when(csvJobRepository.save(any(BookingOpsCsvJob.class)))
@@ -333,6 +333,20 @@ class BookingOpsGovernanceServiceTest {
     assertEquals(2, response.previewRows().size());
     assertEquals("빈 컬럼이 있습니다.", response.previewRows().get(1).error());
     assertEquals(1, captor.getValue().getValidRows());
+  }
+
+  @Test
+  void previewCsv_shouldRejectMissingRequiredHeaders() {
+    var request =
+        new AdminCsvPreviewRequestDto(
+            "SEATS",
+            "seats.csv",
+            """
+            section,rowLabel,seatNumber
+            1루,A,1
+            """);
+
+    assertThrows(BusinessException.class, () -> service.previewCsv(1L, "SEAT_ADMIN", request));
   }
 
   @Test

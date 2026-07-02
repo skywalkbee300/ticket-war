@@ -401,7 +401,7 @@ public class BookingOpsGovernanceService {
   public AdminCsvJobResponseDto previewCsv(
       Long adminId, String actorRole, AdminCsvPreviewRequestDto request) {
     BookingOpsCsvJobType jobType = parseCsvJobType(request.jobType());
-    CsvPreviewPayload payload = parseCsv(request.content());
+    CsvPreviewPayload payload = parseCsv(jobType, request.content());
     BookingOpsCsvJobStatus status =
         payload.invalidRows() == 0
             ? BookingOpsCsvJobStatus.VALIDATED
@@ -559,7 +559,7 @@ public class BookingOpsGovernanceService {
     }
   }
 
-  private CsvPreviewPayload parseCsv(String content) {
+  private CsvPreviewPayload parseCsv(BookingOpsCsvJobType jobType, String content) {
     List<String> lines =
         Arrays.stream(content.split("\\R"))
             .map(String::trim)
@@ -573,6 +573,7 @@ public class BookingOpsGovernanceService {
     if (headers.isEmpty() || headers.stream().anyMatch(String::isBlank)) {
       throw new BusinessException(CommonErrorCode.INVALID_REQUEST, "CSV 헤더를 확인해 주세요.");
     }
+    validateRequiredCsvHeaders(jobType, headers);
 
     List<AdminCsvRowPreviewDto> rows = new ArrayList<>();
     List<AdminCsvRowPreviewDto> previewRows = new ArrayList<>();
@@ -609,6 +610,24 @@ public class BookingOpsGovernanceService {
       return "빈 컬럼이 있습니다.";
     }
     return null;
+  }
+
+  private void validateRequiredCsvHeaders(BookingOpsCsvJobType jobType, List<String> headers) {
+    List<String> normalizedHeaders = headers.stream().map(this::normalizeHeader).toList();
+    List<String> requiredHeaders =
+        switch (jobType) {
+          case GAMES -> List.of("hometeam", "awayteam", "startsat", "stadiumname");
+          case SEATS -> List.of("gameid", "section", "rowlabel", "seatnumber", "grade", "price");
+          case PRICING -> List.of("name");
+          case MEMBERSHIP_TARGETS -> List.of("userid", "audiencetype", "startsat", "endsat");
+        };
+    List<String> missingHeaders =
+        requiredHeaders.stream().filter(header -> !normalizedHeaders.contains(header)).toList();
+    if (!missingHeaders.isEmpty()) {
+      throw new BusinessException(
+          CommonErrorCode.INVALID_REQUEST,
+          "CSV 필수 헤더가 누락되었습니다: " + String.join(", ", missingHeaders));
+    }
   }
 
   private String buildFailureReport(List<AdminCsvRowPreviewDto> rows) {
