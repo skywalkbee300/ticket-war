@@ -1,30 +1,38 @@
 import type { ChangeEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { secureProbeApi } from "@/features/auth/api/secure-probe-api";
-import { useAuth } from "@/features/auth/model";
-import { canAccessAdminDomain } from "@/features/auth/model/role-permissions";
+import { NoticeBanner } from "@/features/booking-ops/ui/NoticeBanner";
 import { getUnreadNotificationCountApi } from "@/features/notification/api/notification-api";
 import { getGamesApi } from "@/features/seat/api/seat-api";
 import type { GameSummary } from "@/features/seat/model/types";
 import { getApiErrorMessage } from "@/shared/api";
-import { NoticeBanner } from "@/features/booking-ops/ui/NoticeBanner";
 import { Button, Card } from "@/shared/ui";
 
 const GAME_STATUS_LABEL: Record<string, string> = {
-  SCHEDULED: "예정",
-  POSTPONED: "연기",
-  CANCELED: "취소",
+  SCHEDULED: "예매 가능",
+  POSTPONED: "일정 변경",
+  CANCELED: "예매 중단",
 };
 
 function toGameStatusLabel(status: string): string {
   return GAME_STATUS_LABEL[status] ?? status;
 }
 
+function formatGameDate(value: string): string {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+  return parsed.toLocaleString(undefined, {
+    month: "long",
+    day: "numeric",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function HomePage() {
-  const { isAuthenticated, logout, role } = useAuth();
-  const [probeMessage, setProbeMessage] = useState<string>("확인 중...");
-  const [probeError, setProbeError] = useState<string | null>(null);
   const [games, setGames] = useState<GameSummary[]>([]);
   const [gamesError, setGamesError] = useState<string | null>(null);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
@@ -34,32 +42,8 @@ export function HomePage() {
   const [teamFilter, setTeamFilter] = useState("ALL");
   const [dateFilter, setDateFilter] = useState("");
 
-  const canAccessPolicyAdmin = canAccessAdminDomain(role, "POLICY");
-  const canAccessGameAdmin = canAccessAdminDomain(role, "GAME");
-  const canAccessSeatAdmin = canAccessAdminDomain(role, "SEAT");
-  const canAccessOpsAdmin = canAccessAdminDomain(role, "OPS");
-  const canAccessPaymentAdmin = canAccessAdminDomain(role, "PAYMENT");
-  const canAccessBoxOfficeAdmin = canAccessAdminDomain(role, "BOX_OFFICE");
-  const canAccessAuditAdmin = canAccessAdminDomain(role, "AUDIT");
-  const canAccessGateAdmin = canAccessAdminDomain(role, "GATE");
-  const canAccessGovernanceAdmin = canAccessAdminDomain(role, "GOVERNANCE");
-  const canAccessAccountAdmin = canAccessAdminDomain(role, "ACCOUNT");
-
   useEffect(() => {
     let mounted = true;
-
-    void (async () => {
-      try {
-        const response = await secureProbeApi();
-        if (mounted) {
-          setProbeMessage(response.message);
-          setProbeError(null);
-        }
-      } catch (error) {
-        if (!mounted) return;
-        setProbeError(getApiErrorMessage(error, "보호 API 호출 중 오류가 발생했습니다."));
-      }
-    })();
 
     void (async () => {
       try {
@@ -127,6 +111,9 @@ export function HomePage() {
     });
   }, [dateFilter, gameSearch, gameStatusFilter, games, stadiumFilter, teamFilter]);
 
+  const nextAvailableGame = filteredGames.find((game) => game.status === "SCHEDULED");
+  const scheduledCount = games.filter((game) => game.status === "SCHEDULED").length;
+
   function resetGameFilters() {
     setGameSearch("");
     setGameStatusFilter("ALL");
@@ -143,200 +130,103 @@ export function HomePage() {
     <main className="app-shell">
       <NoticeBanner screen="HOME" />
 
-      <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">ticket-war</p>
-        <h1 className="section-title mt-3">경기 탐색</h1>
-        <p className="section-desc">
-          원하는 경기와 좌석을 빠르게 찾고, 예매 후에는 마이페이지에서 상태를 이어서 확인합니다.
-        </p>
-      </header>
-
-      <section className="grid gap-4 md:grid-cols-2">
-        <Card title="로그인 상태" description="현재 계정으로 예매와 티켓 확인이 가능합니다.">
-          <p className="text-sm text-ink-900">현재 상태: {isAuthenticated ? "로그인됨" : "로그아웃"}</p>
-          <Button type="button" variant="ghost" className="mt-4" onClick={() => void logout()}>
-            로그아웃
-          </Button>
-        </Card>
-
-        <Card title="서비스 연결 상태" description="보호 API 연결 상태를 확인합니다.">
-          <p className="text-sm text-ink-900">상태: {probeMessage}</p>
-          {probeError ? <p className="mt-2 text-xs text-red-600">{probeError}</p> : null}
-        </Card>
-      </section>
-
-      <section className="mt-8">
-        <Card title="관리자 도구" description="경기장별 예매 정책 조회/수정 화면으로 이동합니다.">
-          <div className="flex flex-col gap-2">
-            {canAccessPolicyAdmin ? (
-              <Link to="/admin/policies" className="inline-block text-sm font-semibold text-brand-700">
-                관리자 정책 페이지 이동
+      <section className="service-hero relative">
+        <div className="absolute right-[-5rem] top-[-6rem] h-60 w-60 rounded-full bg-accent-100 blur-3xl" />
+        <div className="relative grid gap-8 lg:grid-cols-[1.25fr_0.75fr] lg:items-end">
+          <div>
+            <p className="eyebrow">opening day ready</p>
+            <h1 className="section-title mt-4">오늘의 경기부터 빠르게 예매하세요.</h1>
+            <p className="section-desc">
+              원하는 경기를 찾고 좌석을 선택한 뒤, 결제와 티켓 확인까지 한 흐름으로 이어집니다.
+              운영 상태가 아니라 사용자가 해야 할 다음 행동만 보여드립니다.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              {nextAvailableGame ? (
+                <Link to={`/games/${nextAvailableGame.gameId}/seats`}>
+                  <Button type="button">가장 빠른 경기 예매</Button>
+                </Link>
+              ) : null}
+              <Link to="/bookings">
+                <Button type="button" variant="ghost">
+                  내 예매 확인
+                </Button>
               </Link>
-            ) : null}
-            {canAccessPolicyAdmin || canAccessGameAdmin ? (
-              <Link to="/admin/pricing" className="inline-block text-sm font-semibold text-brand-700">
-                가격/권종 정책 페이지 이동
+              <Link to="/tickets">
+                <Button type="button" variant="ghost">
+                  내 티켓 보기
+                </Button>
               </Link>
-            ) : null}
-            {canAccessGameAdmin || canAccessSeatAdmin ? (
-              <Link to="/admin/games" className="inline-block text-sm font-semibold text-brand-700">
-                경기/좌석 운영 페이지 이동
-              </Link>
-            ) : null}
-            {canAccessOpsAdmin ? (
-              <Link to="/admin/ops" className="inline-block text-sm font-semibold text-brand-700">
-                운영 수동조치 콘솔 이동
-              </Link>
-            ) : null}
-            {canAccessOpsAdmin || canAccessPaymentAdmin || canAccessBoxOfficeAdmin ? (
-              <Link
-                to="/admin/sales-channels"
-                className="inline-block text-sm font-semibold text-brand-700"
-              >
-                판매 채널 운영 콘솔 이동
-              </Link>
-            ) : null}
-            {canAccessAuditAdmin ? (
-              <Link
-                to="/admin/audit-logs"
-                className="inline-block text-sm font-semibold text-brand-700"
-              >
-                운영 감사로그 이동
-              </Link>
-            ) : null}
-            {canAccessGovernanceAdmin ? (
-              <Link
-                to="/admin/booking-ops"
-                className="inline-block text-sm font-semibold text-brand-700"
-              >
-                예매 운영/거버넌스 페이지 이동
-              </Link>
-            ) : null}
-            {canAccessAccountAdmin ? (
-              <Link
-                to="/admin/accounts"
-                className="inline-block text-sm font-semibold text-brand-700"
-              >
-                계정/권한 관리 페이지 이동
-              </Link>
-            ) : null}
-            {canAccessGateAdmin ? (
-              <Link to="/admin/tickets/check-in" className="inline-block text-sm font-semibold text-brand-700">
-                티켓 검표 콘솔 이동
-              </Link>
-            ) : null}
-            {!canAccessPolicyAdmin &&
-            !canAccessGameAdmin &&
-            !canAccessSeatAdmin &&
-            !canAccessOpsAdmin &&
-            !canAccessPaymentAdmin &&
-            !canAccessBoxOfficeAdmin &&
-            !canAccessAuditAdmin &&
-            !canAccessGovernanceAdmin &&
-            !canAccessAccountAdmin &&
-            !canAccessGateAdmin ? (
-              <p className="text-sm text-ink-600">접근 가능한 관리자 메뉴가 없습니다.</p>
-            ) : null}
+            </div>
           </div>
-          <p className="mt-2 text-xs text-ink-600">
-            관리자 권한이 없으면 조회/저장이 거절될 수 있습니다.
-          </p>
-        </Card>
+
+          <div className="grid gap-3 rounded-[1.5rem] border border-white/70 bg-white/65 p-4">
+            <div className="rounded-2xl bg-ink-900 p-4 text-white">
+              <p className="text-xs font-bold text-brand-100">예매 가능 경기</p>
+              <p className="mt-2 text-4xl font-black tracking-[-0.06em]">{scheduledCount}</p>
+            </div>
+            <Link
+              to="/notifications"
+              className="rounded-2xl border border-line-200 bg-white/80 p-4 text-sm font-extrabold text-ink-900 hover:border-brand-100 hover:bg-brand-50"
+            >
+              새 알림 {unreadNotificationCount > 0 ? `${unreadNotificationCount}건 확인` : "없음"}
+            </Link>
+            <Link
+              to="/memberships"
+              className="rounded-2xl border border-line-200 bg-white/80 p-4 text-sm font-extrabold text-ink-900 hover:border-brand-100 hover:bg-brand-50"
+            >
+              선예매/멤버십 혜택 보기
+            </Link>
+          </div>
+        </div>
       </section>
 
-      <section className="mt-8">
-        <Card title="마이페이지" description="내 예매, 티켓, 거래내역, 멤버십, 알림 설정을 한 곳에서 확인합니다.">
-          <Link to="/my" className="inline-block text-sm font-semibold text-brand-700">
-            마이페이지 이동
+      <section className="mt-6 grid gap-4 md:grid-cols-3">
+        <Card title="단체 관람" description="단체 좌석 배정과 운영자 검토가 필요한 예매를 신청합니다.">
+          <Link to="/group-bookings" className="text-sm font-black text-brand-700 hover:text-brand-500">
+            신청하기
+          </Link>
+        </Card>
+        <Card title="거래내역/영수증" description="결제 수단, 환불 상태, 증빙 정보를 확인합니다.">
+          <Link to="/transactions" className="text-sm font-black text-brand-700 hover:text-brand-500">
+            거래내역 보기
+          </Link>
+        </Card>
+        <Card title="고객지원" description="예매번호나 티켓번호를 기준으로 문의를 등록합니다.">
+          <Link to="/support" className="text-sm font-black text-brand-700 hover:text-brand-500">
+            문의하기
           </Link>
         </Card>
       </section>
 
-      <section className="mt-8">
-        <Card title="단체 관람 신청" description="단체 좌석 배정과 운영자 검토가 필요한 예매를 신청합니다.">
-          <Link to="/group-bookings" className="inline-block text-sm font-semibold text-brand-700">
-            단체 관람 신청 페이지 이동
-          </Link>
-        </Card>
-      </section>
-
-      <section className="mt-8">
-        <Card title="마이 예매" description="예약, 결제, 티켓, 취소/환불 상태를 한 번에 확인합니다.">
-          <Link to="/bookings" className="inline-block text-sm font-semibold text-brand-700">
-            마이 예매 페이지 이동
-          </Link>
-        </Card>
-      </section>
-
-      <section className="mt-8">
-        <Card title="멤버십 센터" description="선예매, 선선예매, 시즌권자 예매 자격을 확인합니다.">
-          <Link to="/memberships" className="inline-block text-sm font-semibold text-brand-700">
-            멤버십 센터 이동
-          </Link>
-        </Card>
-      </section>
-
-      <section className="mt-8">
-        <Card title="내 알림" description="결제, 취소/환불, 경기 취소/연기 안내를 확인합니다.">
-          <Link
-            to="/notifications"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-brand-700"
-          >
-            내 알림 페이지 이동
-            {unreadNotificationCount > 0 ? (
-              <span className="rounded-full bg-brand-700 px-2 py-0.5 text-xs text-white">
-                {unreadNotificationCount}
-              </span>
-            ) : null}
-          </Link>
-        </Card>
-      </section>
-
-      <section className="mt-8">
-        <Card title="고객지원" description="예매번호/티켓번호 기반 문의를 접수하고 답변을 확인합니다.">
-          <Link to="/support" className="inline-block text-sm font-semibold text-brand-700">
-            고객지원 문의 페이지 이동
-          </Link>
-        </Card>
-      </section>
-
-      <section className="mt-8">
-        <Card title="내 티켓" description="결제 완료 후 발권된 티켓 목록/상세와 입장 QR을 확인합니다.">
-          <Link to="/tickets" className="inline-block text-sm font-semibold text-brand-700">
-            내 티켓 페이지 이동
-          </Link>
-        </Card>
-      </section>
-
-      <section className="mt-8">
-        <Card title="경기 목록" description="경기를 선택하면 좌석 실시간 화면으로 이동합니다.">
-          <div className="mb-5 grid gap-3 rounded-2xl border border-line-200 bg-slate-50 p-4 md:grid-cols-5">
-            <label className="text-sm font-medium text-ink-800 md:col-span-2">
+      <section className="mt-6">
+        <Card title="경기 찾기" description="팀, 구장, 날짜, 예매 상태로 원하는 경기를 좁혀보세요.">
+          <div className="mb-5 grid gap-3 rounded-[1.5rem] border border-white/80 bg-surface-50/80 p-4 md:grid-cols-5">
+            <label className="text-sm font-extrabold text-ink-800 md:col-span-2">
               경기 검색
               <input
-                className="mt-1 h-10 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+                className="mt-2 min-h-12 w-full rounded-2xl border border-line-200 bg-white/90 px-4 text-sm font-medium text-ink-900 outline-none transition placeholder:text-ink-500 focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
                 value={gameSearch}
                 onChange={(event) => setGameSearch(event.target.value)}
                 placeholder="팀, 구장 검색"
               />
             </label>
-            <label className="text-sm font-medium text-ink-800">
+            <label className="text-sm font-extrabold text-ink-800">
               상태
               <select
-                className="mt-1 h-10 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+                className="mt-2 min-h-12 w-full rounded-2xl border border-line-200 bg-white/90 px-4 text-sm font-medium text-ink-900"
                 value={gameStatusFilter}
                 onChange={handleStatusFilterChange}
               >
                 <option value="ALL">전체</option>
-                <option value="SCHEDULED">예매 가능/예정</option>
-                <option value="POSTPONED">연기</option>
-                <option value="CANCELED">취소</option>
+                <option value="SCHEDULED">예매 가능</option>
+                <option value="POSTPONED">일정 변경</option>
+                <option value="CANCELED">예매 중단</option>
               </select>
             </label>
-            <label className="text-sm font-medium text-ink-800">
+            <label className="text-sm font-extrabold text-ink-800">
               구장
               <select
-                className="mt-1 h-10 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+                className="mt-2 min-h-12 w-full rounded-2xl border border-line-200 bg-white/90 px-4 text-sm font-medium text-ink-900"
                 value={stadiumFilter}
                 onChange={(event) => setStadiumFilter(event.target.value)}
               >
@@ -348,10 +238,10 @@ export function HomePage() {
                 ))}
               </select>
             </label>
-            <label className="text-sm font-medium text-ink-800">
+            <label className="text-sm font-extrabold text-ink-800">
               팀
               <select
-                className="mt-1 h-10 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+                className="mt-2 min-h-12 w-full rounded-2xl border border-line-200 bg-white/90 px-4 text-sm font-medium text-ink-900"
                 value={teamFilter}
                 onChange={(event) => setTeamFilter(event.target.value)}
               >
@@ -363,45 +253,55 @@ export function HomePage() {
                 ))}
               </select>
             </label>
-            <label className="text-sm font-medium text-ink-800">
+            <label className="text-sm font-extrabold text-ink-800">
               날짜
               <input
                 type="date"
-                className="mt-1 h-10 w-full rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
+                className="mt-2 min-h-12 w-full rounded-2xl border border-line-200 bg-white/90 px-4 text-sm font-medium text-ink-900"
                 value={dateFilter}
                 onChange={(event) => setDateFilter(event.target.value)}
               />
             </label>
-            <div className="flex items-end gap-2 md:col-span-4">
+            <div className="flex flex-wrap items-end gap-3 md:col-span-4">
               <Button type="button" variant="ghost" onClick={resetGameFilters}>
                 필터 초기화
               </Button>
-              <p className="text-xs text-ink-600">
+              <p className="pb-3 text-xs font-bold text-ink-600">
                 표시 {filteredGames.length}경기 / 전체 {games.length}경기
               </p>
             </div>
           </div>
-          {gamesError ? <p className="mb-3 text-sm text-red-600">{gamesError}</p> : null}
+
+          {gamesError ? <p className="mb-3 text-sm font-bold text-red-600">{gamesError}</p> : null}
           {!gamesError && filteredGames.length === 0 ? (
             <p className="text-sm text-ink-700">조건에 맞는 경기가 없습니다.</p>
           ) : null}
-          <ul className="space-y-2">
+
+          <ul className="grid gap-3 md:grid-cols-2">
             {filteredGames.map((game) => (
-              <li key={game.gameId} className="rounded-xl border border-ink-200 px-3 py-2">
-                <p className="text-sm font-semibold text-ink-900">
-                  {game.homeTeam} vs {game.awayTeam}
-                </p>
-                <p className="text-xs text-ink-600">
-                  {game.stadiumName} | {new Date(game.startsAt).toLocaleString()}
-                </p>
+              <li key={game.gameId} className="rounded-[1.4rem] border border-line-200 bg-white/80 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-lg font-black tracking-[-0.04em] text-ink-900">
+                      {game.homeTeam} vs {game.awayTeam}
+                    </p>
+                    <p className="mt-1 text-sm font-medium text-ink-600">
+                      {game.stadiumName} · {formatGameDate(game.startsAt)}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-accent-100 px-3 py-1 text-xs font-black text-accent-700">
+                    {toGameStatusLabel(game.status)}
+                  </span>
+                </div>
                 {game.status !== "SCHEDULED" ? (
-                  <p className="mt-1 text-xs font-semibold text-amber-700">
-                    경기 상태: {toGameStatusLabel(game.status)}
-                    {game.statusReason ? ` · ${game.statusReason}` : ""}
+                  <p className="mt-3 rounded-2xl bg-brand-50 px-3 py-2 text-xs font-bold text-brand-700">
+                    {game.statusReason ?? "경기 운영 상태가 변경되었습니다."}
                   </p>
                 ) : null}
-                <Link to={`/games/${game.gameId}/seats`} className="mt-2 inline-block text-sm font-semibold text-brand-700">
-                  좌석 보기
+                <Link to={`/games/${game.gameId}/seats`} className="mt-4 inline-block">
+                  <Button type="button" variant={game.status === "SCHEDULED" ? "primary" : "ghost"}>
+                    {game.status === "SCHEDULED" ? "좌석 선택" : "상세 확인"}
+                  </Button>
                 </Link>
               </li>
             ))}

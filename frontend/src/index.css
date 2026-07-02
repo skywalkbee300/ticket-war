@@ -1,13 +1,22 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand-50: #f6f8ff;
-  --color-brand-100: #e8ecff;
-  --color-brand-500: #3157f6;
-  --color-brand-700: #1f3bb8;
-  --color-ink-900: #14141b;
-  --color-ink-700: #3b3d4a;
-  --color-line-200: #e6e8f1;
+  --color-brand-50: #f8f4ec;
+  --color-brand-100: #efe1ca;
+  --color-brand-500: #9f5b2f;
+  --color-brand-700: #633419;
+  --color-accent-100: #d8efe7;
+  --color-accent-500: #2f8f72;
+  --color-accent-700: #176550;
+  --color-ink-900: #16120f;
+  --color-ink-800: #2a211b;
+  --color-ink-700: #50453b;
+  --color-ink-600: #71675f;
+  --color-ink-500: #8a8077;
+  --color-ink-200: #ded6ce;
+  --color-line-200: #e6ded4;
+  --color-surface-50: #fbf7ef;
+  --color-surface-100: #f4eadb;
 }
 
 @layer base {
@@ -20,22 +29,42 @@
   }
 
   body {
-    @apply bg-slate-50 text-[15px] text-ink-900 antialiased;
-    font-family: "Pretendard Variable", "Noto Sans KR", "Segoe UI", sans-serif;
+    @apply text-[15px] text-ink-900 antialiased;
+    background:
+      radial-gradient(circle at 12% -10%, rgba(216, 239, 231, 0.72), transparent 34rem),
+      radial-gradient(circle at 92% 0%, rgba(239, 225, 202, 0.92), transparent 30rem),
+      linear-gradient(180deg, #fffaf1 0%, #f6efe5 48%, #efe6da 100%);
+    font-family: "Wanted Sans", "SUIT", "Pretendard Variable", "Noto Sans KR", sans-serif;
+  }
+
+  a {
+    @apply transition;
   }
 }
 
 @layer components {
   .app-shell {
-    @apply mx-auto min-h-screen w-full max-w-6xl px-4 py-10 md:px-8;
+    @apply mx-auto min-h-screen w-full max-w-6xl px-4 py-8 md:px-8 md:py-10;
   }
 
   .section-title {
-    @apply text-2xl font-semibold tracking-tight text-ink-900 md:text-3xl;
+    @apply text-3xl font-black tracking-[-0.04em] text-ink-900 md:text-5xl;
   }
 
   .section-desc {
-    @apply mt-2 text-sm leading-6 text-ink-700;
+    @apply mt-3 max-w-3xl text-sm leading-7 text-ink-700 md:text-base;
+  }
+
+  .service-hero {
+    @apply overflow-hidden rounded-[2rem] border border-white/70 bg-white/70 p-6 shadow-[0_24px_80px_rgba(80,69,59,0.12)] backdrop-blur md:p-8;
+  }
+
+  .soft-panel {
+    @apply rounded-[1.5rem] border border-white/70 bg-white/75 shadow-[0_18px_50px_rgba(80,69,59,0.10)] backdrop-blur;
+  }
+
+  .eyebrow {
+    @apply text-xs font-black uppercase tracking-[0.22em] text-brand-700;
   }
 }
 

@@ -44,6 +44,9 @@ describe("LoginPage", () => {
   it("requests and confirms password reset", async () => {
     renderPage();
 
+    expect(screen.queryByPlaceholderText("가입 이메일")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "비밀번호를 잊으셨나요?" }));
+
     fireEvent.change(screen.getByPlaceholderText("가입 이메일"), {
       target: { value: "fan@example.com" },
     });

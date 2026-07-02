@@ -43,7 +43,7 @@ describe("shared ui", () => {
     );
 
     expect(screen.getByText("이메일")).toBeTruthy();
-    expect(screen.getByText("도움말").className).toContain("text-ink-700");
+    expect(screen.getByText("도움말").className).toContain("text-ink-600");
 
     rerender(
       <FormField label="이메일" htmlFor="email" error="에러 발생">

@@ -67,9 +67,10 @@ describe("MembershipPage", () => {
       expect(screen.getAllByText("선예매 멤버십").length).toBeGreaterThan(0);
     });
     expect(screen.getAllByText(/선예매/).length).toBeGreaterThan(0);
-    expect((screen.getByRole("button", { name: "가입 완료" }) as HTMLButtonElement).disabled).toBe(
+    expect((screen.getByRole("button", { name: "이용 중" }) as HTMLButtonElement).disabled).toBe(
       true
     );
+    expect(screen.getByText("갱신/해지 문의")).toBeTruthy();
   });
 
   it("subscribes membership and reloads membership state", async () => {

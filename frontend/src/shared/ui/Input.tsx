@@ -13,8 +13,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
     <input
       ref={ref}
       className={cn(
-        "h-11 w-full rounded-xl border bg-white px-3 text-sm text-ink-900 outline-none transition",
-        "placeholder:text-slate-400 focus:ring-2 focus:ring-brand-100",
+        "min-h-12 w-full rounded-2xl border bg-white/90 px-4 text-sm font-medium text-ink-900 outline-none transition",
+        "placeholder:text-ink-500 focus:border-brand-500 focus:ring-4 focus:ring-brand-100",
         hasError ? "border-red-400 focus:ring-red-100" : "border-line-200",
         className
       )}

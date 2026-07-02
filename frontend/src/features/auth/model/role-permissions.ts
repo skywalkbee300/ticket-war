@@ -46,3 +46,9 @@ export function canAccessAdminDomain(
 ): boolean {
   return hasAnyRole(role, DOMAIN_REQUIRED_ROLES[domain]);
 }
+
+export function canAccessAnyAdminDomain(role: AuthRole | null): boolean {
+  return Object.keys(DOMAIN_REQUIRED_ROLES).some((domain) =>
+    canAccessAdminDomain(role, domain as AdminDomain)
+  );
+}

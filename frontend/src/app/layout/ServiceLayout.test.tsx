@@ -1,0 +1,64 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ServiceLayout } from "./ServiceLayout";
+
+const logoutMock = vi.fn();
+const authState = vi.hoisted(() => ({
+  role: "USER" as string | null,
+}));
+
+vi.mock("@/features/auth/model", () => ({
+  useAuth: () => ({
+    logout: logoutMock,
+    role: authState.role,
+  }),
+}));
+
+function renderLayout() {
+  render(
+    <MemoryRouter initialEntries={["/"]}>
+      <Routes>
+        <Route element={<ServiceLayout />}>
+          <Route path="/" element={<div>홈 콘텐츠</div>} />
+        </Route>
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+describe("ServiceLayout", () => {
+  beforeEach(() => {
+    logoutMock.mockReset();
+    authState.role = "USER";
+  });
+
+  it("renders service navigation and child content", () => {
+    renderLayout();
+
+    expect(screen.getByText("야구장 예매")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "경기" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "예매" })).toBeTruthy();
+    expect(screen.getByText("홈 콘텐츠")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "관리자 콘솔" })).toBeNull();
+  });
+
+  it("shows admin console entry for admin role and can logout", () => {
+    authState.role = "OPS_ADMIN";
+    renderLayout();
+
+    expect(screen.getByRole("button", { name: "관리자 콘솔" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
+
+    expect(logoutMock).toHaveBeenCalled();
+  });
+
+  it("links admin users to an accessible console entry", () => {
+    authState.role = "PAYMENT_ADMIN";
+    renderLayout();
+
+    expect(screen.getByRole("link", { name: "관리자 콘솔" }).getAttribute("href")).toBe(
+      "/admin/reports/ops"
+    );
+  });
+});
