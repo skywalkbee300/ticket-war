@@ -10,6 +10,8 @@ import com.ticketwar.backend.ticket.service.TicketCheckInEventService;
 import com.ticketwar.backend.ticket.service.TicketService;
 import jakarta.validation.Valid;
 import java.time.OffsetDateTime;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -24,6 +26,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/admin/tickets")
 public class TicketAdminController implements TicketAdminApiDocs {
+
+  private static final Logger log = LoggerFactory.getLogger(TicketAdminController.class);
 
   private final TicketService ticketService;
   private final TicketCheckInEventService ticketCheckInEventService;
@@ -48,10 +52,10 @@ public class TicketAdminController implements TicketAdminApiDocs {
     try {
       TicketVerifyResponseDto response =
           ticketService.verifyAndCheckIn(adminId, request.qrToken(), request.gate());
-      ticketCheckInEventService.recordSuccess(adminId, response);
+      recordSuccessSafely(adminId, response);
       return ResponseEntity.ok(response);
     } catch (RuntimeException exception) {
-      ticketCheckInEventService.recordFailure(adminId, request.gate(), exception);
+      recordFailureSafely(adminId, request.gate(), exception);
       throw exception;
     }
   }
@@ -66,5 +70,24 @@ public class TicketAdminController implements TicketAdminApiDocs {
     adminAuthorizationService.requireAny(
         authentication, Role.GATE_ADMIN, Role.OPS_ADMIN, Role.AUDITOR);
     return ResponseEntity.ok(ticketCheckInEventService.getStats(from, to));
+  }
+
+  private void recordSuccessSafely(Long adminId, TicketVerifyResponseDto response) {
+    try {
+      ticketCheckInEventService.recordSuccess(adminId, response);
+    } catch (RuntimeException exception) {
+      log.warn(
+          "Failed to record ticket check-in success event. ticketNumber={}",
+          response.ticketNumber(),
+          exception);
+    }
+  }
+
+  private void recordFailureSafely(Long adminId, String gate, RuntimeException checkInException) {
+    try {
+      ticketCheckInEventService.recordFailure(adminId, gate, checkInException);
+    } catch (RuntimeException loggingException) {
+      log.warn("Failed to record ticket check-in failure event. gate={}", gate, loggingException);
+    }
   }
 }
