@@ -110,6 +110,7 @@ export function TicketDetailPage() {
   const [giftRecipientEmail, setGiftRecipientEmail] = useState("");
   const [giftMessage, setGiftMessage] = useState("");
   const [giftActionLoading, setGiftActionLoading] = useState<GiftAction | null>(null);
+  const [entryModeEnabled, setEntryModeEnabled] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -537,12 +538,37 @@ export function TicketDetailPage() {
             <>
               {ticket.qrToken && isMobileQrTicket(ticket) ? (
                 <>
+                  {entryModeEnabled ? (
+                    <div className="mb-4 rounded-3xl border border-ink-900 bg-ink-950 p-5 text-white shadow-xl">
+                      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-100">
+                        entry mode
+                      </p>
+                      <p className="mt-2 text-lg font-bold">모바일 입장 QR</p>
+                      <p className="mt-1 text-xs text-slate-200">
+                        화면 밝기를 높이고, 검표 전에는 화면을 잠그지 마세요. 네트워크가 느려도
+                        이 토큰 화면은 유지됩니다.
+                      </p>
+                      <div className="mt-4 break-all rounded-2xl bg-white p-4 font-mono text-sm text-ink-950">
+                        {ticket.qrToken}
+                      </div>
+                      <p className="mt-3 text-xs text-slate-300">
+                        캡처/공유는 도용 위험이 있습니다. 현장 검표 시 본인 화면에서만 보여주세요.
+                      </p>
+                    </div>
+                  ) : null}
                   <textarea
                     readOnly
                     value={ticket.qrToken}
                     className="min-h-36 w-full rounded-xl border border-line-200 bg-slate-50 px-3 py-2 text-xs text-ink-900 outline-none"
                   />
                   <div className="mt-3 flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setEntryModeEnabled((prev) => !prev)}
+                    >
+                      {entryModeEnabled ? "입장 모드 닫기" : "입장 모드"}
+                    </Button>
                     <Button type="button" onClick={() => void handleCopyQrToken()}>
                       QR 토큰 복사
                     </Button>

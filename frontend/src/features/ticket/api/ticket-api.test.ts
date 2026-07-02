@@ -4,6 +4,7 @@ import {
   acceptTicketGiftApi,
   adminVerifyTicketApi,
   declineTicketGiftApi,
+  getAdminTicketCheckInStatsApi,
   getMyTicketApi,
   getMyTicketsApi,
   giftTicketApi,
@@ -86,6 +87,27 @@ describe("ticket api", () => {
       },
       auth: true,
     });
+  });
+
+  it("calls admin check-in stats endpoint with filters", async () => {
+    requestMock.mockResolvedValueOnce({
+      totalCount: 0,
+      gateStats: [],
+      adminStats: [],
+      recentFailures: [],
+    });
+
+    await getAdminTicketCheckInStatsApi({
+      from: "2026-07-01T00:00:00.000Z",
+      to: "2026-07-02T00:00:00.000Z",
+    });
+
+    expect(requestMock).toHaveBeenCalledWith(
+      "/api/v1/admin/tickets/check-in/stats?from=2026-07-01T00%3A00%3A00.000Z&to=2026-07-02T00%3A00%3A00.000Z",
+      {
+        auth: true,
+      }
+    );
   });
 
   it("calls ticket gift endpoint", async () => {

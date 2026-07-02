@@ -129,6 +129,10 @@ describe("TicketDetailPage", () => {
     expect(screen.getByText(/좋은 경기 보고 와!/)).toBeTruthy();
     expect(screen.getByDisplayValue("signed-qr-token")).toBeTruthy();
 
+    fireEvent.click(screen.getByRole("button", { name: "입장 모드" }));
+    expect(screen.getByText("모바일 입장 QR")).toBeTruthy();
+    expect(screen.getByText(/화면 밝기를 높이고/)).toBeTruthy();
+
     fireEvent.click(screen.getByRole("button", { name: "QR 토큰 복사" }));
     await waitFor(() => {
       expect(writeTextMock).toHaveBeenCalledWith("signed-qr-token");

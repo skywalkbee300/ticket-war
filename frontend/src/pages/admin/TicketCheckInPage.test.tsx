@@ -5,9 +5,11 @@ import { TicketCheckInPage } from "./TicketCheckInPage";
 import { ApiError } from "@/shared/api/errors";
 
 const adminVerifyTicketApiMock = vi.fn();
+const getAdminTicketCheckInStatsApiMock = vi.fn();
 
 vi.mock("@/features/ticket/api/ticket-api", () => ({
   adminVerifyTicketApi: (...args: unknown[]) => adminVerifyTicketApiMock(...args),
+  getAdminTicketCheckInStatsApi: (...args: unknown[]) => getAdminTicketCheckInStatsApiMock(...args),
 }));
 
 function renderPage() {
@@ -25,6 +27,26 @@ function renderPage() {
 describe("TicketCheckInPage", () => {
   beforeEach(() => {
     adminVerifyTicketApiMock.mockReset();
+    getAdminTicketCheckInStatsApiMock.mockReset();
+    getAdminTicketCheckInStatsApiMock.mockResolvedValue({
+      from: "2026-07-02T00:00:00.000Z",
+      to: "2026-07-02T23:59:59.000Z",
+      totalCount: 1,
+      successCount: 1,
+      failureCount: 0,
+      duplicateCount: 0,
+      gateStats: [
+        {
+          gate: "GATE-A",
+          totalCount: 1,
+          successCount: 1,
+          failureCount: 0,
+          duplicateCount: 0,
+        },
+      ],
+      adminStats: [],
+      recentFailures: [],
+    });
   });
 
   it("submits qr token and renders verify result", async () => {
@@ -57,6 +79,8 @@ describe("TicketCheckInPage", () => {
     expect(
       screen.getByText((_, element) => element?.textContent?.trim() === "티켓 번호: tk_1")
     ).toBeTruthy();
+    expect(screen.getByText("게이트별 검표 현황")).toBeTruthy();
+    expect(screen.getByText(/총 1건/)).toBeTruthy();
   });
 
   it("maps invalid qr error code to user-friendly message", async () => {

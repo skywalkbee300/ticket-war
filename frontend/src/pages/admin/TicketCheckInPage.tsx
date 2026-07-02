@@ -1,7 +1,13 @@
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { adminVerifyTicketApi } from "@/features/ticket/api/ticket-api";
-import type { TicketVerifyResponse } from "@/features/ticket/model/types";
+import {
+  adminVerifyTicketApi,
+  getAdminTicketCheckInStatsApi,
+} from "@/features/ticket/api/ticket-api";
+import type {
+  AdminTicketCheckInStatsResponse,
+  TicketVerifyResponse,
+} from "@/features/ticket/model/types";
 import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card, FormField, Input } from "@/shared/ui";
 
@@ -40,6 +46,22 @@ export function TicketCheckInPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [result, setResult] = useState<TicketVerifyResponse | null>(null);
   const [history, setHistory] = useState<CheckInHistoryItem[]>([]);
+  const [stats, setStats] = useState<AdminTicketCheckInStatsResponse | null>(null);
+  const [statsErrorMessage, setStatsErrorMessage] = useState<string | null>(null);
+
+  const loadStats = useCallback(async () => {
+    setStatsErrorMessage(null);
+    try {
+      const response = await getAdminTicketCheckInStatsApi();
+      setStats(response);
+    } catch (error) {
+      setStatsErrorMessage(getApiErrorMessage(error, "검표 통계를 불러오지 못했습니다."));
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStats();
+  }, [loadStats]);
 
   const handleSubmit = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
@@ -71,6 +93,7 @@ export function TicketCheckInPage() {
           ].slice(0, 8)
         );
         setQrToken("");
+        void loadStats();
       } catch (error) {
         const message = getApiErrorMessage(error, "검표 처리 중 오류가 발생했습니다.");
         setErrorMessage(message);
@@ -85,11 +108,12 @@ export function TicketCheckInPage() {
             ...prev,
           ].slice(0, 8)
         );
+        void loadStats();
       } finally {
         setSubmitting(false);
       }
     },
-    [gate, qrToken]
+    [gate, loadStats, qrToken]
   );
 
   return (
@@ -111,12 +135,40 @@ export function TicketCheckInPage() {
             운영 콘솔
           </Button>
         </Link>
+        <Link to="/admin/traffic-security">
+          <Button type="button" variant="ghost">
+            입장/보안/트래픽 방어
+          </Button>
+        </Link>
         <Link to="/tickets">
           <Button type="button" variant="ghost">
             내 티켓
           </Button>
         </Link>
+        <Button type="button" variant="ghost" onClick={() => void loadStats()}>
+          검표 통계 새로고침
+        </Button>
       </div>
+
+      <section className="mb-6 grid gap-4 md:grid-cols-4">
+        <Card title="총 검표" description="최근 24시간 기본 집계">
+          <p className="text-3xl font-bold text-ink-900">{stats?.totalCount ?? 0}</p>
+          <p className="mt-1 text-xs text-ink-600">
+            조회 범위: {formatDateTime(stats?.from ?? null)} ~ {formatDateTime(stats?.to ?? null)}
+          </p>
+        </Card>
+        <Card title="성공" description="정상 입장 처리">
+          <p className="text-3xl font-bold text-emerald-700">{stats?.successCount ?? 0}</p>
+        </Card>
+        <Card title="실패" description="유효하지 않은 QR/취소 티켓">
+          <p className="text-3xl font-bold text-red-700">{stats?.failureCount ?? 0}</p>
+        </Card>
+        <Card title="중복 검표" description="이미 입장 처리된 티켓">
+          <p className="text-3xl font-bold text-amber-700">{stats?.duplicateCount ?? 0}</p>
+        </Card>
+      </section>
+
+      {statsErrorMessage ? <p className="mb-4 text-sm text-red-600">{statsErrorMessage}</p> : null}
 
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
         <Card title="검표 입력" description="QR 토큰을 붙여넣거나 스캐너 입력값을 제출하세요.">
@@ -222,6 +274,50 @@ export function TicketCheckInPage() {
               ))}
             </ul>
           ) : null}
+        </Card>
+      </section>
+
+      <section className="mt-6 grid gap-4 lg:grid-cols-2">
+        <Card title="게이트별 검표 현황" description="게이트별 성공/실패/중복 검표 추이를 확인합니다.">
+          {stats && stats.gateStats.length > 0 ? (
+            <div className="space-y-2">
+              {stats.gateStats.map((item) => (
+                <div
+                  key={item.gate}
+                  className="rounded-xl border border-line-200 bg-white p-3 text-sm text-ink-700"
+                >
+                  <p className="font-semibold text-ink-900">{item.gate}</p>
+                  <p>
+                    총 {item.totalCount}건 / 성공 {item.successCount} / 실패{" "}
+                    {item.failureCount} / 중복 {item.duplicateCount}
+                  </p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-ink-600">아직 게이트별 검표 데이터가 없습니다.</p>
+          )}
+        </Card>
+
+        <Card title="최근 검표 실패" description="현장 이슈 대응을 위해 최근 실패 사유를 보여줍니다.">
+          {stats && stats.recentFailures.length > 0 ? (
+            <ul className="space-y-2">
+              {stats.recentFailures.map((item) => (
+                <li
+                  key={`${item.eventId}-${item.checkedAt}`}
+                  className="rounded-xl border border-red-100 bg-red-50 p-3 text-xs text-red-800"
+                >
+                  <p className="font-semibold">
+                    {item.failureCode ?? "CHECK_IN_FAILED"} · {item.gate ?? "UNKNOWN"}
+                  </p>
+                  <p>{item.message ?? "실패 메시지가 없습니다."}</p>
+                  <p className="mt-1">시각={formatDateTime(item.checkedAt)}</p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-ink-600">최근 검표 실패 이력이 없습니다.</p>
+          )}
         </Card>
       </section>
     </main>

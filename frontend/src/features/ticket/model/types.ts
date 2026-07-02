@@ -72,6 +72,43 @@ export interface TicketVerifyResponse {
   checkedInAt: string | null;
 }
 
+export interface AdminTicketCheckInGateStat {
+  gate: string;
+  totalCount: number;
+  successCount: number;
+  failureCount: number;
+  duplicateCount: number;
+}
+
+export interface AdminTicketCheckInAdminStat {
+  adminId: number | null;
+  totalCount: number;
+  successCount: number;
+  failureCount: number;
+}
+
+export interface AdminTicketCheckInFailureItem {
+  eventId: number;
+  ticketNumber: string | null;
+  gate: string | null;
+  adminId: number | null;
+  failureCode: string | null;
+  message: string | null;
+  checkedAt: string;
+}
+
+export interface AdminTicketCheckInStatsResponse {
+  from: string;
+  to: string;
+  totalCount: number;
+  successCount: number;
+  failureCount: number;
+  duplicateCount: number;
+  gateStats: AdminTicketCheckInGateStat[];
+  adminStats: AdminTicketCheckInAdminStat[];
+  recentFailures: AdminTicketCheckInFailureItem[];
+}
+
 export interface TicketGiftRequest {
   recipientEmail: string;
   message?: string;

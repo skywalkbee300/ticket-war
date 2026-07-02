@@ -241,6 +241,11 @@ export function AdminOpsPage() {
             티켓 검표 콘솔
           </Button>
         </Link>
+        <Link to="/admin/traffic-security">
+          <Button type="button" variant="ghost">
+            입장/보안/트래픽 방어
+          </Button>
+        </Link>
         <Link to="/admin/audit-logs">
           <Button type="button" variant="ghost">
             운영 감사로그
