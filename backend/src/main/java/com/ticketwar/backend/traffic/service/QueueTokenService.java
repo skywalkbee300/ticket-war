@@ -6,6 +6,7 @@ import com.ticketwar.backend.traffic.config.TrafficGuardProperties;
 import com.ticketwar.backend.traffic.dto.QueueStatusResponseDto;
 import com.ticketwar.backend.traffic.dto.QueueTokenResponseDto;
 import com.ticketwar.backend.traffic.exception.TrafficErrorCode;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -29,14 +30,17 @@ public class QueueTokenService {
   private final StringRedisTemplate redisTemplate;
   private final TrafficGuardProperties properties;
   private final QueueTokenCodec queueTokenCodec;
+  private final Clock clock;
 
   public QueueTokenService(
       StringRedisTemplate redisTemplate,
       TrafficGuardProperties properties,
-      QueueTokenCodec queueTokenCodec) {
+      QueueTokenCodec queueTokenCodec,
+      Clock clock) {
     this.redisTemplate = redisTemplate;
     this.properties = properties;
     this.queueTokenCodec = queueTokenCodec;
+    this.clock = clock;
   }
 
   public QueueTokenResponseDto issueToken(Long userId, Long gameId) {
@@ -76,7 +80,7 @@ public class QueueTokenService {
     }
 
     long expiresAtEpochSeconds =
-        Instant.now().plusSeconds(properties.getQueueTokenTtlSeconds()).getEpochSecond();
+        nowInstant().plusSeconds(properties.getQueueTokenTtlSeconds()).getEpochSecond();
     String jti = UUID.randomUUID().toString().replace("-", "");
     QueueTokenPayload payload =
         new QueueTokenPayload(jti, userId, gameId, expiresAtEpochSeconds, TOKEN_VERSION);
@@ -94,7 +98,7 @@ public class QueueTokenService {
     } else {
       Long waitingSequence =
           redisTemplate.opsForValue().increment(toGameWaitingSequenceKey(gameId));
-      long waitingScore = waitingSequence != null ? waitingSequence : Instant.now().toEpochMilli();
+      long waitingScore = waitingSequence != null ? waitingSequence : nowInstant().toEpochMilli();
       redisTemplate.opsForZSet().add(toGameWaitingZsetKey(gameId), jti, waitingScore);
       queuePosition = resolveWaitingQueuePosition(gameId, jti);
     }
@@ -216,7 +220,7 @@ public class QueueTokenService {
     redisTemplate
         .opsForZSet()
         .removeRangeByScore(
-            toGameActiveZsetKey(gameId), Double.NEGATIVE_INFINITY, Instant.now().getEpochSecond());
+            toGameActiveZsetKey(gameId), Double.NEGATIVE_INFINITY, nowInstant().getEpochSecond());
   }
 
   private void cleanupStaleEntries(Long gameId, String queueKey) {
@@ -225,7 +229,7 @@ public class QueueTokenService {
       return;
     }
 
-    long nowEpochSeconds = Instant.now().getEpochSecond();
+    long nowEpochSeconds = nowInstant().getEpochSecond();
     for (String jti : entries) {
       String tokenValue = redisTemplate.opsForValue().get(toTokenKey(jti));
       if (tokenValue == null) {
@@ -264,7 +268,7 @@ public class QueueTokenService {
       if (binding == null
           || !binding.gameId().equals(gameId)
           || (binding.expiresAtEpochSeconds() > 0
-              && binding.expiresAtEpochSeconds() <= Instant.now().getEpochSecond())) {
+              && binding.expiresAtEpochSeconds() <= nowInstant().getEpochSecond())) {
         cleanupTokenArtifacts(jti, binding);
         redisTemplate.opsForZSet().remove(toGameWaitingZsetKey(gameId), jti);
         continue;
@@ -276,7 +280,7 @@ public class QueueTokenService {
           .add(
               toGameActiveZsetKey(gameId),
               jti,
-              resolveTokenExpiryEpoch(binding, Instant.now().getEpochSecond()));
+              resolveTokenExpiryEpoch(binding, nowInstant().getEpochSecond()));
       active += 1;
     }
   }
@@ -354,6 +358,10 @@ public class QueueTokenService {
       return binding.expiresAtEpochSeconds();
     }
     return nowEpochSeconds + properties.getQueueTokenTtlSeconds();
+  }
+
+  private Instant nowInstant() {
+    return Instant.now(clock);
   }
 
   private TokenBinding parseTokenBinding(String tokenValue) {

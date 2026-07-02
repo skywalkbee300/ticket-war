@@ -72,7 +72,7 @@ describe("TransactionsPage", () => {
     await waitFor(() => {
       expect(getMyBookingsApiMock).toHaveBeenCalledWith("ALL");
     });
-    expect(screen.getByText("TW-1-1001")).toBeTruthy();
+    expect(await screen.findByText("TW-1-1001")).toBeTruthy();
     expect(screen.getByText("결제 완료")).toBeTruthy();
     expect(screen.getAllByText("120,000원").length).toBeGreaterThan(0);
   });

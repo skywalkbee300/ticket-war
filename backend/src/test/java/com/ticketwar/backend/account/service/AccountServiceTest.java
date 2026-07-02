@@ -28,7 +28,10 @@ import com.ticketwar.backend.user.entity.User;
 import com.ticketwar.backend.user.entity.UserStatus;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.lang.reflect.Constructor;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +45,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class AccountServiceTest {
+
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
+  private static final OffsetDateTime NOW = OffsetDateTime.now(FIXED_CLOCK);
 
   @Mock private UserRepository userRepository;
   @Mock private PasswordEncoder passwordEncoder;
@@ -65,7 +72,8 @@ class AccountServiceTest {
             passwordResetEmailService,
             legalDocumentRepository,
             userAgreementConsentRepository,
-            adminAuditLogService);
+            adminAuditLogService,
+            FIXED_CLOCK);
   }
 
   @Test
@@ -235,7 +243,7 @@ class AccountServiceTest {
     ReflectionTestUtils.setField(document, "summary", "summary");
     ReflectionTestUtils.setField(document, "required", required);
     ReflectionTestUtils.setField(document, "active", true);
-    ReflectionTestUtils.setField(document, "effectiveAt", OffsetDateTime.now());
+    ReflectionTestUtils.setField(document, "effectiveAt", NOW);
     return document;
   }
 

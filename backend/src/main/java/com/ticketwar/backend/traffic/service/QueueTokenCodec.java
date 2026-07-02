@@ -6,6 +6,7 @@ import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.traffic.config.TrafficGuardProperties;
 import com.ticketwar.backend.traffic.exception.TrafficErrorCode;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
@@ -20,9 +21,11 @@ public class QueueTokenCodec {
 
   private final TrafficGuardProperties properties;
   private final ObjectMapper objectMapper = new ObjectMapper();
+  private final Clock clock;
 
-  public QueueTokenCodec(TrafficGuardProperties properties) {
+  public QueueTokenCodec(TrafficGuardProperties properties, Clock clock) {
     this.properties = properties;
+    this.clock = clock;
   }
 
   public String encode(QueueTokenPayload payload) {
@@ -67,7 +70,7 @@ public class QueueTokenCodec {
       byte[] payloadBytes = Base64.getUrlDecoder().decode(payloadBase64);
       Map<String, Object> payloadMap = objectMapper.readValue(payloadBytes, MAP_TYPE);
       QueueTokenPayload payload = QueueTokenPayload.from(payloadMap);
-      if (payload.expiresAtEpochSeconds() <= Instant.now().getEpochSecond()) {
+      if (payload.expiresAtEpochSeconds() <= Instant.now(clock).getEpochSecond()) {
         throw new BusinessException(TrafficErrorCode.QUEUE_TOKEN_EXPIRED);
       }
       return payload;

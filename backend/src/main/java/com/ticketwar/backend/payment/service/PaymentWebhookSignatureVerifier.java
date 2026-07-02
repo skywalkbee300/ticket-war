@@ -5,6 +5,7 @@ import com.ticketwar.backend.payment.config.PaymentWebhookProperties;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Clock;
 import java.time.Instant;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -14,9 +15,11 @@ import org.springframework.stereotype.Component;
 public class PaymentWebhookSignatureVerifier {
 
   private final PaymentWebhookProperties properties;
+  private final Clock clock;
 
-  public PaymentWebhookSignatureVerifier(PaymentWebhookProperties properties) {
+  public PaymentWebhookSignatureVerifier(PaymentWebhookProperties properties, Clock clock) {
     this.properties = properties;
+    this.clock = clock;
   }
 
   public void verify(String rawBody, String timestampHeader, String signatureHeader) {
@@ -42,7 +45,7 @@ public class PaymentWebhookSignatureVerifier {
       throw new BusinessException(PaymentErrorCode.PAYMENT_WEBHOOK_INVALID_TIMESTAMP);
     }
 
-    long now = Instant.now().getEpochSecond();
+    long now = Instant.now(clock).getEpochSecond();
     long tolerance = properties.getTimestampToleranceSeconds();
     if (Math.abs(now - timestamp) > tolerance) {
       throw new BusinessException(PaymentErrorCode.PAYMENT_WEBHOOK_INVALID_TIMESTAMP);

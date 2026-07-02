@@ -8,7 +8,9 @@ import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.payment.config.PaymentWebhookProperties;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +19,8 @@ import org.junit.jupiter.api.Test;
 class PaymentWebhookSignatureVerifierTest {
 
   private static final String SECRET = "test-payment-webhook-secret-123";
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
 
   private PaymentWebhookSignatureVerifier verifier;
 
@@ -25,14 +29,14 @@ class PaymentWebhookSignatureVerifierTest {
     PaymentWebhookProperties properties = new PaymentWebhookProperties();
     properties.setSecret(SECRET);
     properties.setTimestampToleranceSeconds(300);
-    verifier = new PaymentWebhookSignatureVerifier(properties);
+    verifier = new PaymentWebhookSignatureVerifier(properties, FIXED_CLOCK);
   }
 
   @Test
   void verify_shouldPass_whenSignatureAndTimestampAreValid() {
     String body =
         "{\"eventId\":\"evt_1\",\"paymentRequestId\":\"pay_1\",\"eventType\":\"PAYMENT_SUCCEEDED\"}";
-    long timestamp = Instant.now().getEpochSecond();
+    long timestamp = Instant.now(FIXED_CLOCK).getEpochSecond();
     String signature = "sha256=" + signHex(timestamp + "." + body);
 
     assertDoesNotThrow(() -> verifier.verify(body, String.valueOf(timestamp), signature));
@@ -41,7 +45,7 @@ class PaymentWebhookSignatureVerifierTest {
   @Test
   void verify_shouldThrowInvalidSignature_whenSignatureMismatched() {
     String body = "{\"eventId\":\"evt_1\"}";
-    long timestamp = Instant.now().getEpochSecond();
+    long timestamp = Instant.now(FIXED_CLOCK).getEpochSecond();
 
     BusinessException exception =
         assertThrows(
@@ -54,7 +58,7 @@ class PaymentWebhookSignatureVerifierTest {
   @Test
   void verify_shouldThrowInvalidTimestamp_whenTimestampIsOutOfRange() {
     String body = "{\"eventId\":\"evt_1\"}";
-    long oldTimestamp = Instant.now().minusSeconds(1000).getEpochSecond();
+    long oldTimestamp = Instant.now(FIXED_CLOCK).minusSeconds(1000).getEpochSecond();
     String signature = "sha256=" + signHex(oldTimestamp + "." + body);
 
     BusinessException exception =

@@ -20,6 +20,7 @@ import com.ticketwar.backend.auth.service.RefreshTokenStore;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.user.entity.User;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -45,6 +46,7 @@ public class AccountService {
   private final LegalDocumentRepository legalDocumentRepository;
   private final UserAgreementConsentRepository userAgreementConsentRepository;
   private final AdminAuditLogService adminAuditLogService;
+  private final Clock clock;
 
   public AccountService(
       UserRepository userRepository,
@@ -54,7 +56,8 @@ public class AccountService {
       PasswordResetEmailService passwordResetEmailService,
       LegalDocumentRepository legalDocumentRepository,
       UserAgreementConsentRepository userAgreementConsentRepository,
-      AdminAuditLogService adminAuditLogService) {
+      AdminAuditLogService adminAuditLogService,
+      Clock clock) {
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.refreshTokenStore = refreshTokenStore;
@@ -63,6 +66,7 @@ public class AccountService {
     this.legalDocumentRepository = legalDocumentRepository;
     this.userAgreementConsentRepository = userAgreementConsentRepository;
     this.adminAuditLogService = adminAuditLogService;
+    this.clock = clock;
   }
 
   @Transactional(readOnly = true)
@@ -127,7 +131,7 @@ public class AccountService {
   @Transactional
   public MyAccountResponseDto deactivate(Long userId, DeactivateAccountRequestDto request) {
     User user = findActiveUserForUpdate(userId);
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = now();
     if (request.maskPersonalData()) {
       String maskedEmail = "deleted+" + user.getId() + "@deleted.ticket-war.local";
       user.maskPersonalData(maskedEmail, passwordEncoder.encode(UUID.randomUUID().toString()), now);
@@ -180,7 +184,7 @@ public class AccountService {
             document.getVersion(),
             request.agreed(),
             "MY_ACCOUNT",
-            OffsetDateTime.now()));
+            now()));
     recordUserAudit(
         userId,
         "ACCOUNT_AGREEMENT_CHANGED",
@@ -204,6 +208,10 @@ public class AccountService {
   private void recordUserAudit(Long userId, String action, String reason) {
     adminAuditLogService.record(
         userId, "USER", action, "USER", String.valueOf(userId), reason, null, "ACCOUNT", "SELF");
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock);
   }
 
   private User findActiveUser(Long userId) {

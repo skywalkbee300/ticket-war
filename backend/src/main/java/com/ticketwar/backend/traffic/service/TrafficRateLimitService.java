@@ -3,6 +3,7 @@ package com.ticketwar.backend.traffic.service;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.traffic.config.TrafficGuardProperties;
 import com.ticketwar.backend.traffic.exception.TrafficErrorCode;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -16,11 +17,13 @@ public class TrafficRateLimitService {
 
   private final StringRedisTemplate redisTemplate;
   private final TrafficGuardProperties properties;
+  private final Clock clock;
 
   public TrafficRateLimitService(
-      StringRedisTemplate redisTemplate, TrafficGuardProperties properties) {
+      StringRedisTemplate redisTemplate, TrafficGuardProperties properties, Clock clock) {
     this.redisTemplate = redisTemplate;
     this.properties = properties;
+    this.clock = clock;
   }
 
   public void verifyRequest(Long userId, String clientIp, String pathKey) {
@@ -38,7 +41,7 @@ public class TrafficRateLimitService {
       clientIp = "unknown";
     }
 
-    long minuteBucket = Instant.now().getEpochSecond() / 60;
+    long minuteBucket = Instant.now(clock).getEpochSecond() / 60;
     verifySingle(
         RATE_KEY_IP_PREFIX + pathKey + ":" + clientIp + ":" + minuteBucket, ipLimitPerMinute);
 

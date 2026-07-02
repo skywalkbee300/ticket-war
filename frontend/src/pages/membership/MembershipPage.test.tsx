@@ -129,7 +129,7 @@ describe("MembershipPage", () => {
         planCode: "EARLY_PRESALE_PREMIUM",
       });
     });
-    expect(screen.getByText("선선예매 멤버십 가입이 반영되었습니다.")).toBeTruthy();
+    expect(await screen.findByText("선선예매 멤버십 가입이 반영되었습니다.")).toBeTruthy();
   });
 
   it("keeps success message when refresh fails after subscribe", async () => {
