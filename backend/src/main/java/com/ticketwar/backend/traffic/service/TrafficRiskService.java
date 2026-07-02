@@ -45,7 +45,7 @@ public class TrafficRiskService {
     this.clock = clock;
   }
 
-  @Transactional
+  @Transactional(noRollbackFor = BusinessException.class)
   public TrafficRiskAssessment inspectAndRecord(
       Long userId, String clientIp, String userAgent, String requestPath) {
     OffsetDateTime now = now();
