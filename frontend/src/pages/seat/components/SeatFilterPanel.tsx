@@ -1,6 +1,7 @@
 import type { ChangeEvent } from "react";
 import type { SeatFilterState } from "@/features/seat/model/seat-selection";
 import { Button, Card } from "@/shared/ui";
+import { gradeDotColor } from "../seat-display";
 
 interface SeatFilterOptions {
   sections: string[];
@@ -10,6 +11,7 @@ interface SeatFilterOptions {
 interface SeatFilterPanelProps {
   filters: SeatFilterState;
   options: SeatFilterOptions;
+  gradeSummaries: SeatGradeSummary[];
   totalSeatCount: number;
   filteredSeatCount: number;
   availableSeatCount: number;
@@ -18,10 +20,16 @@ interface SeatFilterPanelProps {
   onReset: () => void;
 }
 
+export interface SeatGradeSummary {
+  grade: string;
+  total: number;
+  available: number;
+}
+
 const legendItems = [
   { label: "선택 가능", className: "bg-emerald-200 text-emerald-900" },
   { label: "내 선택", className: "bg-sky-600 text-white" },
-  { label: "내 Hold", className: "bg-blue-300 text-blue-900" },
+  { label: "내 선점", className: "bg-blue-300 text-blue-900" },
   { label: "선점 중", className: "bg-amber-200 text-amber-900" },
   { label: "예매 완료", className: "bg-red-300 text-red-900" },
 ];
@@ -48,6 +56,7 @@ const seatGuideItems = [
 export function SeatFilterPanel({
   filters,
   options,
+  gradeSummaries,
   totalSeatCount,
   filteredSeatCount,
   availableSeatCount,
@@ -56,8 +65,41 @@ export function SeatFilterPanel({
   onReset,
 }: SeatFilterPanelProps) {
   return (
-    <Card title="좌석 필터" description="구역, 등급, 가격 기준으로 좌석을 빠르게 좁혀봅니다.">
-      <div className="grid gap-3 md:grid-cols-4">
+    <Card title="등급 선택" description="잔여석이 있는 등급을 먼저 고른 뒤 좌석을 선택해 주세요.">
+      <div className="mb-4 rounded-xl border border-line-200 bg-white">
+        <button
+          type="button"
+          className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm font-semibold ${
+            filters.grade === "ALL" ? "bg-slate-100 text-ink-900" : "text-ink-800 hover:bg-slate-50"
+          }`}
+          onClick={() => onFilterChange("grade", "ALL")}
+        >
+          <span>전체</span>
+          <span className="text-brand-700">{availableSeatCount}석</span>
+        </button>
+        <div className="max-h-64 overflow-y-auto border-t border-line-200">
+          {gradeSummaries.map((summary) => (
+            <button
+              key={summary.grade}
+              type="button"
+              className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm ${
+                filters.grade === summary.grade
+                  ? "bg-brand-50 font-bold text-brand-800"
+                  : "text-ink-800 hover:bg-slate-50"
+              }`}
+              onClick={() => onFilterChange("grade", summary.grade)}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span className={`h-3 w-3 shrink-0 rounded-sm ${gradeDotColor(summary.grade)}`} />
+                <span className="truncate">{summary.grade}</span>
+              </span>
+              <span className="shrink-0 font-bold text-red-600">{summary.available}석</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid gap-3">
         <label className="text-sm font-medium text-ink-800">
           구역
           <select

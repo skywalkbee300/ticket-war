@@ -50,20 +50,20 @@ export function BookingFlowPanel({
       label: "2. 좌석 선택",
       description:
         hasHeldSeats
-          ? "선택 좌석 Hold 완료"
+          ? "선택 좌석 선점 완료"
           : hasSelectedSeats
           ? `${selectedSeatCount}석 선택됨`
           : "원하는 좌석을 고르세요",
       tone: hasHeldSeats || hasCheckoutResult ? "done" : hasSelectedSeats || hasEnteredSeatRoom ? "current" : "pending",
     },
     {
-      label: "3. Hold",
-      description: heldSeatCount > 0 ? `${heldSeatCount}석 선점 완료` : "선택 좌석을 Hold 확정",
+      label: "3. 선점",
+      description: heldSeatCount > 0 ? `${heldSeatCount}석 선점 완료` : "선택 좌석 선점",
       tone: hasHeldSeats || hasCheckoutResult ? "done" : hasSelectedSeats ? "current" : "pending",
     },
     {
       label: "4. 결제",
-      description: heldSeatCount > 0 ? "결제창 이동 가능" : "Hold 후 결제 가능",
+      description: heldSeatCount > 0 ? "결제창 이동 가능" : "선점 후 결제 가능",
       tone: hasCheckoutResult ? "done" : hasHeldSeats ? "current" : "pending",
     },
     {

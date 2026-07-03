@@ -38,9 +38,7 @@ import type {
 import { ApiError, getApiErrorMessage } from "@/shared/api";
 import { Button, Card } from "@/shared/ui";
 import { AdjacentRecommendationsPanel } from "./components/AdjacentRecommendationsPanel";
-import { BookingFlowPanel } from "./components/BookingFlowPanel";
 import { CheckoutResultPanel } from "./components/CheckoutResultPanel";
-import { QueueStatusPanel } from "./components/QueueStatusPanel";
 import { SeatActionSummaryPanel } from "./components/SeatActionSummaryPanel";
 import { SeatFilterPanel } from "./components/SeatFilterPanel";
 import { SeatMapPanel } from "./components/SeatMapPanel";
@@ -66,6 +64,8 @@ import type { ConfirmDialogState, PaymentAction, QueueTokenState } from "./seat-
 import { ContentGuidePanel } from "@/features/booking-ops/ui/ContentGuidePanel";
 import { NoticeBanner } from "@/features/booking-ops/ui/NoticeBanner";
 
+const SEAT_ROOM_SELECTION_SECONDS = 600;
+
 export function SeatPage() {
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
@@ -77,8 +77,8 @@ export function SeatPage() {
   const [holdNotice, setHoldNotice] = useState<string | null>(null);
   const [queueStatusError, setQueueStatusError] = useState<string | null>(null);
   const [refundDeadlineMinutes, setRefundDeadlineMinutes] = useState<number | null>(null);
-  const [lastEvent, setLastEvent] = useState("없음");
-  const [captchaToken, setCaptchaToken] = useState<string>(import.meta.env.VITE_CAPTCHA_TOKEN ?? "");
+  const [, setLastEvent] = useState("없음");
+  const [captchaToken] = useState<string>(import.meta.env.VITE_CAPTCHA_TOKEN ?? "");
   const [queueStatus, setQueueStatus] = useState<{
     activePermits: number;
     maxConcurrentPermits: number;
@@ -324,8 +324,26 @@ export function SeatPage() {
     queueTokenState !== null && queueTokenState.queuePosition === 0 && queueTokenRemainingSeconds > 0;
   const isWaitingForSeatRoom =
     queueTokenState !== null && queueTokenState.queuePosition > 0 && queueTokenRemainingSeconds > 0;
+  const displayedSeatRoomRemainingSeconds = Math.min(
+    Math.max(queueTokenRemainingSeconds, 0),
+    SEAT_ROOM_SELECTION_SECONDS
+  );
   const isGameCanceled = gameStatus === "CANCELED";
   const maxSelectableSeatCount = Math.max(0, MAX_HOLD_COUNT - myHeldSeats.length);
+
+  useEffect(() => {
+    if (!queueReentryRequired || queueReentrying || isGameCanceled) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void handleQueueReentry();
+    }, 1000);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [handleQueueReentry, isGameCanceled, queueReentryRequired, queueReentrying]);
 
   useEffect(() => {
     parsedGameIdRef.current = parsedGameId;
@@ -360,6 +378,19 @@ export function SeatPage() {
   const availableSeatCount = useMemo(
     () => filteredSeats.filter((seat) => seat.status === "AVAILABLE" && !seat.heldByMe).length,
     [filteredSeats]
+  );
+  const gradeSummaries = useMemo(
+    () =>
+      seatFilterOptions.grades.map((grade) => {
+        const gradeSeats = seats.filter((seat) => seat.grade === grade);
+        return {
+          grade,
+          total: gradeSeats.length,
+          available: gradeSeats.filter((seat) => seat.status === "AVAILABLE" && !seat.heldByMe)
+            .length,
+        };
+      }),
+    [seatFilterOptions.grades, seats]
   );
 
   useEffect(() => {
@@ -465,7 +496,7 @@ export function SeatPage() {
               : seat
           )
         );
-        setHoldNotice(`좌석 ${targetSeat.seatId}번 Hold를 해제했습니다.`);
+        setHoldNotice(`좌석 ${targetSeat.seatId}번 선점을 해제했습니다.`);
         void loadSeats();
       } catch (err) {
         setHoldError(getReleaseErrorMessage(err));
@@ -520,7 +551,7 @@ export function SeatPage() {
 
         const maxSelectable = Math.max(0, MAX_HOLD_COUNT - myHeldSeats.length);
         if (prev.length >= maxSelectable) {
-          setHoldError(`최대 ${MAX_HOLD_COUNT}개 좌석까지만 Hold 가능합니다.`);
+          setHoldError(`최대 ${MAX_HOLD_COUNT}개 좌석까지만 선점할 수 있습니다.`);
           return prev;
         }
         setHoldError(null);
@@ -600,7 +631,7 @@ export function SeatPage() {
     }
 
     if (isGameCanceled) {
-      setHoldError("취소된 경기는 좌석을 Hold할 수 없습니다.");
+      setHoldError("취소된 경기는 좌석을 선점할 수 없습니다.");
       return;
     }
 
@@ -654,7 +685,7 @@ export function SeatPage() {
 
       setActiveHoldSeatId(response.holds[0]?.seatId ?? null);
       setHoldNotice(
-        `선택 좌석 ${response.holds.length}석 Hold 완료 (${Math.min(myHeldSeats.length + response.holds.length, MAX_HOLD_COUNT)}/${MAX_HOLD_COUNT})`
+        `선택 좌석 ${response.holds.length}석 선점 완료 (${Math.min(myHeldSeats.length + response.holds.length, MAX_HOLD_COUNT)}/${MAX_HOLD_COUNT})`
       );
       setSelectedSeatIds([]);
     } catch (err) {
@@ -721,7 +752,7 @@ export function SeatPage() {
     try {
       const invalidHoldSeat = myHeldSeats.find((seat) => seat.holdReservationId === null);
       if (invalidHoldSeat) {
-        throw new Error(`좌석 ${invalidHoldSeat.seatId}번의 Hold 정보가 없어 결제를 진행할 수 없습니다.`);
+        throw new Error(`좌석 ${invalidHoldSeat.seatId}번의 선점 정보가 없어 결제를 진행할 수 없습니다.`);
       }
 
       const response = await paymentBatchEntryApi({
@@ -814,7 +845,7 @@ export function SeatPage() {
         reason: "사용자 환불 요청",
       });
       setHoldNotice(
-        `환불 처리 완료 (${result.payments.length}석) · 좌석/내 Hold/결제요청 상태를 동기화했습니다.`
+        `환불 처리 완료 (${result.payments.length}석) · 좌석/내 선점/결제요청 상태를 동기화했습니다.`
       );
       await loadSeats();
     } catch (err) {
@@ -1022,13 +1053,13 @@ export function SeatPage() {
           event.seatStatus !== "HELD"
         ) {
           if (event.eventType === "SEAT_HOLD_EXPIRED") {
-            setHoldNotice("Hold가 만료되었습니다.");
+            setHoldNotice("좌석 선점이 만료되었습니다.");
           } else if (event.eventType === "SEAT_RELEASED") {
-            setHoldNotice("Hold가 해제되었습니다.");
+            setHoldNotice("좌석 선점이 해제되었습니다.");
           } else if (event.eventType === "RESERVATION_CONFIRMED") {
             setHoldNotice("예약이 확정되었습니다.");
           } else if (event.eventType === "PAYMENT_FAILED") {
-            setHoldNotice("결제 실패로 Hold가 해제되었습니다.");
+            setHoldNotice("결제 실패로 좌석 선점이 해제되었습니다.");
           }
         }
       }
@@ -1038,7 +1069,7 @@ export function SeatPage() {
     [parsedGameId]
   );
 
-  const { connected } = useSeatEvents({
+  useSeatEvents({
     gameId:
       Number.isFinite(parsedGameId) && parsedGameId > 0 && isSeatRoomAdmitted
         ? parsedGameId
@@ -1059,51 +1090,42 @@ export function SeatPage() {
       },
     ];
   }, [filteredSeats, seatFilters.priceSort]);
+  const hasSeatActionBar =
+    selectedSeatIds.length > 0 || myHeldSeats.length > 0 || refundablePaymentRequests.length > 0;
 
   return (
-    <main className="app-shell">
+    <main className={`app-shell ${hasSeatActionBar ? "pb-36" : ""}`}>
       <NoticeBanner screen="SEAT" />
       <ContentGuidePanel screen="SEAT" />
 
-      <header className="mb-6 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">seat realtime</p>
-        <h1 className="section-title mt-3">경기 좌석 현황</h1>
-        <p className="section-desc">경기 ID: {parsedGameId}</p>
+      <header className="mb-5 rounded-2xl border border-line-200 bg-white p-5">
+        <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-700">seat selection</p>
+        <h1 className="section-title mt-2">좌석 선택</h1>
+        <p className="section-desc">
+          원하는 좌석을 선택한 뒤 제한 시간 안에 결제를 완료해 주세요.
+        </p>
+        {isSeatRoomAdmitted ? (
+          <div className="mt-4 flex flex-wrap gap-2 text-xs font-bold">
+            <span className="rounded-full bg-blue-50 px-3 py-1 text-blue-700">
+              좌석 선택 가능 시간{" "}
+              {displayedSeatRoomRemainingSeconds > 0
+                ? formatDuration(displayedSeatRoomRemainingSeconds)
+                : "10분"}
+            </span>
+            <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-800">
+              좌석 선점 후 결제까지 8분
+            </span>
+          </div>
+        ) : null}
         {gameStatus !== "SCHEDULED" ? (
           <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
             경기 상태: {toGameStatusLabel(gameStatus)}
             {gameStatusReason ? ` · ${gameStatusReason}` : ""}
           </div>
         ) : null}
-        <p className="mt-2 text-sm text-ink-700">연결 상태: {connected ? "실시간 연결됨" : "연결 대기 중"}</p>
-        <p className="mt-1 text-xs text-ink-600">최근 이벤트: {lastEvent}</p>
-        <BookingFlowPanel
-          isSeatRoomAdmitted={isSeatRoomAdmitted}
-          isWaitingForSeatRoom={isWaitingForSeatRoom}
-          selectedSeatCount={selectedSeatIds.length}
-          heldSeatCount={myHeldSeats.length}
-          hasCheckoutResult={checkoutResultNotice !== null}
-        />
-        <QueueStatusPanel
-          queueStatus={queueStatus}
-          queueTokenState={queueTokenState}
-          queueTokenRemainingSeconds={queueTokenRemainingSeconds}
-          isSeatRoomAdmitted={isSeatRoomAdmitted}
-          isWaitingForSeatRoom={isWaitingForSeatRoom}
-          queueStatusError={queueStatusError}
-          queueReentryRequired={queueReentryRequired}
-          queueReentrying={queueReentrying}
-          captchaToken={captchaToken}
-          onCaptchaTokenChange={setCaptchaToken}
-          onQueueReentry={() => void handleQueueReentry()}
-          onRefreshStatus={() => void loadQueueStatus()}
-        />
-        <p className="mt-1 text-xs text-ink-700">
-          {refundDeadlineMinutes === null
-            ? "취소/환불 정책: 서버 정책을 불러오는 중입니다."
-            : `취소/환불 정책: 경기 시작 ${refundDeadlineMinutes}분 전까지 취소/환불 가능합니다.`}
-        </p>
+      </header>
 
+      {isSeatRoomAdmitted && !isGameCanceled ? (
         <SeatActionSummaryPanel
           maxHoldCount={MAX_HOLD_COUNT}
           maxSelectableSeatCount={maxSelectableSeatCount}
@@ -1120,18 +1142,12 @@ export function SeatPage() {
           isGameCanceled={isGameCanceled}
           refundDeadlineMinutes={refundDeadlineMinutes}
           refundablePaymentRequests={refundablePaymentRequests}
-          ticketType={ticketType}
-          promotionCode={promotionCode}
-          deliveryMethod={deliveryMethod}
-          onTicketTypeChange={setTicketType}
-          onPromotionCodeChange={setPromotionCode}
-          onDeliveryMethodChange={setDeliveryMethod}
           onBatchHold={() => void handleBatchHold()}
           onReleaseHold={() => void handleReleaseHold()}
           onPaymentEntry={() => void handlePaymentEntry()}
           onOpenPaymentRefundConfirm={openPaymentRefundConfirm}
         />
-      </header>
+      ) : null}
 
       <div className="mb-4 flex gap-3">
         <Link to="/">
@@ -1149,14 +1165,11 @@ export function SeatPage() {
             마이 예매
           </Button>
         </Link>
-        <Button type="button" onClick={() => void loadSeats()}>
-          좌석 새로고침
-        </Button>
       </div>
 
       {error ? <p className="mb-2 text-sm text-red-600">{error}</p> : null}
       {batchHolding ? (
-        <p className="mb-2 text-sm text-ink-700">선택 좌석 Batch Hold 처리 중입니다...</p>
+        <p className="mb-2 text-sm text-ink-700">선택 좌석을 선점하는 중입니다...</p>
       ) : null}
       {holdNotice ? <p className="mb-2 text-sm text-blue-700">{holdNotice}</p> : null}
       {holdError ? <p className="mb-4 text-sm text-red-600">{holdError}</p> : null}
@@ -1167,31 +1180,6 @@ export function SeatPage() {
         />
       ) : null}
 
-      {isSeatRoomAdmitted && !isGameCanceled ? (
-        <section className="mb-4 grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
-          <SeatFilterPanel
-            filters={seatFilters}
-            options={seatFilterOptions}
-            totalSeatCount={seats.length}
-            filteredSeatCount={filteredSeats.length}
-            availableSeatCount={availableSeatCount}
-            onFilterChange={updateSeatFilter}
-            onPriceSortChange={handlePriceSortChange}
-            onReset={resetSeatFilters}
-          />
-
-          <AdjacentRecommendationsPanel
-            maxHoldCount={MAX_HOLD_COUNT}
-            maxSelectableSeatCount={maxSelectableSeatCount}
-            desiredAdjacentCount={desiredAdjacentCount}
-            selectedSeatSummary={selectedSeatSummary}
-            recommendations={adjacentRecommendations}
-            onDesiredAdjacentCountChange={setDesiredAdjacentCount}
-            onSelectRecommendation={selectRecommendedSeats}
-          />
-        </section>
-      ) : null}
-
       {isGameCanceled ? (
         <Card title="경기 취소됨">
           <p className="text-sm text-ink-700">
@@ -1200,33 +1188,85 @@ export function SeatPage() {
           </p>
         </Card>
       ) : !isSeatRoomAdmitted ? (
-        <Card title="좌석 선택방 대기 중">
-          <p className="text-sm text-ink-700">
-            좌석 선택방 입장 가능 인원이 찰 때까지 대기 중입니다. 입장 순서가 되면 좌석 선택 화면이
-            자동으로 활성화됩니다.
+        <section className="mx-auto max-w-2xl rounded-2xl border border-line-200 bg-white p-8 text-center shadow-sm">
+          <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-700">waiting room</p>
+          <h2 className="mt-3 text-2xl font-black tracking-[-0.04em] text-ink-900">
+            입장 순서를 기다리고 있습니다
+          </h2>
+          <p className="mt-3 text-sm leading-6 text-ink-700">
+            예매 가능한 인원이 차면 좌석 선택 화면으로 자동 이동합니다. 이 화면을 닫거나 새로고침하지
+            않아도 됩니다.
           </p>
           {queueStatus ? (
-            <p className="mt-2 text-sm text-ink-800">
-              현재 순번 {queueStatus.queuePosition} · 예상 대기 {formatDuration(queueStatus.estimatedWaitSeconds)}
+            <div className="mt-6 grid gap-3 rounded-xl border border-line-200 bg-surface-50 p-4 sm:grid-cols-2">
+              <div>
+                <p className="text-xs font-bold text-ink-600">현재 순번</p>
+                <p className="mt-1 text-3xl font-black text-brand-700">
+                  {Math.max(0, queueStatus.queuePosition)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-bold text-ink-600">예상 대기</p>
+                <p className="mt-1 text-3xl font-black text-ink-900">
+                  {formatDuration(queueStatus.estimatedWaitSeconds)}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <p className="mt-6 rounded-xl border border-line-200 bg-surface-50 px-4 py-3 text-sm text-ink-700">
+              입장 상태를 확인하고 있습니다.
             </p>
+          )}
+          {queueStatusError ? <p className="mt-3 text-sm text-red-600">{queueStatusError}</p> : null}
+          {queueReentrying || queueReentryRequired ? (
+            <p className="mt-3 text-sm text-ink-700">입장 세션을 자동으로 갱신하고 있습니다.</p>
           ) : null}
-        </Card>
+        </section>
       ) : (
-        <SeatMapPanel
-          groups={groupedSeats}
-          filteredSeatCount={filteredSeats.length}
-          maxHoldCount={MAX_HOLD_COUNT}
-          myHeldSeatCount={myHeldSeats.length}
-          selectedSeatIds={selectedSeatIds}
-          selectedSeatIdSet={selectedSeatIdSet}
-          activeHoldSeat={activeHoldSeat}
-          batchHolding={batchHolding}
-          cancellingHoldSeatId={cancellingHoldSeatId}
-          paymentAction={paymentAction}
-          isSeatRoomAdmitted={isSeatRoomAdmitted}
-          isGameCanceled={isGameCanceled}
-          onSeatClick={(seat) => void handleSeatClick(seat)}
-        />
+        <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <SeatMapPanel
+            allSeats={seats}
+            groups={groupedSeats}
+            filteredSeatCount={filteredSeats.length}
+            selectedSection={seatFilters.section}
+            selectedGrade={seatFilters.grade}
+            maxHoldCount={MAX_HOLD_COUNT}
+            myHeldSeatCount={myHeldSeats.length}
+            selectedSeatIds={selectedSeatIds}
+            selectedSeatIdSet={selectedSeatIdSet}
+            activeHoldSeat={activeHoldSeat}
+            batchHolding={batchHolding}
+            cancellingHoldSeatId={cancellingHoldSeatId}
+            paymentAction={paymentAction}
+            isSeatRoomAdmitted={isSeatRoomAdmitted}
+            isGameCanceled={isGameCanceled}
+            onSectionSelect={(section) => updateSeatFilter("section", section)}
+            onSeatClick={(seat) => void handleSeatClick(seat)}
+          />
+          <aside className="grid content-start gap-4">
+            <SeatFilterPanel
+              filters={seatFilters}
+              options={seatFilterOptions}
+              gradeSummaries={gradeSummaries}
+              totalSeatCount={seats.length}
+              filteredSeatCount={filteredSeats.length}
+              availableSeatCount={availableSeatCount}
+              onFilterChange={updateSeatFilter}
+              onPriceSortChange={handlePriceSortChange}
+              onReset={resetSeatFilters}
+            />
+
+            <AdjacentRecommendationsPanel
+              maxHoldCount={MAX_HOLD_COUNT}
+              maxSelectableSeatCount={maxSelectableSeatCount}
+              desiredAdjacentCount={desiredAdjacentCount}
+              selectedSeatSummary={selectedSeatSummary}
+              recommendations={adjacentRecommendations}
+              onDesiredAdjacentCountChange={setDesiredAdjacentCount}
+              onSelectRecommendation={selectRecommendedSeats}
+            />
+          </aside>
+        </section>
       )}
 
       {confirmDialog ? (

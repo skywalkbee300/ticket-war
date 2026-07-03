@@ -140,7 +140,7 @@ describe("SeatPage", () => {
     seatEventsMockState.options = null;
   });
 
-  it("shows fixed refund deadline notice", async () => {
+  it("renders admitted seat page without queue debug controls", async () => {
     getSeatsApiMock.mockResolvedValueOnce({
       gameId: 1,
       cancellationDeadlineMinutesBeforeGame: 30,
@@ -152,10 +152,12 @@ describe("SeatPage", () => {
     await waitFor(() => {
       expect(getSeatsApiMock).toHaveBeenCalledWith(1);
     });
-    expect(
-      screen.getByText("취소/환불 정책: 경기 시작 30분 전까지 취소/환불 가능합니다.")
-    ).toBeTruthy();
-    expect(screen.getByText(/순번 0 · 예상 대기 0초/)).toBeTruthy();
+    expect(screen.getByText("좌석 선택")).toBeTruthy();
+    expect(screen.queryByText(/순번 0 · 예상 대기 0초/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "대기열 상태 새로고침" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "좌석 새로고침" })).toBeNull();
+    expect(screen.queryByText("결제 옵션 확인")).toBeNull();
+    expect(screen.queryByLabelText("권종")).toBeNull();
   });
 
   it("resyncs seats and queue status after websocket reconnect", async () => {
@@ -185,7 +187,7 @@ describe("SeatPage", () => {
       expect(getSeatsApiMock).toHaveBeenCalledTimes(2);
     });
     expect(getQueueStatusApiMock).toHaveBeenCalled();
-    expect(await screen.findByText(/재연결 후 좌석 스냅샷 동기화 중/)).toBeTruthy();
+    expect(screen.queryByText(/재연결 후 좌석 스냅샷 동기화 중/)).toBeNull();
   });
 
   it("releases admitted queue session once when page is hidden", async () => {
@@ -200,8 +202,9 @@ describe("SeatPage", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "11" })).toBeTruthy();
     });
-    await screen.findByText(/좌석 선택방 입장 세션 만료까지/);
-
+    await waitFor(() => {
+      expect(screen.getByText(/10분 00초/)).toBeTruthy();
+    });
     act(() => {
       window.dispatchEvent(new Event("pagehide"));
       window.dispatchEvent(new Event("pagehide"));
@@ -211,29 +214,23 @@ describe("SeatPage", () => {
     expect(releaseQueueSessionOnPageExitApiMock).toHaveBeenCalledWith(1);
   });
 
-  it("issues queue token on re-entry and shows token countdown", async () => {
+  it("shows waiting room without manual queue refresh while waiting", async () => {
     getSeatsApiMock.mockResolvedValueOnce({
       gameId: 1,
       cancellationDeadlineMinutesBeforeGame: 30,
       seats: [],
     });
-    issueQueueTokenApiMock.mockResolvedValue(createQueueResponse("queue-token-reentry"));
+    issueQueueTokenApiMock.mockResolvedValue(createQueueResponse("queue-token-wait", 3));
 
     renderSeatPage();
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "대기열 재진입" })).toBeTruthy();
+      expect(screen.getByText("입장 순서를 기다리고 있습니다")).toBeTruthy();
     });
-
-    fireEvent.click(screen.getByRole("button", { name: "대기열 재진입" }));
-
-    await waitFor(() => {
-      expect(issueQueueTokenApiMock).toHaveBeenCalledWith(
-        { gameId: 1 },
-        { captchaToken: undefined }
-      );
-    });
-    expect(screen.getByText(/좌석 선택방 입장 세션 만료까지/)).toBeTruthy();
+    expect(screen.getByText("3")).toBeTruthy();
+    expect(screen.getByText("15초")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "대기열 상태 새로고침" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "대기열 재진입" })).toBeNull();
   });
 
   it("selects seats and requests batch hold once", async () => {
@@ -271,7 +268,10 @@ describe("SeatPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "11" }));
     fireEvent.click(screen.getByRole("button", { name: "12" }));
-    fireEvent.click(screen.getByRole("button", { name: "선택 좌석 Hold 확정 (2석)" }));
+    expect(screen.queryByText("결제 옵션 확인")).toBeNull();
+    expect(screen.queryByLabelText("권종")).toBeNull();
+    expect(screen.getByText("권종/쿠폰/수령 방식은 결제 단계에서 확인")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "다음 단계 (2석)" }));
 
     await waitFor(() => {
       expect(holdSeatBatchApiMock).toHaveBeenCalledWith(
@@ -286,7 +286,7 @@ describe("SeatPage", () => {
       );
     });
 
-    expect(screen.getByText("선택 좌석 2석 Hold 완료 (2/2)")).toBeTruthy();
+    expect(screen.getByText("선택 좌석 2석 선점 완료 (2/2)")).toBeTruthy();
   });
 
   it("filters seats by section and availability", async () => {
@@ -318,9 +318,8 @@ describe("SeatPage", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "11" })).toBeTruthy();
     });
-    expect(screen.getByText("좌석맵 이용 팁")).toBeTruthy();
     expect(screen.getByText("선택 가능 1석 · 가격 120,000원 · 등급 VIP")).toBeTruthy();
-    expect(screen.getByText("좌석 버튼은 엄지로 누르기 쉽도록 크게 표시됩니다. 선택 후 상단 요약에서 금액을 확인하세요.")).toBeTruthy();
+    expect(screen.queryByText("좌석맵 이용 팁")).toBeNull();
 
     fireEvent.change(screen.getByLabelText("구역"), { target: { value: "B" } });
 
@@ -391,8 +390,8 @@ describe("SeatPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /추천 좌석 선택/ }));
 
     expect(screen.getByText("A-1-11, A-1-12")).toBeTruthy();
-    expect(screen.getByText("기본 예상 금액: 240,000원")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "선택 좌석 Hold 확정 (2석)" })).toBeTruthy();
+    expect(screen.getByText("예상 금액 240,000원")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "다음 단계 (2석)" })).toBeTruthy();
   });
 
   it("recommends adjacent seats within current filters", async () => {
@@ -456,7 +455,7 @@ describe("SeatPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "21" }));
     fireEvent.click(screen.getByRole("button", { name: "22" }));
-    fireEvent.click(screen.getByRole("button", { name: "선택 좌석 Hold 확정 (2석)" }));
+    fireEvent.click(screen.getByRole("button", { name: "다음 단계 (2석)" }));
 
     await waitFor(() => {
       expect(screen.getByText("이미 다른 사용자가 선점한 좌석입니다. 다른 좌석을 선택해 주세요.")).toBeTruthy();
@@ -500,9 +499,9 @@ describe("SeatPage", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "결제창 이동 (1석)" })).toBeTruthy();
     });
-    expect(screen.getByText("결제 전 확인 (1/2석 Hold 중)")).toBeTruthy();
+    expect(screen.getByText("결제 전 확인 (1/2석 선점 중)")).toBeTruthy();
     expect(screen.getByText("총 결제 예정 금액: 120,000원")).toBeTruthy();
-    expect(screen.getByText(/결제창으로 이동하면 좌석 선택방 슬롯은 반환되고/)).toBeTruthy();
+    expect(screen.getByText("좌석 선점 후 8분 안에 결제를 완료해 주세요.")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "결제창 이동 (1석)" }));
 
@@ -607,7 +606,7 @@ describe("SeatPage", () => {
     });
     expect(
       screen.getByText(
-        "환불 처리 완료 (1석) · 좌석/내 Hold/결제요청 상태를 동기화했습니다."
+        "환불 처리 완료 (1석) · 좌석/내 선점/결제요청 상태를 동기화했습니다."
       )
     ).toBeTruthy();
   });

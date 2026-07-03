@@ -58,7 +58,7 @@ export function AdjacentRecommendationsPanel({
 
       {maxSelectableSeatCount === 0 ? (
         <p className="mt-3 text-sm text-ink-700">
-          이미 최대 {maxHoldCount}석을 Hold 중입니다. Hold를 해제하면 추천을 다시 볼 수 있습니다.
+          이미 최대 {maxHoldCount}석을 선점 중입니다. 선점 좌석을 해제하면 추천을 다시 볼 수 있습니다.
         </p>
       ) : recommendations.length === 0 ? (
         <p className="mt-3 text-sm text-ink-700">조건에 맞는 연석 후보가 없습니다.</p>

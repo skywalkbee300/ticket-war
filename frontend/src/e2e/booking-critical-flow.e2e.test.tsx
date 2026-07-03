@@ -51,7 +51,7 @@ describe("critical booking flow e2e smoke", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "11" }));
     fireEvent.click(screen.getByRole("button", { name: "12" }));
-    fireEvent.click(screen.getByRole("button", { name: "선택 좌석 Hold 확정 (2석)" }));
+    fireEvent.click(screen.getByRole("button", { name: "다음 단계 (2석)" }));
 
     await waitFor(() => {
       expect(holdSeatBatchApiMock).toHaveBeenCalledWith(
@@ -65,7 +65,7 @@ describe("critical booking flow e2e smoke", () => {
         { queueToken: "queue-token-1" }
       );
     });
-    expect(screen.getByText("선택 좌석 2석 Hold 완료 (2/2)")).toBeTruthy();
+    expect(screen.getByText("선택 좌석 2석 선점 완료 (2/2)")).toBeTruthy();
   });
 
   it("moves held seats into checkout and releases seat room slot", async () => {
