@@ -41,7 +41,6 @@ interface SectionSummary extends SeatGroupSummary {
 
 interface StadiumSectionSvgLayout {
   id: string;
-  keywords: string[];
   path: string;
   labelX: number;
   labelY: number;
@@ -56,83 +55,73 @@ const STADIUM_VIEW_BOX = "0 0 1000 720";
 
 const SECTION_SVG_LAYOUTS: StadiumSectionSvgLayout[] = [
   {
-    id: "outfield-left",
-    keywords: ["3루 외야", "외야 자유"],
-    path: "M100 520 C110 275 255 105 500 70 L500 150 C360 160 250 255 218 520 Z",
-    labelX: 245,
-    labelY: 210,
+    id: "left-outfield",
+    path: "M120 500 C135 300 230 150 365 95 L400 165 C300 215 240 340 230 500 Z",
+    labelX: 230,
+    labelY: 255,
     fill: "#0f766e",
   },
   {
-    id: "outfield-right",
-    keywords: ["1루 외야"],
-    path: "M500 70 C745 105 890 275 900 520 L782 520 C750 255 640 160 500 150 Z",
-    labelX: 755,
-    labelY: 210,
-    fill: "#2563eb",
-  },
-  {
-    id: "outfield-center",
-    keywords: ["중앙", "외야"],
-    path: "M365 92 C410 72 455 64 500 62 C545 64 590 72 635 92 L605 160 C535 142 465 142 395 160 Z",
+    id: "center-left-outfield",
+    path: "M365 95 C445 62 555 62 635 95 L600 165 C535 145 465 145 400 165 Z",
     labelX: 500,
-    labelY: 116,
+    labelY: 120,
     fill: "#475569",
   },
   {
-    id: "third-sky",
-    keywords: ["3루 스카이"],
-    path: "M118 515 C132 350 200 228 315 160 L365 245 C285 295 244 394 238 515 Z",
-    labelX: 208,
-    labelY: 360,
+    id: "right-outfield",
+    path: "M635 95 C770 150 865 300 880 500 L770 500 C760 340 700 215 600 165 Z",
+    labelX: 770,
+    labelY: 255,
+    fill: "#2563eb",
+  },
+  {
+    id: "left-upper",
+    path: "M230 500 C240 340 300 215 400 165 L430 235 C355 285 320 390 318 500 Z",
+    labelX: 310,
+    labelY: 365,
     fill: "#ec4899",
   },
   {
-    id: "first-sky",
-    keywords: ["1루 스카이"],
-    path: "M685 160 C800 228 868 350 882 515 L762 515 C756 394 715 295 635 245 Z",
-    labelX: 792,
-    labelY: 360,
+    id: "right-upper",
+    path: "M600 165 C700 215 760 340 770 500 L682 500 C680 390 645 285 570 235 Z",
+    labelX: 690,
+    labelY: 365,
     fill: "#0ea5e9",
   },
   {
-    id: "third-cheer",
-    keywords: ["3루 응원"],
-    path: "M238 515 C244 394 285 295 365 245 L420 340 C370 377 350 443 350 515 Z",
-    labelX: 318,
-    labelY: 468,
+    id: "left-lower",
+    path: "M318 500 C320 390 355 285 430 235 L470 325 C425 365 408 435 410 500 Z",
+    labelX: 390,
+    labelY: 465,
     fill: "#334155",
   },
   {
-    id: "first-cheer",
-    keywords: ["1루 응원"],
-    path: "M635 245 C715 295 756 394 762 515 L650 515 C650 443 630 377 580 340 Z",
-    labelX: 682,
-    labelY: 468,
+    id: "right-lower",
+    path: "M570 235 C645 285 680 390 682 500 L590 500 C592 435 575 365 530 325 Z",
+    labelX: 610,
+    labelY: 465,
     fill: "#334155",
   },
   {
-    id: "third-premium",
-    keywords: ["네이비", "KT", "3루", "가족"],
-    path: "M350 515 C350 443 370 377 420 340 L472 430 L440 515 Z",
-    labelX: 408,
-    labelY: 590,
+    id: "left-infield",
+    path: "M410 500 C408 435 425 365 470 325 L500 385 L472 500 Z",
+    labelX: 455,
+    labelY: 548,
     fill: "#0f766e",
   },
   {
-    id: "first-premium",
-    keywords: ["비싸", "하이파이브", "1루 휠체어", "1루", "테이블"],
-    path: "M580 340 C630 377 650 443 650 515 L560 515 L528 430 Z",
-    labelX: 592,
-    labelY: 590,
+    id: "right-infield",
+    path: "M530 325 C575 365 592 435 590 500 L528 500 L500 385 Z",
+    labelX: 545,
+    labelY: 548,
     fill: "#f97316",
   },
   {
-    id: "home-premium",
-    keywords: ["중앙 지정", "내야 테이블"],
-    path: "M440 515 L560 515 L528 430 L500 404 L472 430 Z",
+    id: "home-plate",
+    path: "M472 500 L528 500 L500 385 Z",
     labelX: 500,
-    labelY: 620,
+    labelY: 555,
     fill: "#1d4ed8",
   },
 ];
@@ -204,19 +193,18 @@ function getSeatDotClass(seat: SeatItem, isMine: boolean, isSelected: boolean): 
 }
 
 function createFallbackLayout(summary: SectionSummary, index: number): ResolvedSectionLayout {
-  const column = index % 4;
-  const row = Math.floor(index / 4);
-  const x = 260 + column * 165;
-  const y = 585 + row * 44;
+  const column = index % 5;
+  const row = Math.floor(index / 5);
+  const x = 155 + column * 140;
+  const y = 610 + row * 42;
   const width = 130;
-  const height = 30;
+  const height = 24;
 
   return {
     id: `fallback-${summary.section}`,
-    keywords: [summary.section],
     path: `M${x} ${y} h${width} a10 10 0 0 1 10 10 v${height} a10 10 0 0 1 -10 10 h-${width} a10 10 0 0 1 -10 -10 v-${height} a10 10 0 0 1 10 -10 Z`,
     labelX: x + width / 2,
-    labelY: y + 26,
+    labelY: y + 22,
     fill: gradeDotColor(summary.dominantGrade)
       .replace("bg-red-500", "#ef4444")
       .replace("bg-emerald-600", "#059669")
@@ -233,9 +221,7 @@ function createFallbackLayout(summary: SectionSummary, index: number): ResolvedS
 }
 
 function resolveSectionLayout(summary: SectionSummary, index: number): ResolvedSectionLayout {
-  const layout = SECTION_SVG_LAYOUTS.find((item) =>
-    item.keywords.some((keyword) => summary.section.includes(keyword))
-  );
+  const layout = SECTION_SVG_LAYOUTS[index];
 
   if (!layout) {
     return createFallbackLayout(summary, index);
