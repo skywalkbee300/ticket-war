@@ -11,7 +11,7 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "app.payment.checkout")
 public class PaymentCheckoutProperties {
 
-  @Positive private long ttlSeconds = 600;
+  @Positive private long ttlSeconds = 480;
   @NotBlank private String tokenSecret = "change-this-payment-checkout-token-secret";
   @NotBlank private String provider = "TICKET_WAR_SANDBOX";
   @NotBlank private String frontendBaseUrl = "http://localhost:5173";

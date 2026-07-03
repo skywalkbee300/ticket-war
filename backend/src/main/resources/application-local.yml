@@ -51,13 +51,13 @@ app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   reservation:
-    hold-seconds: ${RESERVATION_HOLD_SECONDS:180}
+    hold-seconds: ${RESERVATION_HOLD_SECONDS:480}
     max-hold-per-user: ${RESERVATION_MAX_HOLD_PER_USER:2}
     max-tickets-per-user-per-game: ${RESERVATION_MAX_TICKETS_PER_USER_PER_GAME:2}
     open-minutes-before-game: ${RESERVATION_OPEN_MINUTES_BEFORE_GAME:10080}
     close-minutes-before-game: ${RESERVATION_CLOSE_MINUTES_BEFORE_GAME:10}
     cancellation-deadline-minutes-before-game: ${RESERVATION_CANCELLATION_DEADLINE_MINUTES_BEFORE_GAME:30}
-    checkout-grace-seconds: ${RESERVATION_CHECKOUT_GRACE_SECONDS:300}
+    checkout-grace-seconds: ${RESERVATION_CHECKOUT_GRACE_SECONDS:480}
     batch-hold-lock-seconds: ${RESERVATION_BATCH_HOLD_LOCK_SECONDS:5}
     expire-scan-ms: ${RESERVATION_EXPIRE_SCAN_MS:5000}
     expire-batch-size: ${RESERVATION_EXPIRE_BATCH_SIZE:200}
@@ -88,7 +88,7 @@ app:
   traffic:
     enabled: ${TRAFFIC_GUARD_ENABLED:false}
     queue-token-header: ${TRAFFIC_QUEUE_TOKEN_HEADER:X-Queue-Token}
-    queue-token-ttl-seconds: ${TRAFFIC_QUEUE_TOKEN_TTL_SECONDS:30}
+    queue-token-ttl-seconds: ${TRAFFIC_QUEUE_TOKEN_TTL_SECONDS:600}
     max-concurrent-per-game: ${TRAFFIC_MAX_CONCURRENT_PER_GAME:300}
     rate-limit-per-minute-by-ip: ${TRAFFIC_RATE_LIMIT_PER_MINUTE_BY_IP:120}
     rate-limit-per-minute-by-user: ${TRAFFIC_RATE_LIMIT_PER_MINUTE_BY_USER:60}
@@ -103,7 +103,7 @@ app:
     queue-token-secret: ${TRAFFIC_QUEUE_TOKEN_SECRET:change-this-queue-secret}
   payment:
     checkout:
-      ttl-seconds: ${PAYMENT_CHECKOUT_TTL_SECONDS:600}
+      ttl-seconds: ${PAYMENT_CHECKOUT_TTL_SECONDS:480}
       token-secret: ${PAYMENT_CHECKOUT_TOKEN_SECRET:change-this-payment-checkout-token-secret}
       provider: ${PAYMENT_CHECKOUT_PROVIDER:TICKET_WAR_SANDBOX}
       frontend-base-url: ${PAYMENT_CHECKOUT_FRONTEND_BASE_URL:http://localhost:5173}

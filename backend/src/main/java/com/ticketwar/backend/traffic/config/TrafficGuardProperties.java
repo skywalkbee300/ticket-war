@@ -15,7 +15,7 @@ public class TrafficGuardProperties {
 
   @NotBlank private String queueTokenHeader = "X-Queue-Token";
 
-  @Positive private int queueTokenTtlSeconds = 30;
+  @Positive private int queueTokenTtlSeconds = 600;
 
   @Positive private int maxConcurrentPerGame = 300;
 
