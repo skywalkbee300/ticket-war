@@ -39,6 +39,8 @@ interface SectionSummary extends SeatGroupSummary {
   dominantGrade: string;
 }
 
+type StadiumZone = "home" | "firstBase" | "thirdBase" | "outfield" | "premium";
+
 function getGroupSummary(seats: SeatItem[]): SeatGroupSummary {
   const prices = seats.map((seat) => seat.price);
   return {
@@ -89,16 +91,85 @@ function getSectionSummaries(seats: SeatItem[], selectedGrade: string): SectionS
     .sort((a, b) => a.section.localeCompare(b.section));
 }
 
-function getSectionPosition(index: number, total: number): CSSProperties {
-  const safeTotal = Math.max(total, 1);
-  const angle = -160 + (320 / Math.max(safeTotal - 1, 1)) * index;
-  const radian = (angle * Math.PI) / 180;
-  const x = 50 + Math.cos(radian) * 38;
-  const y = 60 + Math.sin(radian) * 42;
+function getStadiumZone(section: string): StadiumZone {
+  if (section.includes("1루")) {
+    return "firstBase";
+  }
+  if (section.includes("3루")) {
+    return "thirdBase";
+  }
+  if (section.includes("외야")) {
+    return "outfield";
+  }
+  if (
+    section.includes("네이비") ||
+    section.includes("비싸") ||
+    section.includes("테이블") ||
+    section.includes("중앙") ||
+    section.includes("하이파이브") ||
+    section.includes("KT")
+  ) {
+    return "premium";
+  }
+  return "home";
+}
+
+function getZoneSlots(zone: StadiumZone): Array<{ x: number; y: number }> {
+  switch (zone) {
+    case "firstBase":
+      return [
+        { x: 79, y: 67 },
+        { x: 86, y: 56 },
+        { x: 88, y: 43 },
+        { x: 84, y: 31 },
+        { x: 75, y: 23 },
+      ];
+    case "thirdBase":
+      return [
+        { x: 21, y: 67 },
+        { x: 14, y: 56 },
+        { x: 12, y: 43 },
+        { x: 16, y: 31 },
+        { x: 25, y: 23 },
+      ];
+    case "outfield":
+      return [
+        { x: 27, y: 16 },
+        { x: 38, y: 10 },
+        { x: 50, y: 10 },
+        { x: 62, y: 10 },
+        { x: 73, y: 16 },
+      ];
+    case "premium":
+      return [
+        { x: 50, y: 87 },
+        { x: 39, y: 84 },
+        { x: 61, y: 84 },
+        { x: 30, y: 79 },
+        { x: 70, y: 79 },
+      ];
+    case "home":
+      return [
+        { x: 50, y: 78 },
+        { x: 42, y: 73 },
+        { x: 58, y: 73 },
+      ];
+  }
+}
+
+function getSectionPosition(summary: SectionSummary, summaries: SectionSummary[]): CSSProperties {
+  const zone = getStadiumZone(summary.section);
+  const zoneSummaries = summaries.filter((item) => getStadiumZone(item.section) === zone);
+  const index = Math.max(
+    0,
+    zoneSummaries.findIndex((item) => item.section === summary.section)
+  );
+  const slots = getZoneSlots(zone);
+  const slot = slots[index % slots.length];
 
   return {
-    left: `${x}%`,
-    top: `${y}%`,
+    left: `${slot.x}%`,
+    top: `${slot.y}%`,
     transform: "translate(-50%, -50%)",
   };
 }
@@ -117,6 +188,115 @@ function getSeatDotClass(seat: SeatItem, isMine: boolean, isSelected: boolean): 
     return "bg-slate-200";
   }
   return gradeDotColor(seat.grade);
+}
+
+function StadiumIllustration() {
+  const seatBandClass = "fill-slate-600 stroke-slate-900/50";
+
+  return (
+    <svg
+      className="absolute inset-0 h-full w-full"
+      viewBox="0 0 720 520"
+      role="img"
+      aria-label="야구장 전체 좌석 배치도"
+      preserveAspectRatio="xMidYMid meet"
+    >
+      <defs>
+        <linearGradient id="fieldGradient" x1="0" x2="1" y1="0" y2="1">
+          <stop offset="0%" stopColor="#8ad265" />
+          <stop offset="52%" stopColor="#69b64c" />
+          <stop offset="100%" stopColor="#4f943c" />
+        </linearGradient>
+        <linearGradient id="standGradient" x1="0" x2="1" y1="0" y2="1">
+          <stop offset="0%" stopColor="#64748b" />
+          <stop offset="100%" stopColor="#334155" />
+        </linearGradient>
+        <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+          <feDropShadow dx="0" dy="8" stdDeviation="10" floodColor="#020617" floodOpacity="0.32" />
+        </filter>
+      </defs>
+
+      <rect width="720" height="520" rx="34" fill="#111827" />
+      <path
+        d="M68 456 C72 190 195 64 360 52 C525 64 648 190 652 456 Z"
+        fill="url(#standGradient)"
+        filter="url(#softShadow)"
+      />
+      <path
+        d="M116 430 C125 208 225 108 360 98 C495 108 595 208 604 430 Z"
+        fill="#475569"
+        stroke="#1f2937"
+        strokeWidth="3"
+      />
+
+      {[
+        "M118 432 C128 230 220 128 338 108",
+        "M154 432 C162 238 240 143 348 117",
+        "M190 432 C196 252 264 158 356 126",
+        "M602 432 C592 230 500 128 382 108",
+        "M566 432 C558 238 480 143 372 117",
+        "M530 432 C524 252 456 158 364 126",
+      ].map((path) => (
+        <path key={path} d={path} fill="none" stroke="#0f172a" strokeOpacity="0.42" strokeWidth="2" />
+      ))}
+
+      <path
+        d="M185 388 L360 132 L535 388 C492 426 432 446 360 446 C288 446 228 426 185 388 Z"
+        fill="url(#fieldGradient)"
+        stroke="#2f6f3e"
+        strokeWidth="5"
+      />
+      <path d="M360 135 L212 382" stroke="#f7e6a6" strokeWidth="5" opacity="0.85" />
+      <path d="M360 135 L508 382" stroke="#f7e6a6" strokeWidth="5" opacity="0.85" />
+      <path
+        d="M278 370 C282 295 312 248 360 222 C408 248 438 295 442 370 C418 390 390 402 360 402 C330 402 302 390 278 370 Z"
+        fill="#e7d383"
+        opacity="0.93"
+      />
+      <path
+        d="M360 306 L405 351 L360 396 L315 351 Z"
+        fill="#f4e7b1"
+        stroke="#e0c46e"
+        strokeWidth="3"
+      />
+      <circle cx="360" cy="214" r="7" fill="#f8fafc" />
+      <rect x="351" y="388" width="18" height="8" rx="2" fill="#f8fafc" />
+      <rect x="400" y="346" width="12" height="12" rx="2" fill="#f8fafc" />
+      <rect x="308" y="346" width="12" height="12" rx="2" fill="#f8fafc" />
+      <rect x="354" y="296" width="12" height="12" rx="2" fill="#f8fafc" />
+
+      <text x="482" y="338" fill="#f8fafc" fontSize="18" fontWeight="800" opacity="0.9">
+        1루
+      </text>
+      <text x="218" y="338" fill="#f8fafc" fontSize="18" fontWeight="800" opacity="0.9">
+        3루
+      </text>
+      <text x="320" y="92" fill="#f8fafc" fontSize="18" fontWeight="900" opacity="0.9">
+        외야
+      </text>
+
+      <path
+        className={seatBandClass}
+        d="M126 414 C134 258 198 160 284 126 L302 168 C230 202 188 286 180 414 Z"
+        opacity="0.95"
+      />
+      <path
+        className={seatBandClass}
+        d="M594 414 C586 258 522 160 436 126 L418 168 C490 202 532 286 540 414 Z"
+        opacity="0.95"
+      />
+      <path
+        className={seatBandClass}
+        d="M286 124 C330 104 390 104 434 124 L418 168 C384 154 336 154 302 168 Z"
+        opacity="0.95"
+      />
+      <path
+        className={seatBandClass}
+        d="M218 430 C250 462 300 482 360 482 C420 482 470 462 502 430 L458 398 C432 420 398 432 360 432 C322 432 288 420 262 398 Z"
+        opacity="0.95"
+      />
+    </svg>
+  );
 }
 
 export function SeatMapPanel({
@@ -171,11 +351,8 @@ export function SeatMapPanel({
       {!shouldShowSeatDetail ? (
         <div className="overflow-x-auto bg-gradient-to-b from-slate-100 to-white p-4">
           <div className="min-w-[46rem]">
-            <div className="relative h-[34rem] overflow-hidden rounded-[2rem] border border-line-200 bg-slate-800 shadow-inner">
-              <div className="absolute inset-4 rounded-[2rem] bg-[radial-gradient(circle_at_center,#94d26b_0%,#80c85c_34%,#5c8f4a_35%,#4a5568_36%,#111827_72%)] opacity-95" />
-              <div className="absolute left-1/2 top-[46%] h-44 w-56 -translate-x-1/2 -translate-y-1/2 rounded-b-[8rem] border-x-[3rem] border-b-[2.5rem] border-t-0 border-amber-200/80 bg-emerald-200/20" />
-              <div className="absolute left-1/2 top-[53%] h-11 w-11 -translate-x-1/2 rotate-45 rounded-md bg-amber-100 shadow" />
-              <div className="absolute left-1/2 top-[37%] h-4 w-4 -translate-x-1/2 rounded-full bg-white/80" />
+            <div className="relative h-[34rem] overflow-hidden rounded-[2rem] border border-line-200 bg-slate-900 shadow-inner">
+              <StadiumIllustration />
               <div className="absolute left-8 top-8 rounded-xl bg-orange-500 px-5 py-3 text-sm font-black text-white shadow">
                 원하는 좌석이 없다면?
               </div>
@@ -183,7 +360,7 @@ export function SeatMapPanel({
                 등급을 먼저 선택한 뒤, 좌석을 볼 구역을 선택해 주세요.
               </div>
 
-              {sectionSummaries.map((summary, index) => {
+              {sectionSummaries.map((summary) => {
                 const isDisabled = summary.available <= 0;
 
                 return (
@@ -191,14 +368,16 @@ export function SeatMapPanel({
                     key={summary.section}
                     type="button"
                     className={`absolute min-w-20 rounded-md border border-white/40 px-2 py-1 text-center text-[11px] font-black text-white shadow transition ${
-                      isDisabled ? "cursor-not-allowed bg-slate-400/70 opacity-60" : `${gradeDotColor(summary.dominantGrade)} hover:scale-110`
+                      isDisabled
+                        ? "cursor-not-allowed bg-slate-400/70 opacity-60"
+                        : `${gradeDotColor(summary.dominantGrade)} hover:scale-110`
                     }`}
-                    style={getSectionPosition(index, sectionSummaries.length)}
+                    style={getSectionPosition(summary, sectionSummaries)}
                     onClick={() => onSectionSelect(summary.section)}
                     disabled={isDisabled}
                     title={`${summary.section}, 선택 가능 ${summary.available}석, 등급 ${summary.grades.join(", ")}`}
                   >
-                    <span className="block rotate-0">{summary.section}</span>
+                    <span className="block">{summary.section}</span>
                     <span className="block text-[10px] font-bold">{summary.available}석</span>
                   </button>
                 );
