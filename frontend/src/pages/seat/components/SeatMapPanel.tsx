@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { KeyboardEvent } from "react";
 import type { SeatGroup } from "@/features/seat/model/seat-selection";
 import type { SeatItem } from "@/features/seat/model/types";
 import { Card } from "@/shared/ui";
@@ -39,7 +39,103 @@ interface SectionSummary extends SeatGroupSummary {
   dominantGrade: string;
 }
 
-type StadiumZone = "home" | "firstBase" | "thirdBase" | "outfield" | "premium";
+interface StadiumSectionSvgLayout {
+  id: string;
+  keywords: string[];
+  path: string;
+  labelX: number;
+  labelY: number;
+  fill: string;
+}
+
+interface ResolvedSectionLayout extends StadiumSectionSvgLayout {
+  fallback: boolean;
+}
+
+const STADIUM_VIEW_BOX = "0 0 1000 720";
+
+const SECTION_SVG_LAYOUTS: StadiumSectionSvgLayout[] = [
+  {
+    id: "outfield-left",
+    keywords: ["3루 외야", "외야 자유"],
+    path: "M100 520 C110 275 255 105 500 70 L500 150 C360 160 250 255 218 520 Z",
+    labelX: 245,
+    labelY: 210,
+    fill: "#0f766e",
+  },
+  {
+    id: "outfield-right",
+    keywords: ["1루 외야"],
+    path: "M500 70 C745 105 890 275 900 520 L782 520 C750 255 640 160 500 150 Z",
+    labelX: 755,
+    labelY: 210,
+    fill: "#2563eb",
+  },
+  {
+    id: "outfield-center",
+    keywords: ["중앙", "외야"],
+    path: "M365 92 C410 72 455 64 500 62 C545 64 590 72 635 92 L605 160 C535 142 465 142 395 160 Z",
+    labelX: 500,
+    labelY: 116,
+    fill: "#475569",
+  },
+  {
+    id: "third-sky",
+    keywords: ["3루 스카이"],
+    path: "M118 515 C132 350 200 228 315 160 L365 245 C285 295 244 394 238 515 Z",
+    labelX: 208,
+    labelY: 360,
+    fill: "#ec4899",
+  },
+  {
+    id: "first-sky",
+    keywords: ["1루 스카이"],
+    path: "M685 160 C800 228 868 350 882 515 L762 515 C756 394 715 295 635 245 Z",
+    labelX: 792,
+    labelY: 360,
+    fill: "#0ea5e9",
+  },
+  {
+    id: "third-cheer",
+    keywords: ["3루 응원"],
+    path: "M238 515 C244 394 285 295 365 245 L420 340 C370 377 350 443 350 515 Z",
+    labelX: 318,
+    labelY: 468,
+    fill: "#334155",
+  },
+  {
+    id: "first-cheer",
+    keywords: ["1루 응원"],
+    path: "M635 245 C715 295 756 394 762 515 L650 515 C650 443 630 377 580 340 Z",
+    labelX: 682,
+    labelY: 468,
+    fill: "#334155",
+  },
+  {
+    id: "third-premium",
+    keywords: ["네이비", "KT", "3루", "가족"],
+    path: "M350 515 C350 443 370 377 420 340 L472 430 L440 515 Z",
+    labelX: 408,
+    labelY: 590,
+    fill: "#0f766e",
+  },
+  {
+    id: "first-premium",
+    keywords: ["비싸", "하이파이브", "1루 휠체어", "1루", "테이블"],
+    path: "M580 340 C630 377 650 443 650 515 L560 515 L528 430 Z",
+    labelX: 592,
+    labelY: 590,
+    fill: "#f97316",
+  },
+  {
+    id: "home-premium",
+    keywords: ["중앙 지정", "내야 테이블"],
+    path: "M440 515 L560 515 L528 430 L500 404 L472 430 Z",
+    labelX: 500,
+    labelY: 620,
+    fill: "#1d4ed8",
+  },
+];
 
 function getGroupSummary(seats: SeatItem[]): SeatGroupSummary {
   const prices = seats.map((seat) => seat.price);
@@ -91,89 +187,6 @@ function getSectionSummaries(seats: SeatItem[], selectedGrade: string): SectionS
     .sort((a, b) => a.section.localeCompare(b.section));
 }
 
-function getStadiumZone(section: string): StadiumZone {
-  if (section.includes("1루")) {
-    return "firstBase";
-  }
-  if (section.includes("3루")) {
-    return "thirdBase";
-  }
-  if (section.includes("외야")) {
-    return "outfield";
-  }
-  if (
-    section.includes("네이비") ||
-    section.includes("비싸") ||
-    section.includes("테이블") ||
-    section.includes("중앙") ||
-    section.includes("하이파이브") ||
-    section.includes("KT")
-  ) {
-    return "premium";
-  }
-  return "home";
-}
-
-function getZoneSlots(zone: StadiumZone): Array<{ x: number; y: number }> {
-  switch (zone) {
-    case "firstBase":
-      return [
-        { x: 79, y: 67 },
-        { x: 86, y: 56 },
-        { x: 88, y: 43 },
-        { x: 84, y: 31 },
-        { x: 75, y: 23 },
-      ];
-    case "thirdBase":
-      return [
-        { x: 21, y: 67 },
-        { x: 14, y: 56 },
-        { x: 12, y: 43 },
-        { x: 16, y: 31 },
-        { x: 25, y: 23 },
-      ];
-    case "outfield":
-      return [
-        { x: 27, y: 16 },
-        { x: 38, y: 10 },
-        { x: 50, y: 10 },
-        { x: 62, y: 10 },
-        { x: 73, y: 16 },
-      ];
-    case "premium":
-      return [
-        { x: 50, y: 87 },
-        { x: 39, y: 84 },
-        { x: 61, y: 84 },
-        { x: 30, y: 79 },
-        { x: 70, y: 79 },
-      ];
-    case "home":
-      return [
-        { x: 50, y: 78 },
-        { x: 42, y: 73 },
-        { x: 58, y: 73 },
-      ];
-  }
-}
-
-function getSectionPosition(summary: SectionSummary, summaries: SectionSummary[]): CSSProperties {
-  const zone = getStadiumZone(summary.section);
-  const zoneSummaries = summaries.filter((item) => getStadiumZone(item.section) === zone);
-  const index = Math.max(
-    0,
-    zoneSummaries.findIndex((item) => item.section === summary.section)
-  );
-  const slots = getZoneSlots(zone);
-  const slot = slots[index % slots.length];
-
-  return {
-    left: `${slot.x}%`,
-    top: `${slot.y}%`,
-    transform: "translate(-50%, -50%)",
-  };
-}
-
 function getSeatDotClass(seat: SeatItem, isMine: boolean, isSelected: boolean): string {
   if (isSelected) {
     return "bg-red-600 ring-2 ring-red-300 ring-offset-1 ring-offset-white";
@@ -190,13 +203,94 @@ function getSeatDotClass(seat: SeatItem, isMine: boolean, isSelected: boolean): 
   return gradeDotColor(seat.grade);
 }
 
-function StadiumIllustration() {
+function createFallbackLayout(summary: SectionSummary, index: number): ResolvedSectionLayout {
+  const column = index % 4;
+  const row = Math.floor(index / 4);
+  const x = 260 + column * 165;
+  const y = 585 + row * 44;
+  const width = 130;
+  const height = 30;
+
+  return {
+    id: `fallback-${summary.section}`,
+    keywords: [summary.section],
+    path: `M${x} ${y} h${width} a10 10 0 0 1 10 10 v${height} a10 10 0 0 1 -10 10 h-${width} a10 10 0 0 1 -10 -10 v-${height} a10 10 0 0 1 10 -10 Z`,
+    labelX: x + width / 2,
+    labelY: y + 26,
+    fill: gradeDotColor(summary.dominantGrade)
+      .replace("bg-red-500", "#ef4444")
+      .replace("bg-emerald-600", "#059669")
+      .replace("bg-sky-600", "#0284c7")
+      .replace("bg-pink-500", "#ec4899")
+      .replace("bg-slate-600", "#475569")
+      .replace("bg-teal-600", "#0d9488")
+      .replace("bg-orange-500", "#f97316")
+      .replace("bg-violet-500", "#8b5cf6")
+      .replace("bg-cyan-600", "#0891b2")
+      .replace("bg-stone-700", "#44403c"),
+    fallback: true,
+  };
+}
+
+function resolveSectionLayout(summary: SectionSummary, index: number): ResolvedSectionLayout {
+  const layout = SECTION_SVG_LAYOUTS.find((item) =>
+    item.keywords.some((keyword) => summary.section.includes(keyword))
+  );
+
+  if (!layout) {
+    return createFallbackLayout(summary, index);
+  }
+
+  return {
+    ...layout,
+    fallback: false,
+  };
+}
+
+function SectionLabel({ summary, layout }: { summary: SectionSummary; layout: ResolvedSectionLayout }) {
+  const sectionLabel =
+    summary.section.length > 9 ? `${summary.section.slice(0, 8)}...` : summary.section;
+
+  return (
+    <text
+      x={layout.labelX}
+      y={layout.labelY}
+      textAnchor="middle"
+      dominantBaseline="middle"
+      className="pointer-events-none select-none fill-white text-[18px] font-black drop-shadow"
+    >
+      <tspan x={layout.labelX}>{sectionLabel}</tspan>
+      <tspan x={layout.labelX} dy="22" className="text-[15px]">
+        {summary.available}석
+      </tspan>
+    </text>
+  );
+}
+
+function StadiumSectionMap({
+  sectionSummaries,
+  onSectionSelect,
+}: {
+  sectionSummaries: SectionSummary[];
+  onSectionSelect: (section: string) => void;
+}) {
   const seatBandClass = "fill-slate-600 stroke-slate-900/50";
+  const handleKeyDown = (
+    event: KeyboardEvent<SVGGElement>,
+    summary: SectionSummary,
+    isDisabled: boolean
+  ) => {
+    if (isDisabled || (event.key !== "Enter" && event.key !== " ")) {
+      return;
+    }
+    event.preventDefault();
+    onSectionSelect(summary.section);
+  };
 
   return (
     <svg
       className="absolute inset-0 h-full w-full"
-      viewBox="0 0 720 520"
+      viewBox={STADIUM_VIEW_BOX}
       role="img"
       aria-label="야구장 전체 좌석 배치도"
       preserveAspectRatio="xMidYMid meet"
@@ -216,85 +310,119 @@ function StadiumIllustration() {
         </filter>
       </defs>
 
-      <rect width="720" height="520" rx="34" fill="#111827" />
+      <rect width="1000" height="720" rx="44" fill="#111827" />
       <path
-        d="M68 456 C72 190 195 64 360 52 C525 64 648 190 652 456 Z"
+        d="M90 640 C104 320 278 98 500 70 C722 98 896 320 910 640 Z"
         fill="url(#standGradient)"
         filter="url(#softShadow)"
       />
       <path
-        d="M116 430 C125 208 225 108 360 98 C495 108 595 208 604 430 Z"
+        d="M150 600 C165 350 310 155 500 120 C690 155 835 350 850 600 Z"
         fill="#475569"
         stroke="#1f2937"
-        strokeWidth="3"
+        strokeWidth="5"
       />
 
       {[
-        "M118 432 C128 230 220 128 338 108",
-        "M154 432 C162 238 240 143 348 117",
-        "M190 432 C196 252 264 158 356 126",
-        "M602 432 C592 230 500 128 382 108",
-        "M566 432 C558 238 480 143 372 117",
-        "M530 432 C524 252 456 158 364 126",
+        "M160 600 C178 365 295 190 470 130",
+        "M220 600 C232 378 330 212 485 145",
+        "M280 600 C286 398 365 242 500 160",
+        "M840 600 C822 365 705 190 530 130",
+        "M780 600 C768 378 670 212 515 145",
+        "M720 600 C714 398 635 242 500 160",
       ].map((path) => (
         <path key={path} d={path} fill="none" stroke="#0f172a" strokeOpacity="0.42" strokeWidth="2" />
       ))}
 
       <path
-        d="M185 388 L360 132 L535 388 C492 426 432 446 360 446 C288 446 228 426 185 388 Z"
+        d="M245 560 L500 158 L755 560 C690 615 604 650 500 650 C396 650 310 615 245 560 Z"
         fill="url(#fieldGradient)"
         stroke="#2f6f3e"
-        strokeWidth="5"
+        strokeWidth="7"
       />
-      <path d="M360 135 L212 382" stroke="#f7e6a6" strokeWidth="5" opacity="0.85" />
-      <path d="M360 135 L508 382" stroke="#f7e6a6" strokeWidth="5" opacity="0.85" />
+      <path d="M500 160 L285 548" stroke="#f7e6a6" strokeWidth="7" opacity="0.85" />
+      <path d="M500 160 L715 548" stroke="#f7e6a6" strokeWidth="7" opacity="0.85" />
       <path
-        d="M278 370 C282 295 312 248 360 222 C408 248 438 295 442 370 C418 390 390 402 360 402 C330 402 302 390 278 370 Z"
+        d="M380 535 C386 420 430 350 500 312 C570 350 614 420 620 535 C585 566 544 585 500 585 C456 585 415 566 380 535 Z"
         fill="#e7d383"
         opacity="0.93"
       />
       <path
-        d="M360 306 L405 351 L360 396 L315 351 Z"
+        d="M500 430 L568 500 L500 570 L432 500 Z"
         fill="#f4e7b1"
         stroke="#e0c46e"
-        strokeWidth="3"
+        strokeWidth="4"
       />
-      <circle cx="360" cy="214" r="7" fill="#f8fafc" />
-      <rect x="351" y="388" width="18" height="8" rx="2" fill="#f8fafc" />
-      <rect x="400" y="346" width="12" height="12" rx="2" fill="#f8fafc" />
-      <rect x="308" y="346" width="12" height="12" rx="2" fill="#f8fafc" />
-      <rect x="354" y="296" width="12" height="12" rx="2" fill="#f8fafc" />
+      <circle cx="500" cy="312" r="10" fill="#f8fafc" />
+      <rect x="488" y="558" width="24" height="10" rx="2" fill="#f8fafc" />
+      <rect x="560" y="493" width="16" height="16" rx="2" fill="#f8fafc" />
+      <rect x="424" y="493" width="16" height="16" rx="2" fill="#f8fafc" />
+      <rect x="492" y="422" width="16" height="16" rx="2" fill="#f8fafc" />
 
-      <text x="482" y="338" fill="#f8fafc" fontSize="18" fontWeight="800" opacity="0.9">
+      <text x="690" y="492" fill="#f8fafc" fontSize="24" fontWeight="800" opacity="0.9">
         1루
       </text>
-      <text x="218" y="338" fill="#f8fafc" fontSize="18" fontWeight="800" opacity="0.9">
+      <text x="280" y="492" fill="#f8fafc" fontSize="24" fontWeight="800" opacity="0.9">
         3루
       </text>
-      <text x="320" y="92" fill="#f8fafc" fontSize="18" fontWeight="900" opacity="0.9">
+      <text x="458" y="120" fill="#f8fafc" fontSize="24" fontWeight="900" opacity="0.9">
         외야
       </text>
 
       <path
         className={seatBandClass}
-        d="M126 414 C134 258 198 160 284 126 L302 168 C230 202 188 286 180 414 Z"
+        d="M150 600 C165 350 310 155 470 130 L500 210 C360 255 286 390 280 600 Z"
         opacity="0.95"
       />
       <path
         className={seatBandClass}
-        d="M594 414 C586 258 522 160 436 126 L418 168 C490 202 532 286 540 414 Z"
+        d="M850 600 C835 350 690 155 530 130 L500 210 C640 255 714 390 720 600 Z"
         opacity="0.95"
       />
       <path
         className={seatBandClass}
-        d="M286 124 C330 104 390 104 434 124 L418 168 C384 154 336 154 302 168 Z"
+        d="M470 130 C490 124 510 124 530 130 L500 210 Z"
         opacity="0.95"
       />
       <path
         className={seatBandClass}
-        d="M218 430 C250 462 300 482 360 482 C420 482 470 462 502 430 L458 398 C432 420 398 432 360 432 C322 432 288 420 262 398 Z"
+        d="M335 600 C385 636 440 654 500 654 C560 654 615 636 665 600 L620 535 C585 566 544 585 500 585 C456 585 415 566 380 535 Z"
         opacity="0.95"
       />
+
+      {sectionSummaries.map((summary, index) => {
+        const layout = resolveSectionLayout(summary, index);
+        const isDisabled = summary.available <= 0;
+
+        return (
+          <g
+            key={summary.section}
+            role="button"
+            tabIndex={isDisabled ? -1 : 0}
+            aria-label={`${summary.section} 선택 가능 ${summary.available}석`}
+            aria-disabled={isDisabled}
+            className={isDisabled ? "cursor-not-allowed" : "cursor-pointer outline-none"}
+            onClick={() => {
+              if (!isDisabled) {
+                onSectionSelect(summary.section);
+              }
+            }}
+            onKeyDown={(event) => handleKeyDown(event, summary, isDisabled)}
+          >
+            <title>{`${summary.section}, 선택 가능 ${summary.available}석, 등급 ${summary.grades.join(", ")}`}</title>
+            <path
+              d={layout.path}
+              fill={isDisabled ? "#64748b" : layout.fill}
+              opacity={isDisabled ? 0.45 : 0.9}
+              stroke="#f8fafc"
+              strokeOpacity={layout.fallback ? 0.8 : 0.5}
+              strokeWidth={layout.fallback ? 2 : 4}
+              className="transition hover:opacity-100 focus:opacity-100"
+            />
+            <SectionLabel summary={summary} layout={layout} />
+          </g>
+        );
+      })}
     </svg>
   );
 }
@@ -352,36 +480,16 @@ export function SeatMapPanel({
         <div className="overflow-x-auto bg-gradient-to-b from-slate-100 to-white p-4">
           <div className="min-w-[46rem]">
             <div className="relative h-[34rem] overflow-hidden rounded-[2rem] border border-line-200 bg-slate-900 shadow-inner">
-              <StadiumIllustration />
+              <StadiumSectionMap
+                sectionSummaries={sectionSummaries}
+                onSectionSelect={onSectionSelect}
+              />
               <div className="absolute left-8 top-8 rounded-xl bg-orange-500 px-5 py-3 text-sm font-black text-white shadow">
                 원하는 좌석이 없다면?
               </div>
               <div className="absolute bottom-0 inset-x-0 bg-black/45 px-4 py-3 text-sm font-bold text-white">
                 등급을 먼저 선택한 뒤, 좌석을 볼 구역을 선택해 주세요.
               </div>
-
-              {sectionSummaries.map((summary) => {
-                const isDisabled = summary.available <= 0;
-
-                return (
-                  <button
-                    key={summary.section}
-                    type="button"
-                    className={`absolute min-w-20 rounded-md border border-white/40 px-2 py-1 text-center text-[11px] font-black text-white shadow transition ${
-                      isDisabled
-                        ? "cursor-not-allowed bg-slate-400/70 opacity-60"
-                        : `${gradeDotColor(summary.dominantGrade)} hover:scale-110`
-                    }`}
-                    style={getSectionPosition(summary, sectionSummaries)}
-                    onClick={() => onSectionSelect(summary.section)}
-                    disabled={isDisabled}
-                    title={`${summary.section}, 선택 가능 ${summary.available}석, 등급 ${summary.grades.join(", ")}`}
-                  >
-                    <span className="block">{summary.section}</span>
-                    <span className="block text-[10px] font-bold">{summary.available}석</span>
-                  </button>
-                );
-              })}
 
               <div className="absolute right-6 top-6 grid gap-2">
                 {["⛶", "+", "-", "↻"].map((label) => (
