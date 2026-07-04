@@ -137,6 +137,27 @@ powershell -ExecutionPolicy Bypass -File scripts/spec/check-domain-dependency-ba
 powershell -ExecutionPolicy Bypass -File scripts/spec/check-domain-dependency-baseline.ps1 -UpdateBaseline
 ```
 
+## 시간 의존성 기준선
+
+MSA 전환 전에는 만료, 오픈/마감, 환불 deadline, 토큰 TTL처럼 시간 의존 로직이 테스트에서 재현 가능해야 한다.
+
+신규 서비스 코드는 `OffsetDateTime.now()` 같은 직접 호출보다 `java.time.Clock` 주입을 우선한다. 현재 남아 있는 직접 시간 호출 기준선은 `docs/time-dependency-baseline.json`에 저장한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/spec/check-time-dependency-baseline.ps1
+```
+
+새 직접 시간 호출이 감지되면 아래 순서로 검토한다.
+
+- 서비스/컴포넌트에 `Clock`을 주입할 수 있는지 확인한다.
+- 엔티티 내부 상태 전이처럼 당장 바꾸기 어려운 경우 서비스 메서드에서 시간 값을 받아 넘길 수 있는지 확인한다.
+- 테스트 fixture에서 현재 시각에 의존하지 않도록 고정 Clock을 사용할 수 있는지 확인한다.
+- 의도적으로 직접 호출을 남기는 경우에만 기준선을 갱신한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/spec/check-time-dependency-baseline.ps1 -UpdateBaseline
+```
+
 ## MSA 분리 우선순위
 
 **1순위: Notification**
@@ -196,5 +217,6 @@ powershell -ExecutionPolicy Bypass -File scripts/release-candidate/check-release
 - [ ] 도메인 경계와 데이터 소유권 기준이 유지된다.
 - [ ] 이벤트 계약 초안과 outbox/dedupe key 기준이 유지된다.
 - [ ] 도메인 직접 의존 기준선이 유지된다.
+- [ ] 시간 의존성 기준선이 유지된다.
 - [ ] MSA 분리 우선순위가 명확하다.
 - [ ] Notification/Reporting부터 분리해야 한다는 판단 근거가 문서화되어 있다.

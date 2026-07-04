@@ -1,0 +1,86 @@
+﻿{
+    "version":  1,
+    "description":  "Clock 미주입 직접 시간 호출 기준선. 새 직접 now 호출이 늘어나면 Clock 또는 time provider 주입을 검토한다.",
+    "generatedFrom":  "backend/src/main/java",
+    "allowedPatterns":  [
+                            "OffsetDateTime.now()",
+                            "Instant.now()",
+                            "LocalDateTime.now()",
+                            "LocalDate.now()",
+                            "System.currentTimeMillis()"
+                        ],
+    "findings":  [
+                     {
+                         "file":  "com\\ticketwar\\backend\\payment\\entity\\Payment.java",
+                         "line":  95,
+                         "pattern":  "OffsetDateTime.now()",
+                         "code":  "this.requestedAt = OffsetDateTime.now();"
+                     },
+                     {
+                         "file":  "com\\ticketwar\\backend\\payment\\entity\\Payment.java",
+                         "line":  237,
+                         "pattern":  "OffsetDateTime.now()",
+                         "code":  "this.respondedAt = OffsetDateTime.now();"
+                     },
+                     {
+                         "file":  "com\\ticketwar\\backend\\payment\\entity\\Payment.java",
+                         "line":  243,
+                         "pattern":  "OffsetDateTime.now()",
+                         "code":  "this.respondedAt = OffsetDateTime.now();"
+                     },
+                     {
+                         "file":  "com\\ticketwar\\backend\\payment\\entity\\Payment.java",
+                         "line":  249,
+                         "pattern":  "OffsetDateTime.now()",
+                         "code":  "this.respondedAt = OffsetDateTime.now();"
+                     },
+                     {
+                         "file":  "com\\ticketwar\\backend\\realtime\\dto\\SeatStatusEvent.java",
+                         "line":  23,
+                         "pattern":  "OffsetDateTime.now()",
+                         "code":  "occurredAt = OffsetDateTime.now();"
+                     },
+                     {
+                         "file":  "com\\ticketwar\\backend\\reservation\\entity\\Reservation.java",
+                         "line":  391,
+                         "pattern":  "OffsetDateTime.now()",
+                         "code":  "this.confirmedAt = OffsetDateTime.now();"
+                     },
+                     {
+                         "file":  "com\\ticketwar\\backend\\reservation\\entity\\Reservation.java",
+                         "line":  422,
+                         "pattern":  "OffsetDateTime.now()",
+                         "code":  "this.cancelledAt = OffsetDateTime.now();"
+                     },
+                     {
+                         "file":  "com\\ticketwar\\backend\\reservation\\entity\\StadiumReservationPolicy.java",
+                         "line":  71,
+                         "pattern":  "OffsetDateTime.now()",
+                         "code":  "OffsetDateTime now = OffsetDateTime.now();"
+                     },
+                     {
+                         "file":  "com\\ticketwar\\backend\\reservation\\entity\\StadiumReservationPolicy.java",
+                         "line":  94,
+                         "pattern":  "OffsetDateTime.now()",
+                         "code":  "this.updatedAt = OffsetDateTime.now();"
+                     },
+                     {
+                         "file":  "com\\ticketwar\\backend\\ticket\\entity\\Ticket.java",
+                         "line":  100,
+                         "pattern":  "OffsetDateTime.now()",
+                         "code":  "this.issuedAt = OffsetDateTime.now();"
+                     },
+                     {
+                         "file":  "com\\ticketwar\\backend\\ticket\\entity\\Ticket.java",
+                         "line":  216,
+                         "pattern":  "OffsetDateTime.now()",
+                         "code":  "this.checkedInAt = OffsetDateTime.now();"
+                     },
+                     {
+                         "file":  "com\\ticketwar\\backend\\ticket\\entity\\Ticket.java",
+                         "line":  223,
+                         "pattern":  "OffsetDateTime.now()",
+                         "code":  "this.cancelledAt = OffsetDateTime.now();"
+                     }
+                 ]
+}

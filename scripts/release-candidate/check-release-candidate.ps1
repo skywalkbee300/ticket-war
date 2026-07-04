@@ -113,6 +113,7 @@ $requiredDocs = @(
   "docs/msa-readiness-v1.md",
   "docs/msa-event-contracts-v1.json",
   "docs/msa-domain-dependency-baseline.json",
+  "docs/time-dependency-baseline.json",
   "docs/api-dto-sync-checklist.md",
   "docs/api-contract-map.json",
   "docs/docker-usage.md",
@@ -130,6 +131,7 @@ $requiredScripts = @(
   "scripts/release-candidate/seat-query-performance-review.sql",
   "scripts/spec/check-api-dto-sync.ps1",
   "scripts/spec/check-domain-dependency-baseline.ps1",
+  "scripts/spec/check-time-dependency-baseline.ps1",
   "scripts/spec/check-msa-readiness.ps1"
 )
 foreach ($path in $requiredScripts) {
@@ -205,6 +207,7 @@ Assert-TextContains "docs/release-hardening-before-msa-v1.md" @(
   "API 계약 정리",
   "도메인 경계",
   "MSA 분리 우선순위",
+  "시간 의존성 기준선",
   "seat-query-performance-review.sql"
 )
 
@@ -247,6 +250,12 @@ Invoke-CheckedStep "MSA readiness contract" {
 Invoke-CheckedStep "Domain dependency baseline" {
   Invoke-RepoRootStep {
     & (Resolve-RepoPath "scripts/spec/check-domain-dependency-baseline.ps1")
+  }
+}
+
+Invoke-CheckedStep "Time dependency baseline" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/spec/check-time-dependency-baseline.ps1")
   }
 }
 
