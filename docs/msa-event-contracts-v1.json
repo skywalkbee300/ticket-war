@@ -111,14 +111,12 @@
       "consumers": ["Notification"],
       "requiredPayloadFields": [
         "userId",
-        "notificationType",
-        "sourceEventId",
-        "sourceEventType",
-        "required",
-        "channels",
+        "type",
         "title",
-        "message",
-        "requestedAt"
+        "body",
+        "targetType",
+        "targetId",
+        "dedupeKey"
       ]
     }
   ]

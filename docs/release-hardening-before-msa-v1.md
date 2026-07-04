@@ -110,7 +110,7 @@ MSA 분리 전에는 API와 이벤트 계약이 먼저 고정되어야 한다.
 | --- | --- | --- |
 | 결제 성공 후 티켓 발급 직접 호출 | Payment 분리 시 Ticket 트랜잭션과 강결합 | `payment.succeeded.v1` 이벤트 |
 | 환불 완료 후 티켓 취소/취소표 offer/알림 직접 호출 | 환불 장애가 여러 도메인으로 전파 | `payment.refund.completed.v1` 이벤트 |
-| 티켓 발급 후 알림 직접 호출 | 알림 장애가 발권 흐름을 방해 | `notification.send.requested.v1` 이벤트 |
+| 티켓 발급 후 알림 outbox 저장 | 알림 장애가 발권 흐름을 방해하지 않도록 비동기화 필요 | `notification.send.requested.v1` 외부 consumer 전환 |
 | 경기 취소/연기 후 알림/환불/리포트 직접 반영 | 순서 역전과 재처리 어려움 | `game.changed.v1` 이벤트 |
 | 운영 리포트가 원장 테이블 직접 집계 | Reporting 분리 시 DB 공유 위험 | projection read model |
 
@@ -165,6 +165,7 @@ powershell -ExecutionPolicy Bypass -File scripts/spec/check-time-dependency-base
 - 장애 격리 효과가 크고 핵심 예매 트랜잭션과 분리하기 쉽다.
 - 알림 outbox, dedupe key, 실패 재시도 운영 흐름이 이미 존재한다.
 - 첫 분리 시 이벤트 소비자와 발송 worker부터 떼어내는 것이 현실적이다.
+- 현재 `notification_request_outbox`와 내부 scheduler로 `notification.send.requested.v1` 저장/처리 경계를 만들었다.
 
 **2순위: Reporting**
 

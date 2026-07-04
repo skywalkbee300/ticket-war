@@ -181,13 +181,21 @@
 | 적용 위치 | 포트 | 현재 adapter | 다음 전환 후보 |
 | --- | --- | --- | --- |
 | `PaymentService` | `PaymentTicketPort` | `TicketService` | `payment.succeeded.v1`, `payment.refund.completed.v1` 소비 기반 발권/취소 |
-| `PaymentService` | `PaymentNotificationPort` | `UserNotificationService` | `notification.send.requested.v1` outbox 발행 |
+| `PaymentService` | `PaymentNotificationPort` | `NotificationRequestPort` | `notification.send.requested.v1` outbox 발행 |
 | `PaymentService` | `PaymentResalePort` | `ResaleService` | `payment.refund.completed.v1` 기반 취소표 offer 발행 |
 | `PaymentService` | `PaymentSeatEventPort` | `SeatEventPublisher` | payment-owned event contract 또는 Reservation/Seat 이벤트로 정규화 |
-| Game/Ticket/Resale/SupportInquiry | `NotificationRequestPort` | `UserNotificationService` | `notification.send.requested.v1` outbox 발행 |
+| Game/Ticket/Resale/SupportInquiry | `NotificationRequestPort` | `notification_request_outbox` | `notification.send.requested.v1` 외부 소비자 전환 |
 | Payment/Reservation/Notification delivery | `OperationalMetricsPort` | `OpsMetrics` | Reporting/observability projection 또는 metrics sidecar |
 
 현재 포트는 네트워크 경계가 아니라 컴파일 경계다. 따라서 기능 동작은 그대로 유지하되, 테스트와 코드 리뷰에서 Payment가 어떤 외부 후속 처리를 요청하는지 명확히 볼 수 있게 한다.
+
+## Notification 분리 v1 진행 상태
+
+- `NotificationRequestPort`는 알림을 즉시 저장하지 않고 `notification_request_outbox`에 `notification.send.requested.v1` 요청을 저장한다.
+- outbox payload는 `userId`, `type`, `title`, `body`, `targetType`, `targetId`, `dedupeKey`를 최소 계약으로 사용한다.
+- outbox row는 `eventId`, `eventType`, `eventVersion`, `sourceType`, `sourceId`, `dedupeKey`, `payloadJson`, `status`, `attemptCount`, `nextRetryAt`, `lastError`를 가진다.
+- 현재는 모놀리스 내부 scheduler가 outbox를 소비해 `UserNotificationService`로 전달한다.
+- 다음 단계에서 Notification service를 별도 프로세스로 분리할 때는 같은 outbox/event 계약을 메시지 브로커 또는 polling consumer로 옮긴다.
 
 ## 분리 우선순위
 
@@ -256,7 +264,7 @@
 
 ## 실제 전환 전 체크리스트
 
-- [ ] Notification 직접 호출 지점을 `notification.send.requested.v1` 발행으로 전환
+- [x] Notification 직접 호출 지점을 `notification.send.requested.v1` outbox 저장으로 전환
 - [ ] Payment 성공/환불 완료 이벤트 outbox 저장 구현
 - [ ] Ticket 발급/취소를 Payment 이벤트 소비 방식으로 변경
 - [ ] Reporting projection 테이블 설계

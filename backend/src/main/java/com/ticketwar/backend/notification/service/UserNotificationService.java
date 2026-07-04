@@ -1,6 +1,5 @@
 package com.ticketwar.backend.notification.service;
 
-import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.notification.dto.UserNotificationItemResponseDto;
@@ -10,16 +9,10 @@ import com.ticketwar.backend.notification.dto.UserNotificationReadResponseDto;
 import com.ticketwar.backend.notification.dto.UserNotificationUnreadCountResponseDto;
 import com.ticketwar.backend.notification.entity.NotificationType;
 import com.ticketwar.backend.notification.entity.UserNotification;
+import com.ticketwar.backend.notification.outbox.dto.NotificationRequestPayload;
 import com.ticketwar.backend.notification.repository.UserNotificationRepository;
-import com.ticketwar.backend.payment.entity.Payment;
-import com.ticketwar.backend.resale.entity.ResaleOffer;
-import com.ticketwar.backend.reservation.entity.Reservation;
-import com.ticketwar.backend.ticket.entity.Ticket;
 import java.time.Clock;
 import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.Collection;
-import java.util.LinkedHashSet;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,9 +22,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 @Transactional
 public class UserNotificationService {
-
-  private static final DateTimeFormatter DATE_TIME_FORMATTER =
-      DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
   private final UserNotificationRepository userNotificationRepository;
   private final NotificationEmailDeliveryService notificationEmailDeliveryService;
@@ -86,231 +76,18 @@ public class UserNotificationService {
     return new UserNotificationReadAllResponseDto(unreadNotifications.size(), readAt);
   }
 
-  public void notifyPaymentSuccess(Payment payment) {
-    Reservation reservation = payment.getReservation();
-    saveIfAbsent(
-        reservation.getUserId(),
-        NotificationType.PAYMENT_SUCCESS,
-        "결제가 완료되었습니다",
-        "%s vs %s 경기 %s-%s-%s 좌석 결제가 완료되었습니다."
-            .formatted(
-                reservation.getGame().getHomeTeam(),
-                reservation.getGame().getAwayTeam(),
-                reservation.getSeat().getSection(),
-                reservation.getSeat().getRowLabel(),
-                reservation.getSeat().getSeatNumber()),
-        "PAYMENT",
-        payment.getPaymentRequestId(),
-        "PAYMENT_SUCCESS:" + payment.getPaymentRequestId());
-  }
-
-  public void notifyPaymentCancelled(Payment payment, String reason) {
-    Reservation reservation = payment.getReservation();
-    saveIfAbsent(
-        reservation.getUserId(),
-        NotificationType.PAYMENT_CANCELLED,
-        "결제가 취소되었습니다",
-        "결제 요청 %s이(가) 취소되었습니다.%s".formatted(payment.getPaymentRequestId(), toReasonSuffix(reason)),
-        "PAYMENT",
-        payment.getPaymentRequestId(),
-        "PAYMENT_CANCELLED:" + payment.getPaymentRequestId());
-  }
-
-  public void notifyRefundCompleted(Payment payment, String reason) {
-    Reservation reservation = payment.getReservation();
-    saveIfAbsent(
-        reservation.getUserId(),
-        NotificationType.REFUND_COMPLETED,
-        "취소/환불이 완료되었습니다",
-        "결제 요청 %s의 취소/환불 처리가 완료되었습니다.%s"
-            .formatted(payment.getPaymentRequestId(), toReasonSuffix(reason)),
-        "PAYMENT",
-        payment.getPaymentRequestId(),
-        "REFUND_COMPLETED:" + payment.getPaymentRequestId());
-  }
-
-  public void notifyGameCanceled(Game game, Collection<Long> userIds, String reason) {
-    for (Long userId : uniqueUserIds(userIds)) {
-      saveIfAbsent(
-          userId,
-          NotificationType.GAME_CANCELED,
-          "경기가 취소되었습니다",
-          "%s vs %s 경기가 취소되었습니다.%s 관련 예매는 운영 정책에 따라 취소/환불 처리됩니다."
-              .formatted(game.getHomeTeam(), game.getAwayTeam(), toReasonSuffix(reason)),
-          "GAME",
-          String.valueOf(game.getId()),
-          "GAME_CANCELED:" + game.getId() + ":" + userId);
+  public void createRequestedNotification(NotificationRequestPayload payload) {
+    if (payload == null) {
+      return;
     }
-  }
-
-  public void notifyGamePostponed(Game game, Collection<Long> userIds, String reason) {
-    String startsAt = game.getStartsAt().format(DATE_TIME_FORMATTER);
-    for (Long userId : uniqueUserIds(userIds)) {
-      saveIfAbsent(
-          userId,
-          NotificationType.GAME_POSTPONED,
-          "경기 일정이 변경되었습니다",
-          "%s vs %s 경기가 %s로 연기되었습니다.%s"
-              .formatted(game.getHomeTeam(), game.getAwayTeam(), startsAt, toReasonSuffix(reason)),
-          "GAME",
-          String.valueOf(game.getId()),
-          "GAME_POSTPONED:" + game.getId() + ":" + userId + ":" + game.getStartsAt());
-    }
-  }
-
-  public void notifyTicketIssued(Payment payment, Ticket ticket) {
-    Reservation reservation = payment.getReservation();
     saveIfAbsent(
-        reservation.getUserId(),
-        NotificationType.TICKET_ISSUED,
-        "티켓이 발권되었습니다",
-        "%s vs %s 경기 %s-%s-%s 좌석 티켓이 발권되었습니다."
-            .formatted(
-                reservation.getGame().getHomeTeam(),
-                reservation.getGame().getAwayTeam(),
-                reservation.getSeat().getSection(),
-                reservation.getSeat().getRowLabel(),
-                reservation.getSeat().getSeatNumber()),
-        "TICKET",
-        ticket.getTicketNumber(),
-        "TICKET_ISSUED:" + payment.getPaymentRequestId());
-  }
-
-  public void notifyTicketGiftRequested(Ticket ticket, Long senderUserId, Long recipientUserId) {
-    Reservation reservation = ticket.getReservation();
-    String giftRequestKey = toGiftRequestKey(ticket);
-    saveIfAbsent(
-        recipientUserId,
-        NotificationType.TICKET_GIFT_REQUESTED,
-        "티켓 선물이 도착했습니다",
-        "%s vs %s 경기 %s-%s-%s 좌석 선물이 도착했습니다. 내 티켓에서 수락 또는 거절할 수 있습니다."
-            .formatted(
-                reservation.getGame().getHomeTeam(),
-                reservation.getGame().getAwayTeam(),
-                reservation.getSeat().getSection(),
-                reservation.getSeat().getRowLabel(),
-                reservation.getSeat().getSeatNumber()),
-        "TICKET",
-        ticket.getTicketNumber(),
-        "TICKET_GIFT_REQUESTED:" + giftRequestKey + ":" + recipientUserId);
-  }
-
-  public void notifyTicketGiftAccepted(Ticket ticket, Long senderUserId, Long recipientUserId) {
-    String giftRequestKey = toGiftRequestKey(ticket);
-    saveIfAbsent(
-        senderUserId,
-        NotificationType.TICKET_GIFT_ACCEPTED,
-        "티켓 선물이 수락되었습니다",
-        "보낸 티켓 선물을 받는 사용자가 수락했습니다.",
-        "TICKET",
-        ticket.getTicketNumber(),
-        "TICKET_GIFT_ACCEPTED:" + giftRequestKey + ":" + recipientUserId);
-  }
-
-  public void notifyTicketGiftDeclined(Ticket ticket, Long senderUserId, Long recipientUserId) {
-    String giftRequestKey = toGiftRequestKey(ticket);
-    saveIfAbsent(
-        senderUserId,
-        NotificationType.TICKET_GIFT_DECLINED,
-        "티켓 선물이 거절되었습니다",
-        "보낸 티켓 선물을 받는 사용자가 거절했습니다.",
-        "TICKET",
-        ticket.getTicketNumber(),
-        "TICKET_GIFT_DECLINED:" + giftRequestKey + ":" + recipientUserId);
-  }
-
-  public void notifyTicketGiftRevoked(Ticket ticket, Long senderUserId, Long recipientUserId) {
-    String giftRequestKey = toGiftRequestKey(ticket);
-    saveIfAbsent(
-        recipientUserId,
-        NotificationType.TICKET_GIFT_REVOKED,
-        "티켓 선물이 회수되었습니다",
-        "도착했던 티켓 선물을 보낸 사용자가 회수했습니다.",
-        "TICKET",
-        ticket.getTicketNumber(),
-        "TICKET_GIFT_REVOKED:" + giftRequestKey + ":" + recipientUserId);
-  }
-
-  public void notifyTicketGiftExpired(Ticket ticket, Long senderUserId, Long recipientUserId) {
-    String giftRequestKey = toGiftRequestKey(ticket);
-    saveIfAbsent(
-        senderUserId,
-        NotificationType.TICKET_GIFT_EXPIRED,
-        "티켓 선물이 만료되었습니다",
-        "보낸 티켓 선물 요청이 만료되었습니다.",
-        "TICKET",
-        ticket.getTicketNumber(),
-        "TICKET_GIFT_EXPIRED:SENDER:" + giftRequestKey + ":" + senderUserId);
-    saveIfAbsent(
-        recipientUserId,
-        NotificationType.TICKET_GIFT_EXPIRED,
-        "티켓 선물이 만료되었습니다",
-        "도착했던 티켓 선물 요청이 만료되었습니다.",
-        "TICKET",
-        ticket.getTicketNumber(),
-        "TICKET_GIFT_EXPIRED:RECIPIENT:" + giftRequestKey + ":" + recipientUserId);
-  }
-
-  public void notifyResaleOfferIssued(ResaleOffer offer) {
-    saveIfAbsent(
-        offer.getUserId(),
-        NotificationType.RESALE_OFFERED,
-        "취소표 구매 기회가 도착했습니다",
-        "%s vs %s 경기 %s-%s-%s 좌석 취소표 구매 기회가 배정되었습니다. %s까지 수락할 수 있습니다."
-            .formatted(
-                offer.getGame().getHomeTeam(),
-                offer.getGame().getAwayTeam(),
-                offer.getSeat().getSection(),
-                offer.getSeat().getRowLabel(),
-                offer.getSeat().getSeatNumber(),
-                offer.getExpiresAt().format(DATE_TIME_FORMATTER)),
-        "RESALE_OFFER",
-        String.valueOf(offer.getId()),
-        "RESALE_OFFERED:" + offer.getId());
-  }
-
-  public void notifyResaleOfferAccepted(ResaleOffer offer) {
-    saveIfAbsent(
-        offer.getUserId(),
-        NotificationType.RESALE_OFFER_ACCEPTED,
-        "취소표 offer를 수락했습니다",
-        "취소표 offer를 수락했습니다. 결제를 완료하면 예매가 확정됩니다.",
-        "RESALE_OFFER",
-        String.valueOf(offer.getId()),
-        "RESALE_OFFER_ACCEPTED:" + offer.getId());
-  }
-
-  public void notifyResaleOfferDeclined(ResaleOffer offer) {
-    saveIfAbsent(
-        offer.getUserId(),
-        NotificationType.RESALE_OFFER_DECLINED,
-        "취소표 offer를 거절했습니다",
-        "취소표 offer를 거절했습니다. 해당 좌석 구매 기회는 다음 대기자에게 넘어갑니다.",
-        "RESALE_OFFER",
-        String.valueOf(offer.getId()),
-        "RESALE_OFFER_DECLINED:" + offer.getId());
-  }
-
-  public void notifyResaleOfferExpired(ResaleOffer offer) {
-    saveIfAbsent(
-        offer.getUserId(),
-        NotificationType.RESALE_OFFER_EXPIRED,
-        "취소표 offer가 만료되었습니다",
-        "취소표 offer 수락 시간이 지나 구매 기회가 만료되었습니다.",
-        "RESALE_OFFER",
-        String.valueOf(offer.getId()),
-        "RESALE_OFFER_EXPIRED:" + offer.getId());
-  }
-
-  public void notifyInquiryAnswered(Long userId, Long inquiryId, String subject) {
-    saveIfAbsent(
-        userId,
-        NotificationType.INQUIRY_ANSWERED,
-        "문의 답변이 등록되었습니다",
-        "문의 \"%s\"에 대한 답변이 등록되었습니다. 고객지원 페이지에서 확인할 수 있습니다.".formatted(subject),
-        "SUPPORT_INQUIRY",
-        String.valueOf(inquiryId),
-        "INQUIRY_ANSWERED:" + inquiryId);
+        payload.userId(),
+        payload.type(),
+        payload.title(),
+        payload.body(),
+        payload.targetType(),
+        payload.targetId(),
+        payload.dedupeKey());
   }
 
   private void saveIfAbsent(
@@ -355,33 +132,6 @@ public class UserNotificationService {
             notificationSmsDeliveryService.deliver(notificationId);
           }
         });
-  }
-
-  private LinkedHashSet<Long> uniqueUserIds(Collection<Long> userIds) {
-    LinkedHashSet<Long> uniqueUserIds = new LinkedHashSet<>();
-    if (userIds == null) {
-      return uniqueUserIds;
-    }
-    for (Long userId : userIds) {
-      if (userId != null) {
-        uniqueUserIds.add(userId);
-      }
-    }
-    return uniqueUserIds;
-  }
-
-  private String toReasonSuffix(String reason) {
-    if (reason == null || reason.isBlank()) {
-      return "";
-    }
-    return " 사유: " + reason.trim();
-  }
-
-  private String toGiftRequestKey(Ticket ticket) {
-    if (ticket.getGiftRequestedAt() == null) {
-      return ticket.getTicketNumber();
-    }
-    return ticket.getTicketNumber() + ":" + ticket.getGiftRequestedAt();
   }
 
   private void validateUserId(Long userId) {
