@@ -6,7 +6,10 @@ import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
-import com.ticketwar.backend.notification.service.UserNotificationService;
+import com.ticketwar.backend.integration.payment.PaymentNotificationPort;
+import com.ticketwar.backend.integration.payment.PaymentResalePort;
+import com.ticketwar.backend.integration.payment.PaymentSeatEventPort;
+import com.ticketwar.backend.integration.payment.PaymentTicketPort;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
@@ -25,12 +28,9 @@ import com.ticketwar.backend.payment.repository.PaymentRepository;
 import com.ticketwar.backend.pricing.entity.TicketType;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
-import com.ticketwar.backend.realtime.service.SeatEventPublisher;
 import com.ticketwar.backend.reporting.entity.SettlementStatus;
 import com.ticketwar.backend.reporting.repository.GameSettlementRepository;
 import com.ticketwar.backend.reporting.service.OpsMetrics;
-import com.ticketwar.backend.resale.exception.ResaleErrorCode;
-import com.ticketwar.backend.resale.service.ResaleService;
 import com.ticketwar.backend.reservation.config.ReservationProperties;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
@@ -38,7 +38,6 @@ import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
 import com.ticketwar.backend.reservation.service.ReservationService;
 import com.ticketwar.backend.ticket.entity.TicketDeliveryMethod;
-import com.ticketwar.backend.ticket.service.TicketService;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -69,11 +68,11 @@ public class PaymentService {
   private final ReservationService reservationService;
   private final ReservationPolicyService reservationPolicyService;
   private final ReservationProperties reservationProperties;
-  private final SeatEventPublisher seatEventPublisher;
-  private final TicketService ticketService;
+  private final PaymentSeatEventPort seatEventPort;
+  private final PaymentTicketPort ticketPort;
   private final AdminAuditLogService adminAuditLogService;
-  private final UserNotificationService userNotificationService;
-  private final ResaleService resaleService;
+  private final PaymentNotificationPort notificationPort;
+  private final PaymentResalePort resalePort;
   private final GameSettlementRepository gameSettlementRepository;
   private final Clock clock;
 
@@ -82,22 +81,22 @@ public class PaymentService {
       ReservationService reservationService,
       ReservationPolicyService reservationPolicyService,
       ReservationProperties reservationProperties,
-      SeatEventPublisher seatEventPublisher,
-      TicketService ticketService,
+      PaymentSeatEventPort seatEventPort,
+      PaymentTicketPort ticketPort,
       AdminAuditLogService adminAuditLogService,
-      UserNotificationService userNotificationService,
-      ResaleService resaleService,
+      PaymentNotificationPort notificationPort,
+      PaymentResalePort resalePort,
       GameSettlementRepository gameSettlementRepository,
       Clock clock) {
     this.paymentRepository = paymentRepository;
     this.reservationService = reservationService;
     this.reservationPolicyService = reservationPolicyService;
     this.reservationProperties = reservationProperties;
-    this.seatEventPublisher = seatEventPublisher;
-    this.ticketService = ticketService;
+    this.seatEventPort = seatEventPort;
+    this.ticketPort = ticketPort;
     this.adminAuditLogService = adminAuditLogService;
-    this.userNotificationService = userNotificationService;
-    this.resaleService = resaleService;
+    this.notificationPort = notificationPort;
+    this.resalePort = resalePort;
     this.gameSettlementRepository = gameSettlementRepository;
     this.clock = clock;
   }
@@ -483,10 +482,10 @@ public class PaymentService {
     Reservation reservation;
     try {
       reservation =
-          resaleService.acceptOfferForPayment(userId, offerId, resolveCheckoutExpiresAt(now()));
+          resalePort.acceptOfferForPayment(userId, offerId, resolveCheckoutExpiresAt(now()));
     } catch (BusinessException exception) {
-      if (exception.getErrorCode() == ResaleErrorCode.RESALE_OFFER_EXPIRED) {
-        resaleService.expireOfferForAcceptanceAttempt(userId, offerId);
+      if (resalePort.isOfferExpired(exception)) {
+        resalePort.expireOfferForAcceptanceAttempt(userId, offerId);
       }
       throw exception;
     }
@@ -518,15 +517,15 @@ public class PaymentService {
     OpsMetrics.paymentSucceeded();
     reservation.confirm();
     seat.markBooked();
-    ticketService.issueForPaymentSuccess(payment);
-    userNotificationService.notifyPaymentSuccess(payment);
+    ticketPort.issueForPaymentSuccess(payment);
+    notificationPort.notifyPaymentSuccess(payment);
     log.info(
         "Reservation confirmed: paymentRequestId={}, reservationId={}, seatId={}, traceId={}",
         payment.getPaymentRequestId(),
         reservation.getId(),
         seat.getId(),
         MDC.get("traceId"));
-    seatEventPublisher.publish(
+    seatEventPort.publish(
         new SeatStatusEvent(
             SeatEventType.RESERVATION_CONFIRMED,
             null,
@@ -557,7 +556,7 @@ public class PaymentService {
       reservation.expire();
       payment.markCancelled("Hold expired before payment success");
       boolean resaleOfferIssued = releaseResaleOfferIfPaymentAbandoned(payment);
-      seatEventPublisher.publish(
+      seatEventPort.publish(
           new SeatStatusEvent(
               resaleOfferIssued ? SeatEventType.SEAT_HELD : SeatEventType.SEAT_HOLD_EXPIRED,
               null,
@@ -633,7 +632,7 @@ public class PaymentService {
         seat.getId(),
         payment.getFailReason(),
         MDC.get("traceId"));
-    seatEventPublisher.publish(
+    seatEventPort.publish(
         new SeatStatusEvent(
             resaleOfferIssued ? SeatEventType.SEAT_HELD : SeatEventType.PAYMENT_FAILED,
             null,
@@ -752,15 +751,15 @@ public class PaymentService {
     }
     boolean resaleOfferIssued = false;
     if (previousStatus == PaymentStatus.SUCCESS) {
-      ticketService.cancelIssuedTicketByPayment(payment, normalizedReason, actorType, actorId);
-      userNotificationService.notifyRefundCompleted(payment, normalizedReason);
-      resaleOfferIssued = resaleService.issueOfferForReleasedSeat(seat);
+      ticketPort.cancelIssuedTicketByPayment(payment, normalizedReason, actorType, actorId);
+      notificationPort.notifyRefundCompleted(payment, normalizedReason);
+      resaleOfferIssued = resalePort.issueOfferForReleasedSeat(seat);
     } else {
-      userNotificationService.notifyPaymentCancelled(payment, normalizedReason);
+      notificationPort.notifyPaymentCancelled(payment, normalizedReason);
       resaleOfferIssued = releaseResaleOfferIfPaymentAbandoned(payment);
     }
 
-    seatEventPublisher.publish(
+    seatEventPort.publish(
         new SeatStatusEvent(
             resaleOfferIssued ? SeatEventType.SEAT_HELD : SeatEventType.SEAT_RELEASED,
             null,
@@ -811,7 +810,7 @@ public class PaymentService {
     if (payment.getBookingChannel() != BookingChannel.RESALE) {
       return false;
     }
-    return resaleService.releaseAcceptedOfferForPaymentAbandonment(payment.getReservation());
+    return resalePort.releaseAcceptedOfferForPaymentAbandonment(payment.getReservation());
   }
 
   private String validateAndNormalizeAdminReason(String reason) {
