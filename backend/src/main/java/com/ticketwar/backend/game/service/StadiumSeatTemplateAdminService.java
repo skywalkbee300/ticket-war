@@ -149,7 +149,7 @@ public class StadiumSeatTemplateAdminService {
               Seat.create(
                   game,
                   rule.getSection(),
-                  String.valueOf(row),
+                  formatTemplateRowLabel(row),
                   seatNumber,
                   rule.getGrade(),
                   rule.getPrice(),
@@ -286,6 +286,13 @@ public class StadiumSeatTemplateAdminService {
         seat.getGrade().name(),
         seat.getPrice(),
         seat.getStatus().name());
+  }
+
+  private String formatTemplateRowLabel(int row) {
+    if (row >= 1 && row <= 26) {
+      return String.valueOf((char) ('A' + row - 1));
+    }
+    return String.valueOf(row);
   }
 
   private String normalizeRequired(String value) {

@@ -149,7 +149,7 @@ class StadiumSeatTemplateAdminServiceTest {
     assertEquals(20, response.createdCount());
     assertEquals(20, response.seats().size());
     assertEquals("1루", response.seats().get(0).section());
-    assertEquals("1", response.seats().get(0).rowLabel());
+    assertEquals("A", response.seats().get(0).rowLabel());
     assertEquals(SeatStatus.AVAILABLE.name(), response.seats().get(0).status());
     verify(seatRepository).saveAllAndFlush(anyList());
   }
