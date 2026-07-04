@@ -86,15 +86,20 @@ class PaymentCheckoutServiceTest {
   void prepare_shouldCreateCheckoutToken_whenRequestValid() {
     Payment payment = readyPayment("pay_1", 1L, 10L, 101L);
     PaymentCheckoutPrepareRequestDto request =
-        new PaymentCheckoutPrepareRequestDto(10L, List.of("pay_1"));
+        new PaymentCheckoutPrepareRequestDto(10L, List.of("pay_1"), "EASY_PAY", "간편결제");
 
     when(paymentRepository.findByPaymentRequestIds(List.of("pay_1"))).thenReturn(List.of(payment));
     when(paymentProviderResolver.resolve("TICKET_WAR_SANDBOX")).thenReturn(paymentProviderAdapter);
     when(paymentProviderAdapter.providerCode()).thenReturn("TICKET_WAR_SANDBOX");
     when(paymentProviderAdapter.buildCheckoutUrl(
-            any(), eq("checkout-token"), eq(10L), eq("TICKET_WAR_SANDBOX")))
+            any(),
+            eq("checkout-token"),
+            eq(10L),
+            eq("TICKET_WAR_SANDBOX"),
+            eq("EASY_PAY"),
+            eq("간편결제")))
         .thenReturn(
-            "http://localhost:5173/payments/checkout/sandbox?token=checkout-token&gameId=10&provider=TICKET_WAR_SANDBOX");
+            "http://localhost:5173/payments/checkout/sandbox?token=checkout-token&gameId=10&provider=TICKET_WAR_SANDBOX&method=EASY_PAY&methodLabel=%EA%B0%84%ED%8E%B8%EA%B2%B0%EC%A0%9C");
     when(tokenCodec.encode(any(PaymentCheckoutTokenPayload.class))).thenReturn("checkout-token");
 
     PaymentCheckoutPrepareResponseDto response = service.prepare(1L, request);
@@ -103,7 +108,7 @@ class PaymentCheckoutServiceTest {
     assertNotNull(response.expiresAt());
     assertEquals("TICKET_WAR_SANDBOX", response.provider());
     assertEquals(
-        "http://localhost:5173/payments/checkout/sandbox?token=checkout-token&gameId=10&provider=TICKET_WAR_SANDBOX",
+        "http://localhost:5173/payments/checkout/sandbox?token=checkout-token&gameId=10&provider=TICKET_WAR_SANDBOX&method=EASY_PAY&methodLabel=%EA%B0%84%ED%8E%B8%EA%B2%B0%EC%A0%9C",
         response.checkoutUrl());
     assertEquals(
         "http://localhost:5173/payments/checkout?token=checkout-token&gameId=10&provider=TICKET_WAR_SANDBOX",
@@ -119,6 +124,8 @@ class PaymentCheckoutServiceTest {
     assertEquals(10L, payloadCaptor.getValue().gameId());
     assertEquals("TICKET_WAR_SANDBOX", payloadCaptor.getValue().provider());
     assertEquals(List.of("pay_1"), payloadCaptor.getValue().paymentRequestIds());
+    assertEquals("EASY_PAY", payloadCaptor.getValue().paymentMethodType());
+    assertEquals("간편결제", payloadCaptor.getValue().paymentMethodLabel());
     assertEquals(
         Instant.parse("2026-07-01T00:02:00Z").getEpochSecond(),
         payloadCaptor.getValue().expiresAtEpochSeconds());
@@ -158,7 +165,15 @@ class PaymentCheckoutServiceTest {
   void complete_shouldApplyWebhookEvents_whenSessionValid() {
     PaymentCheckoutTokenPayload payload =
         new PaymentCheckoutTokenPayload(
-            "jti-1", 1L, 10L, "TICKET_WAR_SANDBOX", List.of("pay_1", "pay_2"), 9999999999L, "v1");
+            "jti-1",
+            1L,
+            10L,
+            "TICKET_WAR_SANDBOX",
+            List.of("pay_1", "pay_2"),
+            "EASY_PAY",
+            "간편결제",
+            9999999999L,
+            "v1");
     when(tokenCodec.decodeAndValidate("token")).thenReturn(payload);
     when(paymentProviderResolver.resolve("TICKET_WAR_SANDBOX")).thenReturn(paymentProviderAdapter);
     when(paymentProviderAdapter.resolveOutcome("SUCCESS", null))
@@ -214,6 +229,16 @@ class PaymentCheckoutServiceTest {
     assertEquals(2, response.appliedCount());
     assertEquals(2, response.payments().size());
     verify(sessionStore).consumeSession(payload);
+    ArgumentCaptor<PaymentProviderMetadata> metadataCaptor =
+        ArgumentCaptor.forClass(PaymentProviderMetadata.class);
+    verify(paymentService)
+        .applyWebhookEvent(
+            eq("pay_1"),
+            eq(PaymentWebhookEventType.PAYMENT_SUCCEEDED),
+            eq(null),
+            metadataCaptor.capture());
+    assertEquals("EASY_PAY", metadataCaptor.getValue().paymentMethodType().name());
+    assertEquals("간편결제", metadataCaptor.getValue().paymentMethodLabel());
   }
 
   @Test

@@ -459,6 +459,19 @@ public class ReservationService {
       }
       validateExpectedPriceSnapshot(expectedPriceSnapshot, reservation.getPriceSnapshot());
       if (paymentEntry && reservation.getStatus() == ReservationStatus.HOLDING) {
+        ReservationPricingSnapshot pricingSnapshot =
+            resolvePricingSnapshot(
+                userId,
+                seat,
+                BookingChannel.ONLINE,
+                commercialOptions.ticketType(),
+                commercialOptions.promotionCode(),
+                now);
+        reservation.updateCommercialOptions(
+            pricingSnapshot.pricingQuote(),
+            pricingSnapshot.promotionDiscount().code(),
+            pricingSnapshot.promotionDiscount().discountAmount(),
+            commercialOptions.deliveryMethod());
         reservation.markPaymentPending(resolveCheckoutExpiresAt(now));
       }
       return reservation;

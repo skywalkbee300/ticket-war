@@ -23,6 +23,7 @@ export function LoginPage() {
   const [resetNotice, setResetNotice] = useState<string | null>(null);
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetLoading, setResetLoading] = useState(false);
+  const [showPasswordReset, setShowPasswordReset] = useState(false);
   const [sessionNotice, setSessionNotice] = useState<string | null>(() => {
     const reason = consumeAuthFailureReason();
     return reason === "SESSION_EXPIRED" ? "세션이 만료되었습니다. 다시 로그인해 주세요." : null;
@@ -42,7 +43,10 @@ export function LoginPage() {
   });
 
   const hasFieldError = Boolean(errors.email || errors.password);
-  const routeNotice = (location.state as { message?: string } | null)?.message ?? null;
+  const routeState = location.state as { from?: string; message?: string } | null;
+  const routeNotice = routeState?.message ?? null;
+  const loginRedirectPath =
+    routeState?.from && routeState.from.startsWith("/") ? routeState.from : "/";
   const notice = useMemo(() => {
     if (errorMessage || hasFieldError) {
       return null;
@@ -61,7 +65,7 @@ export function LoginPage() {
 
     try {
       await login(values);
-      navigate("/", { replace: true });
+      navigate(loginRedirectPath, { replace: true });
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "로그인 처리 중 오류가 발생했습니다."));
     }
@@ -105,11 +109,11 @@ export function LoginPage() {
   }
 
   return (
-    <main className="app-shell flex items-center justify-center">
+    <main className="app-shell grid min-h-[calc(100vh-4rem)] place-items-center">
       <Card
-        className="w-full max-w-md"
+        className="w-full max-w-lg"
         title="로그인"
-        description="이메일과 비밀번호를 입력해 로그인하세요."
+        description="좌석 선택, 결제, 내 티켓 확인은 로그인 후 이용할 수 있습니다."
       >
         <form className="space-y-2" onSubmit={handleSubmit(onValidSubmit, onInvalidSubmit)} noValidate>
           <FormField label="이메일" htmlFor="email" error={errors.email?.message}>
@@ -117,7 +121,7 @@ export function LoginPage() {
               id="email"
               type="text"
               autoComplete="email"
-              placeholder="user1@test.com"
+              placeholder="fan@example.com"
               hasError={Boolean(errors.email)}
               {...register("email")}
             />
@@ -134,66 +138,77 @@ export function LoginPage() {
             />
           </FormField>
 
-          {notice ? <p className="text-xs text-emerald-700">{notice}</p> : null}
-          {errorMessage ? <p className="text-xs text-red-600">{errorMessage}</p> : null}
+          {notice ? <p className="rounded-2xl bg-accent-100 px-4 py-3 text-xs font-bold text-accent-700">{notice}</p> : null}
+          {errorMessage ? <p className="rounded-2xl bg-red-50 px-4 py-3 text-xs font-bold text-red-600">{errorMessage}</p> : null}
 
           <Button type="submit" className="mt-2 w-full" disabled={isSubmitting}>
             {isSubmitting ? "로그인 중..." : "로그인"}
           </Button>
         </form>
 
-        <p className="mt-4 text-center text-sm text-ink-700">
-          계정이 없나요?{" "}
-          <Link to="/signup" className="font-medium text-brand-700 underline underline-offset-2">
-            회원가입
-          </Link>
-        </p>
-
-        <div className="mt-6 rounded-2xl border border-line-200 bg-slate-50 p-4">
-          <h2 className="text-sm font-semibold text-ink-900">비밀번호를 잊으셨나요?</h2>
-          <p className="mt-1 text-xs text-ink-600">
-            재설정을 요청하고, 별도 안내받은 토큰으로 새 비밀번호를 설정합니다.
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm">
+          <p className="text-ink-700">
+            계정이 없나요?{" "}
+            <Link to="/signup" className="font-black text-brand-700 hover:text-brand-500">
+              회원가입
+            </Link>
           </p>
-          <div className="mt-3 grid gap-2">
-            <Input
-              type="email"
-              value={resetEmail}
-              onChange={(event) => setResetEmail(event.target.value)}
-              placeholder="가입 이메일"
-              autoComplete="email"
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={resetLoading || !resetEmail.trim()}
-              onClick={() => void handlePasswordResetRequest()}
-            >
-              재설정 요청
-            </Button>
-            <Input
-              value={resetToken}
-              onChange={(event) => setResetToken(event.target.value)}
-              placeholder="재설정 토큰"
-              autoComplete="one-time-code"
-            />
-            <Input
-              type="password"
-              value={resetPassword}
-              onChange={(event) => setResetPassword(event.target.value)}
-              placeholder="새 비밀번호"
-              autoComplete="new-password"
-            />
-            <Button
-              type="button"
-              disabled={resetLoading || !resetToken.trim() || !resetPassword}
-              onClick={() => void handlePasswordResetConfirm()}
-            >
-              비밀번호 재설정
-            </Button>
-          </div>
-          {resetNotice ? <p className="mt-3 text-xs text-emerald-700">{resetNotice}</p> : null}
-          {resetError ? <p className="mt-3 text-xs text-red-600">{resetError}</p> : null}
+          <button
+            type="button"
+            className="font-black text-ink-700 underline decoration-line-200 underline-offset-4 hover:text-brand-700"
+            onClick={() => setShowPasswordReset((current) => !current)}
+          >
+            계정 복구
+          </button>
         </div>
+
+        {showPasswordReset ? (
+          <div className="mt-6 rounded-[1.5rem] border border-line-200 bg-surface-50/80 p-4">
+            <h2 className="text-sm font-black text-ink-900">비밀번호 재설정</h2>
+            <p className="mt-1 text-xs leading-5 text-ink-600">
+              가입 이메일로 재설정을 요청한 뒤, 안내받은 토큰으로 새 비밀번호를 설정합니다.
+            </p>
+            <div className="mt-3 grid gap-2">
+              <Input
+                type="email"
+                value={resetEmail}
+                onChange={(event) => setResetEmail(event.target.value)}
+                placeholder="가입 이메일"
+                autoComplete="email"
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={resetLoading || !resetEmail.trim()}
+                onClick={() => void handlePasswordResetRequest()}
+              >
+                재설정 요청
+              </Button>
+              <Input
+                value={resetToken}
+                onChange={(event) => setResetToken(event.target.value)}
+                placeholder="재설정 토큰"
+                autoComplete="one-time-code"
+              />
+              <Input
+                type="password"
+                value={resetPassword}
+                onChange={(event) => setResetPassword(event.target.value)}
+                placeholder="새 비밀번호"
+                autoComplete="new-password"
+              />
+              <Button
+                type="button"
+                disabled={resetLoading || !resetToken.trim() || !resetPassword}
+                onClick={() => void handlePasswordResetConfirm()}
+              >
+                새 비밀번호 저장
+              </Button>
+            </div>
+            {resetNotice ? <p className="mt-3 text-xs font-bold text-accent-700">{resetNotice}</p> : null}
+            {resetError ? <p className="mt-3 text-xs font-bold text-red-600">{resetError}</p> : null}
+          </div>
+        ) : null}
       </Card>
     </main>
   );

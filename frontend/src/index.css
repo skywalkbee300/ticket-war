@@ -1,13 +1,22 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand-50: #f6f8ff;
-  --color-brand-100: #e8ecff;
-  --color-brand-500: #3157f6;
-  --color-brand-700: #1f3bb8;
-  --color-ink-900: #14141b;
-  --color-ink-700: #3b3d4a;
-  --color-line-200: #e6e8f1;
+  --color-brand-50: #fff1f1;
+  --color-brand-100: #ffdada;
+  --color-brand-500: #ef3f45;
+  --color-brand-700: #c4141d;
+  --color-accent-100: #e9f5ff;
+  --color-accent-500: #1f79d1;
+  --color-accent-700: #155394;
+  --color-ink-900: #17191f;
+  --color-ink-800: #2b3038;
+  --color-ink-700: #4f5968;
+  --color-ink-600: #6d7684;
+  --color-ink-500: #8b95a1;
+  --color-ink-200: #d8dee7;
+  --color-line-200: #dfe4ec;
+  --color-surface-50: #f5f7fb;
+  --color-surface-100: #edf1f7;
 }
 
 @layer base {
@@ -20,22 +29,39 @@
   }
 
   body {
-    @apply bg-slate-50 text-[15px] text-ink-900 antialiased;
-    font-family: "Pretendard Variable", "Noto Sans KR", "Segoe UI", sans-serif;
+    @apply text-[15px] text-ink-900 antialiased;
+    background: #f5f7fb;
+    font-family: "Wanted Sans", "SUIT", "Pretendard Variable", "Noto Sans KR", sans-serif;
+  }
+
+  a {
+    @apply transition;
   }
 }
 
 @layer components {
   .app-shell {
-    @apply mx-auto min-h-screen w-full max-w-6xl px-4 py-10 md:px-8;
+    @apply mx-auto min-h-screen w-full max-w-6xl px-4 py-5 md:px-8 md:py-7;
   }
 
   .section-title {
-    @apply text-2xl font-semibold tracking-tight text-ink-900 md:text-3xl;
+    @apply text-3xl font-black tracking-[-0.04em] text-ink-900 md:text-4xl;
   }
 
   .section-desc {
-    @apply mt-2 text-sm leading-6 text-ink-700;
+    @apply mt-3 max-w-3xl text-sm leading-7 text-ink-700;
+  }
+
+  .service-hero {
+    @apply overflow-hidden rounded-2xl border border-line-200 bg-white p-5 shadow-sm md:p-7;
+  }
+
+  .soft-panel {
+    @apply rounded-2xl border border-line-200 bg-white shadow-sm;
+  }
+
+  .eyebrow {
+    @apply text-xs font-black uppercase tracking-[0.18em] text-brand-700;
   }
 }
 

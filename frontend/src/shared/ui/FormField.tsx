@@ -12,11 +12,11 @@ interface FormFieldProps {
 export function FormField({ label, htmlFor, error, helperText, children }: FormFieldProps) {
   return (
     <div className="space-y-2">
-      <label htmlFor={htmlFor} className="block text-sm font-medium text-ink-900">
+      <label htmlFor={htmlFor} className="block text-sm font-extrabold text-ink-900">
         {label}
       </label>
-      {children}
-      <p className={cn("text-xs", error ? "text-red-600" : "text-ink-700")}>
+      <div>{children}</div>
+      <p className={cn("text-xs leading-5", error ? "text-red-600" : "text-ink-600")}>
         {error ?? helperText ?? " "}
       </p>
     </div>

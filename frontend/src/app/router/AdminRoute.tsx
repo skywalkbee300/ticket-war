@@ -12,7 +12,7 @@ export function AdminRoute({ requiredRoles }: AdminRouteProps) {
   const { isAuthenticated, isInitializing, role } = useAuth();
 
   if (isInitializing) {
-    return <div className="app-shell text-sm text-ink-700">인증 상태를 확인하는 중입니다...</div>;
+    return <div className="app-shell text-sm font-bold text-ink-700">권한을 확인하고 있습니다...</div>;
   }
 
   if (!isAuthenticated) {
@@ -22,14 +22,17 @@ export function AdminRoute({ requiredRoles }: AdminRouteProps) {
   if (!hasAnyRole(role, requiredRoles)) {
     return (
       <main className="app-shell">
-        <section className="rounded-2xl border border-line-200 bg-white p-6">
-          <h1 className="text-xl font-semibold text-ink-900">관리자 접근 제한</h1>
-          <p className="mt-2 text-sm text-ink-700">
-            관리자 권한이 있는 계정만 이 페이지에 접근할 수 있습니다.
+        <section className="soft-panel p-6">
+          <p className="eyebrow">access denied</p>
+          <h1 className="mt-3 text-2xl font-black tracking-[-0.04em] text-ink-900">
+            이 운영 메뉴에 접근할 수 없습니다
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-ink-700">
+            현재 계정에 필요한 관리자 역할이 없습니다. 권한이 필요하면 SUPER_ADMIN에게 요청해 주세요.
           </p>
           <Link to="/" className="mt-4 inline-block">
             <Button type="button" variant="ghost">
-              홈으로 이동
+              사용자 화면으로 이동
             </Button>
           </Link>
         </section>

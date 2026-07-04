@@ -9,6 +9,7 @@ import { formatCurrency } from "../seat-display";
 interface AdjacentRecommendationsPanelProps {
   maxHoldCount: number;
   maxSelectableSeatCount: number;
+  selectedSection: string;
   desiredAdjacentCount: number;
   selectedSeatSummary: SeatSelectionSummary;
   recommendations: AdjacentSeatRecommendation[];
@@ -19,17 +20,31 @@ interface AdjacentRecommendationsPanelProps {
 export function AdjacentRecommendationsPanel({
   maxHoldCount,
   maxSelectableSeatCount,
+  selectedSection,
   desiredAdjacentCount,
   selectedSeatSummary,
   recommendations,
   onDesiredAdjacentCountChange,
   onSelectRecommendation,
 }: AdjacentRecommendationsPanelProps) {
+  const hasSelectedSection = selectedSection !== "ALL";
+
   return (
     <Card
       title="연석 추천"
-      description={`같은 구역/행에서 연속된 좌석을 최대 ${maxHoldCount}석까지 추천합니다.`}
+      description={
+        hasSelectedSection
+          ? `${selectedSection} 안에서 연속된 좌석을 최대 ${maxHoldCount}석까지 추천합니다.`
+          : "구역을 먼저 선택하면 해당 구역 안에서 연속 좌석을 추천합니다."
+      }
     >
+      {!hasSelectedSection ? (
+        <p className="rounded-xl border border-line-200 bg-slate-50 px-3 py-2 text-sm text-ink-700">
+          오른쪽 구역별 잔여석에서 원하는 구역을 먼저 선택해 주세요. 연석 추천은 선택한 구역 안에서만
+          표시됩니다.
+        </p>
+      ) : null}
+
       <div className="rounded-xl border border-brand-100 bg-brand-50 px-3 py-2 text-xs text-brand-800">
         현재 선택: {selectedSeatSummary.seats.length}석 · 결제 예정{" "}
         {formatCurrency(selectedSeatSummary.totalPrice)}
@@ -42,7 +57,7 @@ export function AdjacentRecommendationsPanel({
             className="ml-2 h-10 rounded-xl border border-line-200 bg-white px-3 text-sm text-ink-900"
             value={desiredAdjacentCount}
             onChange={(event) => onDesiredAdjacentCountChange(Number(event.target.value))}
-            disabled={maxSelectableSeatCount === 0}
+            disabled={!hasSelectedSection || maxSelectableSeatCount === 0}
           >
             {Array.from({ length: Math.max(1, maxSelectableSeatCount) }, (_, index) => index + 1).map(
               (count) => (
@@ -56,9 +71,9 @@ export function AdjacentRecommendationsPanel({
         <span className="text-xs text-ink-600">남은 선택 가능 수: {maxSelectableSeatCount}석</span>
       </div>
 
-      {maxSelectableSeatCount === 0 ? (
+      {!hasSelectedSection ? null : maxSelectableSeatCount === 0 ? (
         <p className="mt-3 text-sm text-ink-700">
-          이미 최대 {maxHoldCount}석을 Hold 중입니다. Hold를 해제하면 추천을 다시 볼 수 있습니다.
+          이미 최대 {maxHoldCount}석을 선점 중입니다. 선점 좌석을 해제하면 추천을 다시 볼 수 있습니다.
         </p>
       ) : recommendations.length === 0 ? (
         <p className="mt-3 text-sm text-ink-700">조건에 맞는 연석 후보가 없습니다.</p>

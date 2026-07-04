@@ -32,9 +32,10 @@ function renderPage(path: string) {
 describe("PaymentCheckoutSandboxPage", () => {
   it("redirects to callback page when success button is clicked", async () => {
     renderPage(
-      "/payments/checkout/sandbox?token=checkout-token-1&gameId=1&provider=TICKET_WAR_SANDBOX"
+      "/payments/checkout/sandbox?token=checkout-token-1&gameId=1&provider=TICKET_WAR_SANDBOX&method=EASY_PAY&methodLabel=%EA%B0%84%ED%8E%B8%EA%B2%B0%EC%A0%9C"
     );
 
+    expect(screen.getByText("결제수단: 간편결제")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "결제 승인 (샌드박스)" }));
 
     await waitFor(() => {
@@ -47,8 +48,8 @@ describe("PaymentCheckoutSandboxPage", () => {
       expect(location).toContain("status=PAID");
       expect(location).toContain("provider=TICKET_WAR_SANDBOX");
       expect(location).toContain("txId=");
-      expect(location).toContain("method=CARD");
-      expect(location).toContain("methodLabel=");
+      expect(location).toContain("method=EASY_PAY");
+      expect(location).toContain("methodLabel=%EA%B0%84%ED%8E%B8%EA%B2%B0%EC%A0%9C");
       expect(location).toContain("receiptNo=");
     });
   });

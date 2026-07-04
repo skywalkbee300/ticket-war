@@ -1,11 +1,13 @@
 import type { SeatGroup } from "@/features/seat/model/seat-selection";
 import type { SeatItem } from "@/features/seat/model/types";
 import { Card } from "@/shared/ui";
-import { formatCurrency, seatColor, toSeatStatusLabel } from "../seat-display";
+import { formatCurrency, gradeDotColor, toSeatStatusLabel } from "../seat-display";
 
 interface SeatMapPanelProps {
+  allSeats: SeatItem[];
   groups: SeatGroup[];
   filteredSeatCount: number;
+  selectedSection: string;
   maxHoldCount: number;
   myHeldSeatCount: number;
   selectedSeatIds: number[];
@@ -16,17 +18,15 @@ interface SeatMapPanelProps {
   paymentAction: "ENTRY" | "REFUND" | null;
   isSeatRoomAdmitted: boolean;
   isGameCanceled: boolean;
+  onSectionSelect: (section: string) => void;
   onSeatClick: (seat: SeatItem) => void;
 }
 
 interface SeatGroupSummary {
   total: number;
   available: number;
-  held: number;
-  booked: number;
   minPrice: number;
   maxPrice: number;
-  grades: string[];
 }
 
 function getGroupSummary(seats: SeatItem[]): SeatGroupSummary {
@@ -34,11 +34,8 @@ function getGroupSummary(seats: SeatItem[]): SeatGroupSummary {
   return {
     total: seats.length,
     available: seats.filter((seat) => seat.status === "AVAILABLE").length,
-    held: seats.filter((seat) => seat.status === "HELD").length,
-    booked: seats.filter((seat) => seat.status === "BOOKED").length,
     minPrice: prices.length > 0 ? Math.min(...prices) : 0,
     maxPrice: prices.length > 0 ? Math.max(...prices) : 0,
-    grades: Array.from(new Set(seats.map((seat) => seat.grade))).sort(),
   };
 }
 
@@ -49,9 +46,82 @@ function formatPriceRange(summary: SeatGroupSummary): string {
   return `${formatCurrency(summary.minPrice)} ~ ${formatCurrency(summary.maxPrice)}`;
 }
 
+function getGridColumnCount(seatCount: number): number {
+  if (seatCount <= 12) {
+    return Math.max(4, seatCount);
+  }
+  return Math.min(18, Math.max(8, Math.ceil(Math.sqrt(seatCount) * 1.25)));
+}
+
+function getSeatDotClass(seat: SeatItem, isMine: boolean, isSelected: boolean): string {
+  if (isSelected) {
+    return "bg-red-600 ring-2 ring-red-300 ring-offset-1 ring-offset-white";
+  }
+  if (isMine) {
+    return "bg-blue-500 ring-2 ring-blue-200 ring-offset-1 ring-offset-white";
+  }
+  if (seat.status === "HELD") {
+    return "bg-amber-300";
+  }
+  if (seat.status === "BOOKED") {
+    return "bg-slate-200";
+  }
+  return gradeDotColor(seat.grade);
+}
+
+function SectionSelectionEmptyState({ totalSeatCount }: { totalSeatCount: number }) {
+  return (
+    <div className="grid min-h-[28rem] place-items-center rounded-2xl border border-dashed border-line-200 bg-white px-6 py-10 text-center">
+      <div className="max-w-md">
+        <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">구역 선택 필요</p>
+        <h3 className="mt-2 text-2xl font-black tracking-[-0.04em] text-ink-900">
+          오른쪽에서 구역을 선택해 주세요
+        </h3>
+        <p className="mt-3 text-sm leading-6 text-ink-700">
+          구역을 선택하면 이 영역에 해당 위치의 포도알 좌석만 표시됩니다. 처음 화면에서는 전체 구역
+          목록을 반복해서 보여주지 않습니다.
+        </p>
+        <div className="mt-5 rounded-2xl border border-line-200 bg-slate-50 px-4 py-3 text-sm font-bold text-ink-700">
+          전체 좌석 {totalSeatCount.toLocaleString()}석
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SeatDetailHeader({
+  selectedSection,
+  onSectionSelect,
+}: {
+  selectedSection: string;
+  onSectionSelect: (section: string) => void;
+}) {
+  return (
+    <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-line-200 bg-white px-4 py-3 shadow-sm">
+      <div>
+        <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">좌석 상세</p>
+        <p className="mt-1 text-sm font-bold text-ink-800">
+          {selectedSection === "ALL" ? "전체 구역 좌석을 표시 중입니다." : `${selectedSection} 좌석을 표시 중입니다.`}
+        </p>
+      </div>
+      {selectedSection !== "ALL" ? (
+        <button
+          type="button"
+          className="rounded-xl border border-line-200 bg-white px-3 py-2 text-xs font-bold text-ink-800 shadow-sm hover:bg-slate-50"
+          onClick={() => onSectionSelect("ALL")}
+        >
+          전체 구장 보기
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export function SeatMapPanel({
+  allSeats,
   groups,
   filteredSeatCount,
+  selectedSection,
   maxHoldCount,
   myHeldSeatCount,
   selectedSeatIds,
@@ -62,152 +132,162 @@ export function SeatMapPanel({
   paymentAction,
   isSeatRoomAdmitted,
   isGameCanceled,
+  onSectionSelect,
   onSeatClick,
 }: SeatMapPanelProps) {
+  const shouldShowSeatDetail = selectedSection !== "ALL" || allSeats.length <= 80;
+
   return (
-    <section className="grid gap-4">
-      {filteredSeatCount > 0 ? (
-        <Card title="좌석맵 이용 팁" description="구역별 요약을 보고 원하는 좌석을 빠르게 선택하세요.">
-          <div className="grid gap-3 text-sm text-ink-700 md:grid-cols-3">
-            <div className="rounded-xl border border-line-200 bg-slate-50 p-3">
-              <p className="font-semibold text-ink-900">1. 구역/행 요약 확인</p>
-              <p className="mt-1 text-xs leading-5">
-                각 카드 상단에서 선택 가능 좌석, 가격 범위, 등급을 먼저 확인할 수 있습니다.
-              </p>
-            </div>
-            <div className="rounded-xl border border-line-200 bg-slate-50 p-3">
-              <p className="font-semibold text-ink-900">2. 모바일 선택</p>
-              <p className="mt-1 text-xs leading-5">
-                좌석 버튼은 엄지로 누르기 쉽도록 크게 표시됩니다. 선택 후 상단 요약에서 금액을 확인하세요.
-              </p>
-            </div>
-            <div className="rounded-xl border border-line-200 bg-slate-50 p-3">
-              <p className="font-semibold text-ink-900">3. 시야/주의사항</p>
-              <p className="mt-1 text-xs leading-5">
-                응원석, 가족석, 휠체어석, 테이블석 안내와 시야 이미지는 상단 구역 안내에서 확인하세요.
-              </p>
-            </div>
+    <section className="overflow-hidden rounded-2xl border border-line-200 bg-white shadow-sm">
+      <div className="border-b border-line-200 bg-slate-50 px-4 py-3">
+        <p className="text-xs font-black uppercase tracking-[0.18em] text-brand-700">좌석 안내</p>
+        <div className="mt-1 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="text-xl font-black tracking-[-0.04em] text-ink-900">좌석 배치도</h2>
+            <p className="mt-1 text-sm text-ink-700">
+              오른쪽 구역별 잔여석에서 위치를 고른 뒤 포도알 좌석을 선택해 주세요.
+            </p>
           </div>
-        </Card>
-      ) : null}
-      {filteredSeatCount === 0 ? (
-        <Card title="표시할 좌석이 없습니다">
-          <p className="text-sm text-ink-700">
-            현재 필터 조건에 맞는 좌석이 없습니다. 필터를 초기화하거나 다른 조건을 선택해 주세요.
+          <p className="rounded-full bg-white px-3 py-1 text-xs font-bold text-ink-700 shadow-sm">
+            {shouldShowSeatDetail ? `표시 ${filteredSeatCount}석` : `전체 ${allSeats.length}석`}
           </p>
-        </Card>
+        </div>
+      </div>
+
+      {filteredSeatCount === 0 && shouldShowSeatDetail ? (
+        <div className="p-4">
+          <Card title="표시할 좌석이 없습니다">
+            <p className="text-sm text-ink-700">
+              현재 필터 조건에 맞는 좌석이 없습니다. 필터를 초기화하거나 다른 조건을 선택해 주세요.
+            </p>
+          </Card>
+        </div>
       ) : null}
-      {groups.map((group) => {
-        const summary = getGroupSummary(group.seats);
 
-        return (
-          <Card
-            key={group.key}
-            title={group.key}
-            description={`선택 가능 ${summary.available}석 · 가격 ${formatPriceRange(summary)} · 등급 ${
-              summary.grades.join(", ") || "-"
-            }`}
-          >
-            <div className="mb-4 grid gap-2 text-xs text-ink-700 sm:grid-cols-4">
-              <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2">
-                <p className="font-semibold text-emerald-900">선택 가능</p>
-                <p className="mt-1">{summary.available}/{summary.total}석</p>
-              </div>
-              <div className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2">
-                <p className="font-semibold text-amber-900">선점 중</p>
-                <p className="mt-1">{summary.held}석</p>
-              </div>
-              <div className="rounded-xl border border-red-100 bg-red-50 px-3 py-2">
-                <p className="font-semibold text-red-900">예매 완료</p>
-                <p className="mt-1">{summary.booked}석</p>
-              </div>
-              <div className="rounded-xl border border-line-200 bg-slate-50 px-3 py-2">
-                <p className="font-semibold text-ink-900">등급/가격</p>
-                <p className="mt-1">
-                  {summary.grades.join(", ") || "-"} · {formatPriceRange(summary)}
-                </p>
-              </div>
-            </div>
+      {!shouldShowSeatDetail ? (
+        <div className="overflow-x-auto bg-gradient-to-b from-slate-100 to-white p-4">
+          <div className="min-w-[46rem]">
+            <SectionSelectionEmptyState totalSeatCount={allSeats.length} />
+          </div>
+        </div>
+      ) : null}
 
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(3rem,1fr))] gap-2 sm:flex sm:flex-wrap">
-              {group.seats.map((seat) => {
-                const isMine = seat.heldByMe;
-                const isActiveSeat = activeHoldSeat?.seatId === seat.seatId;
-                const isSelected = selectedSeatIdSet.has(seat.seatId);
-                const holdLimitReached = myHeldSeatCount + selectedSeatIds.length >= maxHoldCount;
+      {filteredSeatCount > 0 && shouldShowSeatDetail ? (
+        <div className="overflow-x-auto bg-gradient-to-b from-slate-100 to-white p-4">
+          <div className="min-w-[46rem]">
+            <SeatDetailHeader selectedSection={selectedSection} onSectionSelect={onSectionSelect} />
 
-                const canToggleMyHold =
-                  isMine &&
-                  seat.status === "HELD" &&
-                  seat.holdReservationId !== null &&
-                  !batchHolding &&
-                  cancellingHoldSeatId === null &&
-                  paymentAction === null &&
-                  isSeatRoomAdmitted &&
-                  !isGameCanceled;
-
-                const canHoldNewSeat =
-                  !isMine &&
-                  seat.status === "AVAILABLE" &&
-                  (!holdLimitReached || isSelected) &&
-                  !batchHolding &&
-                  cancellingHoldSeatId === null &&
-                  paymentAction === null &&
-                  isSeatRoomAdmitted &&
-                  !isGameCanceled;
-
-                const canSelect = canToggleMyHold || canHoldNewSeat;
-                const isDisabled = !canSelect;
-                const pricingTitle =
-                  seat.discountAmount && seat.discountAmount > 0
-                    ? `, basePrice=${seat.basePrice ?? seat.price}, discount=${seat.discountAmount}, policy=${
-                        seat.pricingPolicyName ?? "-"
-                      }`
-                    : "";
-
-                const disabledReason = batchHolding
-                  ? "Batch Hold 처리 중"
-                  : isGameCanceled
-                    ? "취소된 경기"
-                    : !isSeatRoomAdmitted
-                      ? "좌석 선택방 입장 전"
-                      : cancellingHoldSeatId !== null
-                        ? "Hold 해제 처리 중"
-                        : paymentAction !== null
-                          ? "결제 처리 중"
-                          : !isMine && seat.status === "AVAILABLE" && holdLimitReached
-                            ? `최대 ${maxHoldCount}개 Hold까지 가능`
-                            : isMine && seat.holdReservationId === null
-                              ? "해제 정보 없음"
-                              : seat.status !== "AVAILABLE" && !isMine
-                                ? "선택 불가 상태"
-                                : "";
+            <div className="grid gap-4">
+              {groups.map((group) => {
+                const summary = getGroupSummary(group.seats);
+                const columnCount = getGridColumnCount(group.seats.length);
 
                 return (
-                  <button
-                    key={seat.seatId}
-                    type="button"
-                    className={`min-h-11 min-w-11 rounded-xl px-3 py-2 text-xs font-semibold transition-opacity ${
-                      isSelected ? "bg-sky-600 text-white" : seatColor(seat.status, isMine)
-                    } ${
-                      isMine || isSelected || isActiveSeat
-                        ? "ring-2 ring-blue-600 ring-offset-2 ring-offset-white"
-                        : ""
-                    } ${isDisabled ? "cursor-not-allowed opacity-70" : "hover:opacity-90"}`}
-                    title={`status=${toSeatStatusLabel(seat.status)}, grade=${seat.grade}, price=${seat.price}${pricingTitle}${
-                      disabledReason ? `, reason=${disabledReason}` : ""
-                    }`}
-                    onClick={() => onSeatClick(seat)}
-                    disabled={isDisabled}
-                  >
-                    {seat.seatNumber}
-                  </button>
+                  <article key={group.key} className="rounded-2xl border border-line-200 bg-white/90 p-3">
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-base font-black text-ink-900">{group.key}</h3>
+                        <p className="mt-1 text-xs text-ink-700">
+                          선택 가능 {summary.available}석 · 가격 {formatPriceRange(summary)} · 전체{" "}
+                          {summary.total}석
+                        </p>
+                      </div>
+                      <div className="flex gap-2 text-[11px] font-bold text-ink-700">
+                        <span className="rounded-full bg-emerald-50 px-2 py-1 text-emerald-800">
+                          가능 {summary.available}
+                        </span>
+                        <span className="rounded-full bg-slate-100 px-2 py-1">전체 {summary.total}</span>
+                      </div>
+                    </div>
+
+                    <div
+                      className="grid w-fit gap-1"
+                      style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))` }}
+                    >
+                      {group.seats.map((seat) => {
+                        const isMine = seat.heldByMe;
+                        const isActiveSeat = activeHoldSeat?.seatId === seat.seatId;
+                        const isSelected = selectedSeatIdSet.has(seat.seatId);
+                        const holdLimitReached = myHeldSeatCount + selectedSeatIds.length >= maxHoldCount;
+
+                        const canToggleMyHold =
+                          isMine &&
+                          seat.status === "HELD" &&
+                          seat.holdReservationId !== null &&
+                          !batchHolding &&
+                          cancellingHoldSeatId === null &&
+                          paymentAction === null &&
+                          isSeatRoomAdmitted &&
+                          !isGameCanceled;
+
+                        const canHoldNewSeat =
+                          !isMine &&
+                          seat.status === "AVAILABLE" &&
+                          (!holdLimitReached || isSelected) &&
+                          !batchHolding &&
+                          cancellingHoldSeatId === null &&
+                          paymentAction === null &&
+                          isSeatRoomAdmitted &&
+                          !isGameCanceled;
+
+                        const canSelect = canToggleMyHold || canHoldNewSeat;
+                        const isDisabled = !canSelect;
+                        const pricingTitle =
+                          seat.discountAmount && seat.discountAmount > 0
+                            ? `, 정가 ${formatCurrency(seat.basePrice ?? seat.price)}, 할인 ${formatCurrency(
+                                seat.discountAmount
+                              )}, 정책 ${
+                                seat.pricingPolicyName ?? "-"
+                              }`
+                            : "";
+
+                        const disabledReason = batchHolding
+                          ? "좌석 선점 처리 중"
+                          : isGameCanceled
+                            ? "취소된 경기"
+                            : !isSeatRoomAdmitted
+                              ? "좌석 선택방 입장 전"
+                              : cancellingHoldSeatId !== null
+                                ? "선점 해제 처리 중"
+                                : paymentAction !== null
+                                  ? "결제 처리 중"
+                                  : !isMine && seat.status === "AVAILABLE" && holdLimitReached
+                                    ? `최대 ${maxHoldCount}개 좌석까지 선점 가능`
+                                    : isMine && seat.holdReservationId === null
+                                      ? "해제 정보 없음"
+                                      : seat.status !== "AVAILABLE" && !isMine
+                                        ? "선택 불가 상태"
+                                        : "";
+
+                        return (
+                          <button
+                            key={seat.seatId}
+                            type="button"
+                            className={`h-4 w-4 rounded-[0.22rem] border border-white/70 shadow-sm transition-transform ${
+                              getSeatDotClass(seat, isMine, isSelected)
+                            } ${isActiveSeat ? "outline outline-2 outline-blue-600 outline-offset-1" : ""} ${
+                              isDisabled ? "cursor-not-allowed opacity-70" : "hover:scale-125"
+                            }`}
+                            title={`${group.key} ${seat.seatNumber}번, ${toSeatStatusLabel(
+                              seat.status
+                            )}, 가격 ${formatCurrency(seat.price)}${pricingTitle}${
+                              disabledReason ? `, ${disabledReason}` : ""
+                            }`}
+                            onClick={() => onSeatClick(seat)}
+                            disabled={isDisabled}
+                          >
+                            <span className="sr-only">{seat.seatNumber}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </article>
                 );
               })}
             </div>
-          </Card>
-        );
-      })}
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

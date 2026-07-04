@@ -16,12 +16,14 @@
 - [Docker 실행 가이드](docs/docker-usage.md)
 - [프론트 런타임 최소 계약](docs/frontend-runtime-minimum.md)
 - [커버리지 상향 로드맵](docs/coverage-roadmap.md)
+- [릴리즈 후보 통합 검증 v1](docs/release-candidate-integration-hardening-v1.md)
 - [기여 가이드](CONTRIBUTING.md)
 
 ## CI 품질 게이트
 
 - 백엔드: `spotlessCheck`, `spotbugsMain`, `test`, `jacocoTestCoverageVerification`
 - 프론트엔드: `lint`, `typecheck`, `test:coverage`, `build`
+- 릴리즈 후보 점검: 문서/환경 예시/API 계약/MSA 준비 기준 preflight
 - 보안: `gitleaks` 시크릿 스캔
 - 커버리지 단계 상향: 최종 목표는 전체 60%이며 현재 게이트는 백엔드 라인 22%, 프론트 라인/구문 8%(함수 30%, 분기 40%)입니다.
 - 커버리지 감소 금지: PR 기준 브랜치 대비 라인 커버리지가 낮아지면 머지를 차단합니다.

@@ -27,16 +27,16 @@ export function getHoldErrorMessage(error: unknown): string {
       case "RESERVATION_SEAT_ALREADY_BOOKED":
         return "이미 예약이 확정된 좌석입니다.";
       case "RESERVATION_HOLD_LIMIT_EXCEEDED":
-        return "선점 가능한 좌석 수를 초과했습니다. 기존 Hold가 만료되면 다시 시도해 주세요.";
+        return "선점 가능한 좌석 수를 초과했습니다. 기존 선점이 만료되면 다시 시도해 주세요.";
       case "RESERVATION_SEAT_NOT_HOLDABLE":
         return "현재 선점할 수 없는 좌석 상태입니다.";
       case "COMMON_UNAUTHORIZED":
         return "로그인이 필요합니다. 다시 로그인해 주세요.";
       default:
-        return getApiErrorMessage(error, "좌석 Hold 처리 중 오류가 발생했습니다.");
+        return getApiErrorMessage(error, "좌석 선점 처리 중 오류가 발생했습니다.");
     }
   }
-  return getApiErrorMessage(error, "좌석 Hold 처리 중 오류가 발생했습니다.");
+  return getApiErrorMessage(error, "좌석 선점 처리 중 오류가 발생했습니다.");
 }
 
 export function getReleaseErrorMessage(error: unknown): string {
@@ -51,10 +51,10 @@ export function getReleaseErrorMessage(error: unknown): string {
       case "COMMON_UNAUTHORIZED":
         return "로그인이 필요합니다. 다시 로그인해 주세요.";
       default:
-        return getApiErrorMessage(error, "Hold 해제 처리 중 오류가 발생했습니다.");
+        return getApiErrorMessage(error, "좌석 선점 해제 처리 중 오류가 발생했습니다.");
     }
   }
-  return getApiErrorMessage(error, "Hold 해제 처리 중 오류가 발생했습니다.");
+  return getApiErrorMessage(error, "좌석 선점 해제 처리 중 오류가 발생했습니다.");
 }
 
 export function getPaymentErrorMessage(error: unknown): string {

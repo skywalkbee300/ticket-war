@@ -35,6 +35,24 @@ export function seatColor(status: string, isMine: boolean): string {
   }
 }
 
+const GRADE_DOT_COLORS = [
+  "bg-red-500",
+  "bg-emerald-600",
+  "bg-sky-600",
+  "bg-pink-500",
+  "bg-slate-600",
+  "bg-teal-600",
+  "bg-orange-500",
+  "bg-violet-500",
+  "bg-cyan-600",
+  "bg-stone-700",
+] as const;
+
+export function gradeDotColor(grade: string): string {
+  const hash = Array.from(grade).reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return GRADE_DOT_COLORS[hash % GRADE_DOT_COLORS.length];
+}
+
 export function formatCurrency(value: number): string {
   return `${value.toLocaleString()}원`;
 }

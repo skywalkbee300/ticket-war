@@ -37,6 +37,18 @@ const AGREEMENT_LABEL: Record<string, string> = {
   MARKETING_NOTICE: "마케팅 정보 수신",
 };
 
+const USER_STATUS_LABEL: Record<string, string> = {
+  ACTIVE: "정상 이용 중",
+  INACTIVE: "비활성화됨",
+  DELETED: "탈퇴 처리됨",
+};
+
+const MEMBERSHIP_STATUS_LABEL: Record<string, string> = {
+  ACTIVE: "이용 중",
+  EXPIRED: "만료됨",
+  CANCELED: "해지됨",
+};
+
 function formatDateTime(value: string | null): string {
   if (!value) {
     return "-";
@@ -53,6 +65,17 @@ function toRoleLabel(role: string | null): string {
     return "확인 필요";
   }
   return ROLE_LABEL[role] ?? role;
+}
+
+function toUserStatusLabel(status: string | null | undefined): string {
+  if (!status) {
+    return "확인 필요";
+  }
+  return USER_STATUS_LABEL[status] ?? status;
+}
+
+function toMembershipStatusLabel(status: string): string {
+  return MEMBERSHIP_STATUS_LABEL[status] ?? status;
 }
 
 function membershipSummary(memberships: MembershipSubscription[]): string {
@@ -203,13 +226,11 @@ export function MyPage() {
 
   return (
     <main className="app-shell">
-      <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
-          my page
-        </p>
+      <header className="service-hero mb-8">
+        <p className="eyebrow">my page</p>
         <h1 className="section-title mt-3">마이페이지</h1>
         <p className="section-desc">
-          계정 정보, 권한, 약관 동의, 멤버십 상태, 예매/티켓/거래내역 진입점을 관리합니다.
+          예매에 필요한 계정 정보, 보안 설정, 알림 동의, 멤버십 상태를 한 곳에서 관리합니다.
         </p>
       </header>
 
@@ -242,15 +263,15 @@ export function MyPage() {
             </div>
             <div>
               <dt className="font-semibold text-ink-900">계정 상태</dt>
-              <dd>{account?.status ?? "-"}</dd>
+              <dd>{toUserStatusLabel(account?.status)}</dd>
             </div>
             <div>
               <dt className="font-semibold text-ink-900">표시 이름</dt>
-              <dd>{account?.displayName || "미설정"}</dd>
+              <dd>{account?.displayName || "아직 등록하지 않음"}</dd>
             </div>
             <div>
               <dt className="font-semibold text-ink-900">연락처</dt>
-              <dd>{account?.phoneNumber || "미설정"}</dd>
+              <dd>{account?.phoneNumber || "아직 등록하지 않음"}</dd>
             </div>
             <div>
               <dt className="font-semibold text-ink-900">멤버십</dt>
@@ -261,7 +282,8 @@ export function MyPage() {
             <ul className="mt-4 space-y-2 text-xs text-ink-700">
               {memberships.map((membership) => (
                 <li key={`${membership.planCode}-${membership.endsAt}`}>
-                  {membership.planName} · {membership.status} · 만료 {formatDateTime(membership.endsAt)}
+                  {membership.planName} · {toMembershipStatusLabel(membership.status)} · 만료{" "}
+                  {formatDateTime(membership.endsAt)}
                 </li>
               ))}
             </ul>
@@ -295,7 +317,7 @@ export function MyPage() {
                 내 알림 {unreadCount > 0 ? `(${unreadCount})` : ""}
               </Button>
             </Link>
-            <Link to="/">
+            <Link to="/sports">
               <Button type="button" variant="ghost" className="w-full">
                 경기 탐색
               </Button>
@@ -380,9 +402,10 @@ export function MyPage() {
             {agreements.map((agreement) => (
               <label
                 key={`${agreement.documentType}-${agreement.version}`}
-                className="flex items-start gap-3 rounded-xl border border-line-200 bg-white p-3 text-sm text-ink-800"
+                className="flex items-start gap-3 rounded-2xl border border-line-200 bg-white/80 p-4 text-sm text-ink-800"
               >
                 <input
+                  className="mt-1 h-4 w-4 accent-brand-700"
                   type="checkbox"
                   checked={agreement.agreed}
                   disabled={agreement.required}
@@ -393,11 +416,19 @@ export function MyPage() {
                     {AGREEMENT_LABEL[agreement.documentType] ?? agreement.title}
                   </span>
                   <span className="ml-2 text-xs text-ink-500">
-                    {agreement.required ? "필수" : "선택"} · {agreement.version}
+                    {agreement.required ? "필수 동의" : "선택 동의"} · {agreement.version}
+                  </span>
+                  <span className="ml-2 rounded-full bg-surface-100 px-2 py-0.5 text-xs font-black text-ink-700">
+                    {agreement.agreed ? "동의함" : "동의 안 함"}
                   </span>
                   <span className="mt-1 block text-xs text-ink-600">
                     {agreement.summary ?? "상세 약관은 운영 정책 문서를 확인해 주세요."}
                   </span>
+                  {!agreement.required ? (
+                    <span className="mt-1 block text-xs font-bold text-brand-700">
+                      선택 동의는 언제든 켜거나 끌 수 있습니다.
+                    </span>
+                  ) : null}
                   <span className="mt-1 block text-xs text-ink-500">
                     동의 시각: {formatDateTime(agreement.agreedAt)}
                   </span>
@@ -431,8 +462,7 @@ export function MyPage() {
               </Button>
               <Button
                 type="button"
-                variant="ghost"
-                className="border-red-200 text-red-700 hover:bg-red-50"
+                variant="danger"
                 onClick={() => void handleDeactivate(true)}
               >
                 탈퇴 및 개인정보 마스킹

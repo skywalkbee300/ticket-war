@@ -12,7 +12,7 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "app.reservation")
 public class ReservationProperties {
 
-  @Positive private long holdSeconds = 180;
+  @Positive private long holdSeconds = 480;
 
   @Positive private int maxHoldPerUser = 2;
 
@@ -26,7 +26,7 @@ public class ReservationProperties {
 
   @Positive private int expireBatchSize = 200;
 
-  @Positive private long checkoutGraceSeconds = 300;
+  @Positive private long checkoutGraceSeconds = 480;
 
   @Positive private long batchHoldLockSeconds = 5;
 

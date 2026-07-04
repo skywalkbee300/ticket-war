@@ -13,8 +13,30 @@ public record PaymentCheckoutTokenPayload(
     Long gameId,
     String provider,
     List<String> paymentRequestIds,
+    String paymentMethodType,
+    String paymentMethodLabel,
     long expiresAtEpochSeconds,
     String tokenVersion) {
+
+  public PaymentCheckoutTokenPayload(
+      String jti,
+      Long userId,
+      Long gameId,
+      String provider,
+      List<String> paymentRequestIds,
+      long expiresAtEpochSeconds,
+      String tokenVersion) {
+    this(
+        jti,
+        userId,
+        gameId,
+        provider,
+        paymentRequestIds,
+        null,
+        null,
+        expiresAtEpochSeconds,
+        tokenVersion);
+  }
 
   public static PaymentCheckoutTokenPayload from(Map<String, Object> payloadMap) {
     try {
@@ -22,6 +44,8 @@ public record PaymentCheckoutTokenPayload(
       Long userId = Long.valueOf(String.valueOf(payloadMap.get("uid")));
       Long gameId = Long.valueOf(String.valueOf(payloadMap.get("gid")));
       String provider = (String) payloadMap.get("prv");
+      String paymentMethodType = optionalString(payloadMap.get("pmt"));
+      String paymentMethodLabel = optionalString(payloadMap.get("pml"));
       long exp = Long.parseLong(String.valueOf(payloadMap.get("exp")));
       String version = String.valueOf(payloadMap.get("ver"));
       @SuppressWarnings("unchecked")
@@ -47,7 +71,15 @@ public record PaymentCheckoutTokenPayload(
       }
 
       return new PaymentCheckoutTokenPayload(
-          jti, userId, gameId, provider, paymentRequestIds, exp, version);
+          jti,
+          userId,
+          gameId,
+          provider,
+          paymentRequestIds,
+          paymentMethodType,
+          paymentMethodLabel,
+          exp,
+          version);
     } catch (BusinessException exception) {
       throw exception;
     } catch (Exception exception) {
@@ -62,6 +94,12 @@ public record PaymentCheckoutTokenPayload(
     map.put("gid", gameId);
     map.put("prv", provider);
     map.put("pids", paymentRequestIds);
+    if (hasText(paymentMethodType)) {
+      map.put("pmt", paymentMethodType.trim());
+    }
+    if (hasText(paymentMethodLabel)) {
+      map.put("pml", paymentMethodLabel.trim());
+    }
     map.put("exp", expiresAtEpochSeconds);
     map.put("ver", tokenVersion);
     return map;
@@ -70,5 +108,17 @@ public record PaymentCheckoutTokenPayload(
   @Override
   public List<String> paymentRequestIds() {
     return List.copyOf(Objects.requireNonNull(paymentRequestIds));
+  }
+
+  private static String optionalString(Object value) {
+    if (value == null) {
+      return null;
+    }
+    String text = String.valueOf(value).trim();
+    return text.isBlank() ? null : text;
+  }
+
+  private static boolean hasText(String value) {
+    return value != null && !value.isBlank();
   }
 }

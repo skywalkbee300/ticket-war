@@ -341,6 +341,27 @@ public class Reservation extends BaseTimeEntity {
         : deliveryMethod;
   }
 
+  public void updateCommercialOptions(
+      PricingQuote pricingQuote,
+      String promotionCode,
+      Integer promotionDiscountAmountSnapshot,
+      TicketDeliveryMethod deliveryMethod) {
+    assertTransitionAllowed(this.status == ReservationStatus.HOLDING);
+    this.priceSnapshot = pricingQuote.finalPrice();
+    this.basePriceSnapshot = pricingQuote.basePrice();
+    this.discountAmountSnapshot = pricingQuote.discountAmount();
+    this.ticketType =
+        pricingQuote.ticketType() == null ? TicketType.ADULT : pricingQuote.ticketType();
+    this.pricingPolicyName = pricingQuote.policyName();
+    this.promotionCode = normalizePromotionCode(promotionCode);
+    this.promotionDiscountAmountSnapshot =
+        promotionDiscountAmountSnapshot == null ? 0 : promotionDiscountAmountSnapshot;
+    this.deliveryMethod =
+        deliveryMethod == null
+            ? TicketDeliveryMethod.defaultFor(this.bookingChannel)
+            : deliveryMethod;
+  }
+
   public void markPaymentPending() {
     markPaymentPending(null);
   }

@@ -1,0 +1,243 @@
+param(
+  [switch]$RunFullQuality,
+  [switch]$RunSmoke,
+  [string]$BaseUrl = $(if ($env:BASE_URL) { $env:BASE_URL } else { "http://localhost:8080" })
+)
+
+$ErrorActionPreference = "Stop"
+
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RepoRoot = Resolve-Path (Join-Path $ScriptDir "..\..")
+$Failures = New-Object System.Collections.Generic.List[string]
+
+function Resolve-RepoPath {
+  param([Parameter(Mandatory = $true)][string]$Path)
+  return Join-Path $RepoRoot $Path
+}
+
+function Add-Failure {
+  param([Parameter(Mandatory = $true)][string]$Message)
+  $Failures.Add($Message)
+}
+
+function Assert-PathExists {
+  param([Parameter(Mandatory = $true)][string]$Path)
+  $resolved = Resolve-RepoPath $Path
+  if (-not (Test-Path $resolved)) {
+    Add-Failure "Missing required path: $Path"
+  }
+}
+
+function Assert-TextContains {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [Parameter(Mandatory = $true)][string[]]$Terms
+  )
+
+  $resolved = Resolve-RepoPath $Path
+  if (-not (Test-Path $resolved)) {
+    Add-Failure "Missing text file: $Path"
+    return
+  }
+
+  $content = Get-Content -Raw -Path $resolved
+  foreach ($term in $Terms) {
+    if ($content -notmatch [regex]::Escape($term)) {
+      Add-Failure "$Path must contain '$term'"
+    }
+  }
+}
+
+function Assert-PackageScript {
+  param(
+    [Parameter(Mandatory = $true)][string]$PackagePath,
+    [Parameter(Mandatory = $true)][string[]]$Scripts
+  )
+
+  $resolved = Resolve-RepoPath $PackagePath
+  if (-not (Test-Path $resolved)) {
+    Add-Failure "Missing package file: $PackagePath"
+    return
+  }
+
+  $package = Get-Content -Raw -Path $resolved | ConvertFrom-Json
+  foreach ($script in $Scripts) {
+    if (-not $package.scripts.PSObject.Properties.Name.Contains($script)) {
+      Add-Failure "$PackagePath missing npm script: $script"
+    }
+  }
+}
+
+function Invoke-CheckedStep {
+  param(
+    [Parameter(Mandatory = $true)][string]$Name,
+    [Parameter(Mandatory = $true)][scriptblock]$Command
+  )
+
+  Write-Host ""
+  Write-Host "==> $Name" -ForegroundColor Cyan
+  & $Command
+}
+
+function Invoke-NativeCommand {
+  param(
+    [Parameter(Mandatory = $true)][string]$Name,
+    [Parameter(Mandatory = $true)][scriptblock]$Command
+  )
+
+  & $Command
+  if ($LASTEXITCODE -ne 0) {
+    throw "$Name failed with exit code $LASTEXITCODE"
+  }
+}
+
+Write-Host "Release candidate readiness preflight" -ForegroundColor Cyan
+Write-Host "Repository: $RepoRoot"
+
+$requiredDocs = @(
+  "docs/release-candidate-integration-hardening-v1.md",
+  "docs/ops-validation-simulation-v1.md",
+  "docs/open-operations-checklist-v1.md",
+  "docs/msa-readiness-v1.md",
+  "docs/msa-event-contracts-v1.json",
+  "docs/api-dto-sync-checklist.md",
+  "docs/api-contract-map.json",
+  "docs/docker-usage.md",
+  "docs/coverage-roadmap.md"
+)
+foreach ($path in $requiredDocs) {
+  Assert-PathExists $path
+}
+
+$requiredScripts = @(
+  "scripts/ops-simulation/seed-local-simulation.ps1",
+  "scripts/ops-simulation/seed-local-simulation.sql",
+  "scripts/ops-simulation/smoke-check.ps1",
+  "scripts/spec/check-api-dto-sync.ps1",
+  "scripts/spec/check-msa-readiness.ps1"
+)
+foreach ($path in $requiredScripts) {
+  Assert-PathExists $path
+}
+
+Assert-TextContains "backend/.env.example" @(
+  "JWT_SECRET=",
+  "REDIS_SSL_ENABLED=",
+  "TRAFFIC_QUEUE_TOKEN_SECRET=",
+  "PAYMENT_WEBHOOK_SECRET=",
+  "PAYMENT_CHECKOUT_TOKEN_SECRET=",
+  "TICKET_QR_SECRET=",
+  "NOTIFICATION_EMAIL_ENABLED=",
+  "NOTIFICATION_SMS_ENABLED="
+)
+
+Assert-TextContains "frontend/.env.example" @(
+  "VITE_API_BASE_URL=",
+  "VITE_WS_BASE_URL=",
+  "VITE_CAPTCHA_ENABLED=",
+  "VITE_CAPTCHA_SITE_KEY="
+)
+
+Assert-TextContains "compose.local.env.example" @(
+  "DB_HOST=",
+  "REDIS_HOST=",
+  "JWT_SECRET=",
+  "TICKET_QR_SECRET=",
+  "VITE_API_BASE_URL="
+)
+
+Assert-TextContains "backend/build.gradle" @(
+  "com.diffplug.spotless",
+  "com.github.spotbugs",
+  "jacocoTestCoverageVerification"
+)
+
+Assert-PackageScript "frontend/package.json" @(
+  "lint",
+  "typecheck",
+  "test:coverage",
+  "build",
+  "test:e2e",
+  "test:a11y"
+)
+
+Assert-TextContains ".github/workflows/ci.yml" @(
+  "Backend Format, Static Analysis, Test & Coverage",
+  "Frontend Lint, Typecheck, Test & Build",
+  "Secret Scan (gitleaks)",
+  "API DTO Contract Check",
+  "Release Candidate Readiness Check"
+)
+
+Assert-TextContains ".github/workflows/quality-stability.yml" @(
+  "Backend Time & Concurrency Smoke",
+  "Frontend E2E & Accessibility Smoke"
+)
+
+Assert-TextContains "docs/release-candidate-integration-hardening-v1.md" @(
+  "사용자 핵심 플로우",
+  "관리자 핵심 플로우",
+  "로컬 실행 환경",
+  "CI 품질 게이트",
+  "MSA 분리 전 점검",
+  "릴리즈 후보 판정"
+)
+
+if ($Failures.Count -gt 0) {
+  Write-Host ""
+  Write-Host "Release candidate preflight failed:" -ForegroundColor Red
+  foreach ($failure in $Failures) {
+    Write-Host " - $failure" -ForegroundColor Red
+  }
+  exit 1
+}
+
+Invoke-CheckedStep "API DTO sync map" {
+  & (Resolve-RepoPath "scripts/spec/check-api-dto-sync.ps1")
+}
+
+Invoke-CheckedStep "MSA readiness contract" {
+  & (Resolve-RepoPath "scripts/spec/check-msa-readiness.ps1")
+}
+
+if ($RunSmoke) {
+  Invoke-CheckedStep "Local API smoke check" {
+    & (Resolve-RepoPath "scripts/ops-simulation/smoke-check.ps1") -BaseUrl $BaseUrl
+  }
+}
+
+if ($RunFullQuality) {
+  Invoke-CheckedStep "Backend quality gate" {
+    Push-Location (Resolve-RepoPath "backend")
+    try {
+      if ($env:OS -eq "Windows_NT" -or $IsWindows) {
+        Invoke-NativeCommand "Backend Gradle quality gate" {
+          & .\gradlew.bat spotlessCheck spotbugsMain test jacocoTestCoverageVerification "-PjacocoMinLineCoverage=0.22" --no-daemon
+        }
+      } else {
+        Invoke-NativeCommand "Backend Gradle quality gate" {
+          & ./gradlew spotlessCheck spotbugsMain test jacocoTestCoverageVerification "-PjacocoMinLineCoverage=0.22" --no-daemon
+        }
+      }
+    } finally {
+      Pop-Location
+    }
+  }
+
+  Invoke-CheckedStep "Frontend quality gate" {
+    Push-Location (Resolve-RepoPath "frontend")
+    try {
+      Invoke-NativeCommand "npm run lint" { npm run lint }
+      Invoke-NativeCommand "npm run typecheck" { npm run typecheck }
+      Invoke-NativeCommand "npm run test:coverage" { npm run test:coverage }
+      Invoke-NativeCommand "npm run build" { npm run build }
+    } finally {
+      Pop-Location
+    }
+  }
+}
+
+Write-Host ""
+Write-Host "Release candidate readiness preflight passed." -ForegroundColor Green
+Write-Host "Optional full run: powershell -ExecutionPolicy Bypass -File scripts/release-candidate/check-release-candidate.ps1 -RunFullQuality"
+Write-Host "Optional local smoke: powershell -ExecutionPolicy Bypass -File scripts/release-candidate/check-release-candidate.ps1 -RunSmoke"

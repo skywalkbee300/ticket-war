@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAccessAdminDomain, hasAnyRole } from "./role-permissions";
+import { canAccessAdminDomain, canAccessAnyAdminDomain, hasAnyRole } from "./role-permissions";
 
 describe("auth role permissions", () => {
   it("always allows SUPER_ADMIN as super role", () => {
@@ -26,5 +26,12 @@ describe("auth role permissions", () => {
     expect(canAccessAdminDomain("ADMIN", "OPS")).toBe(false);
     expect(canAccessAdminDomain("USER", "OPS")).toBe(false);
     expect(canAccessAdminDomain(null, "OPS")).toBe(false);
+  });
+
+  it("detects any admin domain access for service navigation", () => {
+    expect(canAccessAnyAdminDomain("OPS_ADMIN")).toBe(true);
+    expect(canAccessAnyAdminDomain("SUPER_ADMIN")).toBe(true);
+    expect(canAccessAnyAdminDomain("USER")).toBe(false);
+    expect(canAccessAnyAdminDomain(null)).toBe(false);
   });
 });
