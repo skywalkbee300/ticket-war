@@ -12,6 +12,7 @@ import com.ticketwar.backend.payment.dto.PaymentCheckoutResultItemDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookEventType;
 import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.payment.entity.PaymentMethodType;
 import com.ticketwar.backend.payment.entity.PaymentProviderMetadata;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
@@ -75,6 +76,8 @@ public class PaymentCheckoutService {
     PaymentProviderAdapter providerAdapter =
         paymentProviderResolver.resolve(properties.getProvider());
     String provider = providerAdapter.providerCode();
+    String paymentMethodType = normalizePaymentMethodType(request.paymentMethodType());
+    String paymentMethodLabel = normalizeOptionalText(request.paymentMethodLabel());
 
     List<String> paymentRequestIds =
         checkoutTargets.stream().map(Payment::getPaymentRequestId).toList();
@@ -90,6 +93,8 @@ public class PaymentCheckoutService {
             request.gameId(),
             provider,
             paymentRequestIds,
+            paymentMethodType,
+            paymentMethodLabel,
             expiresAtEpochSeconds,
             CHECKOUT_TOKEN_VERSION);
 
@@ -100,7 +105,13 @@ public class PaymentCheckoutService {
         checkoutToken,
         OffsetDateTime.ofInstant(Instant.ofEpochSecond(expiresAtEpochSeconds), ZoneOffset.UTC),
         provider,
-        providerAdapter.buildCheckoutUrl(properties, checkoutToken, request.gameId(), provider),
+        providerAdapter.buildCheckoutUrl(
+            properties,
+            checkoutToken,
+            request.gameId(),
+            provider,
+            paymentMethodType,
+            paymentMethodLabel),
         buildCallbackUrl(checkoutToken, request.gameId(), provider),
         paymentRequestIds.size(),
         totalAmount);
@@ -130,12 +141,15 @@ public class PaymentCheckoutService {
         providerAdapter.resolveOutcome(request.outcome(), request.providerStatus());
     String reason =
         providerAdapter.normalizeReason(outcome, request.reason(), request.providerTransactionId());
+    String paymentMethodType = firstText(request.paymentMethodType(), payload.paymentMethodType());
+    String paymentMethodLabel =
+        firstText(request.paymentMethodLabel(), payload.paymentMethodLabel());
     PaymentProviderMetadata providerMetadata =
         PaymentProviderMetadata.fromCheckout(
             providerAdapter.providerCode(),
             request.providerTransactionId(),
-            request.paymentMethodType(),
-            request.paymentMethodLabel(),
+            paymentMethodType,
+            paymentMethodLabel,
             request.receiptNumber(),
             request.supplyAmount(),
             request.vatAmount(),
@@ -239,5 +253,29 @@ public class PaymentCheckoutService {
         .queryParam("gameId", gameId)
         .queryParam("provider", provider)
         .toUriString();
+  }
+
+  private String normalizePaymentMethodType(String value) {
+    if (value == null || value.isBlank()) {
+      return null;
+    }
+    PaymentMethodType paymentMethodType = PaymentMethodType.from(value);
+    if (paymentMethodType == PaymentMethodType.UNKNOWN
+        && !"UNKNOWN".equalsIgnoreCase(value.trim())) {
+      throw new BusinessException(PaymentErrorCode.PAYMENT_CHECKOUT_INVALID_REQUEST);
+    }
+    return paymentMethodType.name();
+  }
+
+  private String normalizeOptionalText(String value) {
+    if (value == null || value.isBlank()) {
+      return null;
+    }
+    return value.trim();
+  }
+
+  private String firstText(String primary, String fallback) {
+    String normalizedPrimary = normalizeOptionalText(primary);
+    return normalizedPrimary != null ? normalizedPrimary : normalizeOptionalText(fallback);
   }
 }

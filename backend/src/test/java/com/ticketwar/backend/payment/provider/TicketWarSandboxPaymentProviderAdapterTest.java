@@ -24,10 +24,12 @@ class TicketWarSandboxPaymentProviderAdapterTest {
 
   @Test
   void buildCheckoutUrl_shouldIncludeProviderAndToken() {
-    String url = adapter.buildCheckoutUrl(properties, "checkout-token", 10L, "TICKET_WAR_SANDBOX");
+    String url =
+        adapter.buildCheckoutUrl(
+            properties, "checkout-token", 10L, "TICKET_WAR_SANDBOX", "EASY_PAY", "간편결제");
 
     assertEquals(
-        "http://localhost:5173/payments/checkout/sandbox?token=checkout-token&gameId=10&provider=TICKET_WAR_SANDBOX",
+        "http://localhost:5173/payments/checkout/sandbox?token=checkout-token&gameId=10&provider=TICKET_WAR_SANDBOX&method=EASY_PAY&methodLabel=%EA%B0%84%ED%8E%B8%EA%B2%B0%EC%A0%9C",
         url);
   }
 

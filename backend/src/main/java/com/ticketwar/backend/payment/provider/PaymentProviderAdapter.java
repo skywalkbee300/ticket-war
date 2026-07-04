@@ -8,7 +8,12 @@ public interface PaymentProviderAdapter {
   String providerCode();
 
   String buildCheckoutUrl(
-      PaymentCheckoutProperties properties, String checkoutToken, Long gameId, String provider);
+      PaymentCheckoutProperties properties,
+      String checkoutToken,
+      Long gameId,
+      String provider,
+      String paymentMethodType,
+      String paymentMethodLabel);
 
   PaymentCheckoutOutcome resolveOutcome(String outcome, String providerStatus);
 

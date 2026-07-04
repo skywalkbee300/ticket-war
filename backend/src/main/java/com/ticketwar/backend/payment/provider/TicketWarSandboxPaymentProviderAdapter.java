@@ -25,13 +25,25 @@ public class TicketWarSandboxPaymentProviderAdapter implements PaymentProviderAd
 
   @Override
   public String buildCheckoutUrl(
-      PaymentCheckoutProperties properties, String checkoutToken, Long gameId, String provider) {
-    return UriComponentsBuilder.fromUriString(properties.getFrontendBaseUrl())
-        .path(properties.getSandboxPath())
-        .queryParam("token", checkoutToken)
-        .queryParam("gameId", gameId)
-        .queryParam("provider", provider)
-        .toUriString();
+      PaymentCheckoutProperties properties,
+      String checkoutToken,
+      Long gameId,
+      String provider,
+      String paymentMethodType,
+      String paymentMethodLabel) {
+    UriComponentsBuilder builder =
+        UriComponentsBuilder.fromUriString(properties.getFrontendBaseUrl())
+            .path(properties.getSandboxPath())
+            .queryParam("token", checkoutToken)
+            .queryParam("gameId", gameId)
+            .queryParam("provider", provider);
+    if (paymentMethodType != null && !paymentMethodType.isBlank()) {
+      builder.queryParam("method", paymentMethodType);
+    }
+    if (paymentMethodLabel != null && !paymentMethodLabel.isBlank()) {
+      builder.queryParam("methodLabel", paymentMethodLabel);
+    }
+    return builder.toUriString();
   }
 
   @Override

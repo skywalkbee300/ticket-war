@@ -26,13 +26,26 @@ public class TicketWarLivePaymentProviderAdapter implements PaymentProviderAdapt
 
   @Override
   public String buildCheckoutUrl(
-      PaymentCheckoutProperties properties, String checkoutToken, Long gameId, String provider) {
-    return UriComponentsBuilder.fromUriString(properties.getLiveCheckoutBaseUrl())
-        .queryParam("token", checkoutToken)
-        .queryParam("gameId", gameId)
-        .queryParam("provider", provider)
-        .queryParam("callbackUrl", buildCallbackUrl(properties, checkoutToken, gameId, provider))
-        .toUriString();
+      PaymentCheckoutProperties properties,
+      String checkoutToken,
+      Long gameId,
+      String provider,
+      String paymentMethodType,
+      String paymentMethodLabel) {
+    UriComponentsBuilder builder =
+        UriComponentsBuilder.fromUriString(properties.getLiveCheckoutBaseUrl())
+            .queryParam("token", checkoutToken)
+            .queryParam("gameId", gameId)
+            .queryParam("provider", provider)
+            .queryParam(
+                "callbackUrl", buildCallbackUrl(properties, checkoutToken, gameId, provider));
+    if (paymentMethodType != null && !paymentMethodType.isBlank()) {
+      builder.queryParam("method", paymentMethodType);
+    }
+    if (paymentMethodLabel != null && !paymentMethodLabel.isBlank()) {
+      builder.queryParam("methodLabel", paymentMethodLabel);
+    }
+    return builder.toUriString();
   }
 
   @Override

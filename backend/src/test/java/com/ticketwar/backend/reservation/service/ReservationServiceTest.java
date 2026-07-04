@@ -390,6 +390,62 @@ class ReservationServiceTest {
   }
 
   @Test
+  void holdForPayment_shouldUpdateCommercialOptions_whenExistingHoldEntersPayment() {
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    OffsetDateTime originalExpiry = OffsetDateTime.now().plusSeconds(30);
+    Reservation existingReservation =
+        reservation(501L, userId, game, seat, ReservationStatus.HOLDING, originalExpiry);
+
+    when(seatRepository.findByIdForUpdate(seat.getId())).thenReturn(Optional.of(seat));
+    when(reservationRepository.findActiveSeatHolds(anyLong(), anyList(), any()))
+        .thenReturn(List.of(existingReservation));
+    when(pricingPolicyService.quote(game, seat, BookingChannel.ONLINE, TicketType.YOUTH))
+        .thenReturn(
+            new PricingQuote(
+                seat.getPrice(),
+                10_000,
+                seat.getPrice() - 10_000,
+                TicketType.YOUTH,
+                DiscountType.FIXED_AMOUNT,
+                "청소년 할인",
+                7L));
+    when(promotionCodeService.quotePromotion(
+            eq(userId),
+            eq(game),
+            eq(seat),
+            eq(BookingChannel.ONLINE),
+            eq(TicketType.YOUTH),
+            eq(seat.getPrice() - 10_000),
+            eq("OPENING10"),
+            any()))
+        .thenReturn(new PromotionDiscount("OPENING10", 5_000));
+
+    Reservation result =
+        reservationService.holdForPayment(
+            userId,
+            game.getId(),
+            seat.getId(),
+            seat.getPrice(),
+            TicketType.YOUTH,
+            "opening10",
+            TicketDeliveryMethod.PAPER_PICKUP);
+
+    assertEquals(existingReservation, result);
+    assertEquals(ReservationStatus.PAYMENT_PENDING, result.getStatus());
+    assertEquals(seat.getPrice() - 15_000, result.getPriceSnapshot());
+    assertEquals(seat.getPrice(), result.getBasePriceSnapshot());
+    assertEquals(15_000, result.getDiscountAmountSnapshot());
+    assertEquals(TicketType.YOUTH, result.getTicketType());
+    assertEquals("청소년 할인", result.getPricingPolicyName());
+    assertEquals("OPENING10", result.getPromotionCode());
+    assertEquals(5_000, result.getPromotionDiscountAmountSnapshot());
+    assertEquals(TicketDeliveryMethod.PAPER_PICKUP, result.getDeliveryMethod());
+    verify(reservationRepository, never()).save(any(Reservation.class));
+  }
+
+  @Test
   void holdForPayment_shouldNotExtend_whenAlreadyPaymentPending() {
     Long userId = 10L;
     Game game = game(1L);
@@ -506,12 +562,11 @@ class ReservationServiceTest {
               return saved;
             });
 
-    OffsetDateTime before = OffsetDateTime.now();
+    OffsetDateTime fixedNow = OffsetDateTime.now(FIXED_CLOCK);
     Reservation result = reservationService.holdForPayment(userId, game.getId(), seat.getId());
 
     assertEquals(ReservationStatus.PAYMENT_PENDING, result.getStatus());
-    assertTrue(result.getHoldExpiresAt().isAfter(before));
-    assertTrue(result.getHoldExpiresAt().isBefore(before.plusSeconds(5)));
+    assertEquals(fixedNow.plusSeconds(1), result.getHoldExpiresAt());
   }
 
   @Test
