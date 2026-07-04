@@ -1,6 +1,5 @@
-import type { ChangeEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   getRefundablePaymentsApi,
   paymentBatchCancelApi,
@@ -11,6 +10,11 @@ import {
   consumeCheckoutResult,
   storeCheckoutSummary,
 } from "@/features/payment/model/checkout-result-storage";
+import {
+  clearPendingCheckoutHoldReservationIds,
+  consumePendingCheckoutHoldReservationIds,
+  storePendingCheckoutHoldReservationIds,
+} from "@/features/payment/model/pending-checkout-holds";
 import { getRefundErrorMessage } from "@/features/payment/model/refund-error-message";
 import type { PaymentCheckoutCompleteResponse } from "@/features/payment/model/types";
 import {
@@ -23,11 +27,10 @@ import { getSeatsApi, holdSeatBatchApi, releaseHoldApi } from "@/features/seat/a
 import {
   filterAndSortSeats,
   findAdjacentSeatRecommendations,
-  getSeatFilterOptions,
   getSelectedSeatSummary,
   groupSeatsBySectionRow,
 } from "@/features/seat/model/seat-selection";
-import type { SeatFilterState, SeatPriceSort } from "@/features/seat/model/seat-selection";
+import type { SeatFilterState } from "@/features/seat/model/seat-selection";
 import { useSeatEvents } from "@/features/seat/model/use-seat-events";
 import type {
   SeatItem,
@@ -38,10 +41,16 @@ import type {
 import { ApiError, getApiErrorMessage } from "@/shared/api";
 import { Button, Card } from "@/shared/ui";
 import { AdjacentRecommendationsPanel } from "./components/AdjacentRecommendationsPanel";
+import { SeatCheckoutReviewPanel } from "./components/SeatCheckoutReviewPanel";
 import { CheckoutResultPanel } from "./components/CheckoutResultPanel";
 import { SeatActionSummaryPanel } from "./components/SeatActionSummaryPanel";
 import { SeatFilterPanel } from "./components/SeatFilterPanel";
 import { SeatMapPanel } from "./components/SeatMapPanel";
+import {
+  DEFAULT_PAYMENT_METHOD_TYPE,
+  PAYMENT_METHOD_LABELS,
+  type CheckoutPaymentMethodType,
+} from "./seat-checkout-options";
 import {
   formatDuration,
   formatSeatLabel,
@@ -65,11 +74,110 @@ import { ContentGuidePanel } from "@/features/booking-ops/ui/ContentGuidePanel";
 import { NoticeBanner } from "@/features/booking-ops/ui/NoticeBanner";
 
 const SEAT_ROOM_SELECTION_SECONDS = 600;
+const SEAT_ROOM_EXPIRES_AT_STORAGE_PREFIX = "ticket-war:seat-room-expires-at:";
+
+function getSeatRoomExpiresAtStorageKey(gameId: number): string {
+  return `${SEAT_ROOM_EXPIRES_AT_STORAGE_PREFIX}${gameId}`;
+}
+
+function readStoredSeatRoomExpiresAt(gameId: number): string | null {
+  if (!Number.isFinite(gameId) || gameId <= 0) {
+    return null;
+  }
+  try {
+    return window.sessionStorage.getItem(getSeatRoomExpiresAtStorageKey(gameId));
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredSeatRoomExpiresAt(gameId: number, expiresAt: string): void {
+  if (!Number.isFinite(gameId) || gameId <= 0) {
+    return;
+  }
+  try {
+    window.sessionStorage.setItem(getSeatRoomExpiresAtStorageKey(gameId), expiresAt);
+  } catch {
+    // Seat room TTL is still enforced by the server token if sessionStorage is unavailable.
+  }
+}
+
+function clearStoredSeatRoomExpiresAt(gameId: number): void {
+  if (!Number.isFinite(gameId) || gameId <= 0) {
+    return;
+  }
+  try {
+    window.sessionStorage.removeItem(getSeatRoomExpiresAtStorageKey(gameId));
+  } catch {
+    // Ignore storage cleanup failures.
+  }
+}
+
+function isStoredSeatRoomExpired(gameId: number): boolean {
+  const storedExpiresAt = readStoredSeatRoomExpiresAt(gameId);
+  return storedExpiresAt !== null && toRemainingSeconds(storedExpiresAt) <= 0;
+}
+
+function resolveSeatRoomExpiresAt(gameId: number, serverExpiresAt: string): string {
+  const storedExpiresAt = readStoredSeatRoomExpiresAt(gameId);
+  if (!storedExpiresAt || toRemainingSeconds(storedExpiresAt) <= 0) {
+    return serverExpiresAt;
+  }
+
+  const storedMs = Date.parse(storedExpiresAt);
+  const serverMs = Date.parse(serverExpiresAt);
+  if (Number.isNaN(storedMs) || Number.isNaN(serverMs)) {
+    return serverExpiresAt;
+  }
+  return storedMs <= serverMs ? storedExpiresAt : serverExpiresAt;
+}
+
+function appendInternalCheckoutOptions(
+  checkoutUrl: string,
+  paymentMethodType: CheckoutPaymentMethodType
+): string {
+  if (/^https?:\/\//i.test(checkoutUrl)) {
+    return checkoutUrl;
+  }
+
+  const url = new URL(checkoutUrl, window.location.origin);
+  url.searchParams.set("method", paymentMethodType);
+  url.searchParams.set("methodLabel", PAYMENT_METHOD_LABELS[paymentMethodType]);
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+function distributeCheckoutSummaryPrices(seats: SeatItem[], totalAmount: number): number[] {
+  if (seats.length === 0) {
+    return [];
+  }
+
+  const originalTotal = seats.reduce((sum, seat) => sum + seat.price, 0);
+  if (totalAmount <= 0) {
+    return seats.map(() => 0);
+  }
+  if (originalTotal <= 0) {
+    const baseAmount = Math.floor(totalAmount / seats.length);
+    const remainder = totalAmount - baseAmount * seats.length;
+    return seats.map((_, index) => baseAmount + (index === seats.length - 1 ? remainder : 0));
+  }
+
+  let allocatedAmount = 0;
+  return seats.map((seat, index) => {
+    if (index === seats.length - 1) {
+      return totalAmount - allocatedAmount;
+    }
+    const distributedAmount = Math.round((totalAmount * seat.price) / originalTotal);
+    allocatedAmount += distributedAmount;
+    return distributedAmount;
+  });
+}
 
 export function SeatPage() {
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const parsedGameId = Number(gameId ?? "0");
+  const forceSeatRoomReentry = searchParams.get("reenter") === "1";
 
   const [seats, setSeats] = useState<SeatItem[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +197,12 @@ export function SeatPage() {
   const [queueTokenState, setQueueTokenState] = useState<QueueTokenState | null>(null);
   const [queueReentryRequired, setQueueReentryRequired] = useState(false);
   const [queueReentrying, setQueueReentrying] = useState(false);
+  const [seatRoomReentryPending, setSeatRoomReentryPending] =
+    useState(forceSeatRoomReentry);
+  const [seatRoomReentryRevision, setSeatRoomReentryRevision] = useState(0);
+  const [seatRoomExpired, setSeatRoomExpired] = useState(() =>
+    forceSeatRoomReentry ? false : isStoredSeatRoomExpired(parsedGameId)
+  );
   const [gameStatus, setGameStatus] = useState<string>("SCHEDULED");
   const [gameStatusReason, setGameStatusReason] = useState<string | null>(null);
   const [seatFilters, setSeatFilters] = useState<SeatFilterState>({
@@ -104,6 +218,9 @@ export function SeatPage() {
   const [promotionCode, setPromotionCode] = useState("");
   const [deliveryMethod, setDeliveryMethod] =
     useState<TicketDeliveryMethod>(DEFAULT_DELIVERY_METHOD);
+  const [paymentMethodType, setPaymentMethodType] =
+    useState<CheckoutPaymentMethodType>(DEFAULT_PAYMENT_METHOD_TYPE);
+  const [checkoutStep, setCheckoutStep] = useState<"DISCOUNT" | "DELIVERY">("DISCOUNT");
 
   const [activeHoldSeatId, setActiveHoldSeatId] = useState<number | null>(null);
   const [selectedSeatIds, setSelectedSeatIds] = useState<number[]>([]);
@@ -233,20 +350,78 @@ export function SeatPage() {
     releaseQueueSessionOnPageExitApi(currentGameId);
   }, []);
 
+  useEffect(() => {
+    if (!forceSeatRoomReentry || !Number.isFinite(parsedGameId) || parsedGameId <= 0) {
+      setSeatRoomReentryPending(false);
+      return;
+    }
+
+    let cancelled = false;
+    setSeatRoomReentryPending(true);
+    setSeatRoomExpired(false);
+    setQueueTokenState(null);
+    setQueueReentryRequired(false);
+    setQueueStatusError(null);
+    setHoldError(null);
+    setHoldNotice(null);
+    setSelectedSeatIds([]);
+    setCheckoutStep("DISCOUNT");
+    setActiveHoldSeatId(null);
+    setSeats([]);
+    setRefundablePaymentRequests([]);
+    clearStoredSeatRoomExpiresAt(parsedGameId);
+
+    queueSessionReleasedRef.current = true;
+    void releaseQueueSessionApi(parsedGameId)
+      .catch(() => {
+        releaseQueueSessionOnPageExitApi(parsedGameId);
+      })
+      .finally(() => {
+        if (cancelled) {
+          return;
+        }
+
+        queueSessionReleasedRef.current = false;
+        setSeatRoomReentryPending(false);
+        setSeatRoomReentryRevision((revision) => revision + 1);
+        void navigate({ search: "" }, { replace: true });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [forceSeatRoomReentry, navigate, parsedGameId]);
+
   const requestQueueToken = useCallback(
     async () => {
       if (!Number.isFinite(parsedGameId) || parsedGameId <= 0) {
         throw new Error("유효하지 않은 경기 ID입니다.");
+      }
+      if (isStoredSeatRoomExpired(parsedGameId)) {
+        setSeatRoomExpired(true);
+        setQueueTokenState(null);
+        setQueueReentryRequired(false);
+        throw new ApiError(410, "좌석 선택 시간이 만료되었습니다.", {
+          code: "SEAT_ROOM_EXPIRED",
+        });
       }
 
       const queue = await issueQueueTokenApi(
         { gameId: parsedGameId },
         { captchaToken: normalizedCaptchaToken }
       );
+      const expiresAt =
+        queue.queuePosition === 0
+          ? resolveSeatRoomExpiresAt(parsedGameId, queue.expiresAt)
+          : queue.expiresAt;
+      if (queue.queuePosition === 0) {
+        writeStoredSeatRoomExpiresAt(parsedGameId, expiresAt);
+        setSeatRoomExpired(false);
+      }
 
       setQueueTokenState({
         value: queue.queueToken,
-        expiresAt: queue.expiresAt,
+        expiresAt,
         queuePosition: queue.queuePosition,
         estimatedWaitSeconds: queue.estimatedWaitSeconds,
       });
@@ -278,7 +453,7 @@ export function SeatPage() {
   );
 
   const handleQueueReentry = useCallback(async () => {
-    if (queueReentrying) {
+    if (queueReentrying || seatRoomExpired) {
       return;
     }
     setQueueReentrying(true);
@@ -297,7 +472,7 @@ export function SeatPage() {
     } finally {
       setQueueReentrying(false);
     }
-  }, [issueQueueToken, loadQueueStatus, loadSeats, queueReentrying]);
+  }, [issueQueueToken, loadQueueStatus, loadSeats, queueReentrying, seatRoomExpired]);
 
   const myHeldSeats = useMemo(
     () =>
@@ -332,7 +507,7 @@ export function SeatPage() {
   const maxSelectableSeatCount = Math.max(0, MAX_HOLD_COUNT - myHeldSeats.length);
 
   useEffect(() => {
-    if (!queueReentryRequired || queueReentrying || isGameCanceled) {
+    if (seatRoomExpired || !queueReentryRequired || queueReentrying || isGameCanceled) {
       return;
     }
 
@@ -343,7 +518,7 @@ export function SeatPage() {
     return () => {
       window.clearTimeout(timer);
     };
-  }, [handleQueueReentry, isGameCanceled, queueReentryRequired, queueReentrying]);
+  }, [handleQueueReentry, isGameCanceled, queueReentryRequired, queueReentrying, seatRoomExpired]);
 
   useEffect(() => {
     parsedGameIdRef.current = parsedGameId;
@@ -356,7 +531,6 @@ export function SeatPage() {
     }
   }, [isSeatRoomAdmitted, queueTokenState?.value]);
 
-  const seatFilterOptions = useMemo(() => getSeatFilterOptions(seats), [seats]);
   const filteredSeats = useMemo(
     () => filterAndSortSeats(seats, seatFilters),
     [seatFilters, seats]
@@ -367,30 +541,43 @@ export function SeatPage() {
   );
   const selectedSeatIdSet = useMemo(() => new Set(selectedSeatIds), [selectedSeatIds]);
   const adjacentRecommendations = useMemo(
-    () =>
-      findAdjacentSeatRecommendations(
+    () => {
+      if (seatFilters.section === "ALL") {
+        return [];
+      }
+      return findAdjacentSeatRecommendations(
         filteredSeats,
         maxSelectableSeatCount > 0 ? Math.min(desiredAdjacentCount, maxSelectableSeatCount) : 0,
         selectedSeatIdSet
-      ),
-    [desiredAdjacentCount, filteredSeats, maxSelectableSeatCount, selectedSeatIdSet]
+      );
+    },
+    [desiredAdjacentCount, filteredSeats, maxSelectableSeatCount, seatFilters.section, selectedSeatIdSet]
   );
-  const availableSeatCount = useMemo(
-    () => filteredSeats.filter((seat) => seat.status === "AVAILABLE" && !seat.heldByMe).length,
-    [filteredSeats]
-  );
-  const gradeSummaries = useMemo(
-    () =>
-      seatFilterOptions.grades.map((grade) => {
-        const gradeSeats = seats.filter((seat) => seat.grade === grade);
-        return {
-          grade,
-          total: gradeSeats.length,
-          available: gradeSeats.filter((seat) => seat.status === "AVAILABLE" && !seat.heldByMe)
-            .length,
-        };
-      }),
-    [seatFilterOptions.grades, seats]
+  const sectionSummaries = useMemo(
+    () => {
+      const sections = Array.from(new Set(seats.map((seat) => seat.section))).sort();
+      return sections
+        .map((section) => {
+          const sectionSeats = seats.filter((seat) => seat.section === section);
+          const prices = sectionSeats.map((seat) => seat.price);
+          return {
+            section,
+            total: sectionSeats.length,
+            available: sectionSeats.filter((seat) => seat.status === "AVAILABLE" && !seat.heldByMe)
+              .length,
+            minPrice: prices.length > 0 ? Math.min(...prices) : 0,
+            maxPrice: prices.length > 0 ? Math.max(...prices) : 0,
+          };
+        })
+        .filter((summary) => summary.total > 0)
+        .sort((a, b) => {
+          if (a.available !== b.available) {
+            return b.available - a.available;
+          }
+          return a.section.localeCompare(b.section);
+        });
+    },
+    [seats]
   );
 
   useEffect(() => {
@@ -428,20 +615,17 @@ export function SeatPage() {
       return;
     }
 
+    if (queueTokenState.queuePosition === 0) {
+      setSeatRoomExpired(true);
+      setQueueTokenState(null);
+      setQueueReentryRequired(false);
+      releaseQueueSessionOnExit();
+      return;
+    }
+
     setQueueTokenState(null);
     setQueueReentryRequired(true);
-  }, [queueTokenRemainingSeconds, queueTokenState]);
-
-  useEffect(() => {
-    window.addEventListener("pagehide", releaseQueueSessionOnExit);
-    window.addEventListener("beforeunload", releaseQueueSessionOnExit);
-
-    return () => {
-      window.removeEventListener("pagehide", releaseQueueSessionOnExit);
-      window.removeEventListener("beforeunload", releaseQueueSessionOnExit);
-      releaseQueueSessionOnExit();
-    };
-  }, [releaseQueueSessionOnExit]);
+  }, [queueTokenRemainingSeconds, queueTokenState, releaseQueueSessionOnExit]);
 
   useEffect(() => {
     setSelectedSeatIds((prev) => {
@@ -461,6 +645,26 @@ export function SeatPage() {
   useEffect(() => {
     setDesiredAdjacentCount((prev) => Math.min(Math.max(1, prev), Math.max(1, maxSelectableSeatCount)));
   }, [maxSelectableSeatCount]);
+
+  useEffect(() => {
+    const pendingReservationIds = consumePendingCheckoutHoldReservationIds(parsedGameId);
+    if (pendingReservationIds.length === 0) {
+      return;
+    }
+
+    setHoldNotice("결제창에서 좌석 선택 화면으로 돌아와 선점 좌석을 해제하고 있습니다.");
+    void Promise.allSettled(
+      pendingReservationIds.map((reservationId) => releaseHoldApi(reservationId))
+    ).then((results) => {
+      const failedCount = results.filter((result) => result.status === "rejected").length;
+      if (failedCount > 0) {
+        setHoldError("일부 선점 좌석을 자동 해제하지 못했습니다. 좌석 상태를 새로 확인해 주세요.");
+      } else {
+        setHoldNotice("결제창에서 돌아와 선점 좌석을 해제했습니다.");
+      }
+      void loadSeats();
+    });
+  }, [loadSeats, parsedGameId]);
 
   const releaseHoldBySeat = useCallback(
     async (targetSeat: SeatItem) => {
@@ -580,21 +784,6 @@ export function SeatPage() {
     []
   );
 
-  const handlePriceSortChange = useCallback((event: ChangeEvent<HTMLSelectElement>) => {
-    updateSeatFilter("priceSort", event.target.value as SeatPriceSort);
-  }, [updateSeatFilter]);
-
-  const resetSeatFilters = useCallback(() => {
-    setSeatFilters({
-      section: "ALL",
-      grade: "ALL",
-      availableOnly: false,
-      priceSort: "NONE",
-      minPrice: "",
-      maxPrice: "",
-    });
-  }, []);
-
   const selectRecommendedSeats = useCallback(
     (recommendedSeats: SeatItem[]) => {
       if (!isSeatRoomAdmitted || isGameCanceled || recommendedSeats.length > maxSelectableSeatCount) {
@@ -606,14 +795,139 @@ export function SeatPage() {
     [isGameCanceled, isSeatRoomAdmitted, maxSelectableSeatCount]
   );
 
-  const handleBatchHold = useCallback(async () => {
+  const enterCheckoutWithSeats = useCallback(async (
+    checkoutSeats: SeatItem[],
+    options: { rethrowOnError?: boolean } = {}
+  ) => {
+    if (!Number.isFinite(parsedGameId) || parsedGameId <= 0) {
+      return;
+    }
+
+    if (
+      checkoutSeats.length === 0 ||
+      cancellingHoldSeatId !== null ||
+      batchHolding ||
+      paymentAction !== null ||
+      queueReentrying
+    ) {
+      return;
+    }
+
+    if (isGameCanceled) {
+      setHoldError("취소된 경기는 결제창으로 이동할 수 없습니다.");
+      return;
+    }
+
+    setHoldError(null);
+    setHoldNotice(null);
+    setPaymentAction("ENTRY");
+
+    try {
+      const invalidHoldSeat = checkoutSeats.find((seat) => seat.holdReservationId === null);
+      if (invalidHoldSeat) {
+        throw new Error(`좌석 ${invalidHoldSeat.seatId}번의 선점 정보가 없어 결제를 진행할 수 없습니다.`);
+      }
+
+      const response = await paymentBatchEntryApi({
+        gameId: parsedGameId,
+        items: checkoutSeats.map((seat) => ({
+          seatId: seat.seatId,
+          amount: seat.price,
+          idempotencyKey: `checkout-${parsedGameId}-${seat.holdReservationId}-${seat.seatId}`,
+          ticketType,
+          promotionCode: normalizedPromotionCode,
+          deliveryMethod,
+        })),
+      });
+      storePendingCheckoutHoldReservationIds(
+        parsedGameId,
+        response.payments.map((entry) => entry.reservationId)
+      );
+      const prepareResponse = await paymentCheckoutPrepareApi({
+        gameId: parsedGameId,
+        paymentRequestIds: response.payments.map((entry) => entry.paymentRequestId),
+        paymentMethodType,
+        paymentMethodLabel: PAYMENT_METHOD_LABELS[paymentMethodType],
+      });
+      const summarySeatPrices = distributeCheckoutSummaryPrices(
+        checkoutSeats,
+        prepareResponse.totalAmount
+      );
+
+      storeCheckoutSummary({
+        gameId: parsedGameId,
+        provider: prepareResponse.provider,
+        checkoutExpiresAt: prepareResponse.expiresAt,
+        paymentRequestCount: prepareResponse.paymentRequestCount,
+        totalAmount: prepareResponse.totalAmount,
+        refundDeadlineMinutes,
+        seats: checkoutSeats.map((seat, index) => ({
+          seatId: seat.seatId,
+          label: formatSeatLabel(seat),
+          price: summarySeatPrices[index] ?? seat.price,
+          ticketType,
+          deliveryMethod,
+          promotionCode: normalizedPromotionCode,
+        })),
+        storedAt: new Date().toISOString(),
+      });
+
+      await releaseQueueSessionOnce();
+      clearStoredSeatRoomExpiresAt(parsedGameId);
+      setQueueTokenState(null);
+      setQueueReentryRequired(false);
+
+      const checkoutUrl = appendInternalCheckoutOptions(
+        prepareResponse.checkoutUrl,
+        paymentMethodType
+      );
+
+      if (/^https?:\/\//i.test(checkoutUrl)) {
+        window.location.assign(checkoutUrl);
+        return;
+      }
+
+      await navigate(checkoutUrl);
+    } catch (err) {
+      clearPendingCheckoutHoldReservationIds(parsedGameId);
+      setHoldError(getPaymentErrorMessage(err));
+      if (isQueueReentryRequiredError(err)) {
+        setQueueReentryRequired(true);
+      }
+      void loadSeats();
+      if (options.rethrowOnError) {
+        throw err;
+      }
+    } finally {
+      setPaymentAction(null);
+      void loadQueueStatus();
+    }
+  }, [
+    batchHolding,
+    cancellingHoldSeatId,
+    deliveryMethod,
+    loadSeats,
+    loadQueueStatus,
+    navigate,
+    normalizedPromotionCode,
+    parsedGameId,
+    paymentAction,
+    paymentMethodType,
+    queueReentrying,
+    releaseQueueSessionOnce,
+    refundDeadlineMinutes,
+    isGameCanceled,
+    ticketType,
+  ]);
+
+  const enterCheckoutWithSelectedSeats = useCallback(async () => {
     if (!Number.isFinite(parsedGameId) || parsedGameId <= 0) {
       return;
     }
     if (
       selectedSeatIds.length === 0 ||
-      batchHolding ||
       cancellingHoldSeatId !== null ||
+      batchHolding ||
       paymentAction !== null ||
       queueReentrying
     ) {
@@ -631,7 +945,7 @@ export function SeatPage() {
     }
 
     if (isGameCanceled) {
-      setHoldError("취소된 경기는 좌석을 선점할 수 없습니다.");
+      setHoldError("취소된 경기는 결제창으로 이동할 수 없습니다.");
       return;
     }
 
@@ -639,56 +953,82 @@ export function SeatPage() {
     setHoldNotice(null);
     setBatchHolding(true);
 
+    const selectedSeatSnapshot = selectedSeatIds.flatMap((seatId) => {
+      const seat = seats.find((item) => item.seatId === seatId);
+      return seat ? [seat] : [];
+    });
+    let createdReservationIds: number[] = [];
+
     try {
       const queueIssue = await issueQueueToken();
       if (queueIssue.queuePosition > 0) {
         throw new ApiError(429, "아직 입장 순서가 아닙니다.", { code: "QUEUE_NOT_READY" });
       }
-      const response = await holdSeatBatchApi(
+
+      const holdResponse = await holdSeatBatchApi(
         {
           gameId: parsedGameId,
           seatIds: selectedSeatIds,
-          ticketType,
-          promotionCode: normalizedPromotionCode,
-          deliveryMethod,
+          ticketType: DEFAULT_TICKET_TYPE,
+          promotionCode: null,
+          deliveryMethod: DEFAULT_DELIVERY_METHOD,
         },
         { queueToken: queueIssue.queueToken }
       );
+      createdReservationIds = holdResponse.holds.map((hold) => hold.reservationId);
 
-      setSeats((prev) => {
-        const holdBySeatId = new Map(response.holds.map((hold) => [hold.seatId, hold]));
-        return prev.map((item) => {
-          const hold = holdBySeatId.get(item.seatId);
-          if (!hold) {
-            return item;
-          }
-          return {
-            ...item,
+      const heldSeatsForCheckout = holdResponse.holds.flatMap((hold) => {
+        const currentSeat = selectedSeatSnapshot.find((seat) => seat.seatId === hold.seatId);
+        if (!currentSeat) {
+          return [];
+        }
+        return [
+          {
+            ...currentSeat,
             status: hold.seatStatus,
             heldByMe: true,
             holdReservationId: hold.reservationId,
             holdExpiresAt: hold.holdExpiresAt,
-            price: hold.price ?? item.price,
-            basePrice: hold.basePrice ?? item.basePrice,
-            discountAmount: hold.discountAmount ?? item.discountAmount,
-            ticketType: hold.ticketType ?? ticketType,
-            pricingPolicyName: hold.pricingPolicyName ?? item.pricingPolicyName,
+            price: hold.price ?? currentSeat.price,
+            basePrice: hold.basePrice ?? currentSeat.basePrice,
+            discountAmount: hold.discountAmount ?? currentSeat.discountAmount,
+            ticketType: hold.ticketType ?? DEFAULT_TICKET_TYPE,
+            pricingPolicyName: hold.pricingPolicyName ?? currentSeat.pricingPolicyName,
             promotionCode: hold.promotionCode ?? null,
             promotionDiscountAmount:
-              hold.promotionDiscountAmount ?? item.promotionDiscountAmount ?? null,
-            deliveryMethod: hold.deliveryMethod ?? deliveryMethod,
-            deliveryMethodLabel: hold.deliveryMethodLabel ?? item.deliveryMethodLabel,
-            deliveryMethodGuide: hold.deliveryMethodGuide ?? item.deliveryMethodGuide,
-          };
-        });
+              hold.promotionDiscountAmount ?? currentSeat.promotionDiscountAmount ?? null,
+            deliveryMethod: hold.deliveryMethod ?? DEFAULT_DELIVERY_METHOD,
+            deliveryMethodLabel: hold.deliveryMethodLabel ?? currentSeat.deliveryMethodLabel,
+            deliveryMethodGuide: hold.deliveryMethodGuide ?? currentSeat.deliveryMethodGuide,
+          } satisfies SeatItem,
+        ];
       });
 
-      setActiveHoldSeatId(response.holds[0]?.seatId ?? null);
-      setHoldNotice(
-        `선택 좌석 ${response.holds.length}석 선점 완료 (${Math.min(myHeldSeats.length + response.holds.length, MAX_HOLD_COUNT)}/${MAX_HOLD_COUNT})`
-      );
+      if (heldSeatsForCheckout.length !== selectedSeatIds.length) {
+        throw new Error("선점한 좌석 정보를 확인하지 못했습니다. 좌석을 다시 선택해 주세요.");
+      }
+
+      setSeats((prev) => {
+        const holdBySeatId = new Map(heldSeatsForCheckout.map((seat) => [seat.seatId, seat]));
+        return prev.map((seat) => holdBySeatId.get(seat.seatId) ?? seat);
+      });
+      setActiveHoldSeatId(heldSeatsForCheckout[0]?.seatId ?? null);
       setSelectedSeatIds([]);
+      setTicketType(DEFAULT_TICKET_TYPE);
+      setPromotionCode("");
+      setDeliveryMethod(DEFAULT_DELIVERY_METHOD);
+      setPaymentMethodType(DEFAULT_PAYMENT_METHOD_TYPE);
+      setCheckoutStep("DISCOUNT");
+      setHoldNotice(
+        `선택 좌석 ${heldSeatsForCheckout.length}석을 선점했습니다. 권종/쿠폰/수령 방식을 확인한 뒤 결제를 진행해 주세요.`
+      );
     } catch (err) {
+      if (createdReservationIds.length > 0) {
+        clearPendingCheckoutHoldReservationIds(parsedGameId);
+        await Promise.allSettled(
+          createdReservationIds.map((reservationId) => releaseHoldApi(reservationId))
+        );
+      }
       setHoldError(getHoldErrorMessage(err));
       if (isQueueReentryRequiredError(err)) {
         setQueueReentryRequired(true);
@@ -702,130 +1042,82 @@ export function SeatPage() {
     batchHolding,
     cancellingHoldSeatId,
     issueQueueToken,
-    isSeatRoomAdmitted,
     isGameCanceled,
-    deliveryMethod,
-    loadSeats,
+    isSeatRoomAdmitted,
     loadQueueStatus,
-    myHeldSeats.length,
-    normalizedPromotionCode,
+    loadSeats,
     parsedGameId,
     paymentAction,
-    queueReentryRequired,
+    setPaymentMethodType,
     queueReentrying,
+    queueReentryRequired,
+    seats,
     selectedSeatIds,
-    ticketType,
   ]);
 
-  const handleReleaseHold = useCallback(async () => {
-    if (!activeHoldSeat) {
-      return;
-    }
-    await releaseHoldBySeat(activeHoldSeat);
-  }, [activeHoldSeat, releaseHoldBySeat]);
+  const handleBatchHold = useCallback(async () => {
+    await enterCheckoutWithSelectedSeats();
+  }, [enterCheckoutWithSelectedSeats]);
 
-  const handlePaymentEntry = useCallback(async () => {
-    if (!Number.isFinite(parsedGameId) || parsedGameId <= 0) {
-      return;
-    }
-
+  const handleReleaseAllHolds = useCallback(async () => {
+    const reservationIds = myHeldSeats
+      .map((seat) => seat.holdReservationId)
+      .filter((reservationId): reservationId is number => reservationId !== null);
     if (
-      myHeldSeats.length === 0 ||
+      reservationIds.length === 0 ||
       cancellingHoldSeatId !== null ||
       batchHolding ||
-      selectedSeatIds.length > 0 ||
-      paymentAction !== null ||
-      queueReentrying
+      paymentAction !== null
     ) {
-      return;
-    }
-
-    if (isGameCanceled) {
-      setHoldError("취소된 경기는 결제창으로 이동할 수 없습니다.");
       return;
     }
 
     setHoldError(null);
     setHoldNotice(null);
-    setPaymentAction("ENTRY");
-
+    setCancellingHoldSeatId(myHeldSeats[0]?.seatId ?? -1);
     try {
-      const invalidHoldSeat = myHeldSeats.find((seat) => seat.holdReservationId === null);
-      if (invalidHoldSeat) {
-        throw new Error(`좌석 ${invalidHoldSeat.seatId}번의 선점 정보가 없어 결제를 진행할 수 없습니다.`);
+      const results = await Promise.allSettled(
+        reservationIds.map((reservationId) => releaseHoldApi(reservationId))
+      );
+      const failedCount = results.filter((result) => result.status === "rejected").length;
+      if (failedCount > 0) {
+        setHoldError("일부 선점 좌석을 해제하지 못했습니다. 좌석 상태를 다시 확인해 주세요.");
+      } else {
+        setHoldNotice("선점 좌석을 해제하고 좌석 선택 단계로 돌아왔습니다.");
       }
-
-      const response = await paymentBatchEntryApi({
-        gameId: parsedGameId,
-        items: myHeldSeats.map((seat) => ({
-          seatId: seat.seatId,
-          amount: seat.price,
-          idempotencyKey: `checkout-${parsedGameId}-${seat.holdReservationId}-${seat.seatId}`,
-          ticketType: seat.ticketType ?? ticketType,
-          promotionCode: seat.promotionCode ?? normalizedPromotionCode,
-          deliveryMethod: seat.deliveryMethod ?? deliveryMethod,
-        })),
-      });
-      const prepareResponse = await paymentCheckoutPrepareApi({
-        gameId: parsedGameId,
-        paymentRequestIds: response.payments.map((entry) => entry.paymentRequestId),
-      });
-
-      storeCheckoutSummary({
-        gameId: parsedGameId,
-        provider: prepareResponse.provider,
-        checkoutExpiresAt: prepareResponse.expiresAt,
-        paymentRequestCount: prepareResponse.paymentRequestCount,
-        totalAmount: prepareResponse.totalAmount,
-        refundDeadlineMinutes,
-        seats: myHeldSeats.map((seat) => ({
-          seatId: seat.seatId,
-          label: formatSeatLabel(seat),
-          price: seat.price,
-          ticketType: seat.ticketType ?? ticketType,
-          deliveryMethod: seat.deliveryMethod ?? deliveryMethod,
-          promotionCode: seat.promotionCode ?? normalizedPromotionCode,
-        })),
-        storedAt: new Date().toISOString(),
-      });
-
-      await releaseQueueSessionOnce();
-      setQueueTokenState(null);
-      setQueueReentryRequired(false);
-
-      if (/^https?:\/\//i.test(prepareResponse.checkoutUrl)) {
-        window.location.assign(prepareResponse.checkoutUrl);
+      setSelectedSeatIds([]);
+      setActiveHoldSeatId(null);
+      setCheckoutStep("DISCOUNT");
+      if (failedCount === 0) {
+        await navigate({ search: "?reenter=1" }, { replace: true });
         return;
       }
-
-      await navigate(prepareResponse.checkoutUrl);
+      await loadSeats();
     } catch (err) {
-      setHoldError(getPaymentErrorMessage(err));
-      if (isQueueReentryRequiredError(err)) {
-        setQueueReentryRequired(true);
-      }
-      void loadSeats();
+      setHoldError(getReleaseErrorMessage(err));
     } finally {
-      setPaymentAction(null);
-      void loadQueueStatus();
+      setCancellingHoldSeatId(null);
     }
   }, [
     batchHolding,
     cancellingHoldSeatId,
-    deliveryMethod,
     loadSeats,
-    loadQueueStatus,
     myHeldSeats,
     navigate,
-    normalizedPromotionCode,
-    parsedGameId,
     paymentAction,
-    queueReentrying,
-    releaseQueueSessionOnce,
-    refundDeadlineMinutes,
-    isGameCanceled,
+  ]);
+
+  const handlePaymentEntry = useCallback(async () => {
+    if (selectedSeatIds.length > 0) {
+      await enterCheckoutWithSelectedSeats();
+      return;
+    }
+    await enterCheckoutWithSeats(myHeldSeats);
+  }, [
+    enterCheckoutWithSeats,
+    enterCheckoutWithSelectedSeats,
+    myHeldSeats,
     selectedSeatIds.length,
-    ticketType,
   ]);
 
   const executePaymentRefund = useCallback(async () => {
@@ -883,6 +1175,18 @@ export function SeatPage() {
     await executePaymentRefund();
   }, [confirmDialog, executePaymentRefund]);
 
+  const handleExitSeatRoom = useCallback(() => {
+    clearStoredSeatRoomExpiresAt(parsedGameIdRef.current);
+    releaseQueueSessionOnExit();
+
+    if (window.opener && window.name.startsWith("ticket-war-seat")) {
+      window.close();
+      return;
+    }
+
+    void navigate("/sports", { replace: true });
+  }, [navigate, releaseQueueSessionOnExit]);
+
   const handleReconnect = useCallback(() => {
     processedEventIdsRef.current.clear();
     processedEventQueueRef.current = [];
@@ -893,6 +1197,10 @@ export function SeatPage() {
   }, [loadQueueStatus, loadSeats]);
 
   useEffect(() => {
+    if (seatRoomExpired || seatRoomReentryPending) {
+      return;
+    }
+
     void loadQueueStatus();
     void requestQueueToken().then((queue) => {
       if (queue.queuePosition === 0) {
@@ -901,10 +1209,17 @@ export function SeatPage() {
     }).catch((err) => {
       setQueueStatusError(getHoldErrorMessage(err));
     });
-  }, [loadQueueStatus, loadSeats, requestQueueToken]);
+  }, [
+    loadQueueStatus,
+    loadSeats,
+    requestQueueToken,
+    seatRoomExpired,
+    seatRoomReentryPending,
+    seatRoomReentryRevision,
+  ]);
 
   useEffect(() => {
-    if (!isWaitingForSeatRoom || queueReentrying) {
+    if (seatRoomExpired || seatRoomReentryPending || !isWaitingForSeatRoom || queueReentrying) {
       return;
     }
 
@@ -922,7 +1237,15 @@ export function SeatPage() {
     return () => {
       window.clearInterval(timer);
     };
-  }, [isWaitingForSeatRoom, loadQueueStatus, loadSeats, queueReentrying, requestQueueToken]);
+  }, [
+    isWaitingForSeatRoom,
+    loadQueueStatus,
+    loadSeats,
+    queueReentrying,
+    requestQueueToken,
+    seatRoomExpired,
+    seatRoomReentryPending,
+  ]);
 
   useEffect(() => {
     processedEventIdsRef.current.clear();
@@ -937,6 +1260,7 @@ export function SeatPage() {
     setQueueTokenState(null);
     setQueueReentryRequired(false);
     setQueueReentrying(false);
+    setSeatRoomExpired(isStoredSeatRoomExpired(parsedGameId));
     setRefundDeadlineMinutes(null);
     setGameStatus("SCHEDULED");
     setGameStatusReason(null);
@@ -952,7 +1276,9 @@ export function SeatPage() {
     setTicketType(DEFAULT_TICKET_TYPE);
     setPromotionCode("");
     setDeliveryMethod(DEFAULT_DELIVERY_METHOD);
+    setPaymentMethodType(DEFAULT_PAYMENT_METHOD_TYPE);
     setSelectedSeatIds([]);
+    setCheckoutStep("DISCOUNT");
     setBatchHolding(false);
     setCancellingHoldSeatId(null);
     setActiveHoldSeatId(null);
@@ -1078,20 +1404,31 @@ export function SeatPage() {
     onReconnect: handleReconnect,
   });
 
-  const groupedSeats = useMemo(() => {
-    if (seatFilters.priceSort === "NONE") {
-      return groupSeatsBySectionRow(filteredSeats);
-    }
-
-    return [
-      {
-        key: seatFilters.priceSort === "LOW_FIRST" ? "낮은 가격순" : "높은 가격순",
-        seats: filteredSeats,
-      },
-    ];
-  }, [filteredSeats, seatFilters.priceSort]);
+  const groupedSeats = useMemo(() => groupSeatsBySectionRow(filteredSeats), [filteredSeats]);
   const hasSeatActionBar =
-    selectedSeatIds.length > 0 || myHeldSeats.length > 0 || refundablePaymentRequests.length > 0;
+    selectedSeatIds.length > 0 || refundablePaymentRequests.length > 0;
+
+  if (seatRoomExpired) {
+    return (
+      <main className="app-shell grid min-h-[calc(100vh-4rem)] place-items-center">
+        <section className="max-w-lg rounded-2xl border border-line-200 bg-white p-8 text-center shadow-sm">
+          <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-700">
+            seat selection expired
+          </p>
+          <h1 className="mt-3 text-2xl font-black tracking-[-0.04em] text-ink-900">
+            좌석 선택 시간이 만료되었습니다
+          </h1>
+          <p className="mt-3 text-sm leading-6 text-ink-700">
+            좌석 선택 가능 시간 10분이 지나 좌석 선택 화면을 종료합니다. 다시 예매하려면
+            경기 목록에서 새로 입장해 주세요.
+          </p>
+          <Button type="button" className="mt-6" onClick={handleExitSeatRoom}>
+            나가기
+          </Button>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className={`app-shell ${hasSeatActionBar ? "pb-36" : ""}`}>
@@ -1127,12 +1464,9 @@ export function SeatPage() {
 
       {isSeatRoomAdmitted && !isGameCanceled ? (
         <SeatActionSummaryPanel
-          maxHoldCount={MAX_HOLD_COUNT}
           maxSelectableSeatCount={maxSelectableSeatCount}
           selectedSeatIds={selectedSeatIds}
           selectedSeatSummary={selectedSeatSummary}
-          myHeldSeats={myHeldSeats}
-          activeHoldSeat={activeHoldSeat}
           batchHolding={batchHolding}
           cancellingHoldSeatId={cancellingHoldSeatId}
           paymentAction={paymentAction}
@@ -1140,11 +1474,8 @@ export function SeatPage() {
           queueReentryRequired={queueReentryRequired}
           isSeatRoomAdmitted={isSeatRoomAdmitted}
           isGameCanceled={isGameCanceled}
-          refundDeadlineMinutes={refundDeadlineMinutes}
           refundablePaymentRequests={refundablePaymentRequests}
           onBatchHold={() => void handleBatchHold()}
-          onReleaseHold={() => void handleReleaseHold()}
-          onPaymentEntry={() => void handlePaymentEntry()}
           onOpenPaymentRefundConfirm={openPaymentRefundConfirm}
         />
       ) : null}
@@ -1222,6 +1553,26 @@ export function SeatPage() {
             <p className="mt-3 text-sm text-ink-700">입장 세션을 자동으로 갱신하고 있습니다.</p>
           ) : null}
         </section>
+      ) : myHeldSeats.length > 0 ? (
+        <SeatCheckoutReviewPanel
+          seats={myHeldSeats}
+          step={checkoutStep}
+          ticketType={ticketType}
+          promotionCode={promotionCode}
+          deliveryMethod={deliveryMethod}
+          paymentMethodType={paymentMethodType}
+          paymentAction={paymentAction}
+          cancellingHoldSeatId={cancellingHoldSeatId}
+          batchHolding={batchHolding}
+          refundDeadlineMinutes={refundDeadlineMinutes}
+          onTicketTypeChange={setTicketType}
+          onPromotionCodeChange={setPromotionCode}
+          onDeliveryMethodChange={setDeliveryMethod}
+          onPaymentMethodTypeChange={setPaymentMethodType}
+          onStepChange={setCheckoutStep}
+          onReleaseAll={() => void handleReleaseAllHolds()}
+          onPaymentEntry={() => void handlePaymentEntry()}
+        />
       ) : (
         <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
           <SeatMapPanel
@@ -1229,7 +1580,6 @@ export function SeatPage() {
             groups={groupedSeats}
             filteredSeatCount={filteredSeats.length}
             selectedSection={seatFilters.section}
-            selectedGrade={seatFilters.grade}
             maxHoldCount={MAX_HOLD_COUNT}
             myHeldSeatCount={myHeldSeats.length}
             selectedSeatIds={selectedSeatIds}
@@ -1246,19 +1596,14 @@ export function SeatPage() {
           <aside className="grid content-start gap-4">
             <SeatFilterPanel
               filters={seatFilters}
-              options={seatFilterOptions}
-              gradeSummaries={gradeSummaries}
-              totalSeatCount={seats.length}
-              filteredSeatCount={filteredSeats.length}
-              availableSeatCount={availableSeatCount}
+              sectionSummaries={sectionSummaries}
               onFilterChange={updateSeatFilter}
-              onPriceSortChange={handlePriceSortChange}
-              onReset={resetSeatFilters}
             />
 
             <AdjacentRecommendationsPanel
               maxHoldCount={MAX_HOLD_COUNT}
               maxSelectableSeatCount={maxSelectableSeatCount}
+              selectedSection={seatFilters.section}
               desiredAdjacentCount={desiredAdjacentCount}
               selectedSeatSummary={selectedSeatSummary}
               recommendations={adjacentRecommendations}

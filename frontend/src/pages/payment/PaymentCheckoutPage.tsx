@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { paymentCheckoutCompleteApi } from "@/features/payment/api/payment-api";
 import { storeCheckoutResult } from "@/features/payment/model/checkout-result-storage";
+import { clearPendingCheckoutHoldReservationIds } from "@/features/payment/model/pending-checkout-holds";
 import type { PaymentCheckoutOutcome } from "@/features/payment/model/types";
 import { ApiError, getApiErrorMessage } from "@/shared/api";
 import { NoticeBanner } from "@/features/booking-ops/ui/NoticeBanner";
@@ -115,6 +116,7 @@ export function PaymentCheckoutPage() {
         ...(receiptNumber ? { receiptNumber } : {}),
         ...(reason ? { reason } : {}),
       });
+      clearPendingCheckoutHoldReservationIds(response.gameId);
       storeCheckoutResult(response);
       await navigate(`/payments/complete?gameId=${response.gameId}`, { replace: true });
     } catch (exception) {

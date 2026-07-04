@@ -24,6 +24,19 @@ function buildReceiptNumber(provider: string, txId: string): string {
   return `${provider}-receipt-${txId}`.toLowerCase();
 }
 
+function toPaymentMethodLabel(value: string): string {
+  switch (value) {
+    case "EASY_PAY":
+      return "간편결제";
+    case "BANK_TRANSFER":
+      return "계좌이체";
+    case "CARD":
+      return "신용/체크카드";
+    default:
+      return value;
+  }
+}
+
 export function PaymentCheckoutSandboxPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -31,6 +44,9 @@ export function PaymentCheckoutSandboxPage() {
   const checkoutToken = searchParams.get("token")?.trim() ?? "";
   const gameId = Number(searchParams.get("gameId") ?? "0");
   const provider = searchParams.get("provider")?.trim() || "TICKET_WAR_SANDBOX";
+  const paymentMethodType = searchParams.get("method")?.trim() || "CARD";
+  const paymentMethodLabel =
+    searchParams.get("methodLabel")?.trim() || toPaymentMethodLabel(paymentMethodType);
 
   const isValid = checkoutToken.length > 0 && Number.isFinite(gameId) && gameId > 0;
   const seatPath = isValid ? `/games/${gameId}/seats` : "/";
@@ -51,7 +67,7 @@ export function PaymentCheckoutSandboxPage() {
       `&status=${encodeURIComponent(providerStatus)}` +
       `&txId=${encodeURIComponent(txId)}` +
       (outcome === "SUCCESS"
-        ? `&method=CARD&methodLabel=${encodeURIComponent("신용카드")}&receiptNo=${encodeURIComponent(buildReceiptNumber(provider, txId))}`
+        ? `&method=${encodeURIComponent(paymentMethodType)}&methodLabel=${encodeURIComponent(paymentMethodLabel)}&receiptNo=${encodeURIComponent(buildReceiptNumber(provider, txId))}`
         : "");
     await navigate(callbackUrl);
   };
@@ -79,6 +95,7 @@ export function PaymentCheckoutSandboxPage() {
         ) : (
           <div className="space-y-3">
             <p className="text-sm text-ink-700">provider: {provider}</p>
+            <p className="text-sm text-ink-700">결제수단: {paymentMethodLabel}</p>
             <p className="text-xs text-ink-600">token: {checkoutToken.slice(0, 12)}...</p>
             <div className="flex flex-wrap gap-2">
               <Button type="button" onClick={() => void completeByOutcome("SUCCESS")}>

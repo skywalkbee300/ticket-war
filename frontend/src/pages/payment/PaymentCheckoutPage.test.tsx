@@ -5,6 +5,7 @@ import { PaymentCheckoutPage } from "./PaymentCheckoutPage";
 
 const paymentCheckoutCompleteApiMock = vi.fn();
 const storeCheckoutResultMock = vi.fn();
+const clearPendingCheckoutHoldReservationIdsMock = vi.fn();
 
 vi.mock("@/features/payment/api/payment-api", () => ({
   paymentCheckoutCompleteApi: (...args: unknown[]) => paymentCheckoutCompleteApiMock(...args),
@@ -12,6 +13,11 @@ vi.mock("@/features/payment/api/payment-api", () => ({
 
 vi.mock("@/features/payment/model/checkout-result-storage", () => ({
   storeCheckoutResult: (...args: unknown[]) => storeCheckoutResultMock(...args),
+}));
+
+vi.mock("@/features/payment/model/pending-checkout-holds", () => ({
+  clearPendingCheckoutHoldReservationIds: (...args: unknown[]) =>
+    clearPendingCheckoutHoldReservationIdsMock(...args),
 }));
 
 function LocationProbe() {
@@ -54,6 +60,7 @@ describe("PaymentCheckoutPage", () => {
   beforeEach(() => {
     paymentCheckoutCompleteApiMock.mockReset();
     storeCheckoutResultMock.mockReset();
+    clearPendingCheckoutHoldReservationIdsMock.mockReset();
   });
 
   it("shows token required message when token is missing", () => {
@@ -96,6 +103,7 @@ describe("PaymentCheckoutPage", () => {
       });
     });
     expect(storeCheckoutResultMock).toHaveBeenCalledTimes(1);
+    expect(clearPendingCheckoutHoldReservationIdsMock).toHaveBeenCalledWith(1);
     await waitFor(() => {
       expect(screen.getByText("예매 완료 화면")).toBeTruthy();
       expect(screen.getByTestId("location").textContent).toContain("/payments/complete?gameId=1");

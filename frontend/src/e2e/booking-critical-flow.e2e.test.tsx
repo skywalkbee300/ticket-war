@@ -42,6 +42,39 @@ describe("critical booking flow e2e smoke", () => {
         },
       ],
     });
+    paymentBatchEntryApiMock.mockResolvedValueOnce({
+      payments: [
+        {
+          paymentRequestId: "pay-1",
+          reservationId: 9001,
+          seatId: 101,
+          paymentStatus: "READY",
+          reservationStatus: "PAYMENT_PENDING",
+          seatStatus: "HELD",
+          holdExpiresAt: "2099-01-01T00:00:00.000Z",
+        },
+        {
+          paymentRequestId: "pay-2",
+          reservationId: 9002,
+          seatId: 102,
+          paymentStatus: "READY",
+          reservationStatus: "PAYMENT_PENDING",
+          seatStatus: "HELD",
+          holdExpiresAt: "2099-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+    paymentCheckoutPrepareApiMock.mockResolvedValueOnce({
+      checkoutToken: "checkout-token-1",
+      expiresAt: "2099-01-01T00:00:00.000Z",
+      provider: "TICKET_WAR_SANDBOX",
+      checkoutUrl:
+        "/payments/checkout/sandbox?token=checkout-token-1&gameId=1&provider=TICKET_WAR_SANDBOX",
+      callbackUrl:
+        "/payments/checkout?token=checkout-token-1&gameId=1&provider=TICKET_WAR_SANDBOX",
+      paymentRequestCount: 2,
+      totalAmount: 240000,
+    });
 
     renderSeatPageForTest();
 
@@ -51,7 +84,9 @@ describe("critical booking flow e2e smoke", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "11" }));
     fireEvent.click(screen.getByRole("button", { name: "12" }));
-    fireEvent.click(screen.getByRole("button", { name: "다음 단계 (2석)" }));
+    fireEvent.click(screen.getByRole("button", { name: "결제하기 (2석)" }));
+
+    expect(paymentBatchEntryApiMock).not.toHaveBeenCalled();
 
     await waitFor(() => {
       expect(holdSeatBatchApiMock).toHaveBeenCalledWith(
@@ -65,7 +100,25 @@ describe("critical booking flow e2e smoke", () => {
         { queueToken: "queue-token-1" }
       );
     });
-    expect(screen.getByText("선택 좌석 2석 선점 완료 (2/2)")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "티켓종류, 할인, 매수 선택" })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "다음단계" }));
+    fireEvent.click(screen.getByRole("button", { name: "결제하기" }));
+
+    await waitFor(() => {
+      expect(paymentBatchEntryApiMock).toHaveBeenCalledTimes(1);
+    });
+    expect(paymentCheckoutPrepareApiMock).toHaveBeenCalledWith({
+      gameId: 1,
+      paymentRequestIds: ["pay-1", "pay-2"],
+      paymentMethodType: "CARD",
+      paymentMethodLabel: "신용/체크카드",
+    });
+    expect(releaseQueueSessionApiMock).toHaveBeenCalledWith(1);
+    await waitFor(() => {
+      expect(screen.getByText("샌드박스 결제창 화면")).toBeTruthy();
+    });
   });
 
   it("moves held seats into checkout and releases seat room slot", async () => {
@@ -102,10 +155,11 @@ describe("critical booking flow e2e smoke", () => {
     renderSeatPageForTest();
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "결제창 이동 (1석)" })).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "티켓종류, 할인, 매수 선택" })).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "결제창 이동 (1석)" }));
+    fireEvent.click(screen.getByRole("button", { name: "다음단계" }));
+    fireEvent.click(screen.getByRole("button", { name: "결제하기" }));
 
     await waitFor(() => {
       expect(paymentBatchEntryApiMock).toHaveBeenCalledTimes(1);
@@ -113,6 +167,8 @@ describe("critical booking flow e2e smoke", () => {
     expect(paymentCheckoutPrepareApiMock).toHaveBeenCalledWith({
       gameId: 1,
       paymentRequestIds: ["pay-1"],
+      paymentMethodType: "CARD",
+      paymentMethodLabel: "신용/체크카드",
     });
     expect(releaseQueueSessionApiMock).toHaveBeenCalledWith(1);
     await waitFor(() => {

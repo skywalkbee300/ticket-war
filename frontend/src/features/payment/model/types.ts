@@ -39,6 +39,8 @@ export interface PaymentBatchEntryResponse {
 export interface PaymentCheckoutPrepareRequest {
   gameId: number;
   paymentRequestIds: string[];
+  paymentMethodType?: string;
+  paymentMethodLabel?: string;
 }
 
 export interface PaymentCheckoutPrepareResponse {

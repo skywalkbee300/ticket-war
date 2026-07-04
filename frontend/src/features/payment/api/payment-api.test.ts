@@ -117,6 +117,8 @@ describe("payment api", () => {
     await paymentCheckoutPrepareApi({
       gameId: 1,
       paymentRequestIds: ["p-1", "p-2"],
+      paymentMethodType: "EASY_PAY",
+      paymentMethodLabel: "간편결제",
     });
 
     expect(requestMock).toHaveBeenCalledWith("/api/v1/payments/checkout/prepare", {
@@ -124,6 +126,8 @@ describe("payment api", () => {
       body: {
         gameId: 1,
         paymentRequestIds: ["p-1", "p-2"],
+        paymentMethodType: "EASY_PAY",
+        paymentMethodLabel: "간편결제",
       },
       auth: true,
     });
