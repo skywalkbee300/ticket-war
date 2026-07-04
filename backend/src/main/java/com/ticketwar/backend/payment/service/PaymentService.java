@@ -10,6 +10,7 @@ import com.ticketwar.backend.integration.payment.PaymentNotificationPort;
 import com.ticketwar.backend.integration.payment.PaymentResalePort;
 import com.ticketwar.backend.integration.payment.PaymentSeatEventPort;
 import com.ticketwar.backend.integration.payment.PaymentTicketPort;
+import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
@@ -30,7 +31,6 @@ import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.reporting.entity.SettlementStatus;
 import com.ticketwar.backend.reporting.repository.GameSettlementRepository;
-import com.ticketwar.backend.reporting.service.OpsMetrics;
 import com.ticketwar.backend.reservation.config.ReservationProperties;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
@@ -74,6 +74,7 @@ public class PaymentService {
   private final PaymentNotificationPort notificationPort;
   private final PaymentResalePort resalePort;
   private final GameSettlementRepository gameSettlementRepository;
+  private final OperationalMetricsPort operationalMetricsPort;
   private final Clock clock;
 
   public PaymentService(
@@ -87,6 +88,7 @@ public class PaymentService {
       PaymentNotificationPort notificationPort,
       PaymentResalePort resalePort,
       GameSettlementRepository gameSettlementRepository,
+      OperationalMetricsPort operationalMetricsPort,
       Clock clock) {
     this.paymentRepository = paymentRepository;
     this.reservationService = reservationService;
@@ -98,6 +100,7 @@ public class PaymentService {
     this.notificationPort = notificationPort;
     this.resalePort = resalePort;
     this.gameSettlementRepository = gameSettlementRepository;
+    this.operationalMetricsPort = operationalMetricsPort;
     this.clock = clock;
   }
 
@@ -514,7 +517,7 @@ public class PaymentService {
     Seat seat = reservation.getSeat();
 
     payment.markSuccess();
-    OpsMetrics.paymentSucceeded();
+    operationalMetricsPort.paymentSucceeded();
     reservation.confirm();
     seat.markBooked();
     ticketPort.issueForPaymentSuccess(payment);
@@ -618,7 +621,7 @@ public class PaymentService {
     Seat seat = reservation.getSeat();
 
     payment.markFailed(reason == null || reason.isBlank() ? DEFAULT_FAIL_REASON : reason);
-    OpsMetrics.paymentFailed();
+    operationalMetricsPort.paymentFailed();
     reservation.fail(payment.getFailReason());
     if (seat.getStatus() == SeatStatus.HELD) {
       seat.markAvailable();
@@ -744,7 +747,7 @@ public class PaymentService {
     String normalizedReason = normalizeCancelReason(reason, defaultReason);
     PaymentStatus previousStatus = payment.getStatus();
     payment.markCancelled(normalizedReason);
-    OpsMetrics.paymentCancelled();
+    operationalMetricsPort.paymentCancelled();
     reservation.cancel();
     if (seat.getStatus() == SeatStatus.HELD || seat.getStatus() == SeatStatus.BOOKED) {
       seat.markAvailable();

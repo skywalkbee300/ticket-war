@@ -8,6 +8,7 @@ import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
 import com.ticketwar.backend.pricing.entity.TicketType;
 import com.ticketwar.backend.pricing.service.BookingAccessGrantService;
 import com.ticketwar.backend.pricing.service.PricingPolicyService;
@@ -17,7 +18,6 @@ import com.ticketwar.backend.pricing.service.PromotionDiscount;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
-import com.ticketwar.backend.reporting.service.OpsMetrics;
 import com.ticketwar.backend.reservation.config.ReservationProperties;
 import com.ticketwar.backend.reservation.dto.AdminForceReleaseResponseDto;
 import com.ticketwar.backend.reservation.dto.HoldSeatBatchRequestDto;
@@ -66,6 +66,7 @@ public class ReservationService {
   private final PricingPolicyService pricingPolicyService;
   private final PromotionCodeService promotionCodeService;
   private final BookingAccessGrantService bookingAccessGrantService;
+  private final OperationalMetricsPort operationalMetricsPort;
   private final Clock clock;
 
   public ReservationService(
@@ -80,6 +81,7 @@ public class ReservationService {
       PricingPolicyService pricingPolicyService,
       PromotionCodeService promotionCodeService,
       BookingAccessGrantService bookingAccessGrantService,
+      OperationalMetricsPort operationalMetricsPort,
       Clock clock) {
     this.seatRepository = seatRepository;
     this.reservationRepository = reservationRepository;
@@ -92,6 +94,7 @@ public class ReservationService {
     this.pricingPolicyService = pricingPolicyService;
     this.promotionCodeService = promotionCodeService;
     this.bookingAccessGrantService = bookingAccessGrantService;
+    this.operationalMetricsPort = operationalMetricsPort;
     this.clock = clock;
   }
 
@@ -108,10 +111,10 @@ public class ReservationService {
               request.ticketType(),
               request.promotionCode(),
               request.deliveryMethod());
-      OpsMetrics.holdSucceeded();
+      operationalMetricsPort.holdSucceeded();
       return toResponse(reservation);
     } catch (RuntimeException exception) {
-      OpsMetrics.holdFailed();
+      operationalMetricsPort.holdFailed();
       throw exception;
     }
   }
@@ -151,10 +154,10 @@ public class ReservationService {
   public HoldSeatBatchResponseDto holdBatch(Long userId, HoldSeatBatchRequestDto request) {
     try {
       HoldSeatBatchResponseDto response = holdBatchInternal(userId, request);
-      OpsMetrics.holdSucceeded();
+      operationalMetricsPort.holdSucceeded();
       return response;
     } catch (RuntimeException exception) {
-      OpsMetrics.holdFailed();
+      operationalMetricsPort.holdFailed();
       throw exception;
     }
   }

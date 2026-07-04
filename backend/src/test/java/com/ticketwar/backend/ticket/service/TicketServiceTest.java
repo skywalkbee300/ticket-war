@@ -21,7 +21,7 @@ import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.security.Role;
-import com.ticketwar.backend.notification.service.UserNotificationService;
+import com.ticketwar.backend.integration.notification.NotificationRequestPort;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.reservation.entity.Reservation;
@@ -56,7 +56,7 @@ class TicketServiceTest {
 
   @Mock private TicketRepository ticketRepository;
   @Mock private TicketQrCodec ticketQrCodec;
-  @Mock private UserNotificationService userNotificationService;
+  @Mock private NotificationRequestPort notificationRequestPort;
   @Mock private UserRepository userRepository;
 
   private TicketService ticketService;
@@ -65,7 +65,7 @@ class TicketServiceTest {
   void setUp() {
     ticketService =
         new TicketService(
-            ticketRepository, ticketQrCodec, userNotificationService, userRepository, FIXED_CLOCK);
+            ticketRepository, ticketQrCodec, notificationRequestPort, userRepository, FIXED_CLOCK);
   }
 
   @Test
@@ -99,7 +99,7 @@ class TicketServiceTest {
     assertEquals(TicketDeliveryMethod.MOBILE_QR, issued.getDeliveryMethod());
     assertEquals(TicketStatus.ISSUED, issued.getStatus());
     verify(ticketRepository).save(any(Ticket.class));
-    verify(userNotificationService).notifyTicketIssued(payment, issued);
+    verify(notificationRequestPort).notifyTicketIssued(payment, issued);
   }
 
   @Test
@@ -430,7 +430,7 @@ class TicketServiceTest {
     assertEquals(true, response.canRevokeGift());
     assertNull(response.qrToken());
     verify(ticketQrCodec, never()).encode(any(TicketQrCodec.TicketQrPayload.class));
-    verify(userNotificationService).notifyTicketGiftRequested(issued, 40L, 41L);
+    verify(notificationRequestPort).notifyTicketGiftRequested(issued, 40L, 41L);
   }
 
   @Test
@@ -537,7 +537,7 @@ class TicketServiceTest {
     assertEquals("ACCEPTED", response.giftStatus());
     assertEquals(true, response.gifted());
     assertEquals("accepted-qr-token", response.qrToken());
-    verify(userNotificationService).notifyTicketGiftAccepted(issued, 50L, 51L);
+    verify(notificationRequestPort).notifyTicketGiftAccepted(issued, 50L, 51L);
   }
 
   @Test
@@ -568,7 +568,7 @@ class TicketServiceTest {
     assertEquals(TicketGiftStatus.DECLINED, issued.getGiftStatus());
     assertEquals("DECLINED", response.giftStatus());
     assertNull(response.qrToken());
-    verify(userNotificationService).notifyTicketGiftDeclined(issued, 52L, 53L);
+    verify(notificationRequestPort).notifyTicketGiftDeclined(issued, 52L, 53L);
   }
 
   @Test
@@ -601,7 +601,7 @@ class TicketServiceTest {
     assertEquals(TicketGiftStatus.REVOKED, issued.getGiftStatus());
     assertEquals("REVOKED", response.giftStatus());
     assertEquals("sender-qr-token", response.qrToken());
-    verify(userNotificationService).notifyTicketGiftRevoked(issued, 54L, 55L);
+    verify(notificationRequestPort).notifyTicketGiftRevoked(issued, 54L, 55L);
   }
 
   @Test
@@ -632,6 +632,6 @@ class TicketServiceTest {
     assertEquals(1, expiredCount);
     assertEquals(TicketGiftStatus.EXPIRED, issued.getGiftStatus());
     assertEquals(56L, issued.getCurrentOwnerUserId());
-    verify(userNotificationService).notifyTicketGiftExpired(issued, 56L, 57L);
+    verify(notificationRequestPort).notifyTicketGiftExpired(issued, 56L, 57L);
   }
 }

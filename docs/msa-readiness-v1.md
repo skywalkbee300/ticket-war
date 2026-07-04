@@ -184,6 +184,8 @@
 | `PaymentService` | `PaymentNotificationPort` | `UserNotificationService` | `notification.send.requested.v1` outbox 발행 |
 | `PaymentService` | `PaymentResalePort` | `ResaleService` | `payment.refund.completed.v1` 기반 취소표 offer 발행 |
 | `PaymentService` | `PaymentSeatEventPort` | `SeatEventPublisher` | payment-owned event contract 또는 Reservation/Seat 이벤트로 정규화 |
+| Game/Ticket/Resale/SupportInquiry | `NotificationRequestPort` | `UserNotificationService` | `notification.send.requested.v1` outbox 발행 |
+| Payment/Reservation/Notification delivery | `OperationalMetricsPort` | `OpsMetrics` | Reporting/observability projection 또는 metrics sidecar |
 
 현재 포트는 네트워크 경계가 아니라 컴파일 경계다. 따라서 기능 동작은 그대로 유지하되, 테스트와 코드 리뷰에서 Payment가 어떤 외부 후속 처리를 요청하는지 명확히 볼 수 있게 한다.
 

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
 import com.ticketwar.backend.payment.config.PaymentWebhookProperties;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookEventType;
@@ -31,6 +32,7 @@ class PaymentWebhookServiceTest {
   @Mock private PaymentWebhookSignatureVerifier signatureVerifier;
   @Mock private PaymentWebhookEventStore eventStore;
   @Mock private PaymentService paymentService;
+  @Mock private OperationalMetricsPort operationalMetricsPort;
 
   private PaymentWebhookProperties properties;
   private PaymentWebhookService webhookService;
@@ -41,7 +43,8 @@ class PaymentWebhookServiceTest {
     properties.setEnabled(true);
     properties.setSecret("test-payment-webhook-secret");
     webhookService =
-        new PaymentWebhookService(properties, signatureVerifier, eventStore, paymentService);
+        new PaymentWebhookService(
+            properties, signatureVerifier, eventStore, paymentService, operationalMetricsPort);
   }
 
   @Test

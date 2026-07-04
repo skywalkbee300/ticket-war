@@ -28,6 +28,7 @@ import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.security.Role;
+import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
 import com.ticketwar.backend.pricing.entity.DiscountType;
 import com.ticketwar.backend.pricing.entity.TicketType;
 import com.ticketwar.backend.pricing.service.BookingAccessGrantService;
@@ -79,6 +80,7 @@ class ReservationServiceTest {
   @Mock private PricingPolicyService pricingPolicyService;
   @Mock private PromotionCodeService promotionCodeService;
   @Mock private BookingAccessGrantService bookingAccessGrantService;
+  @Mock private OperationalMetricsPort operationalMetricsPort;
 
   private ReservationProperties reservationProperties;
   private ReservationService reservationService;
@@ -107,6 +109,7 @@ class ReservationServiceTest {
             pricingPolicyService,
             promotionCodeService,
             bookingAccessGrantService,
+            operationalMetricsPort,
             FIXED_CLOCK);
 
     lenient()

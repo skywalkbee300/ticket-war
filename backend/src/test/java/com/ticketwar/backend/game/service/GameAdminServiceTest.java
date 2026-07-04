@@ -24,7 +24,7 @@ import com.ticketwar.backend.game.exception.GameErrorCode;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
-import com.ticketwar.backend.notification.service.UserNotificationService;
+import com.ticketwar.backend.integration.notification.NotificationRequestPort;
 import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
@@ -52,7 +52,7 @@ class GameAdminServiceTest {
   @Mock private PaymentRepository paymentRepository;
   @Mock private PaymentService paymentService;
   @Mock private ReservationRepository reservationRepository;
-  @Mock private UserNotificationService userNotificationService;
+  @Mock private NotificationRequestPort notificationRequestPort;
 
   private GameAdminService service;
 
@@ -65,7 +65,7 @@ class GameAdminServiceTest {
             paymentRepository,
             paymentService,
             reservationRepository,
-            userNotificationService);
+            notificationRequestPort);
   }
 
   @Test
@@ -238,7 +238,7 @@ class GameAdminServiceTest {
     assertEquals(1, response.refundedPaymentCount());
     assertEquals(GameStatus.CANCELED, game.getStatus());
     verify(paymentService).cancelBatchByAdmin(adminId, List.of("pay_1"), "우천 취소");
-    verify(userNotificationService).notifyGameCanceled(game, List.of(7L), "우천 취소");
+    verify(notificationRequestPort).notifyGameCanceled(game, List.of(7L), "우천 취소");
   }
 
   @Test
@@ -253,7 +253,7 @@ class GameAdminServiceTest {
 
     assertEquals("CANCELED", response.game().status());
     assertEquals(0, response.targetPaymentCount());
-    verifyNoInteractions(paymentRepository, paymentService, userNotificationService);
+    verifyNoInteractions(paymentRepository, paymentService, notificationRequestPort);
   }
 
   @Test
@@ -271,7 +271,7 @@ class GameAdminServiceTest {
     assertEquals(0, response.cancelledPaymentCount());
     assertEquals(GameStatus.CANCELED, game.getStatus());
     verifyNoInteractions(paymentService);
-    verify(userNotificationService).notifyGameCanceled(game, List.of(), "우천 취소");
+    verify(notificationRequestPort).notifyGameCanceled(game, List.of(), "우천 취소");
   }
 
   @Test
@@ -304,7 +304,7 @@ class GameAdminServiceTest {
     assertEquals(nextStartsAt, response.game().startsAt());
     assertEquals(0, response.cancelledPaymentCount());
     assertEquals(GameStatus.POSTPONED, game.getStatus());
-    verify(userNotificationService).notifyGamePostponed(game, List.of(7L, 8L), "우천 연기");
+    verify(notificationRequestPort).notifyGamePostponed(game, List.of(7L, 8L), "우천 연기");
   }
 
   @Test

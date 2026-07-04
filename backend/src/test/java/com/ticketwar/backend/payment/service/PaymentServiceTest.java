@@ -28,6 +28,7 @@ import com.ticketwar.backend.integration.payment.PaymentNotificationPort;
 import com.ticketwar.backend.integration.payment.PaymentResalePort;
 import com.ticketwar.backend.integration.payment.PaymentSeatEventPort;
 import com.ticketwar.backend.integration.payment.PaymentTicketPort;
+import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryItemRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
@@ -81,6 +82,7 @@ class PaymentServiceTest {
   @Mock private PaymentNotificationPort notificationPort;
   @Mock private PaymentResalePort resalePort;
   @Mock private GameSettlementRepository gameSettlementRepository;
+  @Mock private OperationalMetricsPort operationalMetricsPort;
 
   private PaymentService paymentService;
 
@@ -98,6 +100,7 @@ class PaymentServiceTest {
             notificationPort,
             resalePort,
             gameSettlementRepository,
+            operationalMetricsPort,
             FIXED_CLOCK);
     lenient().when(gameSettlementRepository.findByGameId(anyLong())).thenReturn(Optional.empty());
   }
