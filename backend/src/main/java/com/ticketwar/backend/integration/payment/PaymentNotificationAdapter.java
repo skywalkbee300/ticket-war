@@ -1,30 +1,30 @@
 package com.ticketwar.backend.integration.payment;
 
-import com.ticketwar.backend.notification.service.UserNotificationService;
+import com.ticketwar.backend.integration.notification.NotificationRequestPort;
 import com.ticketwar.backend.payment.entity.Payment;
 import org.springframework.stereotype.Component;
 
 @Component
 public class PaymentNotificationAdapter implements PaymentNotificationPort {
 
-  private final UserNotificationService userNotificationService;
+  private final NotificationRequestPort notificationRequestPort;
 
-  public PaymentNotificationAdapter(UserNotificationService userNotificationService) {
-    this.userNotificationService = userNotificationService;
+  public PaymentNotificationAdapter(NotificationRequestPort notificationRequestPort) {
+    this.notificationRequestPort = notificationRequestPort;
   }
 
   @Override
   public void notifyPaymentSuccess(Payment payment) {
-    userNotificationService.notifyPaymentSuccess(payment);
+    notificationRequestPort.notifyPaymentSuccess(payment);
   }
 
   @Override
   public void notifyRefundCompleted(Payment payment, String reason) {
-    userNotificationService.notifyRefundCompleted(payment, reason);
+    notificationRequestPort.notifyRefundCompleted(payment, reason);
   }
 
   @Override
   public void notifyPaymentCancelled(Payment payment, String reason) {
-    userNotificationService.notifyPaymentCancelled(payment, reason);
+    notificationRequestPort.notifyPaymentCancelled(payment, reason);
   }
 }

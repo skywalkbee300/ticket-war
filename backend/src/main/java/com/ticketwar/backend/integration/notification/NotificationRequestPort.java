@@ -8,6 +8,12 @@ import java.util.Collection;
 
 public interface NotificationRequestPort {
 
+  void notifyPaymentSuccess(Payment payment);
+
+  void notifyPaymentCancelled(Payment payment, String reason);
+
+  void notifyRefundCompleted(Payment payment, String reason);
+
   void notifyGameCanceled(Game game, Collection<Long> userIds, String reason);
 
   void notifyGamePostponed(Game game, Collection<Long> userIds, String reason);
