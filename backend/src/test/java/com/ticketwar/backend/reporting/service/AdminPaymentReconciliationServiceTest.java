@@ -1,22 +1,16 @@
 package com.ticketwar.backend.reporting.service;
 
-import static com.ticketwar.backend.support.DomainFixtures.game;
-import static com.ticketwar.backend.support.DomainFixtures.payment;
-import static com.ticketwar.backend.support.DomainFixtures.reservation;
-import static com.ticketwar.backend.support.DomainFixtures.seat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-import com.ticketwar.backend.game.entity.Game;
-import com.ticketwar.backend.game.entity.SeatStatus;
-import com.ticketwar.backend.payment.entity.Payment;
-import com.ticketwar.backend.payment.entity.PaymentMethodType;
-import com.ticketwar.backend.payment.entity.PaymentProviderMetadata;
-import com.ticketwar.backend.payment.entity.PaymentStatus;
-import com.ticketwar.backend.payment.repository.PaymentRepository;
+import com.ticketwar.backend.booking.entity.BookingChannel;
+import com.ticketwar.backend.game.entity.SeatGrade;
+import com.ticketwar.backend.integration.reporting.ReportingReadPort;
+import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentMethodType;
+import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentSnapshot;
+import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentStatus;
 import com.ticketwar.backend.reporting.dto.AdminPaymentReconciliationRequestDto;
 import com.ticketwar.backend.reporting.dto.AdminPgTransactionDto;
-import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,42 +21,23 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class AdminPaymentReconciliationServiceTest {
 
-  @Mock private PaymentRepository paymentRepository;
+  @Mock private ReportingReadPort reportingReadPort;
 
   @InjectMocks private AdminPaymentReconciliationService service;
 
   @Test
   void reconcile_shouldClassifyMatchedAndMismatchRows() {
-    Game game = game(1L);
-    Payment matched =
-        payment(
-            1L,
-            reservation(
-                1L,
-                10L,
-                game,
-                seat(1L, game, SeatStatus.BOOKED),
-                ReservationStatus.CONFIRMED,
-                null),
-            "pay_1",
-            "idem_1",
-            100000,
-            PaymentStatus.SUCCESS);
-    Payment missingProvider =
-        payment(
-            2L,
-            reservation(
-                2L,
-                11L,
-                game,
-                seat(2L, game, SeatStatus.BOOKED),
-                ReservationStatus.CONFIRMED,
-                null),
+    ReportingPaymentSnapshot matched =
+        paymentSnapshot(
+            "pay_1", null, ReportingPaymentStatus.SUCCESS, 100000, ReportingPaymentMethodType.CARD);
+    ReportingPaymentSnapshot missingProvider =
+        paymentSnapshot(
             "pay_2",
-            "idem_2",
+            null,
+            ReportingPaymentStatus.CANCELLED,
             80000,
-            PaymentStatus.CANCELLED);
-    when(paymentRepository.findReconciliationPayments(1L, null, null))
+            ReportingPaymentMethodType.CARD);
+    when(reportingReadPort.findReconciliationPayments(1L, null, null))
         .thenReturn(List.of(matched, missingProvider));
 
     var response =
@@ -84,33 +59,14 @@ class AdminPaymentReconciliationServiceTest {
 
   @Test
   void reconcile_shouldDetectTransactionAndPaymentMethodMismatch() {
-    Game game = game(1L);
-    Payment payment =
-        payment(
-            1L,
-            reservation(
-                1L,
-                10L,
-                game,
-                seat(1L, game, SeatStatus.BOOKED),
-                ReservationStatus.CONFIRMED,
-                null),
+    ReportingPaymentSnapshot payment =
+        paymentSnapshot(
             "pay_1",
-            "idem_1",
-            100000,
-            PaymentStatus.SUCCESS);
-    payment.applyProviderMetadata(
-        new PaymentProviderMetadata(
-            "TICKET_WAR_LIVE",
             "tx_internal",
-            PaymentMethodType.CARD,
-            "신용카드",
-            "rcpt_1",
-            90909,
-            9091,
-            false,
-            false));
-    when(paymentRepository.findReconciliationPayments(1L, null, null)).thenReturn(List.of(payment));
+            ReportingPaymentStatus.SUCCESS,
+            100000,
+            ReportingPaymentMethodType.CARD);
+    when(reportingReadPort.findReconciliationPayments(1L, null, null)).thenReturn(List.of(payment));
 
     var transactionMismatch =
         service.reconcile(
@@ -136,5 +92,22 @@ class AdminPaymentReconciliationServiceTest {
 
     assertThat(methodMismatch.summary().paymentMethodMismatchCount()).isEqualTo(1);
     assertThat(methodMismatch.csvContent()).contains("PAYMENT_METHOD_MISMATCH");
+  }
+
+  private ReportingPaymentSnapshot paymentSnapshot(
+      String paymentRequestId,
+      String providerTransactionId,
+      ReportingPaymentStatus status,
+      int amount,
+      ReportingPaymentMethodType paymentMethodType) {
+    return new ReportingPaymentSnapshot(
+        paymentRequestId,
+        providerTransactionId,
+        status,
+        amount,
+        paymentMethodType,
+        BookingChannel.ONLINE,
+        1L,
+        SeatGrade.R);
   }
 }
