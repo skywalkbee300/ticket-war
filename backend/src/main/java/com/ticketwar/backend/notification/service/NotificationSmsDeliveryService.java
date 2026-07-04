@@ -1,11 +1,11 @@
 package com.ticketwar.backend.notification.service;
 
+import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
 import com.ticketwar.backend.notification.config.NotificationSmsProperties;
 import com.ticketwar.backend.notification.entity.NotificationSmsStatus;
 import com.ticketwar.backend.notification.entity.UserNotification;
 import com.ticketwar.backend.notification.preference.service.NotificationPreferenceService;
 import com.ticketwar.backend.notification.repository.UserNotificationRepository;
-import com.ticketwar.backend.reporting.service.OpsMetrics;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -26,6 +26,7 @@ public class NotificationSmsDeliveryService {
   private final NotificationSmsSender notificationSmsSender;
   private final NotificationSmsProperties smsProperties;
   private final NotificationPreferenceService notificationPreferenceService;
+  private final OperationalMetricsPort operationalMetricsPort;
   private final Clock clock;
 
   public NotificationSmsDeliveryService(
@@ -33,11 +34,13 @@ public class NotificationSmsDeliveryService {
       NotificationSmsSender notificationSmsSender,
       NotificationSmsProperties smsProperties,
       NotificationPreferenceService notificationPreferenceService,
+      OperationalMetricsPort operationalMetricsPort,
       Clock clock) {
     this.userNotificationRepository = userNotificationRepository;
     this.notificationSmsSender = notificationSmsSender;
     this.smsProperties = smsProperties;
     this.notificationPreferenceService = notificationPreferenceService;
+    this.operationalMetricsPort = operationalMetricsPort;
     this.clock = clock;
   }
 
@@ -72,7 +75,7 @@ public class NotificationSmsDeliveryService {
                 NotificationSmsStatus.FAILED),
             now,
             PageRequest.of(0, Math.max(1, smsProperties.getRetryBatchSize())));
-    notificationIds.forEach(ignored -> OpsMetrics.notificationRetried("sms"));
+    notificationIds.forEach(ignored -> operationalMetricsPort.notificationRetried("sms"));
     notificationIds.forEach(this::deliver);
     return notificationIds.size();
   }
@@ -126,7 +129,7 @@ public class NotificationSmsDeliveryService {
           now(),
           Math.max(1, smsProperties.getMaxRetryCount()),
           smsProperties.getRetryDelaySeconds());
-      OpsMetrics.notificationFailed("sms");
+      operationalMetricsPort.notificationFailed("sms");
     }
   }
 

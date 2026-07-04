@@ -23,7 +23,7 @@ import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.cache.OpsCacheNames;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
-import com.ticketwar.backend.notification.service.UserNotificationService;
+import com.ticketwar.backend.integration.notification.NotificationRequestPort;
 import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
@@ -46,7 +46,7 @@ public class GameAdminService {
   private final PaymentRepository paymentRepository;
   private final PaymentService paymentService;
   private final ReservationRepository reservationRepository;
-  private final UserNotificationService userNotificationService;
+  private final NotificationRequestPort notificationRequestPort;
 
   public GameAdminService(
       GameRepository gameRepository,
@@ -54,13 +54,13 @@ public class GameAdminService {
       PaymentRepository paymentRepository,
       PaymentService paymentService,
       ReservationRepository reservationRepository,
-      UserNotificationService userNotificationService) {
+      NotificationRequestPort notificationRequestPort) {
     this.gameRepository = gameRepository;
     this.seatRepository = seatRepository;
     this.paymentRepository = paymentRepository;
     this.paymentService = paymentService;
     this.reservationRepository = reservationRepository;
-    this.userNotificationService = userNotificationService;
+    this.notificationRequestPort = notificationRequestPort;
   }
 
   @Transactional(readOnly = true)
@@ -131,7 +131,7 @@ public class GameAdminService {
             : paymentService.cancelBatchByAdmin(adminId, paymentRequestIds, reason);
 
     game.cancel(reason);
-    userNotificationService.notifyGameCanceled(game, affectedUserIds, reason);
+    notificationRequestPort.notifyGameCanceled(game, affectedUserIds, reason);
     return new AdminGameOperationResponseDto(
         toGameResponse(game),
         "CANCEL",
@@ -157,7 +157,7 @@ public class GameAdminService {
         reservationRepository.findDistinctUserIdsByGameIdAndStatuses(
             gameId, List.of(ReservationStatus.PAYMENT_PENDING, ReservationStatus.CONFIRMED));
     game.postpone(request.startsAt(), reason);
-    userNotificationService.notifyGamePostponed(game, affectedUserIds, reason);
+    notificationRequestPort.notifyGamePostponed(game, affectedUserIds, reason);
     return new AdminGameOperationResponseDto(toGameResponse(game), "POSTPONE", 0, 0, 0, 0, 0);
   }
 

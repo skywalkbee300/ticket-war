@@ -10,7 +10,7 @@ import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.global.security.AdminAuthorizationService;
-import com.ticketwar.backend.notification.service.UserNotificationService;
+import com.ticketwar.backend.integration.notification.NotificationRequestPort;
 import com.ticketwar.backend.supportinquiry.dto.SupportInquiryAnswerRequestDto;
 import com.ticketwar.backend.supportinquiry.dto.SupportInquiryCreateRequestDto;
 import com.ticketwar.backend.supportinquiry.dto.SupportInquiryStatusUpdateRequestDto;
@@ -34,7 +34,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class SupportInquiryServiceTest {
 
   @Mock private SupportInquiryRepository supportInquiryRepository;
-  @Mock private UserNotificationService userNotificationService;
+  @Mock private NotificationRequestPort notificationRequestPort;
   @Mock private AdminAuditLogService adminAuditLogService;
   @Mock private AdminAuthorizationService adminAuthorizationService;
 
@@ -45,7 +45,7 @@ class SupportInquiryServiceTest {
     service =
         new SupportInquiryService(
             supportInquiryRepository,
-            userNotificationService,
+            notificationRequestPort,
             adminAuditLogService,
             adminAuthorizationService,
             Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC));
@@ -93,7 +93,7 @@ class SupportInquiryServiceTest {
 
     assertEquals("ANSWERED", response.status());
     assertEquals("티켓 목록을 다시 확인해 주세요.", response.adminResponse());
-    verify(userNotificationService).notifyInquiryAnswered(10L, 1L, "결제 문의");
+    verify(notificationRequestPort).notifyInquiryAnswered(10L, 1L, "결제 문의");
     verify(adminAuditLogService)
         .record(
             99L,

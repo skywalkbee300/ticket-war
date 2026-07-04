@@ -3,7 +3,7 @@ package com.ticketwar.backend.ticket.service;
 import com.ticketwar.backend.booking.service.BookingChannelDisplay;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
-import com.ticketwar.backend.notification.service.UserNotificationService;
+import com.ticketwar.backend.integration.notification.NotificationRequestPort;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.reservation.entity.Reservation;
@@ -40,19 +40,19 @@ public class TicketService {
 
   private final TicketRepository ticketRepository;
   private final TicketQrCodec ticketQrCodec;
-  private final UserNotificationService userNotificationService;
+  private final NotificationRequestPort notificationRequestPort;
   private final UserRepository userRepository;
   private final Clock clock;
 
   public TicketService(
       TicketRepository ticketRepository,
       TicketQrCodec ticketQrCodec,
-      UserNotificationService userNotificationService,
+      NotificationRequestPort notificationRequestPort,
       UserRepository userRepository,
       Clock clock) {
     this.ticketRepository = ticketRepository;
     this.ticketQrCodec = ticketQrCodec;
-    this.userNotificationService = userNotificationService;
+    this.notificationRequestPort = notificationRequestPort;
     this.userRepository = userRepository;
     this.clock = clock;
   }
@@ -75,7 +75,7 @@ public class TicketService {
               Ticket newTicket =
                   new Ticket(reservation, payment, generateTicketNumber(), generateQrNonce());
               Ticket saved = ticketRepository.save(newTicket);
-              userNotificationService.notifyTicketIssued(payment, saved);
+              notificationRequestPort.notifyTicketIssued(payment, saved);
               log.info(
                   "Ticket issued: ticketNumber={}, paymentRequestId={}, reservationId={}, userId={}, gameId={}, seatId={}, traceId={}",
                   saved.getTicketNumber(),
@@ -178,7 +178,7 @@ public class TicketService {
         request.message(),
         now,
         now.plusHours(GIFT_REQUEST_TTL_HOURS));
-    userNotificationService.notifyTicketGiftRequested(ticket, senderUserId, recipient.getId());
+    notificationRequestPort.notifyTicketGiftRequested(ticket, senderUserId, recipient.getId());
 
     log.info(
         "Ticket gift requested: ticketNumber={}, fromUserId={}, toUserId={}, gameId={}, seatId={}, expiresAt={}, traceId={}",
@@ -205,7 +205,7 @@ public class TicketService {
 
     Long senderUserId = ticket.getGiftedFromUserId();
     ticket.acceptGift(now, generateQrNonce());
-    userNotificationService.notifyTicketGiftAccepted(ticket, senderUserId, recipientUserId);
+    notificationRequestPort.notifyTicketGiftAccepted(ticket, senderUserId, recipientUserId);
 
     log.info(
         "Ticket gift accepted: ticketNumber={}, fromUserId={}, toUserId={}, traceId={}",
@@ -228,7 +228,7 @@ public class TicketService {
 
     Long senderUserId = ticket.getGiftedFromUserId();
     ticket.declineGift(now);
-    userNotificationService.notifyTicketGiftDeclined(ticket, senderUserId, recipientUserId);
+    notificationRequestPort.notifyTicketGiftDeclined(ticket, senderUserId, recipientUserId);
 
     log.info(
         "Ticket gift declined: ticketNumber={}, fromUserId={}, toUserId={}, traceId={}",
@@ -251,7 +251,7 @@ public class TicketService {
 
     Long recipientUserId = ticket.getGiftedToUserId();
     ticket.revokeGift(now);
-    userNotificationService.notifyTicketGiftRevoked(ticket, senderUserId, recipientUserId);
+    notificationRequestPort.notifyTicketGiftRevoked(ticket, senderUserId, recipientUserId);
 
     log.info(
         "Ticket gift revoked: ticketNumber={}, fromUserId={}, toUserId={}, traceId={}",
@@ -358,7 +358,7 @@ public class TicketService {
     Long recipientUserId = ticket.getGiftedToUserId();
     ticket.expireGift(now);
     if (notify) {
-      userNotificationService.notifyTicketGiftExpired(ticket, senderUserId, recipientUserId);
+      notificationRequestPort.notifyTicketGiftExpired(ticket, senderUserId, recipientUserId);
     }
     return true;
   }

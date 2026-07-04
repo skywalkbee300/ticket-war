@@ -19,6 +19,7 @@ import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -39,18 +40,21 @@ public class GameQueryService {
   private final ReservationRepository reservationRepository;
   private final ReservationPolicyService reservationPolicyService;
   private final PricingPolicyService pricingPolicyService;
+  private final Clock clock;
 
   public GameQueryService(
       GameRepository gameRepository,
       SeatRepository seatRepository,
       ReservationRepository reservationRepository,
       ReservationPolicyService reservationPolicyService,
-      PricingPolicyService pricingPolicyService) {
+      PricingPolicyService pricingPolicyService,
+      Clock clock) {
     this.gameRepository = gameRepository;
     this.seatRepository = seatRepository;
     this.reservationRepository = reservationRepository;
     this.reservationPolicyService = reservationPolicyService;
     this.pricingPolicyService = pricingPolicyService;
+    this.clock = clock;
   }
 
   @Cacheable(cacheNames = OpsCacheNames.GAME_LIST)
@@ -68,7 +72,7 @@ public class GameQueryService {
             .orElseThrow(() -> new BusinessException(GameErrorCode.GAME_NOT_FOUND));
     ReservationPolicySnapshot policy = reservationPolicyService.resolveForGame(game);
 
-    OffsetDateTime now = OffsetDateTime.now();
+    OffsetDateTime now = OffsetDateTime.now(clock);
     Map<Long, Reservation> activeHoldBySeatId =
         reservationRepository.findActiveGameHolds(gameId, ACTIVE_HOLD_STATUSES, now).stream()
             .collect(

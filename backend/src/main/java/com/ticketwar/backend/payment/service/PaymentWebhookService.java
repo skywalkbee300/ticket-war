@@ -2,6 +2,7 @@ package com.ticketwar.backend.payment.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
 import com.ticketwar.backend.payment.config.PaymentWebhookProperties;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookEventType;
@@ -9,7 +10,6 @@ import com.ticketwar.backend.payment.dto.PaymentWebhookRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookResponseDto;
 import com.ticketwar.backend.payment.entity.PaymentProviderMetadata;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
-import com.ticketwar.backend.reporting.service.OpsMetrics;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,17 +26,20 @@ public class PaymentWebhookService {
   private final PaymentWebhookSignatureVerifier signatureVerifier;
   private final PaymentWebhookEventStore eventStore;
   private final PaymentService paymentService;
+  private final OperationalMetricsPort operationalMetricsPort;
   private final ObjectMapper objectMapper = new ObjectMapper();
 
   public PaymentWebhookService(
       PaymentWebhookProperties properties,
       PaymentWebhookSignatureVerifier signatureVerifier,
       PaymentWebhookEventStore eventStore,
-      PaymentService paymentService) {
+      PaymentService paymentService,
+      OperationalMetricsPort operationalMetricsPort) {
     this.properties = properties;
     this.signatureVerifier = signatureVerifier;
     this.eventStore = eventStore;
     this.paymentService = paymentService;
+    this.operationalMetricsPort = operationalMetricsPort;
   }
 
   @Transactional
@@ -56,7 +59,7 @@ public class PaymentWebhookService {
     PaymentService.WebhookApplyResult result;
     boolean processingAcquired = eventStore.markProcessingIfAbsent(webhookRequest.eventId());
     if (!processingAcquired) {
-      OpsMetrics.webhookDuplicate();
+      operationalMetricsPort.webhookDuplicate();
       result =
           paymentService.getWebhookSnapshot(webhookRequest.paymentRequestId(), "DUPLICATE_EVENT");
       logWebhookResult(webhookRequest, eventType, result, true);
@@ -84,7 +87,7 @@ public class PaymentWebhookService {
       logWebhookResult(webhookRequest, eventType, result, false);
       return toResponse(webhookRequest, eventType, result, false);
     } catch (RuntimeException exception) {
-      OpsMetrics.webhookFailed();
+      operationalMetricsPort.webhookFailed();
       eventStore.clearProcessing(webhookRequest.eventId());
       throw exception;
     }

@@ -165,7 +165,7 @@
 
 | 현재 위치 | 강한 의존 | 분리 위험 | port/interface 후보 |
 | --- | --- | --- | --- |
-| `PaymentService` | `ReservationService`, `TicketService`, `UserNotificationService`, `ResaleService`, `SeatEventPublisher` | 결제 분리 시 예약/티켓/알림/취소표가 동시에 흔들림 | `ReservationPaymentPort`, `TicketIssuePort`, `NotificationRequestPort`, `ResaleReleasePort` |
+| `PaymentService` | `ReservationService`, 결제 후속 처리 포트 | 결제 분리 시 예약 상태 전이와 후속 이벤트 순서가 흔들릴 수 있음 | `ReservationPaymentPort`, payment-owned event contract |
 | `ReservationService` | Pricing services, Seat repository, realtime publisher | 예매 코어가 가격/실시간 전파와 결합 | `PricingQuotePort`, `SeatHoldPort`, `SeatEventPort` |
 | `TicketService` | Payment/Reservation 직접 참조 | Ticket 분리 시 결제/예약 엔티티 공유가 어려움 | `TicketIssueCommand`, `TicketCancellationCommand` |
 | `ResaleService` | Game/Seat/Reservation/Pricing/Notification 직접 참조 | 취소표 offer가 결제/예매/알림 정책과 결합 | `ResalePaymentPort`, `ResaleNotificationPort` |
@@ -173,6 +173,21 @@
 | `BookingHistoryService` | Reservation/Payment/Ticket repository 직접 조회 | 조회 모델이 여러 도메인 DB에 의존 | `BookingHistoryReadModel` |
 | `AdminOpsReportService` | Game/Seat/Payment/Settlement 직접 조회 | Reporting 분리 시 원장 DB 직접 조회 불가 | `ReportingProjection` |
 | `SeasonPassPortalService` | Ticket repository 직접 조회 | Membership과 Ticket 경계가 섞임 | `SeasonPassTicketReadPort` |
+
+## 모놀리스 내부 포트 적용 현황
+
+실제 MSA 전환 전까지는 외부 네트워크 호출을 만들지 않고, 먼저 모놀리스 내부에서 직접 서비스 호출을 포트로 감싼다.
+
+| 적용 위치 | 포트 | 현재 adapter | 다음 전환 후보 |
+| --- | --- | --- | --- |
+| `PaymentService` | `PaymentTicketPort` | `TicketService` | `payment.succeeded.v1`, `payment.refund.completed.v1` 소비 기반 발권/취소 |
+| `PaymentService` | `PaymentNotificationPort` | `UserNotificationService` | `notification.send.requested.v1` outbox 발행 |
+| `PaymentService` | `PaymentResalePort` | `ResaleService` | `payment.refund.completed.v1` 기반 취소표 offer 발행 |
+| `PaymentService` | `PaymentSeatEventPort` | `SeatEventPublisher` | payment-owned event contract 또는 Reservation/Seat 이벤트로 정규화 |
+| Game/Ticket/Resale/SupportInquiry | `NotificationRequestPort` | `UserNotificationService` | `notification.send.requested.v1` outbox 발행 |
+| Payment/Reservation/Notification delivery | `OperationalMetricsPort` | `OpsMetrics` | Reporting/observability projection 또는 metrics sidecar |
+
+현재 포트는 네트워크 경계가 아니라 컴파일 경계다. 따라서 기능 동작은 그대로 유지하되, 테스트와 코드 리뷰에서 Payment가 어떤 외부 후속 처리를 요청하는지 명확히 볼 수 있게 한다.
 
 ## 분리 우선순위
 
@@ -259,12 +274,38 @@ MSA 준비 문서와 이벤트 계약 JSON이 최소 필수 항목을 유지하�
 powershell -ExecutionPolicy Bypass -File scripts/spec/check-msa-readiness.ps1
 ```
 
+도메인 간 직접 import가 현재 기준선보다 늘어나지 않았는지는 아래 명령으로 확인한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/spec/check-domain-dependency-baseline.ps1
+```
+
+기준선은 `docs/msa-domain-dependency-baseline.json`에 저장한다. 새 직접 의존이 정말 필요한 경우에는 먼저 port/interface 또는 이벤트 전환이 불가능한지 검토하고, 의도적인 변경일 때만 아래 명령으로 기준선을 갱신한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/spec/check-domain-dependency-baseline.ps1 -UpdateBaseline
+```
+
+시간 의존 로직이 새로 직접 시스템 시간에 묶이지 않았는지는 아래 명령으로 확인한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/spec/check-time-dependency-baseline.ps1
+```
+
+기준선은 `docs/time-dependency-baseline.json`에 저장한다. 새 직접 시간 호출이 필요한 경우에는 먼저 `Clock` 주입이 가능한지 검토하고, 의도적인 예외일 때만 아래 명령으로 기준선을 갱신한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/spec/check-time-dependency-baseline.ps1 -UpdateBaseline
+```
+
 점검 항목:
 
 - 핵심 도메인 경계가 문서에 남아 있는지 확인
 - 필수 이벤트 계약이 JSON과 문서에 모두 존재하는지 확인
 - 공통 이벤트 envelope 필드가 누락되지 않았는지 확인
 - Outbox 상태와 분리 우선순위가 문서에 남아 있는지 확인
+- 도메인 간 직접 import가 기준선보다 늘어나지 않았는지 확인
+- 직접 시스템 시간 호출이 기준선보다 늘어나지 않았는지 확인
 
 ## 현재 결론
 

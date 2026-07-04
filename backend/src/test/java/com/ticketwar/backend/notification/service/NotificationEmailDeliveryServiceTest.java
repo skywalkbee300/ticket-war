@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.global.security.Role;
+import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
 import com.ticketwar.backend.notification.config.NotificationEmailProperties;
 import com.ticketwar.backend.notification.entity.NotificationEmailStatus;
 import com.ticketwar.backend.notification.entity.NotificationType;
@@ -39,6 +40,7 @@ class NotificationEmailDeliveryServiceTest {
   @Mock private UserRepository userRepository;
   @Mock private NotificationEmailSender notificationEmailSender;
   @Mock private NotificationPreferenceService notificationPreferenceService;
+  @Mock private OperationalMetricsPort operationalMetricsPort;
 
   private NotificationEmailProperties emailProperties;
   private NotificationEmailDeliveryService service;
@@ -55,6 +57,7 @@ class NotificationEmailDeliveryServiceTest {
             notificationEmailSender,
             emailProperties,
             notificationPreferenceService,
+            operationalMetricsPort,
             clock);
     lenient().when(notificationPreferenceService.allowsEmail(any(), any())).thenReturn(true);
   }

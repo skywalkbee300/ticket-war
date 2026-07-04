@@ -5,7 +5,7 @@ import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.global.security.AdminAuthorizationService;
 import com.ticketwar.backend.global.security.Role;
-import com.ticketwar.backend.notification.service.UserNotificationService;
+import com.ticketwar.backend.integration.notification.NotificationRequestPort;
 import com.ticketwar.backend.supportinquiry.dto.SupportInquiryAnswerRequestDto;
 import com.ticketwar.backend.supportinquiry.dto.SupportInquiryCreateRequestDto;
 import com.ticketwar.backend.supportinquiry.dto.SupportInquiryItemResponseDto;
@@ -29,19 +29,19 @@ public class SupportInquiryService {
   private static final int MAX_ADMIN_SEARCH_SIZE = 100;
 
   private final SupportInquiryRepository supportInquiryRepository;
-  private final UserNotificationService userNotificationService;
+  private final NotificationRequestPort notificationRequestPort;
   private final AdminAuditLogService adminAuditLogService;
   private final AdminAuthorizationService adminAuthorizationService;
   private final Clock clock;
 
   public SupportInquiryService(
       SupportInquiryRepository supportInquiryRepository,
-      UserNotificationService userNotificationService,
+      NotificationRequestPort notificationRequestPort,
       AdminAuditLogService adminAuditLogService,
       AdminAuthorizationService adminAuthorizationService,
       Clock clock) {
     this.supportInquiryRepository = supportInquiryRepository;
-    this.userNotificationService = userNotificationService;
+    this.notificationRequestPort = notificationRequestPort;
     this.adminAuditLogService = adminAuditLogService;
     this.adminAuthorizationService = adminAuthorizationService;
     this.clock = clock;
@@ -102,7 +102,7 @@ public class SupportInquiryService {
       SupportInquiryAnswerRequestDto request) {
     SupportInquiry inquiry = getInquiry(inquiryId);
     inquiry.answer(adminId, request.response().trim(), now());
-    userNotificationService.notifyInquiryAnswered(
+    notificationRequestPort.notifyInquiryAnswered(
         inquiry.getUserId(), inquiry.getId(), inquiry.getSubject());
     recordAdminAction(adminId, authentication, "SUPPORT_INQUIRY_ANSWERED", inquiry, "문의 답변 등록");
     return toResponse(inquiry);

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
 import com.ticketwar.backend.notification.config.NotificationSmsProperties;
 import com.ticketwar.backend.notification.entity.NotificationSmsStatus;
 import com.ticketwar.backend.notification.entity.NotificationType;
@@ -34,6 +35,7 @@ class NotificationSmsDeliveryServiceTest {
   @Mock private UserNotificationRepository userNotificationRepository;
   @Mock private NotificationSmsSender notificationSmsSender;
   @Mock private NotificationPreferenceService notificationPreferenceService;
+  @Mock private OperationalMetricsPort operationalMetricsPort;
 
   private NotificationSmsProperties smsProperties;
   private NotificationSmsDeliveryService service;
@@ -47,6 +49,7 @@ class NotificationSmsDeliveryServiceTest {
             notificationSmsSender,
             smsProperties,
             notificationPreferenceService,
+            operationalMetricsPort,
             Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC));
   }
 

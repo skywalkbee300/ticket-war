@@ -10,7 +10,7 @@ import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
-import com.ticketwar.backend.notification.service.UserNotificationService;
+import com.ticketwar.backend.integration.notification.NotificationRequestPort;
 import com.ticketwar.backend.pricing.service.BookingAccessGrantService;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
@@ -64,7 +64,7 @@ public class ResaleService {
   private final ResaleWaitlistEntryRepository waitlistEntryRepository;
   private final ResaleOfferRepository resaleOfferRepository;
   private final ResaleProperties resaleProperties;
-  private final UserNotificationService userNotificationService;
+  private final NotificationRequestPort notificationRequestPort;
   private final SeatEventPublisher seatEventPublisher;
   private final Clock clock;
 
@@ -77,7 +77,7 @@ public class ResaleService {
       ResaleWaitlistEntryRepository waitlistEntryRepository,
       ResaleOfferRepository resaleOfferRepository,
       ResaleProperties resaleProperties,
-      UserNotificationService userNotificationService,
+      NotificationRequestPort notificationRequestPort,
       SeatEventPublisher seatEventPublisher,
       Clock clock) {
     this.gameRepository = gameRepository;
@@ -88,7 +88,7 @@ public class ResaleService {
     this.waitlistEntryRepository = waitlistEntryRepository;
     this.resaleOfferRepository = resaleOfferRepository;
     this.resaleProperties = resaleProperties;
-    this.userNotificationService = userNotificationService;
+    this.notificationRequestPort = notificationRequestPort;
     this.seatEventPublisher = seatEventPublisher;
     this.clock = clock;
   }
@@ -191,7 +191,7 @@ public class ResaleService {
 
     offer.decline(now);
     offer.getWaitlistEntry().cancel(now);
-    userNotificationService.notifyResaleOfferDeclined(offer);
+    notificationRequestPort.notifyResaleOfferDeclined(offer);
     reassignOrReleaseSeat(offer.getSeat(), now);
     return toOfferResponse(offer);
   }
@@ -230,7 +230,7 @@ public class ResaleService {
                 seat.getPrice()));
     offer.accept(reservation, now);
     offer.getWaitlistEntry().markFulfilled(now);
-    userNotificationService.notifyResaleOfferAccepted(offer);
+    notificationRequestPort.notifyResaleOfferAccepted(offer);
     publishSeatEvent(SeatEventType.SEAT_HELD, seat, reservation, userId, checkoutExpiresAt, now);
     return reservation;
   }
@@ -306,7 +306,7 @@ public class ResaleService {
   private void expireOffer(ResaleOffer offer, OffsetDateTime now) {
     offer.expire(now);
     offer.getWaitlistEntry().expire(now);
-    userNotificationService.notifyResaleOfferExpired(offer);
+    notificationRequestPort.notifyResaleOfferExpired(offer);
   }
 
   private Optional<ResaleOffer> issueOfferForReleasedSeat(Seat seat, OffsetDateTime now) {
@@ -333,7 +333,7 @@ public class ResaleService {
                 seat,
                 now,
                 now.plusSeconds(resaleProperties.getOfferTtlSeconds())));
-    userNotificationService.notifyResaleOfferIssued(offer);
+    notificationRequestPort.notifyResaleOfferIssued(offer);
     return Optional.of(offer);
   }
 

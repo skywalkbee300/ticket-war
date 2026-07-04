@@ -16,7 +16,7 @@ import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
-import com.ticketwar.backend.notification.service.UserNotificationService;
+import com.ticketwar.backend.integration.notification.NotificationRequestPort;
 import com.ticketwar.backend.pricing.service.BookingAccessGrantService;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import com.ticketwar.backend.realtime.service.SeatEventPublisher;
@@ -64,7 +64,7 @@ class ResaleServiceTest {
   @Mock private BookingAccessGrantService bookingAccessGrantService;
   @Mock private ResaleWaitlistEntryRepository waitlistEntryRepository;
   @Mock private ResaleOfferRepository resaleOfferRepository;
-  @Mock private UserNotificationService userNotificationService;
+  @Mock private NotificationRequestPort notificationRequestPort;
   @Mock private SeatEventPublisher seatEventPublisher;
 
   private ResaleService resaleService;
@@ -84,7 +84,7 @@ class ResaleServiceTest {
             waitlistEntryRepository,
             resaleOfferRepository,
             resaleProperties,
-            userNotificationService,
+            notificationRequestPort,
             seatEventPublisher,
             FIXED_CLOCK);
   }
@@ -145,7 +145,7 @@ class ResaleServiceTest {
     assertEquals(ResaleOfferStatus.OFFERED, offerCaptor.getValue().getStatus());
     assertEquals(NOW, offerCaptor.getValue().getOfferedAt());
     assertEquals(NOW.plusHours(2), offerCaptor.getValue().getExpiresAt());
-    verify(userNotificationService).notifyResaleOfferIssued(offerCaptor.getValue());
+    verify(notificationRequestPort).notifyResaleOfferIssued(offerCaptor.getValue());
   }
 
   @Test
@@ -188,7 +188,7 @@ class ResaleServiceTest {
     assertEquals(SeatStatus.HELD, seat.getStatus());
     assertEquals(ResaleOfferStatus.ACCEPTED, offer.getStatus());
     assertEquals(ResaleWaitlistStatus.FULFILLED, entry.getStatus());
-    verify(userNotificationService).notifyResaleOfferAccepted(offer);
+    verify(notificationRequestPort).notifyResaleOfferAccepted(offer);
     verify(seatEventPublisher).publish(any(SeatStatusEvent.class));
   }
 
