@@ -14,6 +14,11 @@ function Resolve-RepoPath {
   return Join-Path $RepoRoot $Path
 }
 
+function Normalize-RelativePath {
+  param([Parameter(Mandatory = $true)][string]$Path)
+  return ($Path -replace "\\", "/").TrimStart("/")
+}
+
 $sourceRootPath = Resolve-RepoPath $SourceRoot
 $baselineFilePath = Resolve-RepoPath $BaselinePath
 
@@ -50,7 +55,7 @@ $findings = New-Object System.Collections.Generic.List[object]
 $javaFiles = Get-ChildItem -Path $sourceRootPath -Recurse -Filter "*.java"
 
 foreach ($file in $javaFiles) {
-  $relativePath = $file.FullName.Substring($sourceRootPath.Length).TrimStart("\", "/")
+  $relativePath = Normalize-RelativePath $file.FullName.Substring($sourceRootPath.Length).TrimStart("\", "/")
   $lines = Get-Content -Path $file.FullName
   for ($index = 0; $index -lt $lines.Count; $index++) {
     $line = $lines[$index]
@@ -94,7 +99,8 @@ if (-not (Test-Path $baselineFilePath)) {
 $baseline = Get-Content -Raw -Path $baselineFilePath | ConvertFrom-Json
 $allowed = New-Object System.Collections.Generic.HashSet[string]
 foreach ($finding in $baseline.findings) {
-  [void]$allowed.Add("$($finding.file):$($finding.line):$($finding.pattern):$($finding.code)")
+  $normalizedFile = Normalize-RelativePath $finding.file
+  [void]$allowed.Add("$($normalizedFile):$($finding.line):$($finding.pattern):$($finding.code)")
 }
 
 $failures = New-Object System.Collections.Generic.List[string]
