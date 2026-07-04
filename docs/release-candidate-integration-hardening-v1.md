@@ -46,6 +46,8 @@ powershell -ExecutionPolicy Bypass -File scripts/release-candidate/check-release
 powershell -ExecutionPolicy Bypass -File scripts/release-candidate/check-release-candidate.ps1 -RunFullQuality
 ```
 
+MSA 전환 전에 확인해야 하는 릴리즈 안정화 기준은 `docs/release-hardening-before-msa-v1.md`를 기준으로 함께 점검한다.
+
 ## 사용자 핵심 플로우
 
 릴리즈 후보에서는 아래 흐름이 끊기지 않아야 한다.
@@ -134,6 +136,12 @@ powershell -ExecutionPolicy Bypass -File scripts/ops-simulation/seed-local-simul
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/ops-simulation/seed-local-simulation.ps1 -PreferDocker
+```
+
+9개 가상 구장 대량 좌석 seed가 migration에 유지되는지는 아래 명령으로 확인한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/release-candidate/check-virtual-stadium-seat-seed.ps1
 ```
 
 ### API smoke check

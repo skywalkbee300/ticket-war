@@ -259,12 +259,25 @@ MSA 준비 문서와 이벤트 계약 JSON이 최소 필수 항목을 유지하�
 powershell -ExecutionPolicy Bypass -File scripts/spec/check-msa-readiness.ps1
 ```
 
+도메인 간 직접 import가 현재 기준선보다 늘어나지 않았는지는 아래 명령으로 확인한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/spec/check-domain-dependency-baseline.ps1
+```
+
+기준선은 `docs/msa-domain-dependency-baseline.json`에 저장한다. 새 직접 의존이 정말 필요한 경우에는 먼저 port/interface 또는 이벤트 전환이 불가능한지 검토하고, 의도적인 변경일 때만 아래 명령으로 기준선을 갱신한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/spec/check-domain-dependency-baseline.ps1 -UpdateBaseline
+```
+
 점검 항목:
 
 - 핵심 도메인 경계가 문서에 남아 있는지 확인
 - 필수 이벤트 계약이 JSON과 문서에 모두 존재하는지 확인
 - 공통 이벤트 envelope 필드가 누락되지 않았는지 확인
 - Outbox 상태와 분리 우선순위가 문서에 남아 있는지 확인
+- 도메인 간 직접 import가 기준선보다 늘어나지 않았는지 확인
 
 ## 현재 결론
 

@@ -91,15 +91,28 @@ function Invoke-NativeCommand {
   }
 }
 
+function Invoke-RepoRootStep {
+  param([Parameter(Mandatory = $true)][scriptblock]$Command)
+
+  Push-Location $RepoRoot
+  try {
+    & $Command
+  } finally {
+    Pop-Location
+  }
+}
+
 Write-Host "Release candidate readiness preflight" -ForegroundColor Cyan
 Write-Host "Repository: $RepoRoot"
 
 $requiredDocs = @(
   "docs/release-candidate-integration-hardening-v1.md",
+  "docs/release-hardening-before-msa-v1.md",
   "docs/ops-validation-simulation-v1.md",
   "docs/open-operations-checklist-v1.md",
   "docs/msa-readiness-v1.md",
   "docs/msa-event-contracts-v1.json",
+  "docs/msa-domain-dependency-baseline.json",
   "docs/api-dto-sync-checklist.md",
   "docs/api-contract-map.json",
   "docs/docker-usage.md",
@@ -113,7 +126,10 @@ $requiredScripts = @(
   "scripts/ops-simulation/seed-local-simulation.ps1",
   "scripts/ops-simulation/seed-local-simulation.sql",
   "scripts/ops-simulation/smoke-check.ps1",
+  "scripts/release-candidate/check-virtual-stadium-seat-seed.ps1",
+  "scripts/release-candidate/seat-query-performance-review.sql",
   "scripts/spec/check-api-dto-sync.ps1",
+  "scripts/spec/check-domain-dependency-baseline.ps1",
   "scripts/spec/check-msa-readiness.ps1"
 )
 foreach ($path in $requiredScripts) {
@@ -183,6 +199,30 @@ Assert-TextContains "docs/release-candidate-integration-hardening-v1.md" @(
   "릴리즈 후보 판정"
 )
 
+Assert-TextContains "docs/release-hardening-before-msa-v1.md" @(
+  "릴리즈 후보 QA",
+  "대량 좌석 성능 점검",
+  "API 계약 정리",
+  "도메인 경계",
+  "MSA 분리 우선순위",
+  "seat-query-performance-review.sql"
+)
+
+Assert-TextContains "backend/src/main/resources/db/migration/V37__seed_virtual_stadium_seat_templates.sql" @(
+  "잠실형 가상 좌석 템플릿",
+  "창원형 가상 좌석 템플릿",
+  "generate_series(1, l.row_count)",
+  "ON CONFLICT (game_id, section, row_label, seat_number) DO NOTHING"
+)
+
+Assert-TextContains "scripts/release-candidate/seat-query-performance-review.sql" @(
+  "EXPLAIN (ANALYZE, BUFFERS)",
+  "좌석 구역/상태 조회 플랜",
+  "특정 구역 좌석 목록 조회 플랜",
+  "활성 예약 조회 플랜",
+  "결제/환불 조회 플랜"
+)
+
 if ($Failures.Count -gt 0) {
   Write-Host ""
   Write-Host "Release candidate preflight failed:" -ForegroundColor Red
@@ -193,16 +233,34 @@ if ($Failures.Count -gt 0) {
 }
 
 Invoke-CheckedStep "API DTO sync map" {
-  & (Resolve-RepoPath "scripts/spec/check-api-dto-sync.ps1")
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/spec/check-api-dto-sync.ps1")
+  }
 }
 
 Invoke-CheckedStep "MSA readiness contract" {
-  & (Resolve-RepoPath "scripts/spec/check-msa-readiness.ps1")
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/spec/check-msa-readiness.ps1")
+  }
+}
+
+Invoke-CheckedStep "Domain dependency baseline" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/spec/check-domain-dependency-baseline.ps1")
+  }
+}
+
+Invoke-CheckedStep "Virtual stadium seat seed" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/release-candidate/check-virtual-stadium-seat-seed.ps1")
+  }
 }
 
 if ($RunSmoke) {
   Invoke-CheckedStep "Local API smoke check" {
-    & (Resolve-RepoPath "scripts/ops-simulation/smoke-check.ps1") -BaseUrl $BaseUrl
+    Invoke-RepoRootStep {
+      & (Resolve-RepoPath "scripts/ops-simulation/smoke-check.ps1") -BaseUrl $BaseUrl
+    }
   }
 }
 
