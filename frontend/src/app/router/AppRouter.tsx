@@ -44,10 +44,15 @@ export function AppRouter() {
           <Route path="/signup" element={<SignupPage />} />
         </Route>
 
+        <Route element={<ServiceLayout />}>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/sports" element={<SportsPage />} />
+        </Route>
+
         <Route element={<ProtectedRoute />}>
+          <Route path="/seat-window/games/:gameId" element={<SeatPage />} />
+
           <Route element={<ServiceLayout />}>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/sports" element={<SportsPage />} />
             <Route path="/games/:gameId/seats" element={<SeatPage />} />
             <Route path="/payments/checkout/sandbox" element={<PaymentCheckoutSandboxPage />} />
             <Route path="/payments/checkout" element={<PaymentCheckoutPage />} />

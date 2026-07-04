@@ -45,7 +45,8 @@ describe("LoginPage", () => {
     renderPage();
 
     expect(screen.queryByPlaceholderText("가입 이메일")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "비밀번호를 잊으셨나요?" }));
+    expect(screen.queryByText("경기장 입장까지 이어지는 예매를 시작하세요.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "계정 복구" }));
 
     fireEvent.change(screen.getByPlaceholderText("가입 이메일"), {
       target: { value: "fan@example.com" },
@@ -65,7 +66,7 @@ describe("LoginPage", () => {
     fireEvent.change(screen.getByPlaceholderText("새 비밀번호"), {
       target: { value: "NewPassw0rd!" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "비밀번호 재설정" }));
+    fireEvent.click(screen.getByRole("button", { name: "새 비밀번호 저장" }));
 
     await waitFor(() => {
       expect(confirmPasswordResetApiMock).toHaveBeenCalledWith({

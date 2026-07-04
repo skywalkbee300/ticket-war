@@ -39,9 +39,12 @@ function navClass({ isActive }: { isActive: boolean }) {
 }
 
 export function ServiceLayout() {
-  const { logout, role } = useAuth();
+  const { isAuthenticated, logout, role } = useAuth();
   const canUseAdminConsole = canAccessAnyAdminDomain(role);
   const adminEntryPath = getAdminEntryPath(role);
+  const visibleUserNavItems = isAuthenticated
+    ? userNavItems
+    : userNavItems.filter((item) => item.to === "/" || item.to === "/sports");
 
   return (
     <>
@@ -64,7 +67,7 @@ export function ServiceLayout() {
           </div>
 
           <nav className="flex flex-wrap items-center gap-1 overflow-x-auto">
-            {userNavItems.map((item) => (
+            {visibleUserNavItems.map((item) => (
               <NavLink key={item.to} to={item.to} className={navClass} end={item.to === "/"}>
                 {item.label}
               </NavLink>
@@ -72,21 +75,36 @@ export function ServiceLayout() {
           </nav>
 
           <div className="flex flex-wrap items-center gap-2 py-3 md:py-0">
-            {canUseAdminConsole ? (
+            {isAuthenticated && canUseAdminConsole ? (
               <Link to={adminEntryPath}>
                 <Button type="button" variant="ghost" className="min-h-9 px-3 text-xs">
                   관리자 콘솔
                 </Button>
               </Link>
             ) : null}
-            <Button
-              type="button"
-              variant="quiet"
-              className="min-h-9 px-3 text-xs"
-              onClick={() => void logout()}
-            >
-              로그아웃
-            </Button>
+            {isAuthenticated ? (
+              <Button
+                type="button"
+                variant="quiet"
+                className="min-h-9 px-3 text-xs"
+                onClick={() => void logout()}
+              >
+                로그아웃
+              </Button>
+            ) : (
+              <>
+                <Link to="/login">
+                  <Button type="button" variant="quiet" className="min-h-9 px-3 text-xs">
+                    로그인
+                  </Button>
+                </Link>
+                <Link to="/signup">
+                  <Button type="button" variant="ghost" className="min-h-9 px-3 text-xs">
+                    회원가입
+                  </Button>
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </header>

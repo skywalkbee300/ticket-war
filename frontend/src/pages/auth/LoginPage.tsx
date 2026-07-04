@@ -43,7 +43,10 @@ export function LoginPage() {
   });
 
   const hasFieldError = Boolean(errors.email || errors.password);
-  const routeNotice = (location.state as { message?: string } | null)?.message ?? null;
+  const routeState = location.state as { from?: string; message?: string } | null;
+  const routeNotice = routeState?.message ?? null;
+  const loginRedirectPath =
+    routeState?.from && routeState.from.startsWith("/") ? routeState.from : "/";
   const notice = useMemo(() => {
     if (errorMessage || hasFieldError) {
       return null;
@@ -62,7 +65,7 @@ export function LoginPage() {
 
     try {
       await login(values);
-      navigate("/", { replace: true });
+      navigate(loginRedirectPath, { replace: true });
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "로그인 처리 중 오류가 발생했습니다."));
     }
@@ -106,25 +109,11 @@ export function LoginPage() {
   }
 
   return (
-    <main className="app-shell grid items-center gap-8 lg:grid-cols-[0.9fr_1.1fr]">
-      <section className="service-hero min-h-[34rem]">
-        <p className="eyebrow">ticket-war</p>
-        <h1 className="section-title mt-4">경기장 입장까지 이어지는 예매를 시작하세요.</h1>
-        <p className="section-desc">
-          로그인 후 대기열, 좌석 선택, 결제, 모바일 티켓 확인까지 한 번에 이어집니다.
-          계정 복구가 필요할 때만 비밀번호 재설정 플로우를 열 수 있습니다.
-        </p>
-        <div className="mt-8 grid gap-3 text-sm font-bold text-ink-700">
-          <p className="rounded-2xl bg-white/70 p-4">대기열 입장과 좌석 선택 상태를 안전하게 유지합니다.</p>
-          <p className="rounded-2xl bg-white/70 p-4">예매 후 내 티켓에서 QR 입장 정보를 확인합니다.</p>
-          <p className="rounded-2xl bg-white/70 p-4">멤버십 자격으로 선예매 혜택을 이어서 확인합니다.</p>
-        </div>
-      </section>
-
+    <main className="app-shell grid min-h-[calc(100vh-4rem)] place-items-center">
       <Card
-        className="w-full"
+        className="w-full max-w-lg"
         title="로그인"
-        description="예매를 이어가려면 이메일과 비밀번호를 입력해 주세요."
+        description="좌석 선택, 결제, 내 티켓 확인은 로그인 후 이용할 수 있습니다."
       >
         <form className="space-y-2" onSubmit={handleSubmit(onValidSubmit, onInvalidSubmit)} noValidate>
           <FormField label="이메일" htmlFor="email" error={errors.email?.message}>
@@ -169,7 +158,7 @@ export function LoginPage() {
             className="font-black text-ink-700 underline decoration-line-200 underline-offset-4 hover:text-brand-700"
             onClick={() => setShowPasswordReset((current) => !current)}
           >
-            비밀번호를 잊으셨나요?
+            계정 복구
           </button>
         </div>
 
@@ -213,7 +202,7 @@ export function LoginPage() {
                 disabled={resetLoading || !resetToken.trim() || !resetPassword}
                 onClick={() => void handlePasswordResetConfirm()}
               >
-                비밀번호 재설정
+                새 비밀번호 저장
               </Button>
             </div>
             {resetNotice ? <p className="mt-3 text-xs font-bold text-accent-700">{resetNotice}</p> : null}

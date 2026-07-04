@@ -10,6 +10,12 @@ vi.mock("@/features/seat/api/seat-api", () => ({
   getGamesApi: () => getGamesApiMock(),
 }));
 
+vi.mock("@/features/auth/model", () => ({
+  useAuth: () => ({
+    isAuthenticated: false,
+  }),
+}));
+
 vi.mock("@/features/notification/api/notification-api", () => ({
   getUnreadNotificationCountApi: () => getUnreadNotificationCountApiMock(),
 }));
@@ -57,14 +63,15 @@ describe("HomePage", () => {
     });
   });
 
-  it("renders service landing without debug or admin cards", async () => {
+  it("renders public landing and game list without debug or admin cards", async () => {
     renderPage();
 
     expect(screen.getByText("스포츠 티켓 예매를 한 곳에서.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "스포츠 예매 시작" })).toBeTruthy();
     expect(screen.getByText("스포츠 선택")).toBeTruthy();
     expect(await screen.findByText("두산 vs LG")).toBeTruthy();
-    expect(screen.getByText("읽지 않은 알림 2건")).toBeTruthy();
+    expect(screen.getByText("로그인 후 내 알림을 확인")).toBeTruthy();
+    expect(getUnreadNotificationCountApiMock).not.toHaveBeenCalled();
     expect(screen.queryByText("서비스 연결 상태")).toBeNull();
     expect(screen.queryByText("관리자 도구")).toBeNull();
     expect(screen.queryByText(/authenticated/)).toBeNull();

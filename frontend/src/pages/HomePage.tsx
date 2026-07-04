@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { NoticeBanner } from "@/features/booking-ops/ui/NoticeBanner";
+import { useAuth } from "@/features/auth/model";
 import { getUnreadNotificationCountApi } from "@/features/notification/api/notification-api";
 import { getGamesApi } from "@/features/seat/api/seat-api";
 import type { GameSummary } from "@/features/seat/model/types";
+import { openSeatSelectionWindow } from "@/features/seat/ui/open-seat-selection-window";
 import { Button, Card } from "@/shared/ui";
 
 const quickLinks = [
@@ -29,6 +31,7 @@ function formatGameDate(value: string): string {
 }
 
 export function HomePage() {
+  const { isAuthenticated } = useAuth();
   const [games, setGames] = useState<GameSummary[]>([]);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
 
@@ -48,23 +51,33 @@ export function HomePage() {
       }
     })();
 
-    void (async () => {
-      try {
-        const response = await getUnreadNotificationCountApi();
-        if (mounted) {
-          setUnreadNotificationCount(response.unreadCount);
-        }
-      } catch {
-        if (mounted) {
-          setUnreadNotificationCount(0);
-        }
-      }
-    })();
-
     return () => {
       mounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    let mounted = true;
+
+    if (isAuthenticated) {
+      void (async () => {
+        try {
+          const response = await getUnreadNotificationCountApi();
+          if (mounted) {
+            setUnreadNotificationCount(response.unreadCount);
+          }
+        } catch {
+          if (mounted) {
+            setUnreadNotificationCount(0);
+          }
+        }
+      })();
+    }
+
+    return () => {
+      mounted = false;
+    };
+  }, [isAuthenticated]);
 
   const availableGames = useMemo(
     () => games.filter((game) => game.status === "SCHEDULED").slice(0, 3),
@@ -134,14 +147,16 @@ export function HomePage() {
             </Link>
             <Link
               className="flex items-center justify-between bg-white px-5 py-4 transition hover:bg-brand-50"
-              to="/notifications"
+              to={isAuthenticated ? "/notifications" : "/login"}
             >
               <span>
                 <span className="block text-sm font-black text-ink-900">알림 확인</span>
                 <span className="mt-1 block text-xs text-ink-600">
-                  {unreadNotificationCount > 0
-                    ? `읽지 않은 알림 ${unreadNotificationCount}건`
-                    : "새 알림 없음"}
+                  {isAuthenticated
+                    ? unreadNotificationCount > 0
+                      ? `읽지 않은 알림 ${unreadNotificationCount}건`
+                      : "새 알림 없음"
+                    : "로그인 후 내 알림을 확인"}
                 </span>
               </span>
               <span className="text-sm font-black text-brand-700">보기</span>
@@ -187,11 +202,14 @@ export function HomePage() {
                       {game.stadiumName} · {formatGameDate(game.startsAt)}
                     </p>
                   </div>
-                  <Link to={`/games/${game.gameId}/seats`}>
-                    <Button type="button" variant="ghost" className="min-h-10 px-4">
-                      좌석 선택
-                    </Button>
-                  </Link>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="min-h-10 px-4"
+                    onClick={() => openSeatSelectionWindow(game.gameId)}
+                  >
+                    좌석 선택
+                  </Button>
                 </li>
               ))}
             </ul>

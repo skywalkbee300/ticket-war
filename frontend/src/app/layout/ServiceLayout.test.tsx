@@ -5,11 +5,13 @@ import { ServiceLayout } from "./ServiceLayout";
 
 const logoutMock = vi.fn();
 const authState = vi.hoisted(() => ({
+  isAuthenticated: true,
   role: "USER" as string | null,
 }));
 
 vi.mock("@/features/auth/model", () => ({
   useAuth: () => ({
+    isAuthenticated: authState.isAuthenticated,
     logout: logoutMock,
     role: authState.role,
   }),
@@ -30,6 +32,7 @@ function renderLayout() {
 describe("ServiceLayout", () => {
   beforeEach(() => {
     logoutMock.mockReset();
+    authState.isAuthenticated = true;
     authState.role = "USER";
   });
 
@@ -61,5 +64,18 @@ describe("ServiceLayout", () => {
     expect(screen.getByRole("link", { name: "관리자 콘솔" }).getAttribute("href")).toBe(
       "/admin/reports/ops"
     );
+  });
+
+  it("renders public navigation and auth actions for guests", () => {
+    authState.isAuthenticated = false;
+    authState.role = null;
+    renderLayout();
+
+    expect(screen.getByRole("link", { name: "홈" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "스포츠" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "예매" })).toBeNull();
+    expect(screen.getByRole("button", { name: "로그인" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "회원가입" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "로그아웃" })).toBeNull();
   });
 });

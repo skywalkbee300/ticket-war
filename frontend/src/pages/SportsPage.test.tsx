@@ -10,6 +10,12 @@ vi.mock("@/features/seat/api/seat-api", () => ({
   getGamesApi: () => getGamesApiMock(),
 }));
 
+vi.mock("@/features/auth/model", () => ({
+  useAuth: () => ({
+    isAuthenticated: false,
+  }),
+}));
+
 vi.mock("@/features/notification/api/notification-api", () => ({
   getUnreadNotificationCountApi: () => getUnreadNotificationCountApiMock(),
 }));
@@ -62,6 +68,8 @@ describe("SportsPage", () => {
 
     expect(await screen.findByText("두산 vs LG")).toBeTruthy();
     expect(screen.getByText("키움 vs SSG")).toBeTruthy();
+    expect(screen.getByText("로그인 후 알림 확인")).toBeTruthy();
+    expect(getUnreadNotificationCountApiMock).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText("경기 검색"), {
       target: { value: "두산" },

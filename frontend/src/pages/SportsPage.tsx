@@ -2,9 +2,11 @@ import type { ChangeEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { NoticeBanner } from "@/features/booking-ops/ui/NoticeBanner";
+import { useAuth } from "@/features/auth/model";
 import { getUnreadNotificationCountApi } from "@/features/notification/api/notification-api";
 import { getGamesApi } from "@/features/seat/api/seat-api";
 import type { GameSummary } from "@/features/seat/model/types";
+import { openSeatSelectionWindow } from "@/features/seat/ui/open-seat-selection-window";
 import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card } from "@/shared/ui";
 
@@ -45,6 +47,7 @@ function formatGameDate(value: string): string {
 }
 
 export function SportsPage() {
+  const { isAuthenticated } = useAuth();
   const [games, setGames] = useState<GameSummary[]>([]);
   const [gamesError, setGamesError] = useState<string | null>(null);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
@@ -70,23 +73,33 @@ export function SportsPage() {
       }
     })();
 
-    void (async () => {
-      try {
-        const response = await getUnreadNotificationCountApi();
-        if (mounted) {
-          setUnreadNotificationCount(response.unreadCount);
-        }
-      } catch {
-        if (mounted) {
-          setUnreadNotificationCount(0);
-        }
-      }
-    })();
-
     return () => {
       mounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    let mounted = true;
+
+    if (isAuthenticated) {
+      void (async () => {
+        try {
+          const response = await getUnreadNotificationCountApi();
+          if (mounted) {
+            setUnreadNotificationCount(response.unreadCount);
+          }
+        } catch {
+          if (mounted) {
+            setUnreadNotificationCount(0);
+          }
+        }
+      })();
+    }
+
+    return () => {
+      mounted = false;
+    };
+  }, [isAuthenticated]);
 
   const stadiumOptions = useMemo(
     () => Array.from(new Set(games.map((game) => game.stadiumName))).sort(),
@@ -174,9 +187,12 @@ export function SportsPage() {
             </div>
             <div className="mt-5 flex flex-wrap gap-2">
               {nextAvailableGame ? (
-                <Link to={`/games/${nextAvailableGame.gameId}/seats`}>
-                  <Button type="button">가장 빠른 경기 예매</Button>
-                </Link>
+                <Button
+                  type="button"
+                  onClick={() => openSeatSelectionWindow(nextAvailableGame.gameId)}
+                >
+                  가장 빠른 경기 예매
+                </Button>
               ) : null}
               <Link to="/bookings">
                 <Button type="button" variant="ghost">
@@ -199,10 +215,12 @@ export function SportsPage() {
               </p>
             </div>
             <Link
-              to="/notifications"
+              to={isAuthenticated ? "/notifications" : "/login"}
               className="block border-b border-line-200 px-4 py-3 text-sm font-extrabold text-ink-900 hover:bg-brand-50"
             >
-              새 알림 {unreadNotificationCount > 0 ? `${unreadNotificationCount}건 확인` : "없음"}
+              {isAuthenticated
+                ? `새 알림 ${unreadNotificationCount > 0 ? `${unreadNotificationCount}건 확인` : "없음"}`
+                : "로그인 후 알림 확인"}
             </Link>
             <Link
               to="/memberships"
@@ -346,14 +364,20 @@ export function SportsPage() {
                   >
                     {toGameStatusLabel(game.status)}
                   </span>
-                  <Link to={`/games/${game.gameId}/seats`}>
+                  {game.status === "SCHEDULED" ? (
                     <Button
                       type="button"
-                      variant={game.status === "SCHEDULED" ? "primary" : "ghost"}
+                      onClick={() => openSeatSelectionWindow(game.gameId)}
                     >
-                      {game.status === "SCHEDULED" ? "좌석 선택" : "상세 확인"}
+                      좌석 선택
                     </Button>
-                  </Link>
+                  ) : (
+                    <Link to={`/games/${game.gameId}/seats`}>
+                      <Button type="button" variant="ghost">
+                        상세 확인
+                      </Button>
+                    </Link>
+                  )}
                 </div>
               </li>
             ))}
