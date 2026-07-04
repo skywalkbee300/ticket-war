@@ -67,18 +67,6 @@
                                   ]
                   },
                   {
-                      "edge":  "game->notification",
-                      "fileCount":  1,
-                      "importCount":  1,
-                      "uniqueImportCount":  1,
-                      "files":  [
-                                    "game\\service\\GameAdminService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.notification.service.UserNotificationService;"
-                                  ]
-                  },
-                  {
                       "edge":  "game->payment",
                       "fileCount":  1,
                       "importCount":  5,
@@ -226,79 +214,6 @@
                                   ]
                   },
                   {
-                      "edge":  "notification->game",
-                      "fileCount":  1,
-                      "importCount":  1,
-                      "uniqueImportCount":  1,
-                      "files":  [
-                                    "notification\\service\\UserNotificationService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.game.entity.Game;"
-                                  ]
-                  },
-                  {
-                      "edge":  "notification->payment",
-                      "fileCount":  1,
-                      "importCount":  1,
-                      "uniqueImportCount":  1,
-                      "files":  [
-                                    "notification\\service\\UserNotificationService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.payment.entity.Payment;"
-                                  ]
-                  },
-                  {
-                      "edge":  "notification->reporting",
-                      "fileCount":  2,
-                      "importCount":  2,
-                      "uniqueImportCount":  1,
-                      "files":  [
-                                    "notification\\service\\NotificationEmailDeliveryService.java",
-                                    "notification\\service\\NotificationSmsDeliveryService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.reporting.service.OpsMetrics;"
-                                  ]
-                  },
-                  {
-                      "edge":  "notification->resale",
-                      "fileCount":  1,
-                      "importCount":  1,
-                      "uniqueImportCount":  1,
-                      "files":  [
-                                    "notification\\service\\UserNotificationService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.resale.entity.ResaleOffer;"
-                                  ]
-                  },
-                  {
-                      "edge":  "notification->reservation",
-                      "fileCount":  1,
-                      "importCount":  1,
-                      "uniqueImportCount":  1,
-                      "files":  [
-                                    "notification\\service\\UserNotificationService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.reservation.entity.Reservation;"
-                                  ]
-                  },
-                  {
-                      "edge":  "notification->ticket",
-                      "fileCount":  1,
-                      "importCount":  1,
-                      "uniqueImportCount":  1,
-                      "files":  [
-                                    "notification\\service\\UserNotificationService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.ticket.entity.Ticket;"
-                                  ]
-                  },
-                  {
                       "edge":  "payment->game",
                       "fileCount":  1,
                       "importCount":  2,
@@ -309,18 +224,6 @@
                       "imports":  [
                                       "import com.ticketwar.backend.game.entity.Seat;",
                                       "import com.ticketwar.backend.game.entity.SeatStatus;"
-                                  ]
-                  },
-                  {
-                      "edge":  "payment->notification",
-                      "fileCount":  1,
-                      "importCount":  1,
-                      "uniqueImportCount":  1,
-                      "files":  [
-                                    "payment\\service\\PaymentService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.notification.service.UserNotificationService;"
                                   ]
                   },
                   {
@@ -339,21 +242,6 @@
                   },
                   {
                       "edge":  "payment->reporting",
-                      "fileCount":  2,
-                      "importCount":  4,
-                      "uniqueImportCount":  3,
-                      "files":  [
-                                    "payment\\service\\PaymentService.java",
-                                    "payment\\service\\PaymentWebhookService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.reporting.entity.SettlementStatus;",
-                                      "import com.ticketwar.backend.reporting.repository.GameSettlementRepository;",
-                                      "import com.ticketwar.backend.reporting.service.OpsMetrics;"
-                                  ]
-                  },
-                  {
-                      "edge":  "payment->resale",
                       "fileCount":  1,
                       "importCount":  2,
                       "uniqueImportCount":  2,
@@ -361,8 +249,8 @@
                                     "payment\\service\\PaymentService.java"
                                 ],
                       "imports":  [
-                                      "import com.ticketwar.backend.resale.exception.ResaleErrorCode;",
-                                      "import com.ticketwar.backend.resale.service.ResaleService;"
+                                      "import com.ticketwar.backend.reporting.entity.SettlementStatus;",
+                                      "import com.ticketwar.backend.reporting.repository.GameSettlementRepository;"
                                   ]
                   },
                   {
@@ -387,16 +275,15 @@
                   {
                       "edge":  "payment->ticket",
                       "fileCount":  3,
-                      "importCount":  4,
-                      "uniqueImportCount":  2,
+                      "importCount":  3,
+                      "uniqueImportCount":  1,
                       "files":  [
                                     "payment\\dto\\PaymentBatchEntryItemRequestDto.java",
                                     "payment\\dto\\PaymentEntryRequestDto.java",
                                     "payment\\service\\PaymentService.java"
                                 ],
                       "imports":  [
-                                      "import com.ticketwar.backend.ticket.entity.TicketDeliveryMethod;",
-                                      "import com.ticketwar.backend.ticket.service.TicketService;"
+                                      "import com.ticketwar.backend.ticket.entity.TicketDeliveryMethod;"
                                   ]
                   },
                   {
@@ -536,18 +423,6 @@
                                   ]
                   },
                   {
-                      "edge":  "resale->notification",
-                      "fileCount":  1,
-                      "importCount":  1,
-                      "uniqueImportCount":  1,
-                      "files":  [
-                                    "resale\\service\\ResaleService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.notification.service.UserNotificationService;"
-                                  ]
-                  },
-                  {
                       "edge":  "resale->payment",
                       "fileCount":  1,
                       "importCount":  2,
@@ -629,18 +504,6 @@
                                   ]
                   },
                   {
-                      "edge":  "reservation->reporting",
-                      "fileCount":  1,
-                      "importCount":  1,
-                      "uniqueImportCount":  1,
-                      "files":  [
-                                    "reservation\\service\\ReservationService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.reporting.service.OpsMetrics;"
-                                  ]
-                  },
-                  {
                       "edge":  "reservation->ticket",
                       "fileCount":  4,
                       "importCount":  4,
@@ -714,18 +577,6 @@
                                       "import com.ticketwar.backend.ticket.entity.TicketStatus;",
                                       "import com.ticketwar.backend.ticket.repository.TicketRepository;",
                                       "import com.ticketwar.backend.ticket.service.TicketService;"
-                                  ]
-                  },
-                  {
-                      "edge":  "ticket->notification",
-                      "fileCount":  1,
-                      "importCount":  1,
-                      "uniqueImportCount":  1,
-                      "files":  [
-                                    "ticket\\service\\TicketService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.notification.service.UserNotificationService;"
                                   ]
                   },
                   {
