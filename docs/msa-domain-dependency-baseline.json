@@ -337,8 +337,8 @@
                   {
                       "edge":  "reporting->game",
                       "fileCount":  7,
-                      "importCount":  13,
-                      "uniqueImportCount":  6,
+                      "importCount":  9,
+                      "uniqueImportCount":  4,
                       "files":  [
                                     "reporting\\controller\\AdminOpsReportController.java",
                                     "reporting\\docs\\AdminOpsReportApiDocs.java",
@@ -351,54 +351,8 @@
                       "imports":  [
                                       "import com.ticketwar.backend.game.entity.Game;",
                                       "import com.ticketwar.backend.game.entity.GameStatus;",
-                                      "import com.ticketwar.backend.game.entity.Seat;",
                                       "import com.ticketwar.backend.game.entity.SeatGrade;",
-                                      "import com.ticketwar.backend.game.repository.GameRepository;",
-                                      "import com.ticketwar.backend.game.repository.SeatRepository;"
-                                  ]
-                  },
-                  {
-                      "edge":  "reporting->notification",
-                      "fileCount":  1,
-                      "importCount":  3,
-                      "uniqueImportCount":  3,
-                      "files":  [
-                                    "reporting\\service\\AdminOpsReportService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.notification.entity.NotificationEmailStatus;",
-                                      "import com.ticketwar.backend.notification.entity.NotificationSmsStatus;",
-                                      "import com.ticketwar.backend.notification.repository.UserNotificationRepository;"
-                                  ]
-                  },
-                  {
-                      "edge":  "reporting->payment",
-                      "fileCount":  3,
-                      "importCount":  10,
-                      "uniqueImportCount":  4,
-                      "files":  [
-                                    "reporting\\service\\AdminOpsReportService.java",
-                                    "reporting\\service\\AdminPaymentReconciliationService.java",
-                                    "reporting\\service\\AdminSettlementService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.payment.entity.Payment;",
-                                      "import com.ticketwar.backend.payment.entity.PaymentMethodType;",
-                                      "import com.ticketwar.backend.payment.entity.PaymentStatus;",
-                                      "import com.ticketwar.backend.payment.repository.PaymentRepository;"
-                                  ]
-                  },
-                  {
-                      "edge":  "reporting->reservation",
-                      "fileCount":  1,
-                      "importCount":  2,
-                      "uniqueImportCount":  2,
-                      "files":  [
-                                    "reporting\\service\\AdminOpsReportService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.reservation.service.ReservationPolicyService;",
-                                      "import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;"
+                                      "import com.ticketwar.backend.game.repository.GameRepository;"
                                   ]
                   },
                   {

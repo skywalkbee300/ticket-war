@@ -100,7 +100,7 @@ MSA 분리 전에는 API와 이벤트 계약이 먼저 고정되어야 한다.
 | Ticket | 발권, QR, 검표, 선물, 수령 방식 | Payment 성공/환불 이벤트 기반 전환 가능성 |
 | Notification | 알림 저장, 이메일/SMS 발송, 실패 재시도 | 첫 분리 후보. outbox/dedupe key와 실패 재시도 정책 |
 | Pricing/Membership | 가격, 권종, 쿠폰, 선예매/멤버십 자격 | 결제 시점 가격 snapshot과 access grant 기준 |
-| Reporting | 정산, 리포트, PG/환불 대사 | read model/projection 전환 가능성 |
+| Reporting | 정산, 리포트, PG/환불 대사 | `ReportingReadPort` 기반 read snapshot 경계 유지, settlement aggregate 소유권 재검토 |
 | Game/Seat | 경기/좌석 마스터, 좌석 템플릿, 운영 상태 | 대량 좌석 조회 성능과 좌석 템플릿 관리 경계 |
 | Sales Channel | 단체/현장/특수 예매 | 운영자 개입 판매와 일반 예매의 좌석 상태 충돌 방지 |
 
@@ -112,7 +112,7 @@ MSA 분리 전에는 API와 이벤트 계약이 먼저 고정되어야 한다.
 | 환불 완료 후 티켓 취소/취소표 offer/알림 직접 호출 | 환불 장애가 여러 도메인으로 전파 | `payment.refund.completed.v1` 이벤트 |
 | 티켓 발급 후 알림 outbox 저장 | 알림 장애가 발권 흐름을 방해하지 않도록 비동기화 필요 | `notification.send.requested.v1` 외부 consumer 전환 |
 | 경기 취소/연기 후 알림/환불/리포트 직접 반영 | 순서 역전과 재처리 어려움 | `game.changed.v1` 이벤트 |
-| 운영 리포트가 원장 테이블 직접 집계 | Reporting 분리 시 DB 공유 위험 | projection read model |
+| 운영 리포트가 원장 테이블 직접 집계 | Reporting 분리 시 DB 공유 위험 | `ReportingReadPort` 또는 projection read model |
 
 ## 도메인 직접 의존 기준선
 
