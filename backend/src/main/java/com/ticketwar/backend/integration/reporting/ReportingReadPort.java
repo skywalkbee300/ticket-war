@@ -2,9 +2,9 @@ package com.ticketwar.backend.integration.reporting;
 
 import com.ticketwar.backend.game.entity.GameStatus;
 import com.ticketwar.backend.integration.reporting.projection.ReportingDashboardFailureSnapshot;
+import com.ticketwar.backend.integration.reporting.projection.ReportingDashboardGameSnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingGameSnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentSnapshot;
-import com.ticketwar.backend.integration.reporting.projection.ReportingReservationPolicySnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingSeatSnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingSettlementSnapshot;
 import java.time.OffsetDateTime;
@@ -16,7 +16,7 @@ public interface ReportingReadPort {
   List<ReportingGameSnapshot> findOpsReportGames(
       OffsetDateTime from, OffsetDateTime to, GameStatus status);
 
-  List<ReportingGameSnapshot> findDashboardGames();
+  List<ReportingDashboardGameSnapshot> findDashboardGames();
 
   List<ReportingSeatSnapshot> findSeatsByGameIds(Collection<Long> gameIds);
 
@@ -28,6 +28,4 @@ public interface ReportingReadPort {
   List<ReportingSettlementSnapshot> findSettlementsByGameIds(Collection<Long> gameIds);
 
   ReportingDashboardFailureSnapshot findDashboardFailures();
-
-  ReportingReservationPolicySnapshot resolveReservationPolicy(Long gameId);
 }

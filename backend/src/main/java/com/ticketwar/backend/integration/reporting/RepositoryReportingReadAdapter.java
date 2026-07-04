@@ -5,14 +5,12 @@ import com.ticketwar.backend.game.entity.GameStatus;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
-import com.ticketwar.backend.global.exception.BusinessException;
-import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.integration.reporting.projection.ReportingDashboardFailureSnapshot;
+import com.ticketwar.backend.integration.reporting.projection.ReportingDashboardGameSnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingGameSnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentMethodType;
 import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentSnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentStatus;
-import com.ticketwar.backend.integration.reporting.projection.ReportingReservationPolicySnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingSeatSnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingSettlementSnapshot;
 import com.ticketwar.backend.notification.entity.NotificationEmailStatus;
@@ -71,8 +69,10 @@ public class RepositoryReportingReadAdapter implements ReportingReadPort {
   }
 
   @Override
-  public List<ReportingGameSnapshot> findDashboardGames() {
-    return gameRepository.findAllByOrderByStartsAtAsc().stream().map(this::toGameSnapshot).toList();
+  public List<ReportingDashboardGameSnapshot> findDashboardGames() {
+    return gameRepository.findAllByOrderByStartsAtAsc().stream()
+        .map(this::toDashboardGameSnapshot)
+        .toList();
   }
 
   @Override
@@ -115,17 +115,6 @@ public class RepositoryReportingReadAdapter implements ReportingReadPort {
     return new ReportingDashboardFailureSnapshot(notificationFailures, pendingInquiries);
   }
 
-  @Override
-  public ReportingReservationPolicySnapshot resolveReservationPolicy(Long gameId) {
-    Game game =
-        gameRepository
-            .findById(gameId)
-            .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
-    var policy = reservationPolicyService.resolveForGame(game);
-    return new ReportingReservationPolicySnapshot(
-        policy.openMinutesBeforeGame(), policy.closeMinutesBeforeGame());
-  }
-
   private ReportingGameSnapshot toGameSnapshot(Game game) {
     return new ReportingGameSnapshot(
         game.getId(),
@@ -134,6 +123,19 @@ public class RepositoryReportingReadAdapter implements ReportingReadPort {
         game.getStadiumName(),
         game.getStartsAt(),
         game.getStatus());
+  }
+
+  private ReportingDashboardGameSnapshot toDashboardGameSnapshot(Game game) {
+    var policy = reservationPolicyService.resolveForGame(game);
+    return new ReportingDashboardGameSnapshot(
+        game.getId(),
+        game.getHomeTeam(),
+        game.getAwayTeam(),
+        game.getStadiumName(),
+        game.getStartsAt(),
+        game.getStatus(),
+        policy.openMinutesBeforeGame(),
+        policy.closeMinutesBeforeGame());
   }
 
   private ReportingSeatSnapshot toSeatSnapshot(Seat seat) {
@@ -148,7 +150,7 @@ public class RepositoryReportingReadAdapter implements ReportingReadPort {
         payment.getAmount(),
         payment.getPaymentMethodType() == null
             ? ReportingPaymentMethodType.UNKNOWN
-            : ReportingPaymentMethodType.valueOf(payment.getPaymentMethodType().name()),
+            : ReportingPaymentMethodType.from(payment.getPaymentMethodType().name()),
         payment.getBookingChannel(),
         payment.getReservation().getGame().getId(),
         payment.getReservation().getSeat().getGrade());

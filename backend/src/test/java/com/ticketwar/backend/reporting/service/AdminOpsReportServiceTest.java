@@ -10,11 +10,11 @@ import com.ticketwar.backend.game.entity.GameStatus;
 import com.ticketwar.backend.game.entity.SeatGrade;
 import com.ticketwar.backend.integration.reporting.ReportingReadPort;
 import com.ticketwar.backend.integration.reporting.projection.ReportingDashboardFailureSnapshot;
+import com.ticketwar.backend.integration.reporting.projection.ReportingDashboardGameSnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingGameSnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentMethodType;
 import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentSnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentStatus;
-import com.ticketwar.backend.integration.reporting.projection.ReportingReservationPolicySnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingSeatSnapshot;
 import com.ticketwar.backend.traffic.service.QueueTokenService;
 import java.time.Clock;
@@ -106,7 +106,7 @@ class AdminOpsReportServiceTest {
     Clock fixedClock = Clock.fixed(Instant.parse("2026-06-15T06:00:00Z"), ZoneId.of("Asia/Seoul"));
     when(clock.instant()).thenReturn(fixedClock.instant());
     when(clock.getZone()).thenReturn(fixedClock.getZone());
-    ReportingGameSnapshot game = gameSnapshot(1L);
+    ReportingDashboardGameSnapshot game = dashboardGameSnapshot(1L);
     ReportingPaymentSnapshot success =
         paymentSnapshot(
             "pay_1", ReportingPaymentStatus.SUCCESS, BookingChannel.ONLINE, 100000, SeatGrade.R);
@@ -116,8 +116,6 @@ class AdminOpsReportServiceTest {
     when(reportingReadPort.findReconciliationPayments(eq(null), any(), any()))
         .thenReturn(List.of(success, failed));
     when(reportingReadPort.findDashboardGames()).thenReturn(List.of(game));
-    when(reportingReadPort.resolveReservationPolicy(1L))
-        .thenReturn(new ReportingReservationPolicySnapshot(10080, 30));
     when(reportingReadPort.findDashboardFailures())
         .thenReturn(new ReportingDashboardFailureSnapshot(3L, 4L));
 
@@ -138,6 +136,18 @@ class AdminOpsReportServiceTest {
         "Stadium",
         OffsetDateTime.parse("2026-06-15T18:30:00+09:00"),
         GameStatus.SCHEDULED);
+  }
+
+  private ReportingDashboardGameSnapshot dashboardGameSnapshot(Long gameId) {
+    return new ReportingDashboardGameSnapshot(
+        gameId,
+        "Home",
+        "Away",
+        "Stadium",
+        OffsetDateTime.parse("2026-06-15T18:30:00+09:00"),
+        GameStatus.SCHEDULED,
+        10080,
+        30);
   }
 
   private ReportingPaymentSnapshot paymentSnapshot(

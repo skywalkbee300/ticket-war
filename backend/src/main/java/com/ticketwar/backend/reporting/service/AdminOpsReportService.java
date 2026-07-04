@@ -4,6 +4,7 @@ import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.GameStatus;
 import com.ticketwar.backend.game.entity.SeatGrade;
 import com.ticketwar.backend.integration.reporting.ReportingReadPort;
+import com.ticketwar.backend.integration.reporting.projection.ReportingDashboardGameSnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingGameSnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentSnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentStatus;
@@ -75,7 +76,7 @@ public class AdminOpsReportService {
     OffsetDateTime dayStart = LocalDate.now(clock).atStartOfDay(zone).toOffsetDateTime();
     List<ReportingPaymentSnapshot> todayPayments =
         reportingReadPort.findReconciliationPayments(null, dayStart, now);
-    List<ReportingGameSnapshot> games = reportingReadPort.findDashboardGames();
+    List<ReportingDashboardGameSnapshot> games = reportingReadPort.findDashboardGames();
     return new AdminOpsDashboardResponseDto(
         now,
         toDashboardMoney(todayPayments),
@@ -101,12 +102,12 @@ public class AdminOpsReportService {
         grossRevenue, refundAmount, grossRevenue - refundAmount, successCount);
   }
 
-  private AdminOpsDashboardQueueDto toDashboardQueue(List<ReportingGameSnapshot> games) {
+  private AdminOpsDashboardQueueDto toDashboardQueue(List<ReportingDashboardGameSnapshot> games) {
     long activePermits = 0;
     long waitingPermits = 0;
     long availablePermits = 0;
     int maxConcurrentPermits = 0;
-    for (ReportingGameSnapshot game : games) {
+    for (ReportingDashboardGameSnapshot game : games) {
       try {
         var status = queueTokenService.getStatus(game.gameId());
         activePermits += status.activePermits();
@@ -140,10 +141,9 @@ public class AdminOpsReportService {
   }
 
   private AdminOpsDashboardOpenStatusDto toOpenStatus(
-      ReportingGameSnapshot game, OffsetDateTime now) {
-    var policy = reportingReadPort.resolveReservationPolicy(game.gameId());
-    OffsetDateTime openAt = game.startsAt().minusMinutes(policy.openMinutesBeforeGame());
-    OffsetDateTime closeAt = game.startsAt().minusMinutes(policy.closeMinutesBeforeGame());
+      ReportingDashboardGameSnapshot game, OffsetDateTime now) {
+    OffsetDateTime openAt = game.startsAt().minusMinutes(game.openMinutesBeforeGame());
+    OffsetDateTime closeAt = game.startsAt().minusMinutes(game.closeMinutesBeforeGame());
     return new AdminOpsDashboardOpenStatusDto(
         game.gameId(),
         game.matchName(),
@@ -154,7 +154,7 @@ public class AdminOpsReportService {
   }
 
   private String resolveOpenStatus(
-      ReportingGameSnapshot game,
+      ReportingDashboardGameSnapshot game,
       OffsetDateTime openAt,
       OffsetDateTime closeAt,
       OffsetDateTime now) {
