@@ -8,7 +8,10 @@ import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.admin.audit.entity.AdminAuditLog;
 import com.ticketwar.backend.admin.audit.repository.AdminAuditLogRepository;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +27,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 @ExtendWith(MockitoExtension.class)
 class AdminAuditLogServiceTest {
 
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
+
   @Mock private AdminAuditLogRepository adminAuditLogRepository;
 
   @AfterEach
@@ -33,7 +39,7 @@ class AdminAuditLogServiceTest {
 
   @Test
   void record_shouldPersistAuditLogWithTraceId() {
-    AdminAuditLogService service = new AdminAuditLogService(adminAuditLogRepository);
+    AdminAuditLogService service = new AdminAuditLogService(adminAuditLogRepository, FIXED_CLOCK);
     MDC.put("traceId", "trace-1");
 
     service.record(
@@ -60,11 +66,12 @@ class AdminAuditLogServiceTest {
     assertEquals("ONLINE", saved.getChannel());
     assertEquals("GAME", saved.getScopeType());
     assertEquals("1", saved.getScopeId());
+    assertEquals(OffsetDateTime.now(FIXED_CLOCK), saved.getCreatedAt());
   }
 
   @Test
   void search_shouldMapPageToResponse() {
-    AdminAuditLogService service = new AdminAuditLogService(adminAuditLogRepository);
+    AdminAuditLogService service = new AdminAuditLogService(adminAuditLogRepository, FIXED_CLOCK);
     AdminAuditLog log =
         new AdminAuditLog(
             99L,

@@ -4,6 +4,7 @@ import com.ticketwar.backend.admin.audit.dto.AdminAuditLogItemResponseDto;
 import com.ticketwar.backend.admin.audit.dto.AdminAuditLogListResponseDto;
 import com.ticketwar.backend.admin.audit.entity.AdminAuditLog;
 import com.ticketwar.backend.admin.audit.repository.AdminAuditLogRepository;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import org.slf4j.MDC;
 import org.springframework.data.domain.PageRequest;
@@ -17,9 +18,11 @@ public class AdminAuditLogService {
   private static final int MAX_PAGE_SIZE = 100;
 
   private final AdminAuditLogRepository adminAuditLogRepository;
+  private final Clock clock;
 
-  public AdminAuditLogService(AdminAuditLogRepository adminAuditLogRepository) {
+  public AdminAuditLogService(AdminAuditLogRepository adminAuditLogRepository, Clock clock) {
     this.adminAuditLogRepository = adminAuditLogRepository;
+    this.clock = clock;
   }
 
   @Transactional
@@ -56,7 +59,7 @@ public class AdminAuditLogService {
             normalizeOptional(channel),
             normalizeOptional(scopeType),
             normalizeOptional(scopeId),
-            OffsetDateTime.now()));
+            OffsetDateTime.now(clock)));
   }
 
   @Transactional(readOnly = true)

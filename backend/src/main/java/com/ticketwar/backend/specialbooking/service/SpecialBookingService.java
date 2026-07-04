@@ -27,6 +27,7 @@ import com.ticketwar.backend.ticket.entity.TicketStatus;
 import com.ticketwar.backend.ticket.repository.TicketRepository;
 import com.ticketwar.backend.ticket.service.TicketService;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -61,6 +62,7 @@ public class SpecialBookingService {
   private final TicketRepository ticketRepository;
   private final TicketService ticketService;
   private final AdminAuditLogService adminAuditLogService;
+  private final Clock clock;
 
   public SpecialBookingService(
       SeatRepository seatRepository,
@@ -69,7 +71,8 @@ public class SpecialBookingService {
       PaymentRepository paymentRepository,
       TicketRepository ticketRepository,
       TicketService ticketService,
-      AdminAuditLogService adminAuditLogService) {
+      AdminAuditLogService adminAuditLogService,
+      Clock clock) {
     this.seatRepository = seatRepository;
     this.userRepository = userRepository;
     this.reservationRepository = reservationRepository;
@@ -77,6 +80,7 @@ public class SpecialBookingService {
     this.ticketRepository = ticketRepository;
     this.ticketService = ticketService;
     this.adminAuditLogService = adminAuditLogService;
+    this.clock = clock;
   }
 
   public AdminSpecialBookingResponseDto createSpecialBooking(
@@ -248,7 +252,7 @@ public class SpecialBookingService {
   private void validateGameAssignable(Game game) {
     if (game.getStatus() == GameStatus.CANCELED
         || game.getStartsAt() == null
-        || !game.getStartsAt().isAfter(OffsetDateTime.now())) {
+        || !game.getStartsAt().isAfter(now())) {
       throw new BusinessException(SpecialBookingErrorCode.SPECIAL_BOOKING_GAME_NOT_AVAILABLE);
     }
   }
@@ -425,5 +429,9 @@ public class SpecialBookingService {
         + channel.name().toLowerCase(Locale.ROOT)
         + ":"
         + UUID.randomUUID().toString().replace("-", "");
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock);
   }
 }

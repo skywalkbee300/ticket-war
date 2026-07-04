@@ -33,6 +33,9 @@ import com.ticketwar.backend.ticket.entity.TicketStatus;
 import com.ticketwar.backend.ticket.repository.TicketRepository;
 import com.ticketwar.backend.ticket.service.TicketService;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +47,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class SpecialBookingServiceTest {
+
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
 
   @Mock private SeatRepository seatRepository;
   @Mock private UserRepository userRepository;
@@ -65,7 +71,8 @@ class SpecialBookingServiceTest {
             paymentRepository,
             ticketRepository,
             ticketService,
-            adminAuditLogService);
+            adminAuditLogService,
+            FIXED_CLOCK);
   }
 
   @Test

@@ -18,7 +18,9 @@ import com.ticketwar.backend.global.security.jwt.JwtProperties;
 import com.ticketwar.backend.global.security.jwt.JwtTokenProvider;
 import com.ticketwar.backend.user.entity.User;
 import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -36,6 +38,7 @@ public class AuthService {
   private final AccessTokenBlacklistStore accessTokenBlacklistStore;
   private final LegalDocumentRepository legalDocumentRepository;
   private final UserAgreementConsentRepository userAgreementConsentRepository;
+  private final Clock clock;
 
   public AuthService(
       UserRepository userRepository,
@@ -45,7 +48,8 @@ public class AuthService {
       RefreshTokenStore refreshTokenStore,
       AccessTokenBlacklistStore accessTokenBlacklistStore,
       LegalDocumentRepository legalDocumentRepository,
-      UserAgreementConsentRepository userAgreementConsentRepository) {
+      UserAgreementConsentRepository userAgreementConsentRepository,
+      Clock clock) {
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.jwtTokenProvider = jwtTokenProvider;
@@ -54,6 +58,7 @@ public class AuthService {
     this.accessTokenBlacklistStore = accessTokenBlacklistStore;
     this.legalDocumentRepository = legalDocumentRepository;
     this.userAgreementConsentRepository = userAgreementConsentRepository;
+    this.clock = clock;
   }
 
   public LoginResult login(LoginRequestDto request) {
@@ -170,7 +175,7 @@ public class AuthService {
               document.getVersion(),
               agreed,
               "SIGNUP",
-              java.time.OffsetDateTime.now()));
+              OffsetDateTime.now(clock)));
     }
   }
 

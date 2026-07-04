@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ticketwar.backend.global.security.Role;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -13,6 +16,8 @@ class JwtTokenProviderTest {
 
   private static final long ACCESS_EXPIRATION_SECONDS = 3600L;
   private static final long REFRESH_EXPIRATION_SECONDS = 7200L;
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
 
   private JwtTokenProvider jwtTokenProvider;
 
@@ -26,7 +31,7 @@ class JwtTokenProviderTest {
     jwtProperties.setRefreshTokenCookieSecure(false);
     jwtProperties.setRefreshTokenCookieSameSite("Lax");
 
-    jwtTokenProvider = new JwtTokenProvider(jwtProperties);
+    jwtTokenProvider = new JwtTokenProvider(jwtProperties, FIXED_CLOCK);
     jwtTokenProvider.initialize();
   }
 
@@ -42,9 +47,8 @@ class JwtTokenProviderTest {
     assertEquals(userId, jwtTokenProvider.getUserId(accessToken));
     assertEquals(Role.USER, jwtTokenProvider.getRole(accessToken));
     assertNotNull(jwtTokenProvider.getJti(accessToken));
-    assertTrue(jwtTokenProvider.getRemainingValiditySeconds(accessToken) > 0);
-    assertTrue(
-        jwtTokenProvider.getRemainingValiditySeconds(accessToken) <= ACCESS_EXPIRATION_SECONDS);
+    assertEquals(
+        ACCESS_EXPIRATION_SECONDS, jwtTokenProvider.getRemainingValiditySeconds(accessToken));
   }
 
   @Test

@@ -26,8 +26,11 @@ import com.ticketwar.backend.global.security.jwt.JwtTokenProvider;
 import com.ticketwar.backend.user.entity.User;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.lang.reflect.Constructor;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +44,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
+
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
 
   @Mock private UserRepository userRepository;
   @Mock private PasswordEncoder passwordEncoder;
@@ -72,7 +78,8 @@ class AuthServiceTest {
             refreshTokenStore,
             accessTokenBlacklistStore,
             legalDocumentRepository,
-            userAgreementConsentRepository);
+            userAgreementConsentRepository,
+            FIXED_CLOCK);
   }
 
   @Test
@@ -225,6 +232,12 @@ class AuthServiceTest {
             LegalDocumentType.PRIVACY_POLICY,
             LegalDocumentType.MARKETING_NOTICE),
         consentCaptor.getAllValues().stream().map(UserAgreementConsent::getDocumentType).toList());
+    assertEquals(
+        List.of(
+            OffsetDateTime.now(FIXED_CLOCK),
+            OffsetDateTime.now(FIXED_CLOCK),
+            OffsetDateTime.now(FIXED_CLOCK)),
+        consentCaptor.getAllValues().stream().map(UserAgreementConsent::getAgreedAt).toList());
   }
 
   @Test
@@ -267,7 +280,7 @@ class AuthServiceTest {
     ReflectionTestUtils.setField(document, "summary", "summary");
     ReflectionTestUtils.setField(document, "required", required);
     ReflectionTestUtils.setField(document, "active", true);
-    ReflectionTestUtils.setField(document, "effectiveAt", OffsetDateTime.now());
+    ReflectionTestUtils.setField(document, "effectiveAt", OffsetDateTime.now(FIXED_CLOCK));
     return document;
   }
 

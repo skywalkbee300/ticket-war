@@ -27,7 +27,10 @@ import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
 import com.ticketwar.backend.support.DomainFixtures;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +41,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class GameQueryServiceTest {
+
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
 
   @Mock private GameRepository gameRepository;
   @Mock private SeatRepository seatRepository;
@@ -55,7 +61,8 @@ class GameQueryServiceTest {
             seatRepository,
             reservationRepository,
             reservationPolicyService,
-            pricingPolicyService);
+            pricingPolicyService,
+            FIXED_CLOCK);
   }
 
   @Test
@@ -64,7 +71,7 @@ class GameQueryServiceTest {
     Long userId = 7L;
     Game game = DomainFixtures.game(gameId);
     Seat seat = DomainFixtures.seat(101L, game, SeatStatus.HELD);
-    OffsetDateTime holdExpiresAt = OffsetDateTime.now().plusMinutes(5);
+    OffsetDateTime holdExpiresAt = OffsetDateTime.now(FIXED_CLOCK).plusMinutes(5);
     Reservation reservation =
         DomainFixtures.reservation(
             1001L, userId, game, seat, ReservationStatus.HOLDING, holdExpiresAt);
