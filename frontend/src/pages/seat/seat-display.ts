@@ -10,6 +10,12 @@ const SEAT_STATUS_LABEL: Record<string, string> = {
   AVAILABLE: "선택 가능",
   HELD: "선점 중",
   BOOKED: "예매 완료",
+  BLOCKED: "판매 제외",
+  RESERVED: "예약석",
+  SEASON_LOCKED: "시즌권석",
+  INVITATION_LOCKED: "초대권석",
+  ADMIN_HELD: "운영 선점",
+  GROUP_LOCKED: "단체 배정",
 };
 
 export function toGameStatusLabel(status: string): string {
@@ -30,6 +36,13 @@ export function seatColor(status: string, isMine: boolean): string {
       return "bg-amber-200 text-amber-900";
     case "BOOKED":
       return "bg-red-300 text-red-900";
+    case "BLOCKED":
+    case "RESERVED":
+    case "SEASON_LOCKED":
+    case "INVITATION_LOCKED":
+    case "ADMIN_HELD":
+    case "GROUP_LOCKED":
+      return "bg-slate-200 text-slate-700";
     default:
       return "bg-emerald-200 text-emerald-900";
   }

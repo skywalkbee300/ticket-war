@@ -526,17 +526,17 @@ describe("SeatPage", () => {
   it("shows a section selection prompt before rendering large seat maps", async () => {
     const firstBaseSeats = Array.from({ length: 45 }, (_, index) =>
       createAvailableSeat(1000 + index, index + 1, {
-        section: "1루 스카이존",
+        section: "1루 스카이존 401구역",
         rowLabel: "A",
-        grade: "SKY",
+        grade: "S",
         price: 50000,
       })
     );
     const thirdBaseSeats = Array.from({ length: 45 }, (_, index) =>
       createAvailableSeat(2000 + index, index + 1, {
-        section: "3루 스카이존",
+        section: "3루 스카이존 501구역",
         rowLabel: "A",
-        grade: "SKY",
+        grade: "S",
         price: 50000,
       })
     );
@@ -553,10 +553,41 @@ describe("SeatPage", () => {
     });
     expect(screen.queryByRole("button", { name: "1" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "구역 선택 1루 스카이존 선택 가능 45석" }));
+    fireEvent.click(screen.getByRole("button", { name: "구역 선택 1루 스카이존 401구역 선택 가능 45석" }));
 
     expect(screen.getByRole("button", { name: "전체 구장 보기" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "1" })).toBeTruthy();
+  });
+
+  it("keeps operationally locked virtual stadium seats unselectable", async () => {
+    const availableSeats = Array.from({ length: 82 }, (_, index) =>
+      createAvailableSeat(3000 + index, index + 1, {
+        section: "중앙 테이블석 101구역",
+        rowLabel: "A",
+        grade: "VIP",
+        price: 180000,
+        status: index === 1 ? "RESERVED" : "AVAILABLE",
+      })
+    );
+    getSeatsApiMock.mockResolvedValueOnce({
+      gameId: 1,
+      cancellationDeadlineMinutesBeforeGame: 30,
+      seats: availableSeats,
+    });
+
+    renderSeatPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("오른쪽에서 구역을 선택해 주세요")).toBeTruthy();
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "구역 선택 중앙 테이블석 101구역 선택 가능 81석" })
+    );
+
+    const reservedSeatButton = screen.getByRole("button", { name: "2" }) as HTMLButtonElement;
+    expect(reservedSeatButton.disabled).toBe(true);
+    expect(reservedSeatButton.title).toContain("예약석");
   });
 
   it("shows section price ranges without exposing advanced filter controls", async () => {

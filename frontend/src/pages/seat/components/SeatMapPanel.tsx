@@ -66,6 +66,9 @@ function getSeatDotClass(seat: SeatItem, isMine: boolean, isSelected: boolean): 
   if (seat.status === "BOOKED") {
     return "bg-slate-200";
   }
+  if (seat.status !== "AVAILABLE") {
+    return "bg-slate-300";
+  }
   return gradeDotColor(seat.grade);
 }
 
