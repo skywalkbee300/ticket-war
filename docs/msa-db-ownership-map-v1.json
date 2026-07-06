@@ -122,6 +122,9 @@
         "seats"
       ],
       "migrationOwner": true,
+      "directJoinRemovalTarget": [
+        "seats"
+      ],
       "transitionalWriteTables": [
         "seats"
       ]

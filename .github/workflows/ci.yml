@@ -359,6 +359,10 @@ jobs:
         shell: pwsh
         run: ./scripts/msa/check-service-schema-boundary.ps1
 
+      - name: Check MSA direct DB JOIN debt contract
+        shell: pwsh
+        run: ./scripts/msa/check-direct-db-join-debt.ps1
+
   release-candidate-readiness:
     name: Release Candidate Readiness Check
     runs-on: ubuntu-latest
