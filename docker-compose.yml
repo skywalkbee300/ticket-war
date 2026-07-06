@@ -47,6 +47,7 @@ services:
       NOTIFICATION_BACKEND_LOCAL_OUTBOX_PROCESSING_ENABLED: ${NOTIFICATION_BACKEND_LOCAL_OUTBOX_PROCESSING_ENABLED:-false}
       NOTIFICATION_BACKEND_LOCAL_DELIVERY_ENABLED: ${NOTIFICATION_BACKEND_LOCAL_DELIVERY_ENABLED:-false}
       NOTIFICATION_SERVICE_BASE_URL: ${NOTIFICATION_SERVICE_BASE_URL:-http://notification-service:18081}
+      REPORTING_SERVICE_BASE_URL: ${REPORTING_SERVICE_BASE_URL:-http://reporting-service:18082}
       JWT_SECRET: ${JWT_SECRET:-change-this-to-at-least-32-bytes-secret-key}
       JWT_ACCESS_TOKEN_EXPIRATION_SECONDS: ${JWT_ACCESS_TOKEN_EXPIRATION_SECONDS:-3600}
       JWT_REFRESH_TOKEN_EXPIRATION_SECONDS: ${JWT_REFRESH_TOKEN_EXPIRATION_SECONDS:-1209600}
@@ -169,6 +170,39 @@ services:
     networks:
       - ticket-war-local
 
+  reporting-service:
+    image: ${REPORTING_SERVICE_IMAGE:-ticket-war/reporting-service:local}
+    container_name: ticket-war-reporting-service
+    restart: unless-stopped
+    labels:
+      com.ticketwar.boundary: reporting-service
+      com.ticketwar.msa-ready: "true"
+    environment:
+      REPORTING_SERVICE_PORT: ${REPORTING_SERVICE_PORT:-18082}
+      REPORTING_INTERNAL_API_TOKEN: ${REPORTING_INTERNAL_API_TOKEN:-}
+      REPORTING_INTERNAL_API_TOKEN_HEADER: ${REPORTING_INTERNAL_API_TOKEN_HEADER:-X-Internal-Service-Token}
+      REPORTING_QUERY_TIMEOUT_SECONDS: ${REPORTING_QUERY_TIMEOUT_SECONDS:-5}
+      REPORTING_DEFAULT_OPEN_MINUTES_BEFORE_GAME: ${REPORTING_DEFAULT_OPEN_MINUTES_BEFORE_GAME:-10080}
+      REPORTING_DEFAULT_CLOSE_MINUTES_BEFORE_GAME: ${REPORTING_DEFAULT_CLOSE_MINUTES_BEFORE_GAME:-10}
+      DB_HOST: ${DB_HOST:-postgres}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-ticket_war}
+      DB_USERNAME: ${DB_USERNAME:-ticket_user}
+      DB_PASSWORD: ${DB_PASSWORD:-ticket_pass}
+    ports:
+      - "${REPORTING_SERVICE_PORT:-18082}:18082"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:18082/api/v1/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - ticket-war-local
+
   frontend:
     image: ${FRONTEND_IMAGE:-ticket-war/frontend:local}
     container_name: ticket-war-frontend
@@ -182,6 +216,8 @@ services:
       backend:
         condition: service_healthy
       notification-service:
+        condition: service_healthy
+      reporting-service:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost/ || exit 1"]

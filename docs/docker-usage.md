@@ -8,12 +8,13 @@
 - `frontend` (Nginx 정적 서빙): `http://localhost:5173`
 - `backend` (Spring Boot): `http://localhost:8080`
 - `notification-service` (Spring Boot): `http://localhost:18081`
+- `reporting-service` (Spring Boot): `http://localhost:18082`
 - `postgres`: `localhost:5432`
 - `redis`: `localhost:6379`
 
 MSA 서비스 포트 계약:
 - `notification-service`: `18081` (독립 서비스 시작)
-- `reporting-service`: `18082` (분리 후보)
+- `reporting-service`: `18082` (독립 서비스 시작)
 - `payment-service`: `18083` (분리 후보)
 - `reservation-service`: `18084` (분리 후보)
 
@@ -36,6 +37,7 @@ MSA 로컬 실행 기준은 `docs/msa-local-docker-compose-v1.md`에 별도로 �
 - Docker 모드에서는 `DB_HOST=postgres`, `REDIS_HOST=redis` 사용
 - 로컬 직접 실행에서는 `DB_HOST=localhost`, `REDIS_HOST=localhost` 사용
 - Notification 내부 운영 API(`/internal/notifications/**`)는 `NOTIFICATION_INTERNAL_API_TOKEN`을 설정하면 `X-Internal-Service-Token` 헤더가 필요합니다. 로컬 개발에서는 비워둘 수 있지만 원격 이미지 실행에서는 값을 넣는 것을 권장합니다.
+- Reporting 내부 운영 API(`/internal/reports/**`)는 `REPORTING_INTERNAL_API_TOKEN`을 설정하면 `X-Internal-Service-Token` 헤더가 필요합니다. 로컬 개발에서는 비워둘 수 있지만 원격 이미지 실행에서는 값을 넣는 것을 권장합니다.
 
 ## 사전 준비
 
@@ -188,6 +190,7 @@ powershell -ExecutionPolicy Bypass -File scripts/msa-local/check-compose-local.p
 - 백엔드 Swagger: `http://localhost:8080/swagger-ui/index.html`
 - 백엔드 Health: `http://localhost:8080/api/v1/health`
 - Notification Health: `http://localhost:18081/api/v1/health`
+- Reporting Health: `http://localhost:18082/api/v1/health`
 
 ## 볼륨/데이터 초기화
 
