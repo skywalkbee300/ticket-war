@@ -113,6 +113,7 @@ $requiredDocs = @(
   "docs/msa-readiness-v1.md",
   "docs/msa-local-docker-compose-v1.md",
   "docs/msa-db-ownership-v1.md",
+  "docs/msa-event-db-boundary-v2.md",
   "docs/msa-event-contracts-v1.json",
   "docs/msa-domain-dependency-baseline.json",
   "docs/time-dependency-baseline.json",
@@ -136,6 +137,7 @@ $requiredScripts = @(
   "scripts/spec/check-time-dependency-baseline.ps1",
   "scripts/spec/check-msa-readiness.ps1",
   "scripts/msa-local/check-compose-local.ps1",
+  "scripts/msa/check-event-db-boundary.ps1",
   "scripts/msa/check-msa-service-quality.ps1",
   "scripts/msa/check-shared-db-ownership.ps1"
 )
@@ -332,6 +334,12 @@ Invoke-CheckedStep "MSA service quality contract" {
 Invoke-CheckedStep "Shared DB ownership contract" {
   Invoke-RepoRootStep {
     & (Resolve-RepoPath "scripts/msa/check-shared-db-ownership.ps1")
+  }
+}
+
+Invoke-CheckedStep "MSA event/DB boundary contract" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/msa/check-event-db-boundary.ps1")
   }
 }
 

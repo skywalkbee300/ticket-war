@@ -6,6 +6,9 @@ import static com.ticketwar.backend.support.DomainFixtures.reservation;
 import static com.ticketwar.backend.support.DomainFixtures.seat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,6 +20,7 @@ import com.ticketwar.backend.integration.payment.PaymentNotificationPort;
 import com.ticketwar.backend.integration.payment.PaymentResalePort;
 import com.ticketwar.backend.integration.payment.PaymentSeatEventPort;
 import com.ticketwar.backend.integration.payment.PaymentTicketPort;
+import com.ticketwar.backend.msa.event.consumer.DomainEventConsumerInboxService;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.event.dto.PaymentDomainEventPayload;
@@ -49,11 +53,20 @@ class PaymentDomainEventHandlerTest {
   @Mock private PaymentNotificationPort notificationPort;
   @Mock private PaymentResalePort resalePort;
   @Mock private PaymentSeatEventPort seatEventPort;
+  @Mock private DomainEventConsumerInboxService consumerInboxService;
 
   private PaymentDomainEventHandler eventHandler;
 
   @BeforeEach
   void setUp() {
+    doAnswer(
+            invocation -> {
+              Runnable action = invocation.getArgument(2);
+              action.run();
+              return null;
+            })
+        .when(consumerInboxService)
+        .process(any(PaymentDomainEventPayload.class), anyString(), any(Runnable.class));
     eventHandler =
         new PaymentDomainEventHandler(
             paymentRepository,
@@ -61,6 +74,7 @@ class PaymentDomainEventHandlerTest {
             notificationPort,
             resalePort,
             seatEventPort,
+            consumerInboxService,
             FIXED_CLOCK);
   }
 
@@ -77,6 +91,10 @@ class PaymentDomainEventHandlerTest {
 
     verify(ticketPort).issueForPaymentSuccess(payment);
     verify(notificationPort).notifyPaymentSuccess(payment);
+    verify(consumerInboxService)
+        .process(any(PaymentDomainEventPayload.class), eq("ticket"), any(Runnable.class));
+    verify(consumerInboxService)
+        .process(any(PaymentDomainEventPayload.class), eq("notification"), any(Runnable.class));
     verify(resalePort, never()).issueOfferForReleasedSeat(any(Seat.class));
   }
 
@@ -100,6 +118,12 @@ class PaymentDomainEventHandlerTest {
     verify(ticketPort).cancelIssuedTicketByPayment(payment, "환불", "ADMIN", 99L);
     verify(notificationPort).notifyRefundCompleted(payment, "환불");
     verify(resalePort).issueOfferForReleasedSeat(seat);
+    verify(consumerInboxService)
+        .process(any(PaymentDomainEventPayload.class), eq("ticket"), any(Runnable.class));
+    verify(consumerInboxService)
+        .process(any(PaymentDomainEventPayload.class), eq("notification"), any(Runnable.class));
+    verify(consumerInboxService)
+        .process(any(PaymentDomainEventPayload.class), eq("resale"), any(Runnable.class));
     ArgumentCaptor<SeatStatusEvent> eventCaptor = ArgumentCaptor.forClass(SeatStatusEvent.class);
     verify(seatEventPort).publish(eventCaptor.capture());
     assertEquals(SeatEventType.SEAT_HELD, eventCaptor.getValue().eventType());

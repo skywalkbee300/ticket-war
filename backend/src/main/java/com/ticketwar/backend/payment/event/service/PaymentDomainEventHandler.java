@@ -4,6 +4,7 @@ import com.ticketwar.backend.integration.payment.PaymentNotificationPort;
 import com.ticketwar.backend.integration.payment.PaymentResalePort;
 import com.ticketwar.backend.integration.payment.PaymentSeatEventPort;
 import com.ticketwar.backend.integration.payment.PaymentTicketPort;
+import com.ticketwar.backend.msa.event.consumer.DomainEventConsumerInboxService;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.event.dto.PaymentDomainEventPayload;
@@ -20,11 +21,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PaymentDomainEventHandler {
 
+  private static final String CONSUMER_TICKET = "ticket";
+  private static final String CONSUMER_NOTIFICATION = "notification";
+  private static final String CONSUMER_RESALE = "resale";
+
   private final PaymentRepository paymentRepository;
   private final PaymentTicketPort ticketPort;
   private final PaymentNotificationPort notificationPort;
   private final PaymentResalePort resalePort;
   private final PaymentSeatEventPort seatEventPort;
+  private final DomainEventConsumerInboxService consumerInboxService;
   private final Clock clock;
 
   public PaymentDomainEventHandler(
@@ -33,12 +39,14 @@ public class PaymentDomainEventHandler {
       PaymentNotificationPort notificationPort,
       PaymentResalePort resalePort,
       PaymentSeatEventPort seatEventPort,
+      DomainEventConsumerInboxService consumerInboxService,
       Clock clock) {
     this.paymentRepository = paymentRepository;
     this.ticketPort = ticketPort;
     this.notificationPort = notificationPort;
     this.resalePort = resalePort;
     this.seatEventPort = seatEventPort;
+    this.consumerInboxService = consumerInboxService;
     this.clock = clock;
   }
 
@@ -59,27 +67,35 @@ public class PaymentDomainEventHandler {
 
     PaymentDomainEventType eventType = PaymentDomainEventType.fromEventType(payload.eventType());
     switch (eventType) {
-      case PAYMENT_SUCCEEDED -> handlePaymentSucceeded(payment);
-      case PAYMENT_FAILED -> handlePaymentFailed(payment, payload.reason());
+      case PAYMENT_SUCCEEDED -> handlePaymentSucceeded(payload, payment);
+      case PAYMENT_FAILED -> handlePaymentFailed(payload, payment);
       case PAYMENT_REFUND_COMPLETED -> handlePaymentRefundCompleted(payment, payload);
     }
   }
 
-  private void handlePaymentSucceeded(Payment payment) {
+  private void handlePaymentSucceeded(PaymentDomainEventPayload payload, Payment payment) {
     if (payment.getStatus() != PaymentStatus.SUCCESS) {
       return;
     }
-    ticketPort.issueForPaymentSuccess(payment);
-    notificationPort.notifyPaymentSuccess(payment);
+    consumerInboxService.process(
+        payload, CONSUMER_TICKET, () -> ticketPort.issueForPaymentSuccess(payment));
+    consumerInboxService.process(
+        payload, CONSUMER_NOTIFICATION, () -> notificationPort.notifyPaymentSuccess(payment));
   }
 
-  private void handlePaymentFailed(Payment payment, String reason) {
+  private void handlePaymentFailed(PaymentDomainEventPayload payload, Payment payment) {
     if (payment.getStatus() == PaymentStatus.FAILED) {
-      notificationPort.notifyPaymentFailed(payment, reason);
+      consumerInboxService.process(
+          payload,
+          CONSUMER_NOTIFICATION,
+          () -> notificationPort.notifyPaymentFailed(payment, payload.reason()));
       return;
     }
     if (payment.getStatus() == PaymentStatus.CANCELLED) {
-      notificationPort.notifyPaymentCancelled(payment, reason);
+      consumerInboxService.process(
+          payload,
+          CONSUMER_NOTIFICATION,
+          () -> notificationPort.notifyPaymentCancelled(payment, payload.reason()));
     }
   }
 
@@ -87,10 +103,18 @@ public class PaymentDomainEventHandler {
     if (payment.getStatus() != PaymentStatus.CANCELLED) {
       return;
     }
-    ticketPort.cancelIssuedTicketByPayment(
-        payment, payload.reason(), payload.actorType(), payload.actorId());
-    notificationPort.notifyRefundCompleted(payment, payload.reason());
-    publishResaleOfferIfNeeded(payment);
+    consumerInboxService.process(
+        payload,
+        CONSUMER_TICKET,
+        () ->
+            ticketPort.cancelIssuedTicketByPayment(
+                payment, payload.reason(), payload.actorType(), payload.actorId()));
+    consumerInboxService.process(
+        payload,
+        CONSUMER_NOTIFICATION,
+        () -> notificationPort.notifyRefundCompleted(payment, payload.reason()));
+    consumerInboxService.process(
+        payload, CONSUMER_RESALE, () -> publishResaleOfferIfNeeded(payment));
   }
 
   private void publishResaleOfferIfNeeded(Payment payment) {
