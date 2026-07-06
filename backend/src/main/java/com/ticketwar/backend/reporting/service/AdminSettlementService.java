@@ -5,9 +5,9 @@ import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
-import com.ticketwar.backend.payment.entity.Payment;
-import com.ticketwar.backend.payment.entity.PaymentStatus;
-import com.ticketwar.backend.payment.repository.PaymentRepository;
+import com.ticketwar.backend.integration.reporting.ReportingReadPort;
+import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentMethodType;
+import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentSnapshot;
 import com.ticketwar.backend.reporting.dto.AdminSettlementActionRequestDto;
 import com.ticketwar.backend.reporting.dto.AdminSettlementResponseDto;
 import com.ticketwar.backend.reporting.dto.AdminSettlementValidationIssueDto;
@@ -26,19 +26,19 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdminSettlementService {
 
   private final GameRepository gameRepository;
-  private final PaymentRepository paymentRepository;
+  private final ReportingReadPort reportingReadPort;
   private final GameSettlementRepository gameSettlementRepository;
   private final AdminAuditLogService adminAuditLogService;
   private final Clock clock;
 
   public AdminSettlementService(
       GameRepository gameRepository,
-      PaymentRepository paymentRepository,
+      ReportingReadPort reportingReadPort,
       GameSettlementRepository gameSettlementRepository,
       AdminAuditLogService adminAuditLogService,
       Clock clock) {
     this.gameRepository = gameRepository;
-    this.paymentRepository = paymentRepository;
+    this.reportingReadPort = reportingReadPort;
     this.gameSettlementRepository = gameSettlementRepository;
     this.adminAuditLogService = adminAuditLogService;
     this.clock = clock;
@@ -56,7 +56,8 @@ public class AdminSettlementService {
   @Transactional
   public AdminSettlementValidationResponseDto validateSettlement(Long gameId) {
     Game game = findGame(gameId);
-    List<Payment> payments = paymentRepository.findReconciliationPayments(game.getId(), null, null);
+    List<ReportingPaymentSnapshot> payments =
+        reportingReadPort.findReconciliationPayments(game.getId(), null, null);
     List<AdminSettlementValidationIssueDto> issues = buildIssues(payments);
     int blockingCount = countIssues(issues, "BLOCKING");
     int warningCount = countIssues(issues, "WARNING");
@@ -112,25 +113,23 @@ public class AdminSettlementService {
     return toResponse(settlement);
   }
 
-  private List<AdminSettlementValidationIssueDto> buildIssues(List<Payment> payments) {
-    long pendingCount =
-        payments.stream().filter(payment -> payment.getStatus() == PaymentStatus.READY).count();
-    long timeoutCount =
-        payments.stream().filter(payment -> payment.getStatus() == PaymentStatus.TIMEOUT).count();
-    long failedCount =
-        payments.stream().filter(payment -> payment.getStatus() == PaymentStatus.FAILED).count();
+  private List<AdminSettlementValidationIssueDto> buildIssues(
+      List<ReportingPaymentSnapshot> payments) {
+    long pendingCount = payments.stream().filter(ReportingPaymentSnapshot::isReady).count();
+    long timeoutCount = payments.stream().filter(ReportingPaymentSnapshot::isTimeout).count();
+    long failedCount = payments.stream().filter(ReportingPaymentSnapshot::isFailed).count();
     long missingProviderTransactionCount =
         payments.stream()
-            .filter(payment -> payment.getStatus() == PaymentStatus.SUCCESS)
+            .filter(ReportingPaymentSnapshot::isSuccess)
             .filter(
                 payment ->
-                    payment.getProviderTransactionId() == null
-                        || payment.getProviderTransactionId().isBlank())
+                    payment.providerTransactionId() == null
+                        || payment.providerTransactionId().isBlank())
             .count();
     long unknownPaymentMethodCount =
         payments.stream()
-            .filter(payment -> payment.getStatus() == PaymentStatus.SUCCESS)
-            .filter(payment -> "UNKNOWN".equals(payment.getPaymentMethodType().name()))
+            .filter(ReportingPaymentSnapshot::isSuccess)
+            .filter(payment -> payment.paymentMethodType() == ReportingPaymentMethodType.UNKNOWN)
             .count();
 
     List<AdminSettlementValidationIssueDto> issues = new ArrayList<>();

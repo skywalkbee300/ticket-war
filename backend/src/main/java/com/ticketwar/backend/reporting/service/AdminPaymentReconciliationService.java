@@ -1,9 +1,9 @@
 package com.ticketwar.backend.reporting.service;
 
-import com.ticketwar.backend.payment.entity.Payment;
-import com.ticketwar.backend.payment.entity.PaymentMethodType;
-import com.ticketwar.backend.payment.entity.PaymentStatus;
-import com.ticketwar.backend.payment.repository.PaymentRepository;
+import com.ticketwar.backend.integration.reporting.ReportingReadPort;
+import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentMethodType;
+import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentSnapshot;
+import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentStatus;
 import com.ticketwar.backend.reporting.dto.AdminPaymentReconciliationItemDto;
 import com.ticketwar.backend.reporting.dto.AdminPaymentReconciliationRequestDto;
 import com.ticketwar.backend.reporting.dto.AdminPaymentReconciliationResponseDto;
@@ -22,20 +22,20 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class AdminPaymentReconciliationService {
 
-  private final PaymentRepository paymentRepository;
+  private final ReportingReadPort reportingReadPort;
 
-  public AdminPaymentReconciliationService(PaymentRepository paymentRepository) {
-    this.paymentRepository = paymentRepository;
+  public AdminPaymentReconciliationService(ReportingReadPort reportingReadPort) {
+    this.reportingReadPort = reportingReadPort;
   }
 
   public AdminPaymentReconciliationResponseDto reconcile(
       AdminPaymentReconciliationRequestDto request) {
-    List<Payment> internalPayments =
-        paymentRepository.findReconciliationPayments(
+    List<ReportingPaymentSnapshot> internalPayments =
+        reportingReadPort.findReconciliationPayments(
             request.gameId(), request.from(), request.to());
-    Map<String, Payment> internalByRequestId = new HashMap<>();
-    for (Payment payment : internalPayments) {
-      internalByRequestId.put(payment.getPaymentRequestId(), payment);
+    Map<String, ReportingPaymentSnapshot> internalByRequestId = new HashMap<>();
+    for (ReportingPaymentSnapshot payment : internalPayments) {
+      internalByRequestId.put(payment.paymentRequestId(), payment);
     }
 
     List<AdminPaymentReconciliationItemDto> items = new ArrayList<>();
@@ -63,22 +63,22 @@ public class AdminPaymentReconciliationService {
         continue;
       }
 
-      Payment internal = internalByRequestId.get(paymentRequestId);
+      ReportingPaymentSnapshot internal = internalByRequestId.get(paymentRequestId);
       if (internal == null) {
         items.add(item(providerTransaction, null, "MISSING_INTERNAL", "PG 거래와 매칭되는 내부 결제가 없습니다."));
         continue;
       }
 
       String providerStatus = normalizeProviderStatus(providerTransaction.status());
-      String internalStatus = normalizeInternalStatus(internal.getStatus());
-      String internalTransactionId = trimToNull(internal.getProviderTransactionId());
+      String internalStatus = normalizeInternalStatus(internal.status());
+      String internalTransactionId = trimToNull(internal.providerTransactionId());
       String providerPaymentMethod =
           normalizePaymentMethod(providerTransaction.paymentMethodType());
       String internalPaymentMethod =
-          internal.getPaymentMethodType() == null
-              ? PaymentMethodType.UNKNOWN.name()
-              : internal.getPaymentMethodType().name();
-      if (internal.getAmount().intValue() != providerTransaction.amount().intValue()) {
+          internal.paymentMethodType() == null
+              ? ReportingPaymentMethodType.UNKNOWN.name()
+              : internal.paymentMethodType().name();
+      if (internal.amount().intValue() != providerTransaction.amount().intValue()) {
         items.add(item(providerTransaction, internal, "AMOUNT_MISMATCH", "PG 금액과 내부 결제 금액이 다릅니다."));
       } else if (!internalStatus.equals(providerStatus)) {
         items.add(item(providerTransaction, internal, "STATUS_MISMATCH", "PG 상태와 내부 결제 상태가 다릅니다."));
@@ -91,8 +91,8 @@ public class AdminPaymentReconciliationService {
                 internal,
                 "TRANSACTION_ID_MISMATCH",
                 "PG 거래 ID와 내부 결제 거래 ID가 다릅니다."));
-      } else if (!PaymentMethodType.UNKNOWN.name().equals(providerPaymentMethod)
-          && !PaymentMethodType.UNKNOWN.name().equals(internalPaymentMethod)
+      } else if (!ReportingPaymentMethodType.UNKNOWN.name().equals(providerPaymentMethod)
+          && !ReportingPaymentMethodType.UNKNOWN.name().equals(internalPaymentMethod)
           && !internalPaymentMethod.equals(providerPaymentMethod)) {
         items.add(
             item(
@@ -105,20 +105,20 @@ public class AdminPaymentReconciliationService {
       }
     }
 
-    for (Payment internal : internalPayments) {
-      if (!seenProviderRequestIds.contains(internal.getPaymentRequestId())) {
+    for (ReportingPaymentSnapshot internal : internalPayments) {
+      if (!seenProviderRequestIds.contains(internal.paymentRequestId())) {
         items.add(
             new AdminPaymentReconciliationItemDto(
-                internal.getPaymentRequestId(),
+                internal.paymentRequestId(),
                 null,
                 "MISSING_PROVIDER",
-                normalizeInternalStatus(internal.getStatus()),
+                normalizeInternalStatus(internal.status()),
                 null,
-                internal.getAmount(),
+                internal.amount(),
                 null,
-                internal.getPaymentMethodType() == null
-                    ? PaymentMethodType.UNKNOWN.name()
-                    : internal.getPaymentMethodType().name(),
+                internal.paymentMethodType() == null
+                    ? ReportingPaymentMethodType.UNKNOWN.name()
+                    : internal.paymentMethodType().name(),
                 null,
                 "내부 결제와 매칭되는 PG 거래가 없습니다."));
       }
@@ -129,18 +129,21 @@ public class AdminPaymentReconciliationService {
   }
 
   private AdminPaymentReconciliationItemDto item(
-      AdminPgTransactionDto providerTransaction, Payment internal, String result, String message) {
+      AdminPgTransactionDto providerTransaction,
+      ReportingPaymentSnapshot internal,
+      String result,
+      String message) {
     return new AdminPaymentReconciliationItemDto(
         providerTransaction.paymentRequestId().trim(),
         providerTransaction.providerTransactionId(),
         result,
-        internal == null ? null : normalizeInternalStatus(internal.getStatus()),
+        internal == null ? null : normalizeInternalStatus(internal.status()),
         normalizeProviderStatus(providerTransaction.status()),
-        internal == null ? null : internal.getAmount(),
+        internal == null ? null : internal.amount(),
         providerTransaction.amount(),
-        internal == null || internal.getPaymentMethodType() == null
+        internal == null || internal.paymentMethodType() == null
             ? null
-            : internal.getPaymentMethodType().name(),
+            : internal.paymentMethodType().name(),
         normalizePaymentMethod(providerTransaction.paymentMethodType()),
         message);
   }
@@ -217,13 +220,14 @@ public class AdminPaymentReconciliationService {
     return "\"" + value.replace("\"", "\"\"") + "\"";
   }
 
-  private String normalizeInternalStatus(PaymentStatus status) {
+  private String normalizeInternalStatus(ReportingPaymentStatus status) {
     return switch (status) {
       case SUCCESS -> "PAID";
       case CANCELLED -> "REFUNDED";
       case FAILED -> "FAILED";
       case TIMEOUT -> "TIMEOUT";
       case READY -> "PENDING";
+      case UNKNOWN -> "UNKNOWN";
     };
   }
 
@@ -242,7 +246,7 @@ public class AdminPaymentReconciliationService {
   }
 
   private String normalizePaymentMethod(String paymentMethodType) {
-    return PaymentMethodType.from(paymentMethodType).name();
+    return ReportingPaymentMethodType.from(paymentMethodType).name();
   }
 
   private String trimToNull(String value) {

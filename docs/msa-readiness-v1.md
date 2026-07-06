@@ -197,6 +197,14 @@
 - 현재는 모놀리스 내부 scheduler가 outbox를 소비해 `UserNotificationService`로 전달한다.
 - 다음 단계에서 Notification service를 별도 프로세스로 분리할 때는 같은 outbox/event 계약을 메시지 브로커 또는 polling consumer로 옮긴다.
 
+## Reporting 분리 준비 v1 진행 상태
+
+- `ReportingReadPort`는 운영 리포트/정산/PG 대사 화면이 필요한 원천 데이터를 read snapshot으로 제공한다.
+- `RepositoryReportingReadAdapter`는 현재 모놀리스 저장소를 조회하지만, Reporting 서비스 코어는 Payment, Notification, Reservation 저장소를 직접 참조하지 않는다.
+- projection snapshot은 `integration.reporting.projection` 경계에 두어 실제 분리 시 별도 Reporting read model 또는 이벤트 projection으로 교체할 수 있게 한다.
+- 아직 `AdminSettlementService`는 `GameSettlement`와 `Game` 엔티티 관계 때문에 Game 저장소를 직접 사용한다. 정산 마감 소유권을 별도 Reporting 서비스로 옮기는 시점에 settlement aggregate 또는 command API 경계를 다시 정리한다.
+- 관리자 리포트 API의 `GameStatus`, `SeatGrade`, `BookingChannel` 응답 계약은 기존 프론트 호환을 위해 유지한다. 외부 서비스 분리 전에는 Reporting 전용 public enum으로 치환할지 별도 API versioning으로 유지할지 결정한다.
+
 ## 분리 우선순위
 
 **1순위: Notification**

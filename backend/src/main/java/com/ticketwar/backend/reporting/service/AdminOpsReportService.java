@@ -1,18 +1,15 @@
 package com.ticketwar.backend.reporting.service;
 
 import com.ticketwar.backend.booking.entity.BookingChannel;
-import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.GameStatus;
-import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatGrade;
-import com.ticketwar.backend.game.repository.GameRepository;
-import com.ticketwar.backend.game.repository.SeatRepository;
-import com.ticketwar.backend.notification.entity.NotificationEmailStatus;
-import com.ticketwar.backend.notification.entity.NotificationSmsStatus;
-import com.ticketwar.backend.notification.repository.UserNotificationRepository;
-import com.ticketwar.backend.payment.entity.Payment;
-import com.ticketwar.backend.payment.entity.PaymentStatus;
-import com.ticketwar.backend.payment.repository.PaymentRepository;
+import com.ticketwar.backend.integration.reporting.ReportingReadPort;
+import com.ticketwar.backend.integration.reporting.projection.ReportingDashboardGameSnapshot;
+import com.ticketwar.backend.integration.reporting.projection.ReportingGameSnapshot;
+import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentSnapshot;
+import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentStatus;
+import com.ticketwar.backend.integration.reporting.projection.ReportingSeatSnapshot;
+import com.ticketwar.backend.integration.reporting.projection.ReportingSettlementSnapshot;
 import com.ticketwar.backend.reporting.dto.AdminOpsChannelReportDto;
 import com.ticketwar.backend.reporting.dto.AdminOpsDashboardFailureDto;
 import com.ticketwar.backend.reporting.dto.AdminOpsDashboardMetricDto;
@@ -24,12 +21,6 @@ import com.ticketwar.backend.reporting.dto.AdminOpsGameReportDto;
 import com.ticketwar.backend.reporting.dto.AdminOpsReportResponseDto;
 import com.ticketwar.backend.reporting.dto.AdminOpsReportTotalsDto;
 import com.ticketwar.backend.reporting.dto.AdminOpsSeatGradeReportDto;
-import com.ticketwar.backend.reporting.entity.GameSettlement;
-import com.ticketwar.backend.reporting.repository.GameSettlementRepository;
-import com.ticketwar.backend.reservation.service.ReservationPolicyService;
-import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
-import com.ticketwar.backend.supportinquiry.entity.SupportInquiryStatus;
-import com.ticketwar.backend.supportinquiry.repository.SupportInquiryRepository;
 import com.ticketwar.backend.traffic.service.QueueTokenService;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -48,53 +39,31 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class AdminOpsReportService {
 
-  private static final List<PaymentStatus> REPORT_PAYMENT_STATUSES =
-      List.of(PaymentStatus.SUCCESS, PaymentStatus.CANCELLED);
+  private static final int DASHBOARD_OPEN_STATUS_GAME_LIMIT = 12;
 
-  private final GameRepository gameRepository;
-  private final SeatRepository seatRepository;
-  private final PaymentRepository paymentRepository;
-  private final GameSettlementRepository gameSettlementRepository;
+  private final ReportingReadPort reportingReadPort;
   private final QueueTokenService queueTokenService;
-  private final UserNotificationRepository userNotificationRepository;
-  private final SupportInquiryRepository supportInquiryRepository;
-  private final ReservationPolicyService reservationPolicyService;
   private final Clock clock;
 
   public AdminOpsReportService(
-      GameRepository gameRepository,
-      SeatRepository seatRepository,
-      PaymentRepository paymentRepository,
-      GameSettlementRepository gameSettlementRepository,
-      QueueTokenService queueTokenService,
-      UserNotificationRepository userNotificationRepository,
-      SupportInquiryRepository supportInquiryRepository,
-      ReservationPolicyService reservationPolicyService,
-      Clock clock) {
-    this.gameRepository = gameRepository;
-    this.seatRepository = seatRepository;
-    this.paymentRepository = paymentRepository;
-    this.gameSettlementRepository = gameSettlementRepository;
+      ReportingReadPort reportingReadPort, QueueTokenService queueTokenService, Clock clock) {
+    this.reportingReadPort = reportingReadPort;
     this.queueTokenService = queueTokenService;
-    this.userNotificationRepository = userNotificationRepository;
-    this.supportInquiryRepository = supportInquiryRepository;
-    this.reservationPolicyService = reservationPolicyService;
     this.clock = clock;
   }
 
   public AdminOpsReportResponseDto getReport(
       OffsetDateTime from, OffsetDateTime to, GameStatus status) {
-    List<Game> games = gameRepository.findOpsReportGames(from, to, status);
-    List<Long> gameIds = games.stream().map(Game::getId).toList();
+    List<ReportingGameSnapshot> games = reportingReadPort.findOpsReportGames(from, to, status);
+    List<Long> gameIds = games.stream().map(ReportingGameSnapshot::gameId).toList();
 
     Map<Long, GameAccumulator> accumulators = new LinkedHashMap<>();
-    games.forEach(game -> accumulators.put(game.getId(), new GameAccumulator(game)));
+    games.forEach(game -> accumulators.put(game.gameId(), new GameAccumulator(game)));
 
     if (!gameIds.isEmpty()) {
-      addSeats(accumulators, seatRepository.findAllByGameIds(gameIds));
-      addPayments(
-          accumulators, paymentRepository.findOpsReportPayments(gameIds, REPORT_PAYMENT_STATUSES));
-      addSettlements(accumulators, gameSettlementRepository.findAllByGameIds(gameIds));
+      addSeats(accumulators, reportingReadPort.findSeatsByGameIds(gameIds));
+      addPayments(accumulators, reportingReadPort.findOpsReportPayments(gameIds));
+      addSettlements(accumulators, reportingReadPort.findSettlementsByGameIds(gameIds));
     }
 
     List<AdminOpsGameReportDto> gameReports =
@@ -107,43 +76,46 @@ public class AdminOpsReportService {
     OffsetDateTime now = OffsetDateTime.now(clock);
     ZoneId zone = clock.getZone();
     OffsetDateTime dayStart = LocalDate.now(clock).atStartOfDay(zone).toOffsetDateTime();
-    List<Payment> todayPayments = paymentRepository.findReconciliationPayments(null, dayStart, now);
-    List<Game> games = gameRepository.findAllByOrderByStartsAtAsc();
+    List<ReportingPaymentSnapshot> todayPayments =
+        reportingReadPort.findReconciliationPayments(null, dayStart, now);
+    List<ReportingGameSnapshot> queueGames = reportingReadPort.findDashboardGames();
+    List<ReportingDashboardGameSnapshot> openStatusGames =
+        reportingReadPort.findDashboardOpenStatusGames(DASHBOARD_OPEN_STATUS_GAME_LIMIT);
     return new AdminOpsDashboardResponseDto(
         now,
         toDashboardMoney(todayPayments),
-        toDashboardQueue(games),
+        toDashboardQueue(queueGames),
         toDashboardFailures(todayPayments),
-        games.stream().limit(12).map(game -> toOpenStatus(game, now)).toList(),
+        openStatusGames.stream().map(game -> toOpenStatus(game, now)).toList(),
         dashboardMetrics());
   }
 
-  private AdminOpsDashboardMoneyDto toDashboardMoney(List<Payment> payments) {
+  private AdminOpsDashboardMoneyDto toDashboardMoney(List<ReportingPaymentSnapshot> payments) {
     long grossRevenue = 0;
     long refundAmount = 0;
     long successCount = 0;
-    for (Payment payment : payments) {
-      if (payment.getStatus() == PaymentStatus.SUCCESS) {
-        grossRevenue += payment.getAmount();
+    for (ReportingPaymentSnapshot payment : payments) {
+      if (payment.isSuccess()) {
+        grossRevenue += payment.amount();
         successCount++;
-      } else if (payment.getStatus() == PaymentStatus.CANCELLED) {
-        refundAmount += payment.getAmount();
+      } else if (payment.isCancelled()) {
+        refundAmount += payment.amount();
       }
     }
     return new AdminOpsDashboardMoneyDto(
         grossRevenue, refundAmount, grossRevenue - refundAmount, successCount);
   }
 
-  private AdminOpsDashboardQueueDto toDashboardQueue(List<Game> games) {
+  private AdminOpsDashboardQueueDto toDashboardQueue(List<ReportingGameSnapshot> games) {
     long activePermits = 0;
     long waitingPermits = 0;
     long availablePermits = 0;
     int maxConcurrentPermits = 0;
-    for (Game game : games) {
+    for (ReportingGameSnapshot game : games) {
       try {
-        var status = queueTokenService.getStatus(game.getId());
+        var status = queueTokenService.getStatus(game.gameId());
         activePermits += status.activePermits();
-        waitingPermits += queueTokenService.waitingPermits(game.getId());
+        waitingPermits += queueTokenService.waitingPermits(game.gameId());
         availablePermits += status.availablePermits();
         maxConcurrentPermits += status.maxConcurrentPermits();
       } catch (RuntimeException ignored) {
@@ -155,51 +127,45 @@ public class AdminOpsReportService {
         activePermits, waitingPermits, availablePermits, maxConcurrentPermits);
   }
 
-  private AdminOpsDashboardFailureDto toDashboardFailures(List<Payment> payments) {
+  private AdminOpsDashboardFailureDto toDashboardFailures(List<ReportingPaymentSnapshot> payments) {
     long failedPayments =
-        payments.stream()
-            .filter(
-                payment ->
-                    payment.getStatus() == PaymentStatus.FAILED
-                        || payment.getStatus() == PaymentStatus.TIMEOUT)
-            .count();
+        payments.stream().filter(payment -> payment.isFailed() || payment.isTimeout()).count();
     long totalFinalPayments =
-        payments.stream().filter(payment -> payment.getStatus() != PaymentStatus.READY).count();
+        payments.stream().filter(ReportingPaymentSnapshot::isFinalized).count();
     double failureRate =
         totalFinalPayments == 0
             ? 0.0
             : Math.round(failedPayments * 10000.0 / totalFinalPayments) / 100.0;
-    long notificationFailures =
-        userNotificationRepository.countByEmailStatusIn(
-                List.of(NotificationEmailStatus.FAILED, NotificationEmailStatus.PERMANENTLY_FAILED))
-            + userNotificationRepository.countBySmsStatusIn(
-                List.of(NotificationSmsStatus.FAILED, NotificationSmsStatus.PERMANENTLY_FAILED));
-    long pendingInquiries =
-        supportInquiryRepository.countByStatusIn(
-            List.of(SupportInquiryStatus.RECEIVED, SupportInquiryStatus.IN_PROGRESS));
+    var externalFailures = reportingReadPort.findDashboardFailures();
     return new AdminOpsDashboardFailureDto(
-        failedPayments, failureRate, notificationFailures, pendingInquiries);
+        failedPayments,
+        failureRate,
+        externalFailures.notificationFailureCount(),
+        externalFailures.pendingInquiryCount());
   }
 
-  private AdminOpsDashboardOpenStatusDto toOpenStatus(Game game, OffsetDateTime now) {
-    ReservationPolicySnapshot policy = reservationPolicyService.resolveForGame(game);
-    OffsetDateTime openAt = game.getStartsAt().minusMinutes(policy.openMinutesBeforeGame());
-    OffsetDateTime closeAt = game.getStartsAt().minusMinutes(policy.closeMinutesBeforeGame());
+  private AdminOpsDashboardOpenStatusDto toOpenStatus(
+      ReportingDashboardGameSnapshot game, OffsetDateTime now) {
+    OffsetDateTime openAt = game.startsAt().minusMinutes(game.openMinutesBeforeGame());
+    OffsetDateTime closeAt = game.startsAt().minusMinutes(game.closeMinutesBeforeGame());
     return new AdminOpsDashboardOpenStatusDto(
-        game.getId(),
-        game.getHomeTeam() + " vs " + game.getAwayTeam(),
-        game.getStadiumName(),
-        game.getStartsAt(),
-        game.getStatus().name(),
+        game.gameId(),
+        game.matchName(),
+        game.stadiumName(),
+        game.startsAt(),
+        game.status().name(),
         resolveOpenStatus(game, openAt, closeAt, now));
   }
 
   private String resolveOpenStatus(
-      Game game, OffsetDateTime openAt, OffsetDateTime closeAt, OffsetDateTime now) {
-    if (game.getStatus() == GameStatus.CANCELED) {
+      ReportingDashboardGameSnapshot game,
+      OffsetDateTime openAt,
+      OffsetDateTime closeAt,
+      OffsetDateTime now) {
+    if (game.status() == GameStatus.CANCELED) {
       return "CANCELED";
     }
-    if (game.getStatus() == GameStatus.POSTPONED) {
+    if (game.status() == GameStatus.POSTPONED) {
       return "POSTPONED";
     }
     if (now.isBefore(openAt)) {
@@ -222,19 +188,20 @@ public class AdminOpsReportService {
             "ticketwar.notification.failure", "알림 실패 counter", "Micrometer"));
   }
 
-  private void addSeats(Map<Long, GameAccumulator> accumulators, Collection<Seat> seats) {
-    for (Seat seat : seats) {
-      GameAccumulator accumulator = accumulators.get(seat.getGame().getId());
+  private void addSeats(
+      Map<Long, GameAccumulator> accumulators, Collection<ReportingSeatSnapshot> seats) {
+    for (ReportingSeatSnapshot seat : seats) {
+      GameAccumulator accumulator = accumulators.get(seat.gameId());
       if (accumulator != null) {
         accumulator.addSeat(seat);
       }
     }
   }
 
-  private void addPayments(Map<Long, GameAccumulator> accumulators, Collection<Payment> payments) {
-    for (Payment payment : payments) {
-      Long gameId = payment.getReservation().getGame().getId();
-      GameAccumulator accumulator = accumulators.get(gameId);
+  private void addPayments(
+      Map<Long, GameAccumulator> accumulators, Collection<ReportingPaymentSnapshot> payments) {
+    for (ReportingPaymentSnapshot payment : payments) {
+      GameAccumulator accumulator = accumulators.get(payment.gameId());
       if (accumulator != null) {
         accumulator.addPayment(payment);
       }
@@ -242,9 +209,10 @@ public class AdminOpsReportService {
   }
 
   private void addSettlements(
-      Map<Long, GameAccumulator> accumulators, Collection<GameSettlement> settlements) {
-    for (GameSettlement settlement : settlements) {
-      GameAccumulator accumulator = accumulators.get(settlement.getGame().getId());
+      Map<Long, GameAccumulator> accumulators,
+      Collection<ReportingSettlementSnapshot> settlements) {
+    for (ReportingSettlementSnapshot settlement : settlements) {
+      GameAccumulator accumulator = accumulators.get(settlement.gameId());
       if (accumulator != null) {
         accumulator.settlement = settlement;
       }
@@ -274,7 +242,7 @@ public class AdminOpsReportService {
   }
 
   private static class GameAccumulator {
-    private final Game game;
+    private final ReportingGameSnapshot game;
     private final EnumMap<BookingChannel, MoneyCounter> channelCounters =
         new EnumMap<>(BookingChannel.class);
     private final EnumMap<SeatGrade, SeatGradeCounter> gradeCounters =
@@ -284,26 +252,26 @@ public class AdminOpsReportService {
     private long cancelledTicketCount;
     private long grossRevenue;
     private long refundAmount;
-    private GameSettlement settlement;
+    private ReportingSettlementSnapshot settlement;
 
-    private GameAccumulator(Game game) {
+    private GameAccumulator(ReportingGameSnapshot game) {
       this.game = game;
     }
 
-    private void addSeat(Seat seat) {
+    private void addSeat(ReportingSeatSnapshot seat) {
       totalSeatCount++;
-      gradeCounter(seat.getGrade()).totalSeatCount++;
+      gradeCounter(seat.grade()).totalSeatCount++;
     }
 
-    private void addPayment(Payment payment) {
-      if (payment.getStatus() != PaymentStatus.SUCCESS
-          && payment.getStatus() != PaymentStatus.CANCELLED) {
+    private void addPayment(ReportingPaymentSnapshot payment) {
+      if (payment.status() != ReportingPaymentStatus.SUCCESS
+          && payment.status() != ReportingPaymentStatus.CANCELLED) {
         return;
       }
 
-      long amount = payment.getAmount();
-      BookingChannel channel = payment.getBookingChannel();
-      SeatGrade grade = payment.getReservation().getSeat().getGrade();
+      long amount = payment.amount();
+      BookingChannel channel = payment.bookingChannel();
+      SeatGrade grade = payment.seatGrade();
       MoneyCounter channelCounter = channelCounter(channel);
       SeatGradeCounter gradeCounter = gradeCounter(grade);
 
@@ -311,7 +279,7 @@ public class AdminOpsReportService {
       channelCounter.grossRevenue += amount;
       gradeCounter.grossRevenue += amount;
 
-      if (payment.getStatus() == PaymentStatus.SUCCESS) {
+      if (payment.isSuccess()) {
         soldTicketCount++;
         channelCounter.soldTicketCount++;
         gradeCounter.soldSeatCount++;
@@ -335,21 +303,21 @@ public class AdminOpsReportService {
 
     private AdminOpsGameReportDto toReport() {
       return new AdminOpsGameReportDto(
-          game.getId(),
-          game.getHomeTeam(),
-          game.getAwayTeam(),
-          game.getStadiumName(),
-          game.getStartsAt(),
-          game.getStatus(),
+          game.gameId(),
+          game.homeTeam(),
+          game.awayTeam(),
+          game.stadiumName(),
+          game.startsAt(),
+          game.status(),
           totalSeatCount,
           soldTicketCount,
           cancelledTicketCount,
           grossRevenue,
           refundAmount,
           grossRevenue - refundAmount,
-          settlement == null ? "OPEN" : settlement.getStatus().name(),
-          settlement == null ? "WARNING" : settlement.getValidationStatus().name(),
-          settlement == null ? null : settlement.getClosedAt(),
+          settlement == null ? "OPEN" : settlement.status(),
+          settlement == null ? "WARNING" : settlement.validationStatus(),
+          settlement == null ? null : settlement.closedAt(),
           toChannelReports(),
           toSeatGradeReports());
     }

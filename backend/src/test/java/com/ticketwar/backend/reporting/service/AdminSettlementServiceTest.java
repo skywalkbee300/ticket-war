@@ -1,9 +1,6 @@
 package com.ticketwar.backend.reporting.service;
 
 import static com.ticketwar.backend.support.DomainFixtures.game;
-import static com.ticketwar.backend.support.DomainFixtures.payment;
-import static com.ticketwar.backend.support.DomainFixtures.reservation;
-import static com.ticketwar.backend.support.DomainFixtures.seat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -11,16 +8,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
+import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Game;
-import com.ticketwar.backend.game.entity.SeatStatus;
+import com.ticketwar.backend.game.entity.SeatGrade;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
-import com.ticketwar.backend.payment.entity.PaymentStatus;
-import com.ticketwar.backend.payment.repository.PaymentRepository;
+import com.ticketwar.backend.integration.reporting.ReportingReadPort;
+import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentMethodType;
+import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentSnapshot;
+import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentStatus;
 import com.ticketwar.backend.reporting.dto.AdminSettlementActionRequestDto;
 import com.ticketwar.backend.reporting.entity.GameSettlement;
 import com.ticketwar.backend.reporting.repository.GameSettlementRepository;
-import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -36,7 +35,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class AdminSettlementServiceTest {
 
   @Mock private GameRepository gameRepository;
-  @Mock private PaymentRepository paymentRepository;
+  @Mock private ReportingReadPort reportingReadPort;
   @Mock private GameSettlementRepository gameSettlementRepository;
   @Mock private AdminAuditLogService adminAuditLogService;
 
@@ -47,7 +46,7 @@ class AdminSettlementServiceTest {
     service =
         new AdminSettlementService(
             gameRepository,
-            paymentRepository,
+            reportingReadPort,
             gameSettlementRepository,
             adminAuditLogService,
             Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC));
@@ -57,22 +56,8 @@ class AdminSettlementServiceTest {
   void validateSettlement_shouldBlockWhenPendingPaymentExists() {
     Game game = game(1L);
     when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-    when(paymentRepository.findReconciliationPayments(1L, null, null))
-        .thenReturn(
-            List.of(
-                payment(
-                    1L,
-                    reservation(
-                        1L,
-                        10L,
-                        game,
-                        seat(1L, game, SeatStatus.BOOKED),
-                        ReservationStatus.CONFIRMED,
-                        null),
-                    "pay_1",
-                    "idem_1",
-                    100000,
-                    PaymentStatus.READY)));
+    when(reportingReadPort.findReconciliationPayments(1L, null, null))
+        .thenReturn(List.of(paymentSnapshot("pay_1", ReportingPaymentStatus.READY)));
     when(gameSettlementRepository.findByGameId(1L)).thenReturn(Optional.empty());
     when(gameSettlementRepository.save(any(GameSettlement.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
@@ -89,7 +74,7 @@ class AdminSettlementServiceTest {
     GameSettlement settlement =
         GameSettlement.open(game, java.time.OffsetDateTime.parse("2026-07-01T00:00:00Z"));
     when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-    when(paymentRepository.findReconciliationPayments(1L, null, null)).thenReturn(List.of());
+    when(reportingReadPort.findReconciliationPayments(1L, null, null)).thenReturn(List.of());
     when(gameSettlementRepository.findByGameId(1L))
         .thenReturn(Optional.of(settlement))
         .thenReturn(Optional.of(settlement));
@@ -106,22 +91,8 @@ class AdminSettlementServiceTest {
   void closeSettlement_shouldThrowWhenValidationBlocked() {
     Game game = game(1L);
     when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-    when(paymentRepository.findReconciliationPayments(1L, null, null))
-        .thenReturn(
-            List.of(
-                payment(
-                    1L,
-                    reservation(
-                        1L,
-                        10L,
-                        game,
-                        seat(1L, game, SeatStatus.BOOKED),
-                        ReservationStatus.CONFIRMED,
-                        null),
-                    "pay_1",
-                    "idem_1",
-                    100000,
-                    PaymentStatus.TIMEOUT)));
+    when(reportingReadPort.findReconciliationPayments(1L, null, null))
+        .thenReturn(List.of(paymentSnapshot("pay_1", ReportingPaymentStatus.TIMEOUT)));
     when(gameSettlementRepository.findByGameId(1L)).thenReturn(Optional.empty());
     when(gameSettlementRepository.save(any(GameSettlement.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
@@ -135,22 +106,8 @@ class AdminSettlementServiceTest {
   void validateSettlement_shouldWarnWhenSuccessPaymentMissingPgEvidence() {
     Game game = game(1L);
     when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-    when(paymentRepository.findReconciliationPayments(1L, null, null))
-        .thenReturn(
-            List.of(
-                payment(
-                    1L,
-                    reservation(
-                        1L,
-                        10L,
-                        game,
-                        seat(1L, game, SeatStatus.BOOKED),
-                        ReservationStatus.CONFIRMED,
-                        null),
-                    "pay_1",
-                    "idem_1",
-                    100000,
-                    PaymentStatus.SUCCESS)));
+    when(reportingReadPort.findReconciliationPayments(1L, null, null))
+        .thenReturn(List.of(paymentSnapshot("pay_1", ReportingPaymentStatus.SUCCESS)));
     when(gameSettlementRepository.findByGameId(1L)).thenReturn(Optional.empty());
     when(gameSettlementRepository.save(any(GameSettlement.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
@@ -162,5 +119,18 @@ class AdminSettlementServiceTest {
     assertThat(response.issues())
         .extracting(issue -> issue.code())
         .contains("PAYMENT_PROVIDER_TRANSACTION_MISSING", "PAYMENT_METHOD_UNKNOWN");
+  }
+
+  private ReportingPaymentSnapshot paymentSnapshot(
+      String paymentRequestId, ReportingPaymentStatus status) {
+    return new ReportingPaymentSnapshot(
+        paymentRequestId,
+        null,
+        status,
+        100000,
+        ReportingPaymentMethodType.UNKNOWN,
+        BookingChannel.ONLINE,
+        1L,
+        SeatGrade.R);
   }
 }
