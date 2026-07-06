@@ -313,6 +313,25 @@ jobs:
       - name: Run service format check and tests
         run: ./backend/gradlew -p ${{ matrix.service }} spotlessCheck test --no-daemon
 
+  msa-docker-build:
+    name: MSA Docker Build (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - notification-service
+          - reporting-service
+          - payment-service
+          - reservation-service
+          - ticket-service
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Build service Docker image
+        run: docker build -f ${{ matrix.service }}/Dockerfile -t ticket-war/${{ matrix.service }}:ci .
+
   contract-check:
     name: API DTO Contract Check
     runs-on: ubuntu-latest
@@ -327,6 +346,10 @@ jobs:
       - name: Check MSA service quality contract
         shell: pwsh
         run: ./scripts/msa/check-msa-service-quality.ps1
+
+      - name: Check MSA operational readiness contract
+        shell: pwsh
+        run: ./scripts/msa/check-msa-operational-readiness.ps1
 
       - name: Check shared DB ownership contract
         shell: pwsh

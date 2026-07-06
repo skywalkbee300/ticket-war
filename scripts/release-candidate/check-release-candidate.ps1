@@ -114,6 +114,7 @@ $requiredDocs = @(
   "docs/msa-local-docker-compose-v1.md",
   "docs/msa-db-ownership-v1.md",
   "docs/msa-event-db-boundary-v2.md",
+  "docs/msa-operational-readiness-v2.md",
   "docs/msa-event-contracts-v1.json",
   "docs/msa-domain-dependency-baseline.json",
   "docs/time-dependency-baseline.json",
@@ -139,6 +140,7 @@ $requiredScripts = @(
   "scripts/msa-local/check-compose-local.ps1",
   "scripts/msa/check-event-db-boundary.ps1",
   "scripts/msa/check-msa-service-quality.ps1",
+  "scripts/msa/check-msa-operational-readiness.ps1",
   "scripts/msa/check-shared-db-ownership.ps1"
 )
 foreach ($path in $requiredScripts) {
@@ -166,7 +168,9 @@ Assert-TextContains "backend/.env.example" @(
   "REPORTING_INTERNAL_API_TOKEN_HEADER=",
   "PAYMENT_SERVICE_BASE_URL=",
   "PAYMENT_INTERNAL_API_TOKEN=",
-  "PAYMENT_INTERNAL_API_TOKEN_HEADER="
+  "PAYMENT_INTERNAL_API_TOKEN_HEADER=",
+  "INTERNAL_SERVICE_CONNECT_TIMEOUT=",
+  "INTERNAL_SERVICE_READ_TIMEOUT="
 )
 
 Assert-TextContains "frontend/.env.example" @(
@@ -213,6 +217,8 @@ Assert-TextContains "compose.local.env.example" @(
   "PAYMENT_QUERY_TIMEOUT_SECONDS=",
   "RESERVATION_QUERY_TIMEOUT_SECONDS=",
   "TICKET_QUERY_TIMEOUT_SECONDS=",
+  "INTERNAL_SERVICE_CONNECT_TIMEOUT=",
+  "INTERNAL_SERVICE_READ_TIMEOUT=",
   "NOTIFICATION_SERVICE_BASE_URL=",
   "REPORTING_SERVICE_BASE_URL=",
   "PAYMENT_SERVICE_BASE_URL=",
@@ -224,6 +230,8 @@ Assert-TextContains "compose.local.env.example" @(
 Assert-TextContains "docker-compose.yml" @(
   "com.ticketwar.boundary",
   "condition: service_healthy",
+  "INTERNAL_SERVICE_CONNECT_TIMEOUT",
+  "INTERNAL_SERVICE_READ_TIMEOUT",
   "healthcheck:",
   "ticket-war-local",
   "notification-service",
@@ -256,6 +264,7 @@ Assert-TextContains ".github/workflows/ci.yml" @(
   "API DTO Contract Check",
   "Release Candidate Readiness Check",
   "MSA Service Quality",
+  "MSA Docker Build",
   "Check shared DB ownership contract"
 )
 
@@ -340,6 +349,12 @@ Invoke-CheckedStep "Shared DB ownership contract" {
 Invoke-CheckedStep "MSA event/DB boundary contract" {
   Invoke-RepoRootStep {
     & (Resolve-RepoPath "scripts/msa/check-event-db-boundary.ps1")
+  }
+}
+
+Invoke-CheckedStep "MSA operational readiness contract" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/msa/check-msa-operational-readiness.ps1")
   }
 }
 

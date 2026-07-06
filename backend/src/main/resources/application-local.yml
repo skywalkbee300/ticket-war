@@ -48,6 +48,10 @@ jwt:
   refresh-token-cookie-same-site: ${JWT_REFRESH_TOKEN_COOKIE_SAME_SITE:Lax}
 
 app:
+  internal-service:
+    http:
+      connect-timeout: ${INTERNAL_SERVICE_CONNECT_TIMEOUT:2s}
+      read-timeout: ${INTERNAL_SERVICE_READ_TIMEOUT:5s}
   msa:
     payment-enabled: ${MSA_PAYMENT_ENABLED:false}
     reservation-enabled: ${MSA_RESERVATION_ENABLED:false}
