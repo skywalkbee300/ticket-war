@@ -61,6 +61,9 @@ Assert-TextContains "backend/src/main/resources/db/migration/V43__create_domain_
 Assert-TextContains "docs/msa-event-db-boundary-v2.md" @(
   "domain_event_consumer_inbox",
   "payment.succeeded.v1",
+  "reservation.confirmed.v1",
+  "ticket.cancelled.v1",
+  "reservation consumer",
   "consumer inbox",
   "Shared DB",
   "payment_schema",

@@ -249,7 +249,7 @@ public class PaymentOperationService {
       String actorType,
       String traceId) {
     OffsetDateTime occurredAt = now();
-    String dedupeKey = eventType.eventType() + ":" + payment.paymentRequestId();
+    String dedupeKey = toDedupeKey(eventType, payment.paymentRequestId());
     String eventId = "pay_evt_" + UUID.randomUUID().toString().replace("-", "");
     PaymentDomainEventPayload payload =
         new PaymentDomainEventPayload(
@@ -358,6 +358,16 @@ public class PaymentOperationService {
       throw new IllegalStateException(
           "Payment domain event payload cannot be serialized.", exception);
     }
+  }
+
+  private String toDedupeKey(PaymentDomainEventType eventType, String paymentRequestId) {
+    String outcome =
+        switch (eventType) {
+          case PAYMENT_SUCCEEDED -> "succeeded";
+          case PAYMENT_FAILED -> "failed";
+          case PAYMENT_REFUND_COMPLETED -> "refund-completed";
+        };
+    return "payment:" + paymentRequestId + ":" + outcome + ":v" + eventType.version();
   }
 
   private PaymentSnapshotResponseDto toSnapshot(PaymentRecord payment) {

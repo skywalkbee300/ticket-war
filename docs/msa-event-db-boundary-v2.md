@@ -34,6 +34,7 @@
 
 현재 적용 consumer:
 
+- `reservation`
 - `ticket`
 - `notification`
 - `resale`
@@ -43,6 +44,10 @@
 - `payment.succeeded.v1`
 - `payment.failed.v1`
 - `payment.refund.completed.v1`
+- `reservation.confirmed.v1`
+- `reservation.cancelled.v1`
+- `ticket.issued.v1`
+- `ticket.cancelled.v1`
 
 ## 결제 성공 후속 흐름
 
@@ -50,8 +55,9 @@
 
 - backend payment API는 MSA runtime flag가 켜진 경우 payment-service로 상태 전이를 위임한다.
 - payment-service는 `payment_domain_event_outbox`에 결제 결과 이벤트를 기록한다.
-- backend relay/consumer는 outbox payload를 읽고 ticket, notification, resale consumer별로 inbox를 확인한다.
+- backend relay/consumer는 outbox payload를 읽고 reservation, ticket, notification, resale consumer별로 inbox를 확인한다.
 - 이미 처리된 consumer는 side effect를 다시 실행하지 않는다.
+- payment 성공 이벤트는 reservation consumer를 먼저 처리한 뒤 ticket consumer로 발급을 이어간다.
 
 ## Shared DB 접근 축소 기준
 

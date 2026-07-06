@@ -83,7 +83,7 @@ class PaymentOperationServiceTest {
             eq("payment.succeeded.v1"),
             eq(1),
             eq("pay_1"),
-            eq("payment.succeeded.v1:pay_1"),
+            eq("payment:pay_1:succeeded:v1"),
             payloadCaptor.capture(),
             eq(now()));
     assertThat(payloadCaptor.getValue()).contains("trace-1", "payment.succeeded.v1");
@@ -124,7 +124,7 @@ class PaymentOperationServiceTest {
             eq("payment.refund.completed.v1"),
             eq(1),
             eq("pay_1"),
-            eq("payment.refund.completed.v1:pay_1"),
+            eq("payment:pay_1:refund-completed:v1"),
             any(String.class),
             eq(now()));
   }
@@ -174,7 +174,7 @@ class PaymentOperationServiceTest {
             eq("payment.failed.v1"),
             eq(1),
             eq("pay_1"),
-            eq("payment.failed.v1:pay_1"),
+            eq("payment:pay_1:failed:v1"),
             any(String.class),
             eq(now()));
   }

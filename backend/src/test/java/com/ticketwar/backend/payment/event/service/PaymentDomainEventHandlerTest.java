@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -20,6 +21,7 @@ import com.ticketwar.backend.integration.payment.PaymentNotificationPort;
 import com.ticketwar.backend.integration.payment.PaymentResalePort;
 import com.ticketwar.backend.integration.payment.PaymentSeatEventPort;
 import com.ticketwar.backend.integration.payment.PaymentTicketPort;
+import com.ticketwar.backend.integration.payment.ReservationPaymentPort;
 import com.ticketwar.backend.msa.event.consumer.DomainEventConsumerInboxService;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
@@ -39,6 +41,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -49,6 +52,7 @@ class PaymentDomainEventHandlerTest {
       Clock.fixed(Instant.parse("2026-07-06T03:00:00Z"), ZoneId.of("Asia/Seoul"));
 
   @Mock private PaymentRepository paymentRepository;
+  @Mock private ReservationPaymentPort reservationPort;
   @Mock private PaymentTicketPort ticketPort;
   @Mock private PaymentNotificationPort notificationPort;
   @Mock private PaymentResalePort resalePort;
@@ -70,6 +74,7 @@ class PaymentDomainEventHandlerTest {
     eventHandler =
         new PaymentDomainEventHandler(
             paymentRepository,
+            reservationPort,
             ticketPort,
             notificationPort,
             resalePort,
@@ -89,8 +94,18 @@ class PaymentDomainEventHandlerTest {
 
     eventHandler.handle(payload(PaymentDomainEventType.PAYMENT_SUCCEEDED, payment, null));
 
+    verify(reservationPort).confirmForPaymentSuccess(payment);
     verify(ticketPort).issueForPaymentSuccess(payment);
     verify(notificationPort).notifyPaymentSuccess(payment);
+    InOrder consumerOrder = inOrder(consumerInboxService);
+    consumerOrder
+        .verify(consumerInboxService)
+        .process(any(PaymentDomainEventPayload.class), eq("reservation"), any(Runnable.class));
+    consumerOrder
+        .verify(consumerInboxService)
+        .process(any(PaymentDomainEventPayload.class), eq("ticket"), any(Runnable.class));
+    verify(consumerInboxService)
+        .process(any(PaymentDomainEventPayload.class), eq("reservation"), any(Runnable.class));
     verify(consumerInboxService)
         .process(any(PaymentDomainEventPayload.class), eq("ticket"), any(Runnable.class));
     verify(consumerInboxService)
@@ -115,9 +130,12 @@ class PaymentDomainEventHandlerTest {
 
     eventHandler.handle(payload(PaymentDomainEventType.PAYMENT_REFUND_COMPLETED, payment, "환불"));
 
+    verify(reservationPort).cancelForPaymentCancellation(payment);
     verify(ticketPort).cancelIssuedTicketByPayment(payment, "환불", "ADMIN", 99L);
     verify(notificationPort).notifyRefundCompleted(payment, "환불");
     verify(resalePort).issueOfferForReleasedSeat(seat);
+    verify(consumerInboxService)
+        .process(any(PaymentDomainEventPayload.class), eq("reservation"), any(Runnable.class));
     verify(consumerInboxService)
         .process(any(PaymentDomainEventPayload.class), eq("ticket"), any(Runnable.class));
     verify(consumerInboxService)
@@ -143,6 +161,7 @@ class PaymentDomainEventHandlerTest {
 
     eventHandler.handle(payload(PaymentDomainEventType.PAYMENT_FAILED, payment, "사용자 취소"));
 
+    verify(reservationPort).cancelForPaymentCancellation(payment);
     verify(notificationPort).notifyPaymentCancelled(payment, "사용자 취소");
     verify(ticketPort, never()).issueForPaymentSuccess(any(Payment.class));
   }
@@ -158,6 +177,7 @@ class PaymentDomainEventHandlerTest {
 
     eventHandler.handle(payload(PaymentDomainEventType.PAYMENT_FAILED, payment, "PG timeout"));
 
+    verify(reservationPort).failForPaymentFailure(payment);
     verify(notificationPort).notifyPaymentFailed(payment, "PG timeout");
     verify(notificationPort, never()).notifyPaymentCancelled(any(Payment.class), any());
   }
