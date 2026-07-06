@@ -55,6 +55,7 @@
 - 결제 상태의 원천은 `payments`다.
 - PG 이벤트 멱등성은 Payment 도메인이 소유한다.
 - 결제 성공은 `payment.succeeded.v1` 이벤트로 외부 도메인에 알린다.
+- 결제 실패/미완료 보상은 `payment.failed.v1` 이벤트로 외부 도메인에 알린다.
 - 환불 완료는 `payment.refund.completed.v1` 이벤트로 외부 도메인에 알린다.
 
 **Ticket**
@@ -94,6 +95,7 @@
 | 이벤트 | Producer | 주요 Consumer | 목적 |
 | --- | --- | --- | --- |
 | `payment.succeeded.v1` | Payment | Ticket, Notification, Reporting | 결제 성공 후 발권/알림/매출 집계 |
+| `payment.failed.v1` | Payment | Notification, Reporting | 결제 실패/미완료 보상 및 실패 집계 |
 | `ticket.issued.v1` | Ticket | Notification, Reporting | 티켓 발급 완료 알림 및 티켓 집계 |
 | `payment.refund.completed.v1` | Payment | Ticket, Notification, Resale, Reporting | 환불 완료 후 티켓 취소/취소표 offer/환불 집계 |
 | `game.changed.v1` | Game/BookingOps | Notification, Reservation, Reporting | 경기 취소/연기/오픈 일정 변경 전파 |
@@ -256,6 +258,7 @@
 | 이벤트 | Producer test | Consumer test |
 | --- | --- | --- |
 | `payment.succeeded.v1` | 결제 성공 시 필수 payload와 dedupe key 생성 | Ticket이 동일 이벤트 중복 수신 시 티켓 1장만 발급 |
+| `payment.failed.v1` | 결제 실패/취소 시 사유와 dedupe key 생성 | Notification/Reporting이 실패 이벤트 중복 반영 방지 |
 | `ticket.issued.v1` | 티켓 발급 시 ticketNumber/ownerUserId 포함 | Notification이 티켓 발급 알림 중복 발송 방지 |
 | `payment.refund.completed.v1` | 환불 완료 시 paymentRequestId/gameId/seatId 포함 | Ticket 취소, Resale offer 발행, Notification 발송이 멱등 처리 |
 | `game.changed.v1` | 경기 취소/연기 시 changeSequence 증가 | Notification/Reporting이 순서 역전 이벤트 방어 |

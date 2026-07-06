@@ -22,7 +22,7 @@ public class PaymentDomainEventOutboxService implements PaymentDomainEventPublis
 
   private final PaymentDomainEventOutboxRepository outboxRepository;
   private final PaymentDomainEventOutboxItemProcessor itemProcessor;
-  private final ObjectMapper objectMapper = new ObjectMapper();
+  private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
   private final Clock clock;
 
   public PaymentDomainEventOutboxService(
@@ -69,7 +69,7 @@ public class PaymentDomainEventOutboxService implements PaymentDomainEventPublis
     if (payment == null || payment.getPaymentRequestId() == null) {
       return;
     }
-    String dedupeKey = eventType.eventType() + ":" + payment.getPaymentRequestId();
+    String dedupeKey = toDedupeKey(eventType, payment.getPaymentRequestId());
     if (outboxRepository.existsByDedupeKey(dedupeKey)) {
       return;
     }
@@ -131,6 +131,16 @@ public class PaymentDomainEventOutboxService implements PaymentDomainEventPublis
     } catch (JsonProcessingException exception) {
       throw new IllegalArgumentException("Payment domain event payload cannot be serialized.");
     }
+  }
+
+  private String toDedupeKey(PaymentDomainEventType eventType, String paymentRequestId) {
+    String outcome =
+        switch (eventType) {
+          case PAYMENT_SUCCEEDED -> "succeeded";
+          case PAYMENT_FAILED -> "failed";
+          case PAYMENT_REFUND_COMPLETED -> "refund-completed";
+        };
+    return "payment:" + paymentRequestId + ":" + outcome + ":v" + eventType.version();
   }
 
   private void scheduleProcessingAfterCommit(Long outboxId) {

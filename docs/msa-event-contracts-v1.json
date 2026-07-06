@@ -32,6 +32,25 @@
       ]
     },
     {
+      "eventType": "payment.failed.v1",
+      "eventVersion": 1,
+      "producer": "Payment",
+      "aggregateType": "PAYMENT",
+      "dedupeKeyPattern": "payment:{paymentRequestId}:failed:v1",
+      "consumers": ["Notification", "Reporting"],
+      "requiredPayloadFields": [
+        "paymentRequestId",
+        "reservationId",
+        "userId",
+        "gameId",
+        "seatId",
+        "amount",
+        "bookingChannel",
+        "reason",
+        "failedAt"
+      ]
+    },
+    {
       "eventType": "ticket.issued.v1",
       "eventVersion": 1,
       "producer": "Ticket",

@@ -143,7 +143,7 @@ class PaymentDomainEventHandlerTest {
         reason,
         "ADMIN",
         99L,
-        type.eventType() + ":" + payment.getPaymentRequestId(),
+        "payment:" + payment.getPaymentRequestId() + ":test:v1",
         "trace-1");
   }
 }

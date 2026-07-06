@@ -49,7 +49,7 @@ class PaymentDomainEventOutboxServiceTest {
   @Test
   void publishPaymentSucceeded_shouldStoreOutboxAndProcessImmediatelyWithoutTransaction() {
     Payment payment = successPayment();
-    when(outboxRepository.existsByDedupeKey("payment.succeeded.v1:pay-success")).thenReturn(false);
+    when(outboxRepository.existsByDedupeKey("payment:pay-success:succeeded:v1")).thenReturn(false);
     when(outboxRepository.save(any(PaymentDomainEventOutbox.class)))
         .thenAnswer(
             invocation -> {
@@ -64,14 +64,14 @@ class PaymentDomainEventOutboxServiceTest {
         ArgumentCaptor.forClass(PaymentDomainEventOutbox.class);
     verify(outboxRepository).save(outboxCaptor.capture());
     assertEquals("payment.succeeded.v1", outboxCaptor.getValue().getEventType());
-    assertEquals("payment.succeeded.v1:pay-success", outboxCaptor.getValue().getDedupeKey());
+    assertEquals("payment:pay-success:succeeded:v1", outboxCaptor.getValue().getDedupeKey());
     verify(itemProcessor).processOne(99L);
   }
 
   @Test
   void publishPaymentSucceeded_shouldSkipWhenDedupeKeyAlreadyExists() {
     Payment payment = successPayment();
-    when(outboxRepository.existsByDedupeKey("payment.succeeded.v1:pay-success")).thenReturn(true);
+    when(outboxRepository.existsByDedupeKey("payment:pay-success:succeeded:v1")).thenReturn(true);
 
     outboxService.publishPaymentSucceeded(payment, "trace-1");
 

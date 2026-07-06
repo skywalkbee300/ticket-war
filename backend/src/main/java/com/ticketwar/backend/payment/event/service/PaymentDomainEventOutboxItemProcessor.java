@@ -17,7 +17,7 @@ public class PaymentDomainEventOutboxItemProcessor {
   private final PaymentDomainEventOutboxRepository outboxRepository;
   private final PaymentDomainEventHandler eventHandler;
   private final PaymentDomainEventOutboxProperties properties;
-  private final ObjectMapper objectMapper = new ObjectMapper();
+  private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
   private final Clock clock;
 
   public PaymentDomainEventOutboxItemProcessor(
