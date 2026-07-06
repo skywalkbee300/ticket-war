@@ -4,12 +4,15 @@ import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.GameStatus;
 import java.time.OffsetDateTime;
 import java.util.List;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface GameRepository extends JpaRepository<Game, Long> {
   List<Game> findAllByOrderByStartsAtAsc();
+
+  List<Game> findAllByOrderByStartsAtAsc(Pageable pageable);
 
   boolean existsByStadiumNameIgnoreCase(String stadiumName);
 

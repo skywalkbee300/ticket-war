@@ -3,6 +3,7 @@ package com.ticketwar.backend.reporting.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.booking.entity.BookingChannel;
@@ -115,7 +116,8 @@ class AdminOpsReportServiceTest {
             "pay_2", ReportingPaymentStatus.FAILED, BookingChannel.ONLINE, 100000, SeatGrade.R);
     when(reportingReadPort.findReconciliationPayments(eq(null), any(), any()))
         .thenReturn(List.of(success, failed));
-    when(reportingReadPort.findDashboardGames()).thenReturn(List.of(game));
+    when(reportingReadPort.findDashboardGames()).thenReturn(List.of(gameSnapshot(1L)));
+    when(reportingReadPort.findDashboardOpenStatusGames(12)).thenReturn(List.of(game));
     when(reportingReadPort.findDashboardFailures())
         .thenReturn(new ReportingDashboardFailureSnapshot(3L, 4L));
 
@@ -126,6 +128,7 @@ class AdminOpsReportServiceTest {
     assertThat(response.failures().notificationFailureCount()).isEqualTo(3);
     assertThat(response.failures().pendingInquiryCount()).isEqualTo(4);
     assertThat(response.games().getFirst().openStatus()).isEqualTo("OPEN");
+    verify(reportingReadPort).findDashboardOpenStatusGames(12);
   }
 
   private ReportingGameSnapshot gameSnapshot(Long gameId) {

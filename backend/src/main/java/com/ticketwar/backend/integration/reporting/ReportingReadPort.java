@@ -16,7 +16,9 @@ public interface ReportingReadPort {
   List<ReportingGameSnapshot> findOpsReportGames(
       OffsetDateTime from, OffsetDateTime to, GameStatus status);
 
-  List<ReportingDashboardGameSnapshot> findDashboardGames();
+  List<ReportingGameSnapshot> findDashboardGames();
+
+  List<ReportingDashboardGameSnapshot> findDashboardOpenStatusGames(int limit);
 
   List<ReportingSeatSnapshot> findSeatsByGameIds(Collection<Long> gameIds);
 

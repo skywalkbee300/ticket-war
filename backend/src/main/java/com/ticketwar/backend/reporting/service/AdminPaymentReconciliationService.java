@@ -227,6 +227,7 @@ public class AdminPaymentReconciliationService {
       case FAILED -> "FAILED";
       case TIMEOUT -> "TIMEOUT";
       case READY -> "PENDING";
+      case UNKNOWN -> "UNKNOWN";
     };
   }
 

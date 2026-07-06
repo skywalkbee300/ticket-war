@@ -39,6 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class AdminOpsReportService {
 
+  private static final int DASHBOARD_OPEN_STATUS_GAME_LIMIT = 12;
+
   private final ReportingReadPort reportingReadPort;
   private final QueueTokenService queueTokenService;
   private final Clock clock;
@@ -76,13 +78,15 @@ public class AdminOpsReportService {
     OffsetDateTime dayStart = LocalDate.now(clock).atStartOfDay(zone).toOffsetDateTime();
     List<ReportingPaymentSnapshot> todayPayments =
         reportingReadPort.findReconciliationPayments(null, dayStart, now);
-    List<ReportingDashboardGameSnapshot> games = reportingReadPort.findDashboardGames();
+    List<ReportingGameSnapshot> queueGames = reportingReadPort.findDashboardGames();
+    List<ReportingDashboardGameSnapshot> openStatusGames =
+        reportingReadPort.findDashboardOpenStatusGames(DASHBOARD_OPEN_STATUS_GAME_LIMIT);
     return new AdminOpsDashboardResponseDto(
         now,
         toDashboardMoney(todayPayments),
-        toDashboardQueue(games),
+        toDashboardQueue(queueGames),
         toDashboardFailures(todayPayments),
-        games.stream().limit(12).map(game -> toOpenStatus(game, now)).toList(),
+        openStatusGames.stream().map(game -> toOpenStatus(game, now)).toList(),
         dashboardMetrics());
   }
 
@@ -102,12 +106,12 @@ public class AdminOpsReportService {
         grossRevenue, refundAmount, grossRevenue - refundAmount, successCount);
   }
 
-  private AdminOpsDashboardQueueDto toDashboardQueue(List<ReportingDashboardGameSnapshot> games) {
+  private AdminOpsDashboardQueueDto toDashboardQueue(List<ReportingGameSnapshot> games) {
     long activePermits = 0;
     long waitingPermits = 0;
     long availablePermits = 0;
     int maxConcurrentPermits = 0;
-    for (ReportingDashboardGameSnapshot game : games) {
+    for (ReportingGameSnapshot game : games) {
       try {
         var status = queueTokenService.getStatus(game.gameId());
         activePermits += status.activePermits();

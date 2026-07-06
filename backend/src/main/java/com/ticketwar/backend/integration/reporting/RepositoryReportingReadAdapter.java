@@ -27,6 +27,7 @@ import com.ticketwar.backend.supportinquiry.repository.SupportInquiryRepository;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -69,8 +70,16 @@ public class RepositoryReportingReadAdapter implements ReportingReadPort {
   }
 
   @Override
-  public List<ReportingDashboardGameSnapshot> findDashboardGames() {
-    return gameRepository.findAllByOrderByStartsAtAsc().stream()
+  public List<ReportingGameSnapshot> findDashboardGames() {
+    return gameRepository.findAllByOrderByStartsAtAsc().stream().map(this::toGameSnapshot).toList();
+  }
+
+  @Override
+  public List<ReportingDashboardGameSnapshot> findDashboardOpenStatusGames(int limit) {
+    if (limit <= 0) {
+      return List.of();
+    }
+    return gameRepository.findAllByOrderByStartsAtAsc(PageRequest.of(0, limit)).stream()
         .map(this::toDashboardGameSnapshot)
         .toList();
   }
@@ -146,7 +155,7 @@ public class RepositoryReportingReadAdapter implements ReportingReadPort {
     return new ReportingPaymentSnapshot(
         payment.getPaymentRequestId(),
         payment.getProviderTransactionId(),
-        ReportingPaymentStatus.valueOf(payment.getStatus().name()),
+        ReportingPaymentStatus.from(payment.getStatus().name()),
         payment.getAmount(),
         payment.getPaymentMethodType() == null
             ? ReportingPaymentMethodType.UNKNOWN
