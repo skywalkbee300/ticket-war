@@ -70,7 +70,12 @@ public class TicketOperationService {
         ticketCommandStore.insertTicket(
             candidate, generateTicketNumber(), generateQrNonce(), issuedAt);
     publishDomainEvent(
-        ticket, TicketDomainEventType.TICKET_ISSUED, request.reason(), null, traceId);
+        ticket,
+        TicketDomainEventType.TICKET_ISSUED,
+        request.paymentRequestId().trim(),
+        request.reason(),
+        null,
+        traceId);
     return response(ticket, true, false, null, issuedAt);
   }
 
@@ -98,6 +103,7 @@ public class TicketOperationService {
     publishDomainEvent(
         updated,
         TicketDomainEventType.TICKET_CANCELLED,
+        null,
         request == null ? null : request.reason(),
         request == null ? null : request.actorId(),
         traceId);
@@ -128,6 +134,7 @@ public class TicketOperationService {
     publishDomainEvent(
         updated,
         TicketDomainEventType.TICKET_CHECKED_IN,
+        null,
         request == null ? null : request.reason(),
         request == null ? null : request.actorId(),
         traceId);
@@ -169,11 +176,12 @@ public class TicketOperationService {
   private void publishDomainEvent(
       TicketRecord ticket,
       TicketDomainEventType eventType,
+      String paymentRequestId,
       String reason,
       Long actorId,
       String traceId) {
     OffsetDateTime occurredAt = now();
-    String dedupeKey = eventType.eventType() + ":" + ticket.ticketNumber();
+    String dedupeKey = toDedupeKey(eventType, ticket.ticketNumber());
     String eventId = "tkt_evt_" + UUID.randomUUID().toString().replace("-", "");
     TicketDomainEventPayload payload =
         new TicketDomainEventPayload(
@@ -185,11 +193,15 @@ public class TicketOperationService {
             ticket.ticketNumber(),
             ticket.reservationId(),
             ticket.paymentId(),
+            paymentRequestId,
             ticket.gameId(),
             ticket.seatId(),
+            ticket.userId(),
             ticket.ownerUserId() == null ? ticket.userId() : ticket.ownerUserId(),
             ticket.status().name(),
             ticket.bookingChannel(),
+            ticket.issuedAt(),
+            ticket.cancelledAt(),
             normalizeText(reason),
             actorId,
             dedupeKey,
@@ -231,6 +243,16 @@ public class TicketOperationService {
 
   private String generateQrNonce() {
     return UUID.randomUUID().toString().replace("-", "");
+  }
+
+  private String toDedupeKey(TicketDomainEventType eventType, String ticketNumber) {
+    String outcome =
+        switch (eventType) {
+          case TICKET_ISSUED -> "issued";
+          case TICKET_CANCELLED -> "cancelled";
+          case TICKET_CHECKED_IN -> "checked-in";
+        };
+    return "ticket:" + ticketNumber + ":" + outcome + ":v" + eventType.version();
   }
 
   private String normalizeText(String value) {

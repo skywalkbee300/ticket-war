@@ -94,10 +94,15 @@
 
 | 이벤트 | Producer | 주요 Consumer | 목적 |
 | --- | --- | --- | --- |
-| `payment.succeeded.v1` | Payment | Ticket, Notification, Reporting | 결제 성공 후 발권/알림/매출 집계 |
-| `payment.failed.v1` | Payment | Notification, Reporting | 결제 실패/미완료 보상 및 실패 집계 |
+| `payment.succeeded.v1` | Payment | Reservation, Ticket, Notification, Reporting | 결제 성공 후 예약 확정/발권/알림/매출 집계 |
+| `payment.failed.v1` | Payment | Reservation, Notification, Reporting | 결제 실패 후 예약 실패 보상 및 실패 집계 |
+| `reservation.confirmed.v1` | Reservation | Ticket, Notification, Reporting | 예약 확정 후 티켓 발급/알림/read model 반영 |
+| `reservation.cancelled.v1` | Reservation | Ticket, Notification, Reporting | 예약 취소 후 티켓 취소/알림/read model 반영 |
+| `reservation.failed.v1` | Reservation | Notification, Reporting | 예약 실패 후 사용자 안내와 실패 집계 |
+| `reservation.expired.v1` | Reservation | Notification, Reporting | 예약 만료 후 사용자 안내와 만료 집계 |
 | `ticket.issued.v1` | Ticket | Notification, Reporting | 티켓 발급 완료 알림 및 티켓 집계 |
-| `payment.refund.completed.v1` | Payment | Ticket, Notification, Resale, Reporting | 환불 완료 후 티켓 취소/취소표 offer/환불 집계 |
+| `ticket.cancelled.v1` | Ticket | Notification, Reporting | 티켓 취소 완료 알림 및 티켓 집계 |
+| `payment.refund.completed.v1` | Payment | Reservation, Ticket, Notification, Resale, Reporting | 환불 완료 후 예약/티켓 취소/취소표 offer/환불 집계 |
 | `game.changed.v1` | Game/BookingOps | Notification, Reservation, Reporting | 경기 취소/연기/오픈 일정 변경 전파 |
 | `resale.offer.issued.v1` | Resale | Notification, Payment, Reporting | 취소표 offer 발행 및 결제 유도 |
 | `notification.send.requested.v1` | Any domain | Notification | 알림 발송 요청 표준화 |
@@ -258,9 +263,14 @@
 
 | 이벤트 | Producer test | Consumer test |
 | --- | --- | --- |
-| `payment.succeeded.v1` | 결제 성공 시 필수 payload와 dedupe key 생성 | Ticket이 동일 이벤트 중복 수신 시 티켓 1장만 발급 |
-| `payment.failed.v1` | 결제 실패/취소 시 사유와 dedupe key 생성 | Notification/Reporting이 실패 이벤트 중복 반영 방지 |
+| `payment.succeeded.v1` | 결제 성공 시 필수 payload와 dedupe key 생성 | Reservation 확정 후 Ticket이 동일 이벤트 중복 수신 시 티켓 1장만 발급 |
+| `payment.failed.v1` | 결제 실패/취소 시 사유와 dedupe key 생성 | Reservation 실패와 Notification/Reporting 중복 반영 방지 |
+| `reservation.confirmed.v1` | 예약 확정 시 sourcePaymentRequestId 포함 | Ticket/Reporting이 예약 확정 이벤트를 중복 반영하지 않음 |
+| `reservation.cancelled.v1` | 예약 취소 시 reason/sourcePaymentRequestId 포함 | Ticket 취소와 Notification 발송이 멱등 처리 |
+| `reservation.failed.v1` | 예약 실패 시 reason/sourcePaymentRequestId 포함 | Notification/Reporting이 실패 이벤트 중복 반영 방지 |
+| `reservation.expired.v1` | 예약 만료 시 reason 포함 | Notification/Reporting이 만료 이벤트 중복 반영 방지 |
 | `ticket.issued.v1` | 티켓 발급 시 ticketNumber/ownerUserId 포함 | Notification이 티켓 발급 알림 중복 발송 방지 |
+| `ticket.cancelled.v1` | 티켓 취소 시 reason/cancelledAt 포함 | Notification/Reporting이 취소 이벤트 중복 반영 방지 |
 | `payment.refund.completed.v1` | 환불 완료 시 paymentRequestId/gameId/seatId 포함 | Ticket 취소, Resale offer 발행, Notification 발송이 멱등 처리 |
 | `game.changed.v1` | 경기 취소/연기 시 changeSequence 증가 | Notification/Reporting이 순서 역전 이벤트 방어 |
 | `resale.offer.issued.v1` | offer 발행 시 offerExpiresAt 포함 | Notification fallback과 Payment entry 가능 여부 검증 |

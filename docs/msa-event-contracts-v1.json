@@ -19,7 +19,7 @@
       "producer": "Payment",
       "aggregateType": "PAYMENT",
       "dedupeKeyPattern": "payment:{paymentRequestId}:succeeded:v1",
-      "consumers": ["Ticket", "Notification", "Reporting"],
+      "consumers": ["Reservation", "Ticket", "Notification", "Reporting"],
       "requiredPayloadFields": [
         "paymentId",
         "paymentRequestId",
@@ -38,7 +38,7 @@
       "producer": "Payment",
       "aggregateType": "PAYMENT",
       "dedupeKeyPattern": "payment:{paymentRequestId}:failed:v1",
-      "consumers": ["Notification", "Reporting"],
+      "consumers": ["Reservation", "Notification", "Reporting"],
       "requiredPayloadFields": [
         "paymentId",
         "paymentRequestId",
@@ -48,6 +48,82 @@
         "seatId",
         "amount",
         "paymentStatus",
+        "bookingChannel",
+        "reason"
+      ]
+    },
+    {
+      "eventType": "reservation.confirmed.v1",
+      "eventVersion": 1,
+      "producer": "Reservation",
+      "aggregateType": "RESERVATION",
+      "dedupeKeyPattern": "reservation:{reservationId}:confirmed:v1",
+      "consumers": ["Ticket", "Notification", "Reporting"],
+      "requiredPayloadFields": [
+        "reservationId",
+        "gameId",
+        "seatId",
+        "userId",
+        "status",
+        "bookingChannel"
+      ],
+      "optionalPayloadFields": [
+        "sourcePaymentRequestId"
+      ]
+    },
+    {
+      "eventType": "reservation.cancelled.v1",
+      "eventVersion": 1,
+      "producer": "Reservation",
+      "aggregateType": "RESERVATION",
+      "dedupeKeyPattern": "reservation:{reservationId}:cancelled:v1",
+      "consumers": ["Ticket", "Notification", "Reporting"],
+      "requiredPayloadFields": [
+        "reservationId",
+        "gameId",
+        "seatId",
+        "userId",
+        "status",
+        "bookingChannel",
+        "reason"
+      ],
+      "optionalPayloadFields": [
+        "sourcePaymentRequestId"
+      ]
+    },
+    {
+      "eventType": "reservation.failed.v1",
+      "eventVersion": 1,
+      "producer": "Reservation",
+      "aggregateType": "RESERVATION",
+      "dedupeKeyPattern": "reservation:{reservationId}:failed:v1",
+      "consumers": ["Notification", "Reporting"],
+      "requiredPayloadFields": [
+        "reservationId",
+        "gameId",
+        "seatId",
+        "userId",
+        "status",
+        "bookingChannel",
+        "reason"
+      ],
+      "optionalPayloadFields": [
+        "sourcePaymentRequestId"
+      ]
+    },
+    {
+      "eventType": "reservation.expired.v1",
+      "eventVersion": 1,
+      "producer": "Reservation",
+      "aggregateType": "RESERVATION",
+      "dedupeKeyPattern": "reservation:{reservationId}:expired:v1",
+      "consumers": ["Notification", "Reporting"],
+      "requiredPayloadFields": [
+        "reservationId",
+        "gameId",
+        "seatId",
+        "userId",
+        "status",
         "bookingChannel",
         "reason"
       ]
@@ -71,12 +147,30 @@
       ]
     },
     {
+      "eventType": "ticket.cancelled.v1",
+      "eventVersion": 1,
+      "producer": "Ticket",
+      "aggregateType": "TICKET",
+      "dedupeKeyPattern": "ticket:{ticketNumber}:cancelled:v1",
+      "consumers": ["Notification", "Reporting"],
+      "requiredPayloadFields": [
+        "ticketNumber",
+        "paymentId",
+        "reservationId",
+        "userId",
+        "gameId",
+        "seatId",
+        "reason",
+        "cancelledAt"
+      ]
+    },
+    {
       "eventType": "payment.refund.completed.v1",
       "eventVersion": 1,
       "producer": "Payment",
       "aggregateType": "PAYMENT",
       "dedupeKeyPattern": "payment:{paymentRequestId}:refund-completed:v1",
-      "consumers": ["Ticket", "Notification", "Resale", "Reporting"],
+      "consumers": ["Reservation", "Ticket", "Notification", "Resale", "Reporting"],
       "requiredPayloadFields": [
         "paymentId",
         "paymentRequestId",

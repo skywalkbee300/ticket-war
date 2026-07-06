@@ -49,7 +49,12 @@ foreach ($domain in $requiredDomains) {
 $requiredEventTypes = @(
   "payment.succeeded.v1",
   "payment.failed.v1",
+  "reservation.confirmed.v1",
+  "reservation.cancelled.v1",
+  "reservation.failed.v1",
+  "reservation.expired.v1",
   "ticket.issued.v1",
+  "ticket.cancelled.v1",
   "payment.refund.completed.v1",
   "game.changed.v1",
   "resale.offer.issued.v1",

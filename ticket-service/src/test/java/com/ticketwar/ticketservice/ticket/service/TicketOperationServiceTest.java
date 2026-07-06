@@ -43,6 +43,14 @@ class TicketOperationServiceTest {
     assertThat(response.ticketNumber()).startsWith("TW-");
     assertThat(store.ticket.status()).isEqualTo(TicketStatus.ISSUED);
     assertThat(store.events).singleElement().asString().contains("ticket.issued.v1");
+    assertThat(store.payloads)
+        .singleElement()
+        .asString()
+        .contains(
+            "\"eventType\":\"ticket.issued.v1\"",
+            "\"paymentRequestId\":\"pay_1\"",
+            "\"ownerUserId\":30",
+            "\"dedupeKey\":\"ticket:" + response.ticketNumber() + ":issued:v1\"");
   }
 
   @Test
@@ -122,6 +130,7 @@ class TicketOperationServiceTest {
     private TicketIssueCandidate candidate;
     private TicketRecord ticket;
     private final List<String> events = new ArrayList<>();
+    private final List<String> payloads = new ArrayList<>();
 
     @Override
     public Optional<TicketRecord> findByTicketNumber(String ticketNumber) {
@@ -208,6 +217,7 @@ class TicketOperationServiceTest {
         String payloadJson,
         OffsetDateTime createdAt) {
       events.add(eventType + ":" + dedupeKey);
+      payloads.add(payloadJson);
     }
   }
 }

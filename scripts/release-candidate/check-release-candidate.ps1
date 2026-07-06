@@ -121,6 +121,7 @@ $requiredDocs = @(
   "docs/msa-db-ownership-map-v1.json",
   "docs/msa-direct-db-join-removal-plan-v1.md",
   "docs/msa-event-db-boundary-v2.md",
+  "docs/msa-event-saga-transition-v1.md",
   "docs/msa-operational-readiness-v2.md",
   "docs/msa-event-contracts-v1.json",
   "docs/msa-domain-dependency-baseline.json",
@@ -146,6 +147,7 @@ $requiredScripts = @(
   "scripts/spec/check-msa-readiness.ps1",
   "scripts/msa-local/check-compose-local.ps1",
   "scripts/msa/check-event-db-boundary.ps1",
+  "scripts/msa/check-event-saga-transition.ps1",
   "scripts/msa/check-direct-db-join-debt.ps1",
   "scripts/msa/check-msa-service-quality.ps1",
   "scripts/msa/check-msa-operational-readiness.ps1",
@@ -380,6 +382,12 @@ Invoke-CheckedStep "MSA direct DB JOIN debt contract" {
 Invoke-CheckedStep "MSA event/DB boundary contract" {
   Invoke-RepoRootStep {
     & (Resolve-RepoPath "scripts/msa/check-event-db-boundary.ps1")
+  }
+}
+
+Invoke-CheckedStep "MSA event/Saga transition contract" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/msa/check-event-saga-transition.ps1")
   }
 }
 

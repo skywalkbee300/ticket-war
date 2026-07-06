@@ -36,6 +36,19 @@ class ReservationPaymentAdapterTest {
   }
 
   @Test
+  void confirmForPaymentSuccess_shouldBeIdempotent_whenReservationAlreadyConfirmed() {
+    Payment payment =
+        paymentFixture(ReservationStatus.CONFIRMED, SeatStatus.BOOKED, PaymentStatus.SUCCESS);
+
+    PaymentReservationTransitionResult result = adapter.confirmForPaymentSuccess(payment);
+
+    assertEquals("CONFIRMED", result.reservationStatus());
+    assertEquals("BOOKED", result.seatStatus());
+    assertEquals(ReservationStatus.CONFIRMED, payment.getReservation().getStatus());
+    assertEquals(SeatStatus.BOOKED, payment.getReservation().getSeat().getStatus());
+  }
+
+  @Test
   void failForPaymentFailure_shouldFailReservationAndReleaseHeldSeat() {
     Payment payment =
         paymentFixture(ReservationStatus.PAYMENT_PENDING, SeatStatus.HELD, PaymentStatus.FAILED);
@@ -49,9 +62,35 @@ class ReservationPaymentAdapterTest {
   }
 
   @Test
+  void failForPaymentFailure_shouldBeIdempotent_whenReservationAlreadyFailed() {
+    Payment payment =
+        paymentFixture(ReservationStatus.FAILED, SeatStatus.AVAILABLE, PaymentStatus.FAILED);
+
+    PaymentReservationTransitionResult result = adapter.failForPaymentFailure(payment);
+
+    assertEquals("FAILED", result.reservationStatus());
+    assertEquals("AVAILABLE", result.seatStatus());
+    assertEquals(ReservationStatus.FAILED, payment.getReservation().getStatus());
+    assertEquals(SeatStatus.AVAILABLE, payment.getReservation().getSeat().getStatus());
+  }
+
+  @Test
   void cancelForPaymentCancellation_shouldCancelReservationAndReleaseBookedSeat() {
     Payment payment =
         paymentFixture(ReservationStatus.CONFIRMED, SeatStatus.BOOKED, PaymentStatus.CANCELLED);
+
+    PaymentReservationTransitionResult result = adapter.cancelForPaymentCancellation(payment);
+
+    assertEquals("CANCELLED", result.reservationStatus());
+    assertEquals("AVAILABLE", result.seatStatus());
+    assertEquals(ReservationStatus.CANCELLED, payment.getReservation().getStatus());
+    assertEquals(SeatStatus.AVAILABLE, payment.getReservation().getSeat().getStatus());
+  }
+
+  @Test
+  void cancelForPaymentCancellation_shouldBeIdempotent_whenReservationAlreadyCancelled() {
+    Payment payment =
+        paymentFixture(ReservationStatus.CANCELLED, SeatStatus.AVAILABLE, PaymentStatus.CANCELLED);
 
     PaymentReservationTransitionResult result = adapter.cancelForPaymentCancellation(payment);
 

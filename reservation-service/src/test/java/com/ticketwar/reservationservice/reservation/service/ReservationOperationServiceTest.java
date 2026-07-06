@@ -75,6 +75,13 @@ class ReservationOperationServiceTest {
     assertThat(response.status()).isEqualTo("FAILED");
     assertThat(store.reservation.seatStatus()).isEqualTo("AVAILABLE");
     assertThat(store.reservation.failureReason()).isEqualTo("declined");
+    assertThat(store.payloads)
+        .singleElement()
+        .asString()
+        .contains(
+            "\"eventType\":\"reservation.failed.v1\"",
+            "\"sourcePaymentRequestId\":\"pay_1\"",
+            "\"dedupeKey\":\"reservation:10:failed:v1\"");
   }
 
   @Test
@@ -117,6 +124,7 @@ class ReservationOperationServiceTest {
 
     private ReservationRecord reservation;
     private final List<String> events = new ArrayList<>();
+    private final List<String> payloads = new ArrayList<>();
 
     @Override
     public Optional<ReservationRecord> findById(Long reservationId) {
@@ -161,6 +169,7 @@ class ReservationOperationServiceTest {
         String payloadJson,
         OffsetDateTime createdAt) {
       events.add(eventType + ":" + dedupeKey);
+      payloads.add(payloadJson);
     }
   }
 }

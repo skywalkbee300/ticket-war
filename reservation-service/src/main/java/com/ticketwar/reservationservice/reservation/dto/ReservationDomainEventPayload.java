@@ -15,5 +15,6 @@ public record ReservationDomainEventPayload(
     String bookingChannel,
     String reason,
     String actorType,
+    String sourcePaymentRequestId,
     String dedupeKey,
     String traceId) {}

@@ -4,6 +4,7 @@ import com.ticketwar.backend.integration.payment.PaymentNotificationPort;
 import com.ticketwar.backend.integration.payment.PaymentResalePort;
 import com.ticketwar.backend.integration.payment.PaymentSeatEventPort;
 import com.ticketwar.backend.integration.payment.PaymentTicketPort;
+import com.ticketwar.backend.integration.payment.ReservationPaymentPort;
 import com.ticketwar.backend.msa.event.consumer.DomainEventConsumerInboxService;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
@@ -22,10 +23,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class PaymentDomainEventHandler {
 
   private static final String CONSUMER_TICKET = "ticket";
+  private static final String CONSUMER_RESERVATION = "reservation";
   private static final String CONSUMER_NOTIFICATION = "notification";
   private static final String CONSUMER_RESALE = "resale";
 
   private final PaymentRepository paymentRepository;
+  private final ReservationPaymentPort reservationPort;
   private final PaymentTicketPort ticketPort;
   private final PaymentNotificationPort notificationPort;
   private final PaymentResalePort resalePort;
@@ -35,6 +38,7 @@ public class PaymentDomainEventHandler {
 
   public PaymentDomainEventHandler(
       PaymentRepository paymentRepository,
+      ReservationPaymentPort reservationPort,
       PaymentTicketPort ticketPort,
       PaymentNotificationPort notificationPort,
       PaymentResalePort resalePort,
@@ -42,6 +46,7 @@ public class PaymentDomainEventHandler {
       DomainEventConsumerInboxService consumerInboxService,
       Clock clock) {
     this.paymentRepository = paymentRepository;
+    this.reservationPort = reservationPort;
     this.ticketPort = ticketPort;
     this.notificationPort = notificationPort;
     this.resalePort = resalePort;
@@ -50,7 +55,7 @@ public class PaymentDomainEventHandler {
     this.clock = clock;
   }
 
-  @Transactional
+  @Transactional(noRollbackFor = RuntimeException.class)
   public void handle(PaymentDomainEventPayload payload) {
     if (payload == null || payload.paymentRequestId() == null || payload.eventType() == null) {
       return;
@@ -78,6 +83,8 @@ public class PaymentDomainEventHandler {
       return;
     }
     consumerInboxService.process(
+        payload, CONSUMER_RESERVATION, () -> reservationPort.confirmForPaymentSuccess(payment));
+    consumerInboxService.process(
         payload, CONSUMER_TICKET, () -> ticketPort.issueForPaymentSuccess(payment));
     consumerInboxService.process(
         payload, CONSUMER_NOTIFICATION, () -> notificationPort.notifyPaymentSuccess(payment));
@@ -86,12 +93,18 @@ public class PaymentDomainEventHandler {
   private void handlePaymentFailed(PaymentDomainEventPayload payload, Payment payment) {
     if (payment.getStatus() == PaymentStatus.FAILED) {
       consumerInboxService.process(
+          payload, CONSUMER_RESERVATION, () -> reservationPort.failForPaymentFailure(payment));
+      consumerInboxService.process(
           payload,
           CONSUMER_NOTIFICATION,
           () -> notificationPort.notifyPaymentFailed(payment, payload.reason()));
       return;
     }
     if (payment.getStatus() == PaymentStatus.CANCELLED) {
+      consumerInboxService.process(
+          payload,
+          CONSUMER_RESERVATION,
+          () -> reservationPort.cancelForPaymentCancellation(payment));
       consumerInboxService.process(
           payload,
           CONSUMER_NOTIFICATION,
@@ -103,6 +116,8 @@ public class PaymentDomainEventHandler {
     if (payment.getStatus() != PaymentStatus.CANCELLED) {
       return;
     }
+    consumerInboxService.process(
+        payload, CONSUMER_RESERVATION, () -> reservationPort.cancelForPaymentCancellation(payment));
     consumerInboxService.process(
         payload,
         CONSUMER_TICKET,

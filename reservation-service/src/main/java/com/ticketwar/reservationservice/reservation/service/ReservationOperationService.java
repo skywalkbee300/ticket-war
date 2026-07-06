@@ -57,7 +57,8 @@ public class ReservationOperationService {
         SeatStatus.BOOKED,
         null,
         normalizeActorType(request),
-        traceId);
+        traceId,
+        null);
   }
 
   @Transactional
@@ -69,7 +70,8 @@ public class ReservationOperationService {
         SeatStatus.AVAILABLE,
         normalizeReason(request, DEFAULT_CANCEL_REASON),
         normalizeActorType(request),
-        traceId);
+        traceId,
+        null);
   }
 
   @Transactional
@@ -81,7 +83,8 @@ public class ReservationOperationService {
         SeatStatus.AVAILABLE,
         normalizeReason(request, "Reservation hold expired"),
         normalizeActorType(request),
-        traceId);
+        traceId,
+        null);
   }
 
   @Transactional
@@ -98,7 +101,8 @@ public class ReservationOperationService {
             outcome.seatStatus(),
             normalizeReason(request.reason(), outcome.defaultReason()),
             "PAYMENT_EVENT",
-            traceId);
+            traceId,
+            request.paymentRequestId());
     return new ReservationPaymentEventResponseDto(
         request.eventId(),
         request.eventType(),
@@ -117,7 +121,8 @@ public class ReservationOperationService {
       SeatStatus nextSeatStatus,
       String reason,
       String actorType,
-      String traceId) {
+      String traceId,
+      String sourcePaymentRequestId) {
     ReservationRecord reservation = findReservationForUpdate(reservationId);
     if (!canTransition(reservation.status(), nextStatus)) {
       return ignored(reservation, "FINALIZED_" + reservation.status().name());
@@ -134,7 +139,8 @@ public class ReservationOperationService {
                 nextStatus == ReservationStatus.CANCELLED ? now : reservation.cancelledAt(),
                 nextStatus == ReservationStatus.FAILED ? reason : null,
                 now));
-    publishDomainEvent(updated, eventTypeFor(nextStatus), reason, actorType, traceId);
+    publishDomainEvent(
+        updated, eventTypeFor(nextStatus), reason, actorType, traceId, sourcePaymentRequestId);
     return new ReservationOperationResponseDto(
         updated.reservationId(),
         updated.seatId(),
@@ -224,9 +230,10 @@ public class ReservationOperationService {
       ReservationDomainEventType eventType,
       String reason,
       String actorType,
-      String traceId) {
+      String traceId,
+      String sourcePaymentRequestId) {
     OffsetDateTime occurredAt = now();
-    String dedupeKey = eventType.eventType() + ":" + reservation.reservationId();
+    String dedupeKey = toDedupeKey(eventType, reservation.reservationId());
     String eventId = "res_evt_" + UUID.randomUUID().toString().replace("-", "");
     ReservationDomainEventPayload payload =
         new ReservationDomainEventPayload(
@@ -242,6 +249,7 @@ public class ReservationOperationService {
             reservation.bookingChannel(),
             reason,
             actorType,
+            sourcePaymentRequestId,
             dedupeKey,
             traceId);
     reservationCommandStore.insertDomainEvent(
@@ -256,6 +264,17 @@ public class ReservationOperationService {
 
   private String normalizeReason(ReservationOperationRequestDto request, String defaultReason) {
     return normalizeReason(request == null ? null : request.reason(), defaultReason);
+  }
+
+  private String toDedupeKey(ReservationDomainEventType eventType, Long reservationId) {
+    String outcome =
+        switch (eventType) {
+          case RESERVATION_CONFIRMED -> "confirmed";
+          case RESERVATION_CANCELLED -> "cancelled";
+          case RESERVATION_EXPIRED -> "expired";
+          case RESERVATION_FAILED -> "failed";
+        };
+    return "reservation:" + reservationId + ":" + outcome + ":v" + eventType.version();
   }
 
   private String normalizeReason(String reason, String defaultReason) {
