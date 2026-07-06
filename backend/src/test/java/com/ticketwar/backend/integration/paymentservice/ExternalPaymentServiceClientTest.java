@@ -88,6 +88,45 @@ class ExternalPaymentServiceClientTest {
     server.verify();
   }
 
+  @Test
+  void handleWebhook_shouldPostWebhookRequestWithTypedResponse() {
+    RestClient.Builder builder = RestClient.builder();
+    MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    ExternalPaymentServiceClient client = new ExternalPaymentServiceClient(properties(), builder);
+
+    server
+        .expect(once(), requestTo("http://payment-service:18083/internal/payments/webhooks"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(header("X-Internal-Service-Token", "payment-token"))
+        .andRespond(
+            withSuccess(
+                """
+                {
+                  "eventId":"evt-1",
+                  "paymentRequestId":"pay_1",
+                  "eventType":"PAYMENT_SUCCEEDED",
+                  "applied":true,
+                  "duplicate":false,
+                  "paymentStatus":"SUCCESS"
+                }
+                """,
+                MediaType.APPLICATION_JSON));
+
+    ExternalPaymentWebhookResponse response =
+        client.handleWebhook(
+            new ExternalPaymentWebhookRequest(
+                "evt-1",
+                "pay_1",
+                "PAYMENT_SUCCEEDED",
+                null,
+                new ExternalPaymentProviderMetadataRequest(
+                    "TICKET_WAR_SANDBOX", "pg-1", "CARD", "신용카드", null, null, null, null, null)));
+
+    assertThat(response.applied()).isTrue();
+    assertThat(response.paymentStatus()).isEqualTo("SUCCESS");
+    server.verify();
+  }
+
   private ExternalPaymentServiceProperties properties() {
     ExternalPaymentServiceProperties properties = new ExternalPaymentServiceProperties();
     properties.setBaseUrl("http://payment-service:18083");

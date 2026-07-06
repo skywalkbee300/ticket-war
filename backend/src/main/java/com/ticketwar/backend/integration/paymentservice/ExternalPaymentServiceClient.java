@@ -45,7 +45,7 @@ public class ExternalPaymentServiceClient {
     return operation(paymentRequestId, "refund", request);
   }
 
-  public ExternalPaymentOperationResponse operation(
+  private ExternalPaymentOperationResponse operation(
       String paymentRequestId, String action, ExternalPaymentOperationRequest request) {
     return restClient
         .post()
@@ -56,14 +56,14 @@ public class ExternalPaymentServiceClient {
         .body(ExternalPaymentOperationResponse.class);
   }
 
-  public Object handleWebhook(ExternalPaymentWebhookRequest request) {
+  public ExternalPaymentWebhookResponse handleWebhook(ExternalPaymentWebhookRequest request) {
     return restClient
         .post()
         .uri("/internal/payments/webhooks")
         .headers(this::addInternalTokenHeader)
         .body(request)
         .retrieve()
-        .body(Object.class);
+        .body(ExternalPaymentWebhookResponse.class);
   }
 
   private void addInternalTokenHeader(HttpHeaders headers) {

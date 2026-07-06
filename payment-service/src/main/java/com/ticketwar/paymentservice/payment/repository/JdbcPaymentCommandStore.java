@@ -209,8 +209,8 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
         rs.getString("receipt_number"),
         nullableInteger(rs, "supply_amount"),
         nullableInteger(rs, "vat_amount"),
-        rs.getBoolean("cash_receipt_requested"),
-        rs.getBoolean("tax_invoice_requested"),
+        nullableBoolean(rs, "cash_receipt_requested"),
+        nullableBoolean(rs, "tax_invoice_requested"),
         rs.getString("booking_channel"),
         rs.getObject("requested_at", OffsetDateTime.class),
         rs.getObject("responded_at", OffsetDateTime.class));
@@ -218,6 +218,11 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
 
   private Integer nullableInteger(ResultSet rs, String column) throws SQLException {
     int value = rs.getInt(column);
+    return rs.wasNull() ? null : value;
+  }
+
+  private Boolean nullableBoolean(ResultSet rs, String column) throws SQLException {
+    boolean value = rs.getBoolean(column);
     return rs.wasNull() ? null : value;
   }
 
