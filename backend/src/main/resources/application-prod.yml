@@ -41,6 +41,10 @@ app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS}
   reservation:
+    service:
+      base-url: ${RESERVATION_SERVICE_BASE_URL:http://localhost:18084}
+      internal-api-token: ${RESERVATION_INTERNAL_API_TOKEN:}
+      internal-api-token-header: ${RESERVATION_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
     hold-seconds: ${RESERVATION_HOLD_SECONDS:480}
     max-hold-per-user: ${RESERVATION_MAX_HOLD_PER_USER:2}
     max-tickets-per-user-per-game: ${RESERVATION_MAX_TICKETS_PER_USER_PER_GAME:2}
@@ -120,6 +124,10 @@ app:
       dedupe-ttl-seconds: ${PAYMENT_WEBHOOK_DEDUPE_TTL_SECONDS:86400}
       secret: ${PAYMENT_WEBHOOK_SECRET}
   ticket:
+    service:
+      base-url: ${TICKET_SERVICE_BASE_URL:http://localhost:18085}
+      internal-api-token: ${TICKET_INTERNAL_API_TOKEN:}
+      internal-api-token-header: ${TICKET_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
     gift-expire-scan-ms: ${TICKET_GIFT_EXPIRE_SCAN_MS:60000}
     qr:
       secret: ${TICKET_QR_SECRET}

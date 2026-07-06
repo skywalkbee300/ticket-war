@@ -10,6 +10,8 @@
 - `notification-service` (Spring Boot): `http://localhost:18081`
 - `reporting-service` (Spring Boot): `http://localhost:18082`
 - `payment-service` (Spring Boot): `http://localhost:18083`
+- `reservation-service` (Spring Boot): `http://localhost:18084`
+- `ticket-service` (Spring Boot): `http://localhost:18085`
 - `postgres`: `localhost:5432`
 - `redis`: `localhost:6379`
 
@@ -17,7 +19,8 @@ MSA 서비스 포트 계약:
 - `notification-service`: `18081` (독립 서비스 시작)
 - `reporting-service`: `18082` (독립 서비스 시작)
 - `payment-service`: `18083` (독립 서비스 시작)
-- `reservation-service`: `18084` (분리 후보)
+- `reservation-service`: `18084` (독립 서비스 시작)
+- `ticket-service`: `18085` (독립 서비스 시작)
 
 Compose 파일 역할:
 - `docker-compose.yml`: 공통 실행 정의(이미지 실행/인프라 포함)
@@ -40,6 +43,8 @@ MSA 로컬 실행 기준은 `docs/msa-local-docker-compose-v1.md`에 별도로 �
 - Notification 내부 운영 API(`/internal/notifications/**`)는 `NOTIFICATION_INTERNAL_API_TOKEN`을 설정하면 `X-Internal-Service-Token` 헤더가 필요합니다. 로컬 개발에서는 비워둘 수 있지만 원격 이미지 실행에서는 값을 넣는 것을 권장합니다.
 - Reporting 내부 운영 API(`/internal/reports/**`)는 `REPORTING_INTERNAL_API_TOKEN`을 설정하면 `X-Internal-Service-Token` 헤더가 필요합니다. 로컬 개발에서는 비워둘 수 있지만 원격 이미지 실행에서는 값을 넣는 것을 권장합니다.
 - Payment 내부 운영 API(`/internal/payments/**`)는 `PAYMENT_INTERNAL_API_TOKEN`을 설정하면 `X-Internal-Service-Token` 헤더가 필요합니다. 로컬 개발에서는 비워둘 수 있지만 원격 이미지 실행에서는 값을 넣는 것을 권장합니다.
+- Reservation 내부 운영 API(`/internal/reservations/**`)는 `RESERVATION_INTERNAL_API_TOKEN`을 설정하면 `X-Internal-Service-Token` 헤더가 필요합니다. 로컬 개발에서는 비워둘 수 있지만 원격 이미지 실행에서는 값을 넣는 것을 권장합니다.
+- Ticket 내부 운영 API(`/internal/tickets/**`)는 `TICKET_INTERNAL_API_TOKEN`을 설정하면 `X-Internal-Service-Token` 헤더가 필요합니다. 로컬 개발에서는 비워둘 수 있지만 원격 이미지 실행에서는 값을 넣는 것을 권장합니다.
 
 ## 사전 준비
 

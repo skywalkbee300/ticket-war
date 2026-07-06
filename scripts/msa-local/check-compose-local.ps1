@@ -166,7 +166,7 @@ function Invoke-DockerComposeRunningCheck {
   $envPath = Resolve-RepoPath $SelectedEnvFile
   Push-Location $RepoRoot
   try {
-    $services = @("postgres", "redis", "backend", "notification-service", "reporting-service", "payment-service", "frontend")
+    $services = @("postgres", "redis", "backend", "notification-service", "reporting-service", "payment-service", "reservation-service", "ticket-service", "frontend")
     foreach ($service in $services) {
       $status =
           Invoke-WithSafeDockerConfig {
@@ -201,12 +201,18 @@ $requiredEnvKeys = @(
   "NOTIFICATION_SERVICE_IMAGE",
   "REPORTING_SERVICE_IMAGE",
   "PAYMENT_SERVICE_IMAGE",
+  "RESERVATION_SERVICE_IMAGE",
+  "TICKET_SERVICE_IMAGE",
   "NOTIFICATION_INTERNAL_API_TOKEN",
   "NOTIFICATION_INTERNAL_API_TOKEN_HEADER",
   "REPORTING_INTERNAL_API_TOKEN",
   "REPORTING_INTERNAL_API_TOKEN_HEADER",
   "PAYMENT_INTERNAL_API_TOKEN",
   "PAYMENT_INTERNAL_API_TOKEN_HEADER",
+  "RESERVATION_INTERNAL_API_TOKEN",
+  "RESERVATION_INTERNAL_API_TOKEN_HEADER",
+  "TICKET_INTERNAL_API_TOKEN",
+  "TICKET_INTERNAL_API_TOKEN_HEADER",
   "DB_HOST",
   "REDIS_HOST",
   "REDIS_SSL_ENABLED",
@@ -228,14 +234,18 @@ $requiredEnvKeys = @(
   "REPORTING_DEFAULT_OPEN_MINUTES_BEFORE_GAME",
   "REPORTING_DEFAULT_CLOSE_MINUTES_BEFORE_GAME",
   "PAYMENT_QUERY_TIMEOUT_SECONDS",
+  "RESERVATION_QUERY_TIMEOUT_SECONDS",
+  "TICKET_QUERY_TIMEOUT_SECONDS",
   "NOTIFICATION_SERVICE_PORT",
   "REPORTING_SERVICE_PORT",
   "PAYMENT_SERVICE_PORT",
   "RESERVATION_SERVICE_PORT",
+  "TICKET_SERVICE_PORT",
   "NOTIFICATION_SERVICE_BASE_URL",
   "REPORTING_SERVICE_BASE_URL",
   "PAYMENT_SERVICE_BASE_URL",
-  "RESERVATION_SERVICE_BASE_URL"
+  "RESERVATION_SERVICE_BASE_URL",
+  "TICKET_SERVICE_BASE_URL"
 )
 
 Assert-EnvExampleKeys "compose.local.env.example" $requiredEnvKeys
@@ -255,7 +265,9 @@ Assert-TextContains "docker-compose.yml" @(
   "REDIS_PUBLISHED_PORT",
   "notification-service",
   "reporting-service",
-  "payment-service"
+  "payment-service",
+  "reservation-service",
+  "ticket-service"
 )
 
 Assert-TextContains "docs/msa-local-docker-compose-v1.md" @(
@@ -265,6 +277,7 @@ Assert-TextContains "docs/msa-local-docker-compose-v1.md" @(
   "Reporting",
   "Payment",
   "Reservation",
+  "Ticket",
   "docker compose config",
   "헬스체크"
 )

@@ -32,3 +32,15 @@ services:
       context: .
       dockerfile: payment-service/Dockerfile
     image: ${PAYMENT_SERVICE_IMAGE:-ticket-war/payment-service:local}
+
+  reservation-service:
+    build:
+      context: .
+      dockerfile: reservation-service/Dockerfile
+    image: ${RESERVATION_SERVICE_IMAGE:-ticket-war/reservation-service:local}
+
+  ticket-service:
+    build:
+      context: .
+      dockerfile: ticket-service/Dockerfile
+    image: ${TICKET_SERVICE_IMAGE:-ticket-war/ticket-service:local}
