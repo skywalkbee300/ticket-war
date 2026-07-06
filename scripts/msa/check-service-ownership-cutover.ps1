@@ -94,7 +94,9 @@ Assert-TextContains "backend/src/main/java/com/ticketwar/backend/integration/pay
   "msaRuntimeProperties.isTicketEnabled()",
   "externalTicketServiceClient.issue",
   "externalTicketServiceClient.cancelByPaymentRequestId",
-  "payment.getPaymentRequestId()"
+  "payment.getPaymentRequestId()",
+  "requireAccepted",
+  "TICKET_NOT_ISSUED"
 )
 Assert-TextNotContains "backend/src/main/java/com/ticketwar/backend/integration/payment/PaymentTicketRuntimeAdapter.java" @(
   "TicketRepository",
@@ -128,6 +130,12 @@ Assert-TextContains "ticket-service/src/test/java/com/ticketwar/ticketservice/ti
   "paymentRequestId",
   "pay_1",
   "cancelByPaymentRequestId_shouldReturnNoopWhenTicketIsNotIssuedYet"
+)
+
+Assert-TextContains "backend/src/test/java/com/ticketwar/backend/integration/payment/PaymentTicketRuntimeAdapterTest.java" @(
+  "cancelIssuedTicketByPayment_shouldAllowNotIssuedNoopWhenTicketMsaEnabled",
+  "cancelIssuedTicketByPayment_shouldThrowWhenTicketServiceRejectsCancel",
+  "ALREADY_CHECKED_IN"
 )
 
 if ($Failures.Count -gt 0) {

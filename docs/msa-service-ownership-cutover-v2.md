@@ -19,6 +19,7 @@ ticket-service enabled path 기준:
 - backend는 `TicketRepository.findByPaymentId`로 티켓 존재 여부를 선조회하지 않는다.
 - 환불/취소 시 backend는 `paymentRequestId` 기준 티켓 취소 API를 호출한다.
 - 티켓이 아직 발급되지 않은 결제라면 ticket-service가 `TICKET_NOT_ISSUED` no-op 응답을 반환한다.
+- backend는 ticket-service 응답이 `applied=false`, `duplicate=false`이고 허용된 no-op도 아니면 consumer가 성공 처리되지 않도록 예외로 전환한다.
 - ticket-service는 취소 이벤트 payload에 `paymentRequestId`를 포함해 Saga, Reporting, Notification 추적성을 유지한다.
 - ticket-service의 취소용 `FOR UPDATE`는 `tickets` row만 잠그도록 `FOR UPDATE OF t`를 사용한다.
 - 발권 후보 조회는 `payments`, `reservations` 상태를 검증하되 cross-domain row lock을 걸지 않는다. 중복 발권 방어는 `tickets.payment_id`, `tickets.reservation_id` 유니크 제약과 ticket-service 멱등 응답이 담당한다.
@@ -56,6 +57,7 @@ ticket-service는 아래 internal API를 제공한다.
 - backend ticket runtime adapter가 `TicketRepository`에 의존하지 않는지
 - backend ticket runtime adapter가 `findByPaymentId`로 티켓을 선조회하지 않는지
 - backend가 `cancelByPaymentRequestId` internal client를 사용하는지
+- backend가 ticket-service 거절 응답을 무시하지 않고 실패로 전환하는지
 - ticket-service가 `by-payment` 취소 API와 `TICKET_NOT_ISSUED` no-op을 제공하는지
 - ticket-service 취소 이벤트가 `paymentRequestId`를 유지하는지
 - ticket-service 잠금 조회가 조인된 `payments`, `reservations` row까지 잠그지 않도록 `FOR UPDATE OF t`만 사용하는지

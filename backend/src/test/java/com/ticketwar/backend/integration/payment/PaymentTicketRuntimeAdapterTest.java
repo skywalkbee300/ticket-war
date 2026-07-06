@@ -4,15 +4,19 @@ import static com.ticketwar.backend.support.DomainFixtures.game;
 import static com.ticketwar.backend.support.DomainFixtures.payment;
 import static com.ticketwar.backend.support.DomainFixtures.reservation;
 import static com.ticketwar.backend.support.DomainFixtures.seat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
+import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.integration.config.MsaRuntimeProperties;
+import com.ticketwar.backend.integration.ticketservice.ExternalTicketOperationResponse;
 import com.ticketwar.backend.integration.ticketservice.ExternalTicketServiceClient;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
@@ -55,6 +59,7 @@ class PaymentTicketRuntimeAdapterTest {
   void issueForPaymentSuccess_shouldUseTicketServiceWhenTicketMsaEnabled() {
     properties.setTicketEnabled(true);
     Payment payment = paymentFixture();
+    when(externalTicketServiceClient.issue(any())).thenReturn(issuedTicketResponse());
 
     adapter.issueForPaymentSuccess(payment);
 
@@ -81,6 +86,8 @@ class PaymentTicketRuntimeAdapterTest {
   void cancelIssuedTicketByPayment_shouldUseTicketServiceByPaymentRequestIdWhenTicketMsaEnabled() {
     properties.setTicketEnabled(true);
     Payment payment = paymentFixture();
+    when(externalTicketServiceClient.cancelByPaymentRequestId(any(), any()))
+        .thenReturn(cancelledTicketResponse());
 
     adapter.cancelIssuedTicketByPayment(payment, "refund", "ADMIN", 99L);
 
@@ -92,6 +99,48 @@ class PaymentTicketRuntimeAdapterTest {
                     "refund".equals(request.reason())
                         && Long.valueOf(99L).equals(request.actorId())));
     verify(localAdapter, never()).cancelIssuedTicketByPayment(any(), any(), any(), any());
+  }
+
+  @Test
+  void cancelIssuedTicketByPayment_shouldAllowNotIssuedNoopWhenTicketMsaEnabled() {
+    properties.setTicketEnabled(true);
+    Payment payment = paymentFixture();
+    when(externalTicketServiceClient.cancelByPaymentRequestId(any(), any()))
+        .thenReturn(
+            new ExternalTicketOperationResponse(
+                null, null, null, null, "NOT_ISSUED", false, false, "TICKET_NOT_ISSUED", now()));
+
+    adapter.cancelIssuedTicketByPayment(payment, "refund", "ADMIN", 99L);
+
+    verify(localAdapter, never()).cancelIssuedTicketByPayment(any(), any(), any(), any());
+  }
+
+  @Test
+  void cancelIssuedTicketByPayment_shouldThrowWhenTicketServiceRejectsCancel() {
+    properties.setTicketEnabled(true);
+    Payment payment = paymentFixture();
+    when(externalTicketServiceClient.cancelByPaymentRequestId(any(), any()))
+        .thenReturn(
+            new ExternalTicketOperationResponse(
+                1L, "TW-1", 1001L, 1L, "CHECKED_IN", false, false, "ALREADY_CHECKED_IN", now()));
+
+    assertThatThrownBy(() -> adapter.cancelIssuedTicketByPayment(payment, "refund", "ADMIN", 99L))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("ALREADY_CHECKED_IN");
+  }
+
+  private ExternalTicketOperationResponse issuedTicketResponse() {
+    return new ExternalTicketOperationResponse(
+        1L, "TW-1", 1001L, 1L, "ISSUED", true, false, null, now());
+  }
+
+  private ExternalTicketOperationResponse cancelledTicketResponse() {
+    return new ExternalTicketOperationResponse(
+        1L, "TW-1", 1001L, 1L, "CANCELLED", true, false, null, now());
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.parse("2026-07-06T10:00:00Z");
   }
 
   private Payment paymentFixture() {
