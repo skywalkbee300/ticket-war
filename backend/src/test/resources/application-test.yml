@@ -18,6 +18,10 @@ jwt:
   refresh-token-cookie-same-site: Lax
 
 app:
+  msa:
+    payment-enabled: false
+    reservation-enabled: false
+    ticket-enabled: false
   reservation:
     max-tickets-per-user-per-game: 2
     open-minutes-before-game: 10080

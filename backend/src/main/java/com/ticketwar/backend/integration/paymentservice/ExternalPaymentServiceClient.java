@@ -1,5 +1,6 @@
 package com.ticketwar.backend.integration.paymentservice;
 
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -20,7 +21,7 @@ public class ExternalPaymentServiceClient {
     return restClient
         .get()
         .uri("/internal/payments/{paymentRequestId}", paymentRequestId)
-        .headers(this::addInternalTokenHeader)
+        .headers(this::addInternalHeaders)
         .retrieve()
         .body(ExternalPaymentSnapshotResponse.class);
   }
@@ -50,7 +51,7 @@ public class ExternalPaymentServiceClient {
     return restClient
         .post()
         .uri("/internal/payments/{paymentRequestId}/{action}", paymentRequestId, action)
-        .headers(this::addInternalTokenHeader)
+        .headers(this::addInternalHeaders)
         .body(request == null ? new ExternalPaymentOperationRequest(null, null, null) : request)
         .retrieve()
         .body(ExternalPaymentOperationResponse.class);
@@ -60,15 +61,19 @@ public class ExternalPaymentServiceClient {
     return restClient
         .post()
         .uri("/internal/payments/webhooks")
-        .headers(this::addInternalTokenHeader)
+        .headers(this::addInternalHeaders)
         .body(request)
         .retrieve()
         .body(ExternalPaymentWebhookResponse.class);
   }
 
-  private void addInternalTokenHeader(HttpHeaders headers) {
+  private void addInternalHeaders(HttpHeaders headers) {
     if (properties.hasInternalApiToken()) {
       headers.set(properties.getInternalApiTokenHeader(), properties.getInternalApiToken());
+    }
+    String traceId = MDC.get("traceId");
+    if (traceId != null && !traceId.isBlank()) {
+      headers.set("X-Trace-Id", traceId);
     }
   }
 }

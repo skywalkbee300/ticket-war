@@ -1,5 +1,6 @@
 package com.ticketwar.backend.integration.ticketservice;
 
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -20,7 +21,7 @@ public class ExternalTicketServiceClient {
     return restClient
         .get()
         .uri("/internal/tickets/{ticketNumber}", ticketNumber)
-        .headers(this::addInternalTokenHeader)
+        .headers(this::addInternalHeaders)
         .retrieve()
         .body(ExternalTicketSnapshotResponse.class);
   }
@@ -29,7 +30,7 @@ public class ExternalTicketServiceClient {
     return restClient
         .post()
         .uri("/internal/tickets/issue")
-        .headers(this::addInternalTokenHeader)
+        .headers(this::addInternalHeaders)
         .body(request)
         .retrieve()
         .body(ExternalTicketOperationResponse.class);
@@ -50,16 +51,20 @@ public class ExternalTicketServiceClient {
     return restClient
         .post()
         .uri("/internal/tickets/{ticketNumber}/{action}", ticketNumber, action)
-        .headers(this::addInternalTokenHeader)
+        .headers(this::addInternalHeaders)
         .body(
             request == null ? new ExternalTicketOperationRequest(null, null, null, null) : request)
         .retrieve()
         .body(ExternalTicketOperationResponse.class);
   }
 
-  private void addInternalTokenHeader(HttpHeaders headers) {
+  private void addInternalHeaders(HttpHeaders headers) {
     if (properties.hasInternalApiToken()) {
       headers.set(properties.getInternalApiTokenHeader(), properties.getInternalApiToken());
+    }
+    String traceId = MDC.get("traceId");
+    if (traceId != null && !traceId.isBlank()) {
+      headers.set("X-Trace-Id", traceId);
     }
   }
 }
