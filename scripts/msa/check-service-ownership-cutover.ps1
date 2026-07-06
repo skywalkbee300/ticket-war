@@ -104,6 +104,10 @@ Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ti
   "cancelTicket(ticket, request, traceId, paymentRequestId.trim())"
 )
 
+Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/repository/JdbcTicketCommandStore.java" @(
+  "FOR UPDATE OF t"
+)
+
 Assert-TextContains "ticket-service/src/test/java/com/ticketwar/ticketservice/ticket/service/TicketOperationServiceTest.java" @(
   "cancelByPaymentRequestId_shouldCancelIssuedTicketAndPublishEvent",
   "paymentRequestId",

@@ -20,6 +20,7 @@ ticket-service enabled path 기준:
 - 환불/취소 시 backend는 `paymentRequestId` 기준 티켓 취소 API를 호출한다.
 - 티켓이 아직 발급되지 않은 결제라면 ticket-service가 `TICKET_NOT_ISSUED` no-op 응답을 반환한다.
 - ticket-service는 취소 이벤트 payload에 `paymentRequestId`를 포함해 Saga, Reporting, Notification 추적성을 유지한다.
+- ticket-service의 취소용 `FOR UPDATE`는 `tickets` row만 잠그도록 `FOR UPDATE OF t`를 사용한다.
 
 ## Internal API Contract
 
@@ -56,3 +57,4 @@ ticket-service는 아래 internal API를 제공한다.
 - backend가 `cancelByPaymentRequestId` internal client를 사용하는지
 - ticket-service가 `by-payment` 취소 API와 `TICKET_NOT_ISSUED` no-op을 제공하는지
 - ticket-service 취소 이벤트가 `paymentRequestId`를 유지하는지
+- ticket-service 취소/검표 잠금 조회가 조인된 `payments`, `reservations` row까지 잠그지 않도록 `FOR UPDATE OF t`를 사용하는지

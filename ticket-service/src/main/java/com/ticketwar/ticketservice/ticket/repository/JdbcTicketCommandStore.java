@@ -56,7 +56,7 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
   @Override
   public Optional<TicketRecord> findByTicketNumberForUpdate(String ticketNumber) {
     return findOne(
-        TICKET_SELECT + " WHERE t.ticket_number = :ticketNumber FOR UPDATE",
+        TICKET_SELECT + " WHERE t.ticket_number = :ticketNumber FOR UPDATE OF t",
         Map.of("ticketNumber", ticketNumber));
   }
 
@@ -72,7 +72,7 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
   public Optional<TicketRecord> findByPaymentRequestIdForUpdate(String paymentRequestId) {
     return findOne(
         TICKET_SELECT
-            + " JOIN payments p ON p.id = t.payment_id WHERE p.payment_request_id = :paymentRequestId FOR UPDATE",
+            + " JOIN payments p ON p.id = t.payment_id WHERE p.payment_request_id = :paymentRequestId FOR UPDATE OF t",
         Map.of("paymentRequestId", paymentRequestId));
   }
 
