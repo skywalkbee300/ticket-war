@@ -123,6 +123,7 @@ $requiredDocs = @(
   "docs/msa-event-db-boundary-v2.md",
   "docs/msa-event-saga-transition-v1.md",
   "docs/msa-operational-readiness-v2.md",
+  "docs/msa-service-ownership-cutover-v2.md",
   "docs/msa-event-contracts-v1.json",
   "docs/msa-domain-dependency-baseline.json",
   "docs/time-dependency-baseline.json",
@@ -151,6 +152,7 @@ $requiredScripts = @(
   "scripts/msa/check-direct-db-join-debt.ps1",
   "scripts/msa/check-msa-service-quality.ps1",
   "scripts/msa/check-msa-operational-readiness.ps1",
+  "scripts/msa/check-service-ownership-cutover.ps1",
   "scripts/msa/check-service-schema-boundary.ps1",
   "scripts/msa/check-shared-db-ownership.ps1"
 )
@@ -394,6 +396,12 @@ Invoke-CheckedStep "MSA event/Saga transition contract" {
 Invoke-CheckedStep "MSA operational readiness contract" {
   Invoke-RepoRootStep {
     & (Resolve-RepoPath "scripts/msa/check-msa-operational-readiness.ps1")
+  }
+}
+
+Invoke-CheckedStep "MSA service ownership cutover contract" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/msa/check-service-ownership-cutover.ps1")
   }
 }
 
