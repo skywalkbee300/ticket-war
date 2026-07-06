@@ -93,5 +93,6 @@
 ## Verification
 
 - 빠른 계약 검사: `powershell -ExecutionPolicy Bypass -File scripts/msa/check-msa-operational-readiness.ps1`
+- 운영/보안/CI 최종 계약 검사: `powershell -ExecutionPolicy Bypass -File scripts/msa/check-msa-ops-security-ci-finalization.ps1`
 - 릴리즈 후보 검사: `powershell -ExecutionPolicy Bypass -File scripts/release-candidate/check-release-candidate.ps1`
 - 전체 품질 검사: `powershell -ExecutionPolicy Bypass -File scripts/release-candidate/check-release-candidate.ps1 -RunFullQuality`

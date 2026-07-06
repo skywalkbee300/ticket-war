@@ -1,0 +1,212 @@
+param()
+
+$ErrorActionPreference = "Stop"
+
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RepoRoot = Resolve-Path (Join-Path $ScriptDir "..\..")
+$Failures = New-Object System.Collections.Generic.List[string]
+
+function Resolve-RepoPath {
+  param([Parameter(Mandatory = $true)][string]$Path)
+  return Join-Path $RepoRoot $Path
+}
+
+function Add-Failure {
+  param([Parameter(Mandatory = $true)][string]$Message)
+  $Failures.Add($Message)
+}
+
+function Assert-PathExists {
+  param([Parameter(Mandatory = $true)][string]$Path)
+
+  if (-not (Test-Path (Resolve-RepoPath $Path))) {
+    Add-Failure "Missing required path: $Path"
+  }
+}
+
+function Assert-TextContains {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [Parameter(Mandatory = $true)][string[]]$Terms
+  )
+
+  $resolved = Resolve-RepoPath $Path
+  if (-not (Test-Path $resolved)) {
+    Add-Failure "Missing text file: $Path"
+    return
+  }
+
+  $content = Get-Content -Raw -Path $resolved
+  foreach ($term in $Terms) {
+    if ($content -notmatch [regex]::Escape($term)) {
+      Add-Failure "$Path must contain '$term'"
+    }
+  }
+}
+
+function Assert-ServiceContracts {
+  param(
+    [Parameter(Mandatory = $true)][object[]]$Services
+  )
+
+  foreach ($service in $Services) {
+    $name = $service.Name
+    Assert-PathExists "$name/Dockerfile"
+    Assert-TextContains "$name/src/main/resources/application.yml" @(
+      $service.TokenEnv,
+      $service.TokenHeaderEnv,
+      "management:",
+      "server:"
+    )
+    Assert-TextContains "gateway/nginx.conf" @(
+      $service.Upstream,
+      $service.InternalRoute
+    )
+    Assert-TextContains "docker-compose.yml" @(
+      $name,
+      $service.TokenEnv,
+      $service.TokenHeaderEnv,
+      "com.ticketwar.msa-ready",
+      "condition: service_healthy"
+    )
+    Assert-TextContains "compose.local.env.example" @(
+      $service.BaseUrlEnv,
+      $service.TokenEnv,
+      $service.TokenHeaderEnv
+    )
+    Assert-TextContains "backend/.env.example" @(
+      $service.BaseUrlEnv,
+      $service.TokenEnv,
+      $service.TokenHeaderEnv
+    )
+  }
+}
+
+$services = @(
+  @{
+    Name = "notification-service"
+    Upstream = "notification_upstream"
+    InternalRoute = "/internal/notifications/"
+    BaseUrlEnv = "NOTIFICATION_SERVICE_BASE_URL"
+    TokenEnv = "NOTIFICATION_INTERNAL_API_TOKEN"
+    TokenHeaderEnv = "NOTIFICATION_INTERNAL_API_TOKEN_HEADER"
+  },
+  @{
+    Name = "reporting-service"
+    Upstream = "reporting_upstream"
+    InternalRoute = "/internal/reports/"
+    BaseUrlEnv = "REPORTING_SERVICE_BASE_URL"
+    TokenEnv = "REPORTING_INTERNAL_API_TOKEN"
+    TokenHeaderEnv = "REPORTING_INTERNAL_API_TOKEN_HEADER"
+  },
+  @{
+    Name = "payment-service"
+    Upstream = "payment_upstream"
+    InternalRoute = "/internal/payments/"
+    BaseUrlEnv = "PAYMENT_SERVICE_BASE_URL"
+    TokenEnv = "PAYMENT_INTERNAL_API_TOKEN"
+    TokenHeaderEnv = "PAYMENT_INTERNAL_API_TOKEN_HEADER"
+  },
+  @{
+    Name = "reservation-service"
+    Upstream = "reservation_upstream"
+    InternalRoute = "/internal/reservations/"
+    BaseUrlEnv = "RESERVATION_SERVICE_BASE_URL"
+    TokenEnv = "RESERVATION_INTERNAL_API_TOKEN"
+    TokenHeaderEnv = "RESERVATION_INTERNAL_API_TOKEN_HEADER"
+  },
+  @{
+    Name = "ticket-service"
+    Upstream = "ticket_upstream"
+    InternalRoute = "/internal/tickets/"
+    BaseUrlEnv = "TICKET_SERVICE_BASE_URL"
+    TokenEnv = "TICKET_INTERNAL_API_TOKEN"
+    TokenHeaderEnv = "TICKET_INTERNAL_API_TOKEN_HEADER"
+  }
+)
+
+Write-Host "MSA ops/security/CI finalization contract check" -ForegroundColor Cyan
+Write-Host "Repository: $RepoRoot"
+
+Assert-PathExists "docs/msa-ops-security-ci-finalization-v1.md"
+Assert-TextContains "docs/msa-ops-security-ci-finalization-v1.md" @(
+  "Gateway/Internal Route Policy",
+  "Internal API Token Policy",
+  "Docker Compose Contract",
+  "CI/Preflight Contract",
+  "Rollback and Failure Policy",
+  "MSA v2 Follow-up",
+  "/internal/**",
+  "X-Internal-Service-Token",
+  "GATEWAY_BIND_ADDRESS=127.0.0.1",
+  "service_healthy",
+  "Release Candidate Readiness Check"
+)
+
+Assert-TextContains "gateway/nginx.conf" @(
+  "listen 8080",
+  "frontend_upstream",
+  "backend_upstream",
+  "proxy_set_header X-Trace-Id",
+  "/api/",
+  "/ws/",
+  "/internal/notifications/",
+  "/internal/reports/",
+  "/internal/payments/",
+  "/internal/reservations/",
+  "/internal/tickets/"
+)
+
+Assert-TextContains "docker-compose.yml" @(
+  "gateway:",
+  "GATEWAY_BIND_ADDRESS:-127.0.0.1",
+  "GATEWAY_PORT",
+  "healthcheck:",
+  "condition: service_healthy",
+  "com.ticketwar.msa-ready",
+  "INTERNAL_SERVICE_CONNECT_TIMEOUT",
+  "INTERNAL_SERVICE_READ_TIMEOUT"
+)
+
+Assert-TextContains "compose.local.env.example" @(
+  "GATEWAY_BIND_ADDRESS=127.0.0.1",
+  "GATEWAY_PORT=",
+  "INTERNAL_SERVICE_CONNECT_TIMEOUT=2s",
+  "INTERNAL_SERVICE_READ_TIMEOUT=5s"
+)
+
+Assert-TextContains "backend/.env.example" @(
+  "MSA_PAYMENT_ENABLED=false",
+  "MSA_RESERVATION_ENABLED=false",
+  "MSA_TICKET_ENABLED=false",
+  "INTERNAL_SERVICE_CONNECT_TIMEOUT=2s",
+  "INTERNAL_SERVICE_READ_TIMEOUT=5s"
+)
+
+Assert-TextContains ".github/workflows/ci.yml" @(
+  "MSA Service Quality",
+  "MSA Docker Build",
+  "Check MSA operational readiness contract",
+  "Check MSA ops/security/CI finalization contract",
+  "Release Candidate Readiness Check"
+)
+
+Assert-TextContains "scripts/release-candidate/check-release-candidate.ps1" @(
+  "docs/msa-ops-security-ci-finalization-v1.md",
+  "scripts/msa/check-msa-ops-security-ci-finalization.ps1",
+  "MSA ops/security/CI finalization contract"
+)
+
+Assert-ServiceContracts $services
+
+if ($Failures.Count -gt 0) {
+  Write-Host ""
+  Write-Host "MSA ops/security/CI finalization contract failed:" -ForegroundColor Red
+  foreach ($failure in $Failures) {
+    Write-Host " - $failure" -ForegroundColor Red
+  }
+  exit 1
+}
+
+Write-Host ""
+Write-Host "MSA ops/security/CI finalization contract passed: $($services.Count) services" -ForegroundColor Green

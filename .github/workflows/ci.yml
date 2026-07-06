@@ -363,6 +363,10 @@ jobs:
         shell: pwsh
         run: ./scripts/msa/check-direct-db-join-debt.ps1
 
+      - name: Check MSA ops/security/CI finalization contract
+        shell: pwsh
+        run: ./scripts/msa/check-msa-ops-security-ci-finalization.ps1
+
   release-candidate-readiness:
     name: Release Candidate Readiness Check
     runs-on: ubuntu-latest
