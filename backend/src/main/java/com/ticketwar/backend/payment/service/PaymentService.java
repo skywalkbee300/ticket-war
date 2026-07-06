@@ -546,11 +546,10 @@ public class PaymentService {
     }
 
     if (reservationPaymentPort.isHoldExpired(payment, now())) {
-      PaymentReservationTransitionResult transition =
-          reservationPaymentPort.expireForPaymentHoldExpired(payment);
+      reservationPaymentPort.expireForPaymentHoldExpired(payment);
       payment.markCancelled("Hold expired before payment success");
       boolean resaleOfferIssued = releaseResaleOfferIfPaymentAbandoned(payment);
-      transition = reservationPaymentPort.snapshot(payment);
+      PaymentReservationTransitionResult transition = reservationPaymentPort.snapshot(payment);
       seatEventPort.publish(
           new SeatStatusEvent(
               resaleOfferIssued ? SeatEventType.SEAT_HELD : SeatEventType.SEAT_HOLD_EXPIRED,
@@ -611,10 +610,9 @@ public class PaymentService {
 
     payment.markFailed(reason == null || reason.isBlank() ? DEFAULT_FAIL_REASON : reason);
     operationalMetricsPort.paymentFailed();
-    PaymentReservationTransitionResult transition =
-        reservationPaymentPort.failForPaymentFailure(payment);
+    reservationPaymentPort.failForPaymentFailure(payment);
     boolean resaleOfferIssued = releaseResaleOfferIfPaymentAbandoned(payment);
-    transition = reservationPaymentPort.snapshot(payment);
+    PaymentReservationTransitionResult transition = reservationPaymentPort.snapshot(payment);
     paymentEventPublisher.publishPaymentFailed(
         payment, payment.getFailReason(), MDC.get("traceId"));
 
@@ -744,9 +742,9 @@ public class PaymentService {
       paymentEventPublisher.publishPaymentRefundCompleted(
           payment, normalizedReason, actorType, actorId, MDC.get("traceId"));
     } else {
-      paymentEventPublisher.publishPaymentFailed(payment, normalizedReason, MDC.get("traceId"));
       resaleOfferIssued = releaseResaleOfferIfPaymentAbandoned(payment);
       transition = reservationPaymentPort.snapshot(payment);
+      paymentEventPublisher.publishPaymentFailed(payment, normalizedReason, MDC.get("traceId"));
     }
 
     seatEventPort.publish(
