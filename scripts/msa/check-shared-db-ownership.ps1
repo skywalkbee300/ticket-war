@@ -61,13 +61,20 @@ function Get-ServiceSourceText {
       ForEach-Object { Get-Content -Raw -Path $_.FullName }) -join "`n"
 }
 
+function Get-TableSqlPattern {
+  param([Parameter(Mandatory = $true)][string]$TableName)
+
+  $escaped = [regex]::Escape($TableName)
+  return '(?<![A-Za-z0-9_])(?:"?[A-Za-z_][A-Za-z0-9_]*"?\.)?"?' + $escaped + '"?(?![A-Za-z0-9_])'
+}
+
 function Test-TableReference {
   param(
     [Parameter(Mandatory = $true)][string]$Content,
     [Parameter(Mandatory = $true)][string]$TableName
   )
 
-  return $Content -match "(?<![A-Za-z0-9_])$([regex]::Escape($TableName))(?![A-Za-z0-9_])"
+  return $Content -match (Get-TableSqlPattern $TableName)
 }
 
 function Test-TableWriteReference {
@@ -76,10 +83,10 @@ function Test-TableWriteReference {
     [Parameter(Mandatory = $true)][string]$TableName
   )
 
-  $escaped = [regex]::Escape($TableName)
-  return $Content -match "(?is)\bINSERT\s+INTO\s+$escaped\b" `
-      -or $Content -match "(?is)\bUPDATE\s+$escaped\b" `
-      -or $Content -match "(?is)\bDELETE\s+FROM\s+$escaped\b"
+  $tablePattern = Get-TableSqlPattern $TableName
+  return $Content -match "(?is)\bINSERT\s+INTO\s+$tablePattern" `
+      -or $Content -match "(?is)\bUPDATE\s+$tablePattern" `
+      -or $Content -match "(?is)\bDELETE\s+FROM\s+$tablePattern"
 }
 
 Write-Host "Shared DB ownership contract check" -ForegroundColor Cyan

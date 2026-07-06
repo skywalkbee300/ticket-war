@@ -54,13 +54,25 @@ $contractPath = Resolve-RepoPath "docs/msa-db-ownership-map-v1.json"
 if (Test-Path $contractPath) {
   $contract = Get-Content -Raw -Path $contractPath | ConvertFrom-Json
   $services = $contract.services.PSObject.Properties
+  $schemaMap = $contract.schemaSeparatedMode.schemas
 } else {
   $services = @()
+  $schemaMap = $null
 }
 
 foreach ($serviceEntry in $services) {
   $serviceName = $serviceEntry.Name
   $schema = [string]$serviceEntry.Value.schema
+  $schemaMapEntry = $null
+  if ($null -ne $schemaMap) {
+    $schemaMapEntry = $schemaMap.PSObject.Properties | Where-Object { $_.Name -eq $serviceName } | Select-Object -First 1
+  }
+  if ($null -eq $schemaMapEntry) {
+    Add-Failure "docs/msa-db-ownership-map-v1.json schemaSeparatedMode.schemas must define $serviceName"
+  } elseif ([string]$schemaMapEntry.Value -ne $schema) {
+    Add-Failure "$serviceName schema mismatch: service schema '$schema' != schemaSeparatedMode '$($schemaMapEntry.Value)'"
+  }
+
   $envPrefix = ($serviceName -replace "-service", "").ToUpperInvariant()
   $schemaEnv = "${envPrefix}_DB_SCHEMA"
   $usernameEnv = "${envPrefix}_DB_USERNAME"

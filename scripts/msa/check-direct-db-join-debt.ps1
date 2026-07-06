@@ -41,14 +41,21 @@ function Get-ServiceSourceText {
       ForEach-Object { Get-Content -Raw -Path $_.FullName }) -join "`n"
 }
 
+function Get-TableSqlPattern {
+  param([Parameter(Mandatory = $true)][string]$TableName)
+
+  $escaped = [regex]::Escape($TableName)
+  return '(?<![A-Za-z0-9_])(?:"?[A-Za-z_][A-Za-z0-9_]*"?\.)?"?' + $escaped + '"?(?![A-Za-z0-9_])'
+}
+
 function Test-JoinReference {
   param(
     [Parameter(Mandatory = $true)][string]$Content,
     [Parameter(Mandatory = $true)][string]$TableName
   )
 
-  $escaped = [regex]::Escape($TableName)
-  return $Content -match "(?is)\bJOIN\s+$escaped\b"
+  $tablePattern = Get-TableSqlPattern $TableName
+  return $Content -match "(?is)\bJOIN\s+$tablePattern"
 }
 
 Write-Host "MSA direct DB JOIN debt check" -ForegroundColor Cyan
