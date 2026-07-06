@@ -5,10 +5,9 @@ import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.integration.config.MsaRuntimeProperties;
 import com.ticketwar.backend.integration.ticketservice.ExternalTicketIssueRequest;
 import com.ticketwar.backend.integration.ticketservice.ExternalTicketOperationRequest;
+import com.ticketwar.backend.integration.ticketservice.ExternalTicketOperationResponse;
 import com.ticketwar.backend.integration.ticketservice.ExternalTicketServiceClient;
 import com.ticketwar.backend.payment.entity.Payment;
-import com.ticketwar.backend.ticket.entity.Ticket;
-import com.ticketwar.backend.ticket.repository.TicketRepository;
 import java.util.UUID;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
@@ -21,17 +20,14 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
   private final MsaRuntimeProperties msaRuntimeProperties;
   private final PaymentTicketAdapter localAdapter;
   private final ExternalTicketServiceClient externalTicketServiceClient;
-  private final TicketRepository ticketRepository;
 
   public PaymentTicketRuntimeAdapter(
       MsaRuntimeProperties msaRuntimeProperties,
       PaymentTicketAdapter localAdapter,
-      ExternalTicketServiceClient externalTicketServiceClient,
-      TicketRepository ticketRepository) {
+      ExternalTicketServiceClient externalTicketServiceClient) {
     this.msaRuntimeProperties = msaRuntimeProperties;
     this.localAdapter = localAdapter;
     this.externalTicketServiceClient = externalTicketServiceClient;
-    this.ticketRepository = ticketRepository;
   }
 
   @Override
@@ -40,16 +36,15 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
       localAdapter.issueForPaymentSuccess(payment);
       return;
     }
-    if (payment.getId() != null && ticketRepository.findByPaymentId(payment.getId()).isPresent()) {
-      return;
-    }
     try {
-      externalTicketServiceClient.issue(
-          new ExternalTicketIssueRequest(
-              eventId("ticket-issue"),
-              payment.getPaymentRequestId(),
-              payment.getReservation().getId(),
-              "Payment succeeded"));
+      ExternalTicketOperationResponse response =
+          externalTicketServiceClient.issue(
+              new ExternalTicketIssueRequest(
+                  eventId("ticket-issue"),
+                  payment.getPaymentRequestId(),
+                  payment.getReservation().getId(),
+                  "Payment succeeded"));
+      requireAccepted(response, "ticket-service issue");
     } catch (RestClientException exception) {
       throw upstreamUnavailable("ticket-service issue failed", exception);
     }
@@ -62,20 +57,51 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
       localAdapter.cancelIssuedTicketByPayment(payment, reason, actorType, actorId);
       return;
     }
-    if (payment.getId() == null) {
-      return;
-    }
-    Ticket ticket = ticketRepository.findByPaymentId(payment.getId()).orElse(null);
-    if (ticket == null) {
+    if (payment.getPaymentRequestId() == null || payment.getPaymentRequestId().isBlank()) {
       return;
     }
     try {
-      externalTicketServiceClient.cancel(
-          ticket.getTicketNumber(),
-          new ExternalTicketOperationRequest(eventId("ticket-cancel"), reason, actorId, null));
+      ExternalTicketOperationResponse response =
+          externalTicketServiceClient.cancelByPaymentRequestId(
+              payment.getPaymentRequestId(),
+              new ExternalTicketOperationRequest(eventId("ticket-cancel"), reason, actorId, null));
+      requireAccepted(response, "ticket-service cancel", "TICKET_NOT_ISSUED");
     } catch (RestClientException exception) {
       throw upstreamUnavailable("ticket-service cancel failed", exception);
     }
+  }
+
+  private void requireAccepted(
+      ExternalTicketOperationResponse response, String operation, String... allowedIgnoredReasons) {
+    if (response == null) {
+      throw new BusinessException(
+          CommonErrorCode.UPSTREAM_SERVICE_UNAVAILABLE, operation + " returned empty response");
+    }
+    if (response.applied()
+        || response.duplicate()
+        || isAllowedIgnored(response, allowedIgnoredReasons)) {
+      return;
+    }
+    throw new BusinessException(
+        CommonErrorCode.INVALID_REQUEST,
+        operation + " rejected: " + safeIgnoredReason(response.ignoredReason()));
+  }
+
+  private boolean isAllowedIgnored(
+      ExternalTicketOperationResponse response, String... allowedIgnoredReasons) {
+    if (response.ignoredReason() == null || allowedIgnoredReasons == null) {
+      return false;
+    }
+    for (String allowedIgnoredReason : allowedIgnoredReasons) {
+      if (response.ignoredReason().equals(allowedIgnoredReason)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private String safeIgnoredReason(String ignoredReason) {
+    return ignoredReason == null || ignoredReason.isBlank() ? "UNKNOWN" : ignoredReason;
   }
 
   private String eventId(String prefix) {

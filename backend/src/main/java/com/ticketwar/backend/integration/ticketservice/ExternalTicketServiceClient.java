@@ -41,6 +41,18 @@ public class ExternalTicketServiceClient {
     return operation(ticketNumber, "cancel", request);
   }
 
+  public ExternalTicketOperationResponse cancelByPaymentRequestId(
+      String paymentRequestId, ExternalTicketOperationRequest request) {
+    return restClient
+        .post()
+        .uri("/internal/tickets/by-payment/{paymentRequestId}/cancel", paymentRequestId)
+        .headers(this::addInternalHeaders)
+        .body(
+            request == null ? new ExternalTicketOperationRequest(null, null, null, null) : request)
+        .retrieve()
+        .body(ExternalTicketOperationResponse.class);
+  }
+
   public ExternalTicketOperationResponse checkIn(
       String ticketNumber, ExternalTicketOperationRequest request) {
     return operation(ticketNumber, "check-in", request);

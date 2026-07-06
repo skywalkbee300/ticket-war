@@ -99,6 +99,38 @@ class TicketOperationServiceTest {
     assertThat(store.events).isEmpty();
   }
 
+  @Test
+  void cancelByPaymentRequestId_shouldCancelIssuedTicketAndPublishEvent() {
+    store.ticket = ticket("TW-1", TicketStatus.ISSUED);
+
+    TicketOperationResponseDto response =
+        service.cancelByPaymentRequestId(
+            "pay_1", new TicketOperationRequestDto("evt-4", "refund", 99L, null), "trace-1");
+
+    assertThat(response.applied()).isTrue();
+    assertThat(response.status()).isEqualTo("CANCELLED");
+    assertThat(store.ticket.status()).isEqualTo(TicketStatus.CANCELLED);
+    assertThat(store.events).singleElement().asString().contains("ticket.cancelled.v1");
+    assertThat(store.payloads)
+        .singleElement()
+        .asString()
+        .contains("\"eventType\":\"ticket.cancelled.v1\"", "\"paymentRequestId\":\"pay_1\"");
+  }
+
+  @Test
+  void cancelByPaymentRequestId_shouldReturnNoopWhenTicketIsNotIssuedYet() {
+    TicketOperationResponseDto response =
+        service.cancelByPaymentRequestId(
+            "pay_without_ticket",
+            new TicketOperationRequestDto("evt-5", "refund", 99L, null),
+            "trace-1");
+
+    assertThat(response.applied()).isFalse();
+    assertThat(response.status()).isEqualTo("NOT_ISSUED");
+    assertThat(response.ignoredReason()).isEqualTo("TICKET_NOT_ISSUED");
+    assertThat(store.events).isEmpty();
+  }
+
   private TicketIssueCandidate candidate() {
     return new TicketIssueCandidate(10L, 20L, 30L, 40L, 50L, "MOBILE_QR", "ONLINE", "GENERAL");
   }
@@ -145,6 +177,11 @@ class TicketOperationServiceTest {
     @Override
     public Optional<TicketRecord> findByPaymentRequestId(String paymentRequestId) {
       return Optional.ofNullable(ticket);
+    }
+
+    @Override
+    public Optional<TicketRecord> findByPaymentRequestIdForUpdate(String paymentRequestId) {
+      return findByPaymentRequestId(paymentRequestId);
     }
 
     @Override

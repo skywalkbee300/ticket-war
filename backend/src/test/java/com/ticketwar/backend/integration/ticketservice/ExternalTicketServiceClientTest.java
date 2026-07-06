@@ -83,6 +83,42 @@ class ExternalTicketServiceClientTest {
     server.verify();
   }
 
+  @Test
+  void cancelByPaymentRequestId_shouldPostPaymentScopedCancelRequest() {
+    RestClient.Builder builder = RestClient.builder();
+    MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    ExternalTicketServiceClient client = new ExternalTicketServiceClient(properties(), builder);
+
+    server
+        .expect(
+            once(),
+            requestTo("http://ticket-service:18085/internal/tickets/by-payment/pay_1/cancel"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(header("X-Internal-Service-Token", "ticket-token"))
+        .andRespond(
+            withSuccess(
+                """
+                {
+                  "ticketId":1,
+                  "ticketNumber":"TW-1",
+                  "reservationId":10,
+                  "paymentId":20,
+                  "status":"CANCELLED",
+                  "applied":true,
+                  "duplicate":false
+                }
+                """,
+                MediaType.APPLICATION_JSON));
+
+    ExternalTicketOperationResponse response =
+        client.cancelByPaymentRequestId(
+            "pay_1", new ExternalTicketOperationRequest("evt-2", "refund", 99L, null));
+
+    assertThat(response.applied()).isTrue();
+    assertThat(response.status()).isEqualTo("CANCELLED");
+    server.verify();
+  }
+
   private ExternalTicketServiceProperties properties() {
     ExternalTicketServiceProperties properties = new ExternalTicketServiceProperties();
     properties.setBaseUrl("http://ticket-service:18085");
