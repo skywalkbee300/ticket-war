@@ -59,6 +59,23 @@ class UserNotificationRequestAdapterTest {
   }
 
   @Test
+  void notifyPaymentFailed_shouldEnqueueNotificationRequestPayload() {
+    Payment payment = paymentFixture();
+
+    adapter.notifyPaymentFailed(payment, "PG timeout");
+
+    ArgumentCaptor<NotificationRequestPayload> captor =
+        ArgumentCaptor.forClass(NotificationRequestPayload.class);
+    verify(outboxService).enqueue(eq("PAYMENT"), eq("pay_1"), captor.capture());
+    NotificationRequestPayload payload = captor.getValue();
+    assertEquals(10L, payload.userId());
+    assertEquals(NotificationType.PAYMENT_FAILED, payload.type());
+    assertEquals("PAYMENT", payload.targetType());
+    assertEquals("pay_1", payload.targetId());
+    assertEquals("PAYMENT_FAILED:pay_1", payload.dedupeKey());
+  }
+
+  @Test
   void notifyGameCanceled_shouldEnqueueOnlyUniqueUsers() {
     Game game = game(1L);
     game.cancel("우천 취소");

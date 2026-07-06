@@ -1,0 +1,138 @@
+package com.ticketwar.backend.payment.event.service;
+
+import com.ticketwar.backend.integration.payment.PaymentNotificationPort;
+import com.ticketwar.backend.integration.payment.PaymentResalePort;
+import com.ticketwar.backend.integration.payment.PaymentSeatEventPort;
+import com.ticketwar.backend.integration.payment.PaymentTicketPort;
+import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.payment.entity.PaymentStatus;
+import com.ticketwar.backend.payment.event.dto.PaymentDomainEventPayload;
+import com.ticketwar.backend.payment.event.entity.PaymentDomainEventType;
+import com.ticketwar.backend.payment.repository.PaymentRepository;
+import com.ticketwar.backend.realtime.dto.SeatEventType;
+import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import org.slf4j.MDC;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class PaymentDomainEventHandler {
+
+  private final PaymentRepository paymentRepository;
+  private final PaymentTicketPort ticketPort;
+  private final PaymentNotificationPort notificationPort;
+  private final PaymentResalePort resalePort;
+  private final PaymentSeatEventPort seatEventPort;
+  private final Clock clock;
+
+  public PaymentDomainEventHandler(
+      PaymentRepository paymentRepository,
+      PaymentTicketPort ticketPort,
+      PaymentNotificationPort notificationPort,
+      PaymentResalePort resalePort,
+      PaymentSeatEventPort seatEventPort,
+      Clock clock) {
+    this.paymentRepository = paymentRepository;
+    this.ticketPort = ticketPort;
+    this.notificationPort = notificationPort;
+    this.resalePort = resalePort;
+    this.seatEventPort = seatEventPort;
+    this.clock = clock;
+  }
+
+  @Transactional
+  public void handle(PaymentDomainEventPayload payload) {
+    if (payload == null || payload.paymentRequestId() == null || payload.eventType() == null) {
+      return;
+    }
+    withTraceId(payload, () -> handleWithTrace(payload));
+  }
+
+  private void handleWithTrace(PaymentDomainEventPayload payload) {
+    Payment payment =
+        paymentRepository.findByPaymentRequestId(payload.paymentRequestId()).orElse(null);
+    if (payment == null) {
+      return;
+    }
+
+    PaymentDomainEventType eventType = PaymentDomainEventType.fromEventType(payload.eventType());
+    switch (eventType) {
+      case PAYMENT_SUCCEEDED -> handlePaymentSucceeded(payment);
+      case PAYMENT_FAILED -> handlePaymentFailed(payment, payload.reason());
+      case PAYMENT_REFUND_COMPLETED -> handlePaymentRefundCompleted(payment, payload);
+    }
+  }
+
+  private void handlePaymentSucceeded(Payment payment) {
+    if (payment.getStatus() != PaymentStatus.SUCCESS) {
+      return;
+    }
+    ticketPort.issueForPaymentSuccess(payment);
+    notificationPort.notifyPaymentSuccess(payment);
+  }
+
+  private void handlePaymentFailed(Payment payment, String reason) {
+    if (payment.getStatus() == PaymentStatus.FAILED) {
+      notificationPort.notifyPaymentFailed(payment, reason);
+      return;
+    }
+    if (payment.getStatus() == PaymentStatus.CANCELLED) {
+      notificationPort.notifyPaymentCancelled(payment, reason);
+    }
+  }
+
+  private void handlePaymentRefundCompleted(Payment payment, PaymentDomainEventPayload payload) {
+    if (payment.getStatus() != PaymentStatus.CANCELLED) {
+      return;
+    }
+    ticketPort.cancelIssuedTicketByPayment(
+        payment, payload.reason(), payload.actorType(), payload.actorId());
+    notificationPort.notifyRefundCompleted(payment, payload.reason());
+    publishResaleOfferIfNeeded(payment);
+  }
+
+  private void publishResaleOfferIfNeeded(Payment payment) {
+    var reservation = payment.getReservation();
+    if (reservation == null || reservation.getSeat() == null) {
+      return;
+    }
+    boolean resaleOfferIssued = resalePort.issueOfferForReleasedSeat(reservation.getSeat());
+    if (!resaleOfferIssued) {
+      return;
+    }
+    seatEventPort.publish(
+        new SeatStatusEvent(
+            SeatEventType.SEAT_HELD,
+            null,
+            reservation.getGame().getId(),
+            reservation.getSeat().getId(),
+            reservation.getSeat().getStatus().name(),
+            reservation.getStatus().name(),
+            payment.getStatus().name(),
+            reservation.getUserId(),
+            reservation.getHoldExpiresAt(),
+            now()));
+  }
+
+  private void withTraceId(PaymentDomainEventPayload payload, Runnable action) {
+    String previousTraceId = MDC.get("traceId");
+    if (payload.traceId() != null && !payload.traceId().isBlank()) {
+      MDC.put("traceId", payload.traceId());
+    }
+    try {
+      action.run();
+    } finally {
+      if (previousTraceId == null) {
+        MDC.remove("traceId");
+      } else {
+        MDC.put("traceId", previousTraceId);
+      }
+    }
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock);
+  }
+}

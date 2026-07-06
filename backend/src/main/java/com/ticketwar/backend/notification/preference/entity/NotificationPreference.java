@@ -133,7 +133,7 @@ public class NotificationPreference {
 
   private boolean allowsType(NotificationType type) {
     return switch (type) {
-      case PAYMENT_SUCCESS, TICKET_ISSUED -> paymentNotificationsEnabled;
+      case PAYMENT_SUCCESS, PAYMENT_FAILED, TICKET_ISSUED -> paymentNotificationsEnabled;
       case PAYMENT_CANCELLED, REFUND_COMPLETED -> refundNotificationsEnabled;
       case RESALE_OFFERED, RESALE_OFFER_ACCEPTED, RESALE_OFFER_DECLINED, RESALE_OFFER_EXPIRED ->
           resaleOfferNotificationsEnabled;

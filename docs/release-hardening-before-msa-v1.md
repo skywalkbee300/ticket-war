@@ -89,7 +89,7 @@ MSA 분리 전에는 API와 이벤트 계약이 먼저 고정되어야 한다.
 
 - 이벤트 공통 envelope는 `docs/msa-readiness-v1.md`와 `docs/msa-event-contracts-v1.json`을 기준으로 한다.
 - 이벤트는 최소 `eventId`, `eventType`, `eventVersion`, `occurredAt`, `producer`, `aggregateType`, `aggregateId`, `dedupeKey`, `traceId`, `payload`를 가진다.
-- `payment.succeeded.v1`, `ticket.issued.v1`, `payment.refund.completed.v1`, `game.changed.v1`, `resale.offer.issued.v1`, `notification.send.requested.v1`는 MSA 전환 전 필수 이벤트 후보로 유지한다.
+- `payment.succeeded.v1`, `payment.failed.v1`, `ticket.issued.v1`, `payment.refund.completed.v1`, `game.changed.v1`, `resale.offer.issued.v1`, `notification.send.requested.v1`는 MSA 전환 전 필수 이벤트 후보로 유지한다.
 
 ## 도메인 경계
 

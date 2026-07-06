@@ -24,10 +24,8 @@ import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
-import com.ticketwar.backend.integration.payment.PaymentNotificationPort;
 import com.ticketwar.backend.integration.payment.PaymentResalePort;
 import com.ticketwar.backend.integration.payment.PaymentSeatEventPort;
-import com.ticketwar.backend.integration.payment.PaymentTicketPort;
 import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryItemRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryRequestDto;
@@ -40,6 +38,7 @@ import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentMethodType;
 import com.ticketwar.backend.payment.entity.PaymentProviderMetadata;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
+import com.ticketwar.backend.payment.event.service.PaymentDomainEventPublisher;
 import com.ticketwar.backend.payment.exception.PaymentErrorCode;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
@@ -77,12 +76,11 @@ class PaymentServiceTest {
   @Mock private ReservationPolicyService reservationPolicyService;
   @Mock private ReservationProperties reservationProperties;
   @Mock private PaymentSeatEventPort seatEventPort;
-  @Mock private PaymentTicketPort ticketPort;
   @Mock private AdminAuditLogService adminAuditLogService;
-  @Mock private PaymentNotificationPort notificationPort;
   @Mock private PaymentResalePort resalePort;
   @Mock private GameSettlementRepository gameSettlementRepository;
   @Mock private OperationalMetricsPort operationalMetricsPort;
+  @Mock private PaymentDomainEventPublisher paymentEventPublisher;
 
   private PaymentService paymentService;
 
@@ -95,12 +93,11 @@ class PaymentServiceTest {
             reservationPolicyService,
             reservationProperties,
             seatEventPort,
-            ticketPort,
             adminAuditLogService,
-            notificationPort,
             resalePort,
             gameSettlementRepository,
             operationalMetricsPort,
+            paymentEventPublisher,
             FIXED_CLOCK);
     lenient().when(gameSettlementRepository.findByGameId(anyLong())).thenReturn(Optional.empty());
   }
@@ -324,11 +321,10 @@ class PaymentServiceTest {
     assertEquals(PaymentStatus.SUCCESS, payment.getStatus());
     assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
     assertEquals(SeatStatus.BOOKED, seat.getStatus());
-    verify(ticketPort).issueForPaymentSuccess(payment);
+    verify(paymentEventPublisher).publishPaymentSucceeded(eq(payment), any());
     ArgumentCaptor<SeatStatusEvent> eventCaptor = ArgumentCaptor.forClass(SeatStatusEvent.class);
     verify(seatEventPort).publish(eventCaptor.capture());
     assertEquals(SeatEventType.RESERVATION_CONFIRMED, eventCaptor.getValue().eventType());
-    verify(notificationPort).notifyPaymentSuccess(payment);
   }
 
   @Test
@@ -492,7 +488,8 @@ class PaymentServiceTest {
     ArgumentCaptor<SeatStatusEvent> eventCaptor = ArgumentCaptor.forClass(SeatStatusEvent.class);
     verify(seatEventPort).publish(eventCaptor.capture());
     assertEquals(SeatEventType.SEAT_RELEASED, eventCaptor.getValue().eventType());
-    verify(notificationPort).notifyPaymentCancelled(payment, "Payment cancelled by user");
+    verify(paymentEventPublisher)
+        .publishPaymentFailed(eq(payment), eq("Payment cancelled by user"), any());
     verify(resalePort, never()).issueOfferForReleasedSeat(any(Seat.class));
   }
 
@@ -569,9 +566,9 @@ class PaymentServiceTest {
     assertEquals("AVAILABLE", response.seatStatus());
     assertEquals("웹훅 장애 수동 보상", payment.getFailReason());
     verify(reservationPolicyService, never()).resolveForGame(game);
-    verify(ticketPort).cancelIssuedTicketByPayment(payment, "웹훅 장애 수동 보상", "ADMIN", adminId);
-    verify(notificationPort).notifyRefundCompleted(payment, "웹훅 장애 수동 보상");
-    verify(resalePort).issueOfferForReleasedSeat(seat);
+    verify(paymentEventPublisher)
+        .publishPaymentRefundCompleted(
+            eq(payment), eq("웹훅 장애 수동 보상"), eq("ADMIN"), eq(adminId), any());
     verify(adminAuditLogService)
         .record(
             adminId,
@@ -633,8 +630,9 @@ class PaymentServiceTest {
     assertEquals(PaymentStatus.SUCCESS, payment.getStatus());
     assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
     assertEquals(SeatStatus.BOOKED, seat.getStatus());
-    verify(ticketPort, never())
-        .cancelIssuedTicketByPayment(any(Payment.class), anyString(), anyString(), anyLong());
+    verify(paymentEventPublisher, never())
+        .publishPaymentRefundCompleted(
+            any(Payment.class), anyString(), anyString(), anyLong(), anyString());
     verify(seatEventPort, never()).publish(any(SeatStatusEvent.class));
   }
 
@@ -819,7 +817,7 @@ class PaymentServiceTest {
     assertEquals(10909, payment.getVatAmount());
     assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
     assertEquals(SeatStatus.BOOKED, seat.getStatus());
-    verify(ticketPort).issueForPaymentSuccess(payment);
+    verify(paymentEventPublisher).publishPaymentSucceeded(eq(payment), any());
   }
 
   @Test

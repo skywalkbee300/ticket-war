@@ -48,6 +48,17 @@ public class UserNotificationRequestAdapter implements NotificationRequestPort {
   }
 
   @Override
+  public void notifyPaymentFailed(Payment payment, String reason) {
+    enqueuePaymentStatusNotification(
+        payment,
+        NotificationType.PAYMENT_FAILED,
+        "결제가 완료되지 않았습니다",
+        "결제 요청 %s이(가) 실패했습니다.%s 좌석을 다시 선택해 주세요."
+            .formatted(payment.getPaymentRequestId(), toReasonSuffix(reason)),
+        "PAYMENT_FAILED:" + payment.getPaymentRequestId());
+  }
+
+  @Override
   public void notifyPaymentCancelled(Payment payment, String reason) {
     enqueuePaymentStatusNotification(
         payment,
