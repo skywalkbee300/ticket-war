@@ -50,5 +50,6 @@ ALTER TABLE tickets
   ALTER COLUMN seat_id SET NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_tickets_payment_request_id ON tickets(payment_request_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_tickets_payment_request_id ON tickets(payment_request_id);
 CREATE INDEX IF NOT EXISTS idx_tickets_game_id ON tickets(game_id);
 CREATE INDEX IF NOT EXISTS idx_tickets_user_id ON tickets(user_id);

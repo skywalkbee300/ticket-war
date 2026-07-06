@@ -69,9 +69,9 @@ public class TicketOperationService {
             request.userId(),
             request.gameId(),
             request.seatId(),
-            normalizeText(request.deliveryMethod()),
-            normalizeText(request.bookingChannel()),
-            normalizeText(request.bookingAudienceType()));
+            firstText(request.deliveryMethod(), "MOBILE_QR"),
+            firstText(request.bookingChannel(), "ONLINE"),
+            firstText(request.bookingAudienceType(), "GENERAL"));
     OffsetDateTime issuedAt = now();
     TicketRecord ticket =
         ticketCommandStore.insertTicket(
@@ -290,6 +290,11 @@ public class TicketOperationService {
       return null;
     }
     return value.trim();
+  }
+
+  private String firstText(String value, String fallback) {
+    String normalized = normalizeText(value);
+    return normalized == null ? fallback : normalized;
   }
 
   private String toJson(TicketDomainEventPayload payload) {
