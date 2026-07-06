@@ -355,6 +355,10 @@ jobs:
         shell: pwsh
         run: ./scripts/msa/check-shared-db-ownership.ps1
 
+      - name: Check MSA service schema boundary contract
+        shell: pwsh
+        run: ./scripts/msa/check-service-schema-boundary.ps1
+
   release-candidate-readiness:
     name: Release Candidate Readiness Check
     runs-on: ubuntu-latest

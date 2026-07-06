@@ -11,6 +11,8 @@
 - 다른 도메인 상태 변경은 가능하면 internal API 또는 domain event/outbox 계약으로 이동한다.
 - Reporting은 운영 리포트 특성상 읽기 참조 범위가 넓을 수 있지만, 쓰기 대상은 리포트/감사 테이블로 제한한다.
 - Shared DB 접근은 다음 분리 단계에서 서비스 전용 DB 또는 read model로 대체한다.
+- 실제 검사 기준은 `docs/msa-db-ownership-map-v1.json`을 단일 소스로 사용한다.
+- schema-separated mode 전환 기준은 `docs/msa-db-ownership-split-v1.md`를 따른다.
 
 ## 소유 테이블과 허용 참조
 

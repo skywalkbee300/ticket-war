@@ -1,0 +1,158 @@
+{
+  "version": "msa-db-ownership-split-v1",
+  "schemaSeparatedMode": {
+    "sharedModeSchema": "public",
+    "schemas": {
+      "notification-service": "notification_schema",
+      "reporting-service": "reporting_schema",
+      "payment-service": "payment_schema",
+      "reservation-service": "reservation_schema",
+      "ticket-service": "ticket_schema",
+      "event-relay": "event_relay_schema"
+    }
+  },
+  "knownTables": [
+    "admin_audit_logs",
+    "booking_access_grants",
+    "booking_ops_approval_requests",
+    "booking_ops_contents",
+    "booking_ops_csv_jobs",
+    "booking_ops_notices",
+    "domain_event_consumer_inbox",
+    "game_settlements",
+    "games",
+    "group_booking_requests",
+    "legal_documents",
+    "membership_benefits",
+    "membership_plans",
+    "membership_subscriptions",
+    "notification_preferences",
+    "notification_request_outbox",
+    "payment_domain_event_outbox",
+    "payment_service_webhook_events",
+    "payments",
+    "pricing_policies",
+    "promotion_codes",
+    "reservation_domain_event_outbox",
+    "reservations",
+    "resale_offers",
+    "resale_waitlist_entries",
+    "seats",
+    "stadium_reservation_policies",
+    "stadium_seat_template_rules",
+    "stadium_seat_templates",
+    "support_inquiries",
+    "ticket_domain_event_outbox",
+    "tickets",
+    "user_agreement_consents",
+    "user_notifications",
+    "users"
+  ],
+  "services": {
+    "notification-service": {
+      "schema": "notification_schema",
+      "ownedTables": [
+        "notification_preferences",
+        "notification_request_outbox",
+        "user_notifications"
+      ],
+      "readTables": [
+        "users"
+      ],
+      "writeTables": [
+        "notification_preferences",
+        "notification_request_outbox",
+        "user_notifications"
+      ],
+      "migrationOwner": true
+    },
+    "reporting-service": {
+      "schema": "reporting_schema",
+      "ownedTables": [
+        "admin_audit_logs",
+        "game_settlements"
+      ],
+      "readTables": [
+        "games",
+        "payments",
+        "reservations",
+        "seats",
+        "stadium_reservation_policies",
+        "support_inquiries",
+        "user_notifications"
+      ],
+      "writeTables": [
+        "admin_audit_logs",
+        "game_settlements"
+      ],
+      "migrationOwner": true
+    },
+    "payment-service": {
+      "schema": "payment_schema",
+      "ownedTables": [
+        "payment_domain_event_outbox",
+        "payment_service_webhook_events",
+        "payments"
+      ],
+      "readTables": [
+        "reservations"
+      ],
+      "writeTables": [
+        "payment_domain_event_outbox",
+        "payment_service_webhook_events",
+        "payments"
+      ],
+      "migrationOwner": true,
+      "directJoinRemovalTarget": [
+        "reservations"
+      ]
+    },
+    "reservation-service": {
+      "schema": "reservation_schema",
+      "ownedTables": [
+        "reservation_domain_event_outbox",
+        "reservations"
+      ],
+      "readTables": [
+        "seats"
+      ],
+      "writeTables": [
+        "reservation_domain_event_outbox",
+        "reservations",
+        "seats"
+      ],
+      "migrationOwner": true,
+      "transitionalWriteTables": [
+        "seats"
+      ]
+    },
+    "ticket-service": {
+      "schema": "ticket_schema",
+      "ownedTables": [
+        "ticket_domain_event_outbox",
+        "tickets"
+      ],
+      "readTables": [
+        "payments",
+        "reservations"
+      ],
+      "writeTables": [
+        "ticket_domain_event_outbox",
+        "tickets"
+      ],
+      "migrationOwner": true,
+      "directJoinRemovalTarget": [
+        "payments",
+        "reservations"
+      ]
+    }
+  },
+  "migrationOrder": [
+    "event-relay",
+    "notification-service",
+    "reporting-service",
+    "payment-service",
+    "reservation-service",
+    "ticket-service"
+  ]
+}

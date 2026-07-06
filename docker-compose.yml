@@ -13,6 +13,7 @@ services:
       DB_NAME: ${DB_NAME:-ticket_war}
       DB_USERNAME: ${DB_USERNAME:-ticket_user}
       DB_PASSWORD: ${DB_PASSWORD:-ticket_pass}
+      DB_SCHEMA: ${DB_SCHEMA:-public}
       REDIS_HOST: ${REDIS_HOST:-redis}
       REDIS_PORT: ${REDIS_PORT:-6379}
       REDIS_SSL_ENABLED: ${REDIS_SSL_ENABLED:-false}
@@ -139,6 +140,9 @@ services:
       DB_NAME: ${DB_NAME:-ticket_war}
       DB_USERNAME: ${DB_USERNAME:-ticket_user}
       DB_PASSWORD: ${DB_PASSWORD:-ticket_pass}
+      NOTIFICATION_DB_SCHEMA: ${NOTIFICATION_DB_SCHEMA:-public}
+      NOTIFICATION_DB_USERNAME: ${NOTIFICATION_DB_USERNAME:-ticket_user}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-ticket_pass}
       MAIL_HOST: ${MAIL_HOST:-localhost}
       MAIL_PORT: ${MAIL_PORT:-1025}
       MAIL_USERNAME: ${MAIL_USERNAME:-}
@@ -198,6 +202,9 @@ services:
       DB_NAME: ${DB_NAME:-ticket_war}
       DB_USERNAME: ${DB_USERNAME:-ticket_user}
       DB_PASSWORD: ${DB_PASSWORD:-ticket_pass}
+      REPORTING_DB_SCHEMA: ${REPORTING_DB_SCHEMA:-public}
+      REPORTING_DB_USERNAME: ${REPORTING_DB_USERNAME:-ticket_user}
+      REPORTING_DB_PASSWORD: ${REPORTING_DB_PASSWORD:-ticket_pass}
     ports:
       - "${REPORTING_SERVICE_PORT:-18082}:18082"
     depends_on:
@@ -229,6 +236,9 @@ services:
       DB_NAME: ${DB_NAME:-ticket_war}
       DB_USERNAME: ${DB_USERNAME:-ticket_user}
       DB_PASSWORD: ${DB_PASSWORD:-ticket_pass}
+      PAYMENT_DB_SCHEMA: ${PAYMENT_DB_SCHEMA:-public}
+      PAYMENT_DB_USERNAME: ${PAYMENT_DB_USERNAME:-ticket_user}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-ticket_pass}
     ports:
       - "${PAYMENT_SERVICE_PORT:-18083}:18083"
     depends_on:
@@ -260,6 +270,9 @@ services:
       DB_NAME: ${DB_NAME:-ticket_war}
       DB_USERNAME: ${DB_USERNAME:-ticket_user}
       DB_PASSWORD: ${DB_PASSWORD:-ticket_pass}
+      RESERVATION_DB_SCHEMA: ${RESERVATION_DB_SCHEMA:-public}
+      RESERVATION_DB_USERNAME: ${RESERVATION_DB_USERNAME:-ticket_user}
+      RESERVATION_DB_PASSWORD: ${RESERVATION_DB_PASSWORD:-ticket_pass}
     ports:
       - "${RESERVATION_SERVICE_PORT:-18084}:18084"
     depends_on:
@@ -291,6 +304,9 @@ services:
       DB_NAME: ${DB_NAME:-ticket_war}
       DB_USERNAME: ${DB_USERNAME:-ticket_user}
       DB_PASSWORD: ${DB_PASSWORD:-ticket_pass}
+      TICKET_DB_SCHEMA: ${TICKET_DB_SCHEMA:-public}
+      TICKET_DB_USERNAME: ${TICKET_DB_USERNAME:-ticket_user}
+      TICKET_DB_PASSWORD: ${TICKET_DB_PASSWORD:-ticket_pass}
     ports:
       - "${TICKET_SERVICE_PORT:-18085}:18085"
     depends_on:

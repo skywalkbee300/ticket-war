@@ -5,9 +5,9 @@ spring:
   application:
     name: ticket-service
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ticket_war}
-    username: ${DB_USERNAME:ticket_user}
-    password: ${DB_PASSWORD:ticket_pass}
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ticket_war}?currentSchema=${TICKET_DB_SCHEMA:${DB_SCHEMA:public}}
+    username: ${TICKET_DB_USERNAME:${DB_USERNAME:ticket_user}}
+    password: ${TICKET_DB_PASSWORD:${DB_PASSWORD:ticket_pass}}
   flyway:
     enabled: false
   jdbc:
