@@ -18,7 +18,7 @@ public class DomainEventConsumerInboxService {
     this.clock = clock;
   }
 
-  @Transactional
+  @Transactional(noRollbackFor = RuntimeException.class)
   public void process(PaymentDomainEventPayload payload, String consumerName, Runnable action) {
     if (payload == null || isBlank(consumerName) || action == null) {
       return;

@@ -136,7 +136,13 @@ Assert-TextContains "backend/src/main/java/com/ticketwar/backend/payment/event/s
   "ReservationPaymentPort",
   "confirmForPaymentSuccess",
   "failForPaymentFailure",
-  "cancelForPaymentCancellation"
+  "cancelForPaymentCancellation",
+  "noRollbackFor = RuntimeException.class"
+)
+
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/msa/event/consumer/DomainEventConsumerInboxService.java" @(
+  "noRollbackFor = RuntimeException.class",
+  "markFailed"
 )
 
 Assert-TextContains "reservation-service/src/main/java/com/ticketwar/reservationservice/reservation/dto/ReservationDomainEventPayload.java" @(

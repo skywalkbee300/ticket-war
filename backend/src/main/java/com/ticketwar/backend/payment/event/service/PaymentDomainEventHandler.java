@@ -55,7 +55,7 @@ public class PaymentDomainEventHandler {
     this.clock = clock;
   }
 
-  @Transactional
+  @Transactional(noRollbackFor = RuntimeException.class)
   public void handle(PaymentDomainEventPayload payload) {
     if (payload == null || payload.paymentRequestId() == null || payload.eventType() == null) {
       return;
