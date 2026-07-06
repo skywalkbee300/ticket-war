@@ -5,6 +5,7 @@
 ## 개요
 
 기본 서비스:
+- `gateway` (로컬 단일 진입점): `http://localhost:18080`
 - `frontend` (Nginx 정적 서빙): `http://localhost:5173`
 - `backend` (Spring Boot): `http://localhost:8080`
 - `notification-service` (Spring Boot): `http://localhost:18081`
@@ -16,6 +17,7 @@
 - `redis`: `localhost:6379`
 
 MSA 서비스 포트 계약:
+- `gateway`: `127.0.0.1:18080` (frontend/API/WebSocket/internal API 로컬 통합 진입점)
 - `notification-service`: `18081` (독립 서비스 시작)
 - `reporting-service`: `18082` (독립 서비스 시작)
 - `payment-service`: `18083` (독립 서비스 시작)
@@ -25,6 +27,7 @@ MSA 서비스 포트 계약:
 Compose 파일 역할:
 - `docker-compose.yml`: 공통 실행 정의(이미지 실행/인프라 포함)
 - `docker-compose.local.yml`: 로컬 소스 빌드 오버레이(frontend/backend에 `build` 추가)
+- `gateway/nginx.conf`: 로컬 gateway reverse proxy route 계약
 
 MSA 로컬 실행 기준은 `docs/msa-local-docker-compose-v1.md`에 별도로 정리합니다.
 
@@ -45,6 +48,7 @@ MSA 로컬 실행 기준은 `docs/msa-local-docker-compose-v1.md`에 별도로 �
 - Payment 내부 운영 API(`/internal/payments/**`)는 `PAYMENT_INTERNAL_API_TOKEN`을 설정하면 `X-Internal-Service-Token` 헤더가 필요합니다. 로컬 개발에서는 비워둘 수 있지만 원격 이미지 실행에서는 값을 넣는 것을 권장합니다.
 - Reservation 내부 운영 API(`/internal/reservations/**`)는 `RESERVATION_INTERNAL_API_TOKEN`을 설정하면 `X-Internal-Service-Token` 헤더가 필요합니다. 로컬 개발에서는 비워둘 수 있지만 원격 이미지 실행에서는 값을 넣는 것을 권장합니다.
 - Ticket 내부 운영 API(`/internal/tickets/**`)는 `TICKET_INTERNAL_API_TOKEN`을 설정하면 `X-Internal-Service-Token` 헤더가 필요합니다. 로컬 개발에서는 비워둘 수 있지만 원격 이미지 실행에서는 값을 넣는 것을 권장합니다.
+- Gateway는 기본적으로 `GATEWAY_BIND_ADDRESS=127.0.0.1`에만 바인딩합니다. `/internal/**` route도 포함하므로 로컬 외 환경에 노출하지 마세요.
 
 ## 사전 준비
 
@@ -178,6 +182,13 @@ make compose-config
 make msa-local-check
 ```
 
+MSA 서비스 품질과 Shared DB 소유권 계약 검증:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/msa/check-msa-service-quality.ps1
+powershell -ExecutionPolicy Bypass -File scripts/msa/check-shared-db-ownership.ps1
+```
+
 컨테이너 실행 상태까지 검증:
 
 ```bash
@@ -194,11 +205,15 @@ powershell -ExecutionPolicy Bypass -File scripts/msa-local/check-compose-local.p
 ## 접속 확인
 
 - 프론트: `http://localhost:5173`
+- Gateway: `http://localhost:18080`
+- Gateway Health: `http://localhost:18080/health`
 - 백엔드 Swagger: `http://localhost:8080/swagger-ui/index.html`
 - 백엔드 Health: `http://localhost:8080/api/v1/health`
 - Notification Health: `http://localhost:18081/api/v1/health`
 - Reporting Health: `http://localhost:18082/api/v1/health`
 - Payment Health: `http://localhost:18083/api/v1/health`
+- Reservation Health: `http://localhost:18084/api/v1/health`
+- Ticket Health: `http://localhost:18085/api/v1/health`
 
 ## 볼륨/데이터 초기화
 
