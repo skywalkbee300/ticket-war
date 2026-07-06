@@ -196,8 +196,10 @@ public class PaymentService {
   @Transactional
   public PaymentBatchResultResponseDto successBatch(Long userId, List<String> paymentRequestIds) {
     if (msaRuntimeProperties.isPaymentEnabled()) {
+      List<String> uniqueIds = normalizePaymentRequestIds(paymentRequestIds);
+      validateExternalSuccessBatch(userId, uniqueIds);
       return new PaymentBatchResultResponseDto(
-          normalizePaymentRequestIds(paymentRequestIds).stream()
+          uniqueIds.stream()
               .map(
                   paymentRequestId ->
                       successViaExternal(userId, paymentRequestId, PaymentProviderMetadata.empty()))
@@ -239,8 +241,10 @@ public class PaymentService {
   public PaymentBatchResultResponseDto failBatch(
       Long userId, List<String> paymentRequestIds, String reason) {
     if (msaRuntimeProperties.isPaymentEnabled()) {
+      List<String> uniqueIds = normalizePaymentRequestIds(paymentRequestIds);
+      validateExternalFailBatch(userId, uniqueIds);
       return new PaymentBatchResultResponseDto(
-          normalizePaymentRequestIds(paymentRequestIds).stream()
+          uniqueIds.stream()
               .map(paymentRequestId -> failViaExternal(userId, paymentRequestId, reason))
               .toList());
     }
@@ -299,8 +303,10 @@ public class PaymentService {
   public PaymentBatchResultResponseDto cancelBatch(
       Long userId, List<String> paymentRequestIds, String reason) {
     if (msaRuntimeProperties.isPaymentEnabled()) {
+      List<String> uniqueIds = normalizePaymentRequestIds(paymentRequestIds);
+      validateExternalCancelBatch(userId, uniqueIds, true);
       return new PaymentBatchResultResponseDto(
-          normalizePaymentRequestIds(paymentRequestIds).stream()
+          uniqueIds.stream()
               .map(
                   paymentRequestId ->
                       cancelViaExternal(
@@ -398,8 +404,10 @@ public class PaymentService {
     }
     String adminReason = validateAndNormalizeAdminReason(reason);
     if (msaRuntimeProperties.isPaymentEnabled()) {
+      List<String> uniqueIds = normalizePaymentRequestIds(paymentRequestIds);
+      validateExternalCancelBatch(null, uniqueIds, false);
       return new PaymentBatchResultResponseDto(
-          normalizePaymentRequestIds(paymentRequestIds).stream()
+          uniqueIds.stream()
               .map(
                   paymentRequestId ->
                       cancelViaExternal(
@@ -1252,6 +1260,44 @@ public class PaymentService {
     for (var item : request.items()) {
       if (!seatIds.add(item.seatId()) || !idempotencyKeys.add(item.idempotencyKey())) {
         throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+      }
+    }
+  }
+
+  private void validateExternalSuccessBatch(Long userId, List<String> paymentRequestIds) {
+    for (String paymentRequestId : paymentRequestIds) {
+      Payment payment = findPayment(paymentRequestId);
+      validateOwner(userId, payment);
+      validateSuccessable(payment);
+    }
+  }
+
+  private void validateExternalFailBatch(Long userId, List<String> paymentRequestIds) {
+    for (String paymentRequestId : paymentRequestIds) {
+      Payment payment = findPayment(paymentRequestId);
+      validateOwner(userId, payment);
+      if (payment.getStatus() == PaymentStatus.SUCCESS) {
+        throw new BusinessException(PaymentErrorCode.PAYMENT_ALREADY_FINALIZED);
+      }
+    }
+  }
+
+  private void validateExternalCancelBatch(
+      Long userId, List<String> paymentRequestIds, boolean enforceRefundDeadline) {
+    for (String paymentRequestId : paymentRequestIds) {
+      Payment payment = findPayment(paymentRequestId);
+      if (userId != null) {
+        validateOwner(userId, payment);
+      }
+      if (payment.getStatus() == PaymentStatus.CANCELLED
+          || payment.getStatus() == PaymentStatus.FAILED
+          || payment.getStatus() == PaymentStatus.TIMEOUT) {
+        continue;
+      }
+      validateCancellablePayment(payment);
+      validateSettlementOpen(payment.getReservation());
+      if (enforceRefundDeadline && payment.getStatus() == PaymentStatus.SUCCESS) {
+        validateRefundDeadline(payment.getReservation());
       }
     }
   }
