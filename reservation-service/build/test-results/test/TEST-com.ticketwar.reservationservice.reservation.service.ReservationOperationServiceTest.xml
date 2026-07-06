@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ticketwar.reservationservice.reservation.service.ReservationOperationServiceTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-07-06T05:47:06.438Z" hostname="DESKTOP-EL0K8BM" time="0.302">
+  <properties/>
+  <testcase name="handlePaymentEvent_shouldFailReservationWhenPaymentFailed()" classname="com.ticketwar.reservationservice.reservation.service.ReservationOperationServiceTest" time="0.109"/>
+  <testcase name="confirm_shouldConfirmReservationAndBookSeat()" classname="com.ticketwar.reservationservice.reservation.service.ReservationOperationServiceTest" time="0.015"/>
+  <testcase name="handlePaymentEvent_shouldIgnoreAlreadyConfirmedReservation()" classname="com.ticketwar.reservationservice.reservation.service.ReservationOperationServiceTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

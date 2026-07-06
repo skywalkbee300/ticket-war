@@ -1,0 +1,303 @@
+package com.ticketwar.reservationservice.reservation.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticketwar.reservationservice.reservation.domain.ReservationDomainEventType;
+import com.ticketwar.reservationservice.reservation.domain.ReservationStatus;
+import com.ticketwar.reservationservice.reservation.domain.SeatStatus;
+import com.ticketwar.reservationservice.reservation.dto.ReservationDomainEventPayload;
+import com.ticketwar.reservationservice.reservation.dto.ReservationOperationRequestDto;
+import com.ticketwar.reservationservice.reservation.dto.ReservationOperationResponseDto;
+import com.ticketwar.reservationservice.reservation.dto.ReservationPaymentEventRequestDto;
+import com.ticketwar.reservationservice.reservation.dto.ReservationPaymentEventResponseDto;
+import com.ticketwar.reservationservice.reservation.dto.ReservationSnapshotResponseDto;
+import com.ticketwar.reservationservice.reservation.repository.ReservationCommandStore;
+import com.ticketwar.reservationservice.reservation.repository.ReservationRecord;
+import com.ticketwar.reservationservice.reservation.repository.ReservationUpdateCommand;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class ReservationOperationService {
+
+  private static final String DEFAULT_CANCEL_REASON = "Reservation cancelled";
+  private static final String DEFAULT_FAIL_REASON = "Payment failed";
+
+  private final ReservationCommandStore reservationCommandStore;
+  private final ObjectMapper objectMapper;
+  private final Clock clock;
+
+  public ReservationOperationService(
+      ReservationCommandStore reservationCommandStore, ObjectMapper objectMapper, Clock clock) {
+    this.reservationCommandStore = reservationCommandStore;
+    this.objectMapper = objectMapper;
+    this.clock = clock;
+  }
+
+  @Transactional(readOnly = true)
+  public ReservationSnapshotResponseDto getReservation(Long reservationId) {
+    return reservationCommandStore
+        .findById(reservationId)
+        .map(this::toSnapshot)
+        .orElseThrow(
+            () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Reservation not found."));
+  }
+
+  @Transactional
+  public ReservationOperationResponseDto confirm(
+      Long reservationId, ReservationOperationRequestDto request, String traceId) {
+    return transition(
+        reservationId,
+        ReservationStatus.CONFIRMED,
+        SeatStatus.BOOKED,
+        null,
+        normalizeActorType(request),
+        traceId);
+  }
+
+  @Transactional
+  public ReservationOperationResponseDto cancel(
+      Long reservationId, ReservationOperationRequestDto request, String traceId) {
+    return transition(
+        reservationId,
+        ReservationStatus.CANCELLED,
+        SeatStatus.AVAILABLE,
+        normalizeReason(request, DEFAULT_CANCEL_REASON),
+        normalizeActorType(request),
+        traceId);
+  }
+
+  @Transactional
+  public ReservationOperationResponseDto expire(
+      Long reservationId, ReservationOperationRequestDto request, String traceId) {
+    return transition(
+        reservationId,
+        ReservationStatus.EXPIRED,
+        SeatStatus.AVAILABLE,
+        normalizeReason(request, "Reservation hold expired"),
+        normalizeActorType(request),
+        traceId);
+  }
+
+  @Transactional
+  public ReservationPaymentEventResponseDto handlePaymentEvent(
+      ReservationPaymentEventRequestDto request, String traceId) {
+    if (request == null || request.reservationId() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reservation id is required.");
+    }
+    PaymentEventOutcome outcome = resolvePaymentEventOutcome(request.eventType());
+    ReservationOperationResponseDto operationResponse =
+        transition(
+            request.reservationId(),
+            outcome.reservationStatus(),
+            outcome.seatStatus(),
+            normalizeReason(request.reason(), outcome.defaultReason()),
+            "PAYMENT_EVENT",
+            traceId);
+    return new ReservationPaymentEventResponseDto(
+        request.eventId(),
+        request.eventType(),
+        request.paymentRequestId(),
+        operationResponse.reservationId(),
+        operationResponse.status(),
+        operationResponse.applied(),
+        operationResponse.duplicate(),
+        operationResponse.ignoredReason(),
+        operationResponse.respondedAt());
+  }
+
+  private ReservationOperationResponseDto transition(
+      Long reservationId,
+      ReservationStatus nextStatus,
+      SeatStatus nextSeatStatus,
+      String reason,
+      String actorType,
+      String traceId) {
+    ReservationRecord reservation = findReservationForUpdate(reservationId);
+    if (!canTransition(reservation.status(), nextStatus)) {
+      return ignored(reservation, "FINALIZED_" + reservation.status().name());
+    }
+    OffsetDateTime now = now();
+    ReservationRecord updated =
+        reservationCommandStore.updateReservation(
+            reservation.reservationId(),
+            new ReservationUpdateCommand(
+                nextStatus,
+                nextSeatStatus.name(),
+                null,
+                nextStatus == ReservationStatus.CONFIRMED ? now : reservation.confirmedAt(),
+                nextStatus == ReservationStatus.CANCELLED ? now : reservation.cancelledAt(),
+                nextStatus == ReservationStatus.FAILED ? reason : null,
+                now));
+    publishDomainEvent(updated, eventTypeFor(nextStatus), reason, actorType, traceId);
+    return new ReservationOperationResponseDto(
+        updated.reservationId(),
+        updated.seatId(),
+        updated.status().name(),
+        updated.seatStatus(),
+        true,
+        false,
+        null,
+        now);
+  }
+
+  private boolean canTransition(ReservationStatus current, ReservationStatus next) {
+    if (current == next) {
+      return false;
+    }
+    if (next == ReservationStatus.CONFIRMED) {
+      return current == ReservationStatus.PAYMENT_PENDING;
+    }
+    if (next == ReservationStatus.FAILED) {
+      return current == ReservationStatus.PAYMENT_PENDING;
+    }
+    if (next == ReservationStatus.CANCELLED) {
+      return current == ReservationStatus.HOLDING
+          || current == ReservationStatus.PAYMENT_PENDING
+          || current == ReservationStatus.CONFIRMED;
+    }
+    if (next == ReservationStatus.EXPIRED) {
+      return current == ReservationStatus.HOLDING || current == ReservationStatus.PAYMENT_PENDING;
+    }
+    return false;
+  }
+
+  private PaymentEventOutcome resolvePaymentEventOutcome(String eventType) {
+    if ("payment.succeeded.v1".equalsIgnoreCase(eventType)
+        || "PAYMENT_SUCCEEDED".equals(eventType)) {
+      return new PaymentEventOutcome(ReservationStatus.CONFIRMED, SeatStatus.BOOKED, null);
+    }
+    if ("payment.refund.completed.v1".equalsIgnoreCase(eventType)
+        || "PAYMENT_CANCELLED".equals(eventType)) {
+      return new PaymentEventOutcome(
+          ReservationStatus.CANCELLED, SeatStatus.AVAILABLE, DEFAULT_CANCEL_REASON);
+    }
+    return new PaymentEventOutcome(
+        ReservationStatus.FAILED, SeatStatus.AVAILABLE, DEFAULT_FAIL_REASON);
+  }
+
+  private ReservationRecord findReservationForUpdate(Long reservationId) {
+    if (reservationId == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reservation id is required.");
+    }
+    return reservationCommandStore
+        .findByIdForUpdate(reservationId)
+        .orElseThrow(
+            () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Reservation not found."));
+  }
+
+  private ReservationOperationResponseDto ignored(ReservationRecord reservation, String reason) {
+    return new ReservationOperationResponseDto(
+        reservation.reservationId(),
+        reservation.seatId(),
+        reservation.status().name(),
+        reservation.seatStatus(),
+        false,
+        false,
+        reason,
+        now());
+  }
+
+  private ReservationDomainEventType eventTypeFor(ReservationStatus status) {
+    return switch (status) {
+      case CONFIRMED -> ReservationDomainEventType.RESERVATION_CONFIRMED;
+      case CANCELLED -> ReservationDomainEventType.RESERVATION_CANCELLED;
+      case EXPIRED -> ReservationDomainEventType.RESERVATION_EXPIRED;
+      case FAILED -> ReservationDomainEventType.RESERVATION_FAILED;
+      default -> throw new IllegalArgumentException("Unsupported event status: " + status);
+    };
+  }
+
+  private void publishDomainEvent(
+      ReservationRecord reservation,
+      ReservationDomainEventType eventType,
+      String reason,
+      String actorType,
+      String traceId) {
+    OffsetDateTime occurredAt = now();
+    String dedupeKey = eventType.eventType() + ":" + reservation.reservationId();
+    String eventId = "res_evt_" + UUID.randomUUID().toString().replace("-", "");
+    ReservationDomainEventPayload payload =
+        new ReservationDomainEventPayload(
+            eventId,
+            eventType.eventType(),
+            eventType.version(),
+            occurredAt,
+            reservation.reservationId(),
+            reservation.gameId(),
+            reservation.seatId(),
+            reservation.userId(),
+            reservation.status().name(),
+            reservation.bookingChannel(),
+            reason,
+            actorType,
+            dedupeKey,
+            traceId);
+    reservationCommandStore.insertDomainEvent(
+        eventId,
+        eventType.eventType(),
+        eventType.version(),
+        reservation.reservationId(),
+        dedupeKey,
+        toJson(payload),
+        occurredAt);
+  }
+
+  private String normalizeReason(ReservationOperationRequestDto request, String defaultReason) {
+    return normalizeReason(request == null ? null : request.reason(), defaultReason);
+  }
+
+  private String normalizeReason(String reason, String defaultReason) {
+    if (reason != null && !reason.isBlank()) {
+      return reason.trim();
+    }
+    return defaultReason;
+  }
+
+  private String normalizeActorType(ReservationOperationRequestDto request) {
+    if (request != null && request.actorType() != null && !request.actorType().isBlank()) {
+      return request.actorType().trim();
+    }
+    return "INTERNAL";
+  }
+
+  private String toJson(ReservationDomainEventPayload payload) {
+    try {
+      return objectMapper.writeValueAsString(payload);
+    } catch (JsonProcessingException exception) {
+      throw new IllegalStateException(
+          "Reservation domain event payload cannot be serialized.", exception);
+    }
+  }
+
+  private ReservationSnapshotResponseDto toSnapshot(ReservationRecord reservation) {
+    return new ReservationSnapshotResponseDto(
+        reservation.reservationId(),
+        reservation.userId(),
+        reservation.gameId(),
+        reservation.seatId(),
+        reservation.status().name(),
+        reservation.seatStatus(),
+        reservation.holdExpiresAt(),
+        reservation.confirmedAt(),
+        reservation.cancelledAt(),
+        reservation.failureReason(),
+        reservation.bookingChannel(),
+        reservation.bookingAudienceType(),
+        reservation.priceSnapshot(),
+        reservation.ticketType(),
+        reservation.deliveryMethod());
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock);
+  }
+
+  private record PaymentEventOutcome(
+      ReservationStatus reservationStatus, SeatStatus seatStatus, String defaultReason) {}
+}
