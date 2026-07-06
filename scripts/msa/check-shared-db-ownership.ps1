@@ -58,6 +58,18 @@ function Test-TableReference {
   return $Content -match "(?<![A-Za-z0-9_])$([regex]::Escape($TableName))(?![A-Za-z0-9_])"
 }
 
+function Test-TableWriteReference {
+  param(
+    [Parameter(Mandatory = $true)][string]$Content,
+    [Parameter(Mandatory = $true)][string]$TableName
+  )
+
+  $escaped = [regex]::Escape($TableName)
+  return $Content -match "(?is)\bINSERT\s+INTO\s+$escaped\b" `
+      -or $Content -match "(?is)\bUPDATE\s+$escaped\b" `
+      -or $Content -match "(?is)\bDELETE\s+FROM\s+$escaped\b"
+}
+
 $knownTables = @(
   "admin_audit_logs",
   "booking_access_grants",
@@ -133,6 +145,32 @@ $serviceAllowList = @{
   )
 }
 
+$serviceWriteAllowList = @{
+  "notification-service" = @(
+    "notification_preferences",
+    "notification_request_outbox",
+    "user_notifications"
+  )
+  "reporting-service" = @(
+    "admin_audit_logs",
+    "game_settlements"
+  )
+  "payment-service" = @(
+    "payment_domain_event_outbox",
+    "payment_service_webhook_events",
+    "payments"
+  )
+  "reservation-service" = @(
+    "reservation_domain_event_outbox",
+    "reservations",
+    "seats"
+  )
+  "ticket-service" = @(
+    "ticket_domain_event_outbox",
+    "tickets"
+  )
+}
+
 Write-Host "Shared DB ownership contract check" -ForegroundColor Cyan
 Write-Host "Repository: $RepoRoot"
 
@@ -146,6 +184,7 @@ Assert-TextContains "docs/msa-db-ownership-v1.md" @(
   "ticket-service",
   "소유 테이블",
   "허용 참조",
+  "쓰기 허용",
   "차단 기준"
 )
 
@@ -164,6 +203,13 @@ foreach ($entry in $serviceAllowList.GetEnumerator()) {
   foreach ($table in $knownTables) {
     if ((Test-TableReference $content $table) -and ($allowedTables -notcontains $table)) {
       Add-Failure "$serviceName references table '$table' outside its shared DB ownership allowlist"
+    }
+  }
+
+  $writeAllowedTables = $serviceWriteAllowList[$serviceName]
+  foreach ($table in $knownTables) {
+    if ((Test-TableWriteReference $content $table) -and ($writeAllowedTables -notcontains $table)) {
+      Add-Failure "$serviceName writes table '$table' outside its shared DB write allowlist"
     }
   }
 }
