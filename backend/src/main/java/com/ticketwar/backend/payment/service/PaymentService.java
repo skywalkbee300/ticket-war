@@ -4,10 +4,15 @@ import com.ticketwar.backend.admin.audit.service.AdminAuditLogService;
 import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.integration.config.MsaRuntimeProperties;
 import com.ticketwar.backend.integration.payment.PaymentResalePort;
 import com.ticketwar.backend.integration.payment.PaymentReservationTransitionResult;
 import com.ticketwar.backend.integration.payment.PaymentSeatEventPort;
 import com.ticketwar.backend.integration.payment.ReservationPaymentPort;
+import com.ticketwar.backend.integration.paymentservice.ExternalPaymentOperationRequest;
+import com.ticketwar.backend.integration.paymentservice.ExternalPaymentProviderMetadataRequest;
+import com.ticketwar.backend.integration.paymentservice.ExternalPaymentServiceClient;
+import com.ticketwar.backend.integration.paymentservice.ExternalPaymentWebhookRequest;
 import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryResponseDto;
@@ -37,6 +42,7 @@ import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
 import com.ticketwar.backend.reservation.service.ReservationService;
 import com.ticketwar.backend.ticket.entity.TicketDeliveryMethod;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -53,6 +59,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClientException;
 
 @Service
 public class PaymentService {
@@ -74,6 +81,9 @@ public class PaymentService {
   private final GameSettlementRepository gameSettlementRepository;
   private final OperationalMetricsPort operationalMetricsPort;
   private final PaymentDomainEventPublisher paymentEventPublisher;
+  private final ExternalPaymentServiceClient externalPaymentServiceClient;
+  private final MsaRuntimeProperties msaRuntimeProperties;
+  private final EntityManager entityManager;
   private final Clock clock;
 
   public PaymentService(
@@ -88,6 +98,9 @@ public class PaymentService {
       GameSettlementRepository gameSettlementRepository,
       OperationalMetricsPort operationalMetricsPort,
       PaymentDomainEventPublisher paymentEventPublisher,
+      ExternalPaymentServiceClient externalPaymentServiceClient,
+      MsaRuntimeProperties msaRuntimeProperties,
+      EntityManager entityManager,
       Clock clock) {
     this.paymentRepository = paymentRepository;
     this.reservationService = reservationService;
@@ -100,6 +113,9 @@ public class PaymentService {
     this.gameSettlementRepository = gameSettlementRepository;
     this.operationalMetricsPort = operationalMetricsPort;
     this.paymentEventPublisher = paymentEventPublisher;
+    this.externalPaymentServiceClient = externalPaymentServiceClient;
+    this.msaRuntimeProperties = msaRuntimeProperties;
+    this.entityManager = entityManager;
     this.clock = clock;
   }
 
@@ -161,6 +177,9 @@ public class PaymentService {
 
   @Transactional
   public PaymentResultResponseDto success(Long userId, String paymentRequestId) {
+    if (msaRuntimeProperties.isPaymentEnabled()) {
+      return successViaExternal(userId, paymentRequestId, PaymentProviderMetadata.empty());
+    }
     Payment payment =
         paymentRepository
             .findByPaymentRequestIdForUpdate(paymentRequestId)
@@ -176,6 +195,14 @@ public class PaymentService {
 
   @Transactional
   public PaymentBatchResultResponseDto successBatch(Long userId, List<String> paymentRequestIds) {
+    if (msaRuntimeProperties.isPaymentEnabled()) {
+      return new PaymentBatchResultResponseDto(
+          normalizePaymentRequestIds(paymentRequestIds).stream()
+              .map(
+                  paymentRequestId ->
+                      successViaExternal(userId, paymentRequestId, PaymentProviderMetadata.empty()))
+              .toList());
+    }
     List<Payment> payments = findPaymentsForUpdate(paymentRequestIds);
     for (Payment payment : payments) {
       validateOwner(userId, payment);
@@ -195,6 +222,9 @@ public class PaymentService {
 
   @Transactional
   public PaymentResultResponseDto fail(Long userId, String paymentRequestId, String reason) {
+    if (msaRuntimeProperties.isPaymentEnabled()) {
+      return failViaExternal(userId, paymentRequestId, reason);
+    }
     Payment payment =
         paymentRepository
             .findByPaymentRequestIdForUpdate(paymentRequestId)
@@ -208,6 +238,12 @@ public class PaymentService {
   @Transactional
   public PaymentBatchResultResponseDto failBatch(
       Long userId, List<String> paymentRequestIds, String reason) {
+    if (msaRuntimeProperties.isPaymentEnabled()) {
+      return new PaymentBatchResultResponseDto(
+          normalizePaymentRequestIds(paymentRequestIds).stream()
+              .map(paymentRequestId -> failViaExternal(userId, paymentRequestId, reason))
+              .toList());
+    }
     List<Payment> payments = findPaymentsForUpdate(paymentRequestIds);
     for (Payment payment : payments) {
       validateOwner(userId, payment);
@@ -226,6 +262,21 @@ public class PaymentService {
 
   @Transactional
   public PaymentResultResponseDto cancel(Long userId, String paymentRequestId, String reason) {
+    if (msaRuntimeProperties.isPaymentEnabled()) {
+      return cancelViaExternal(
+          userId,
+          paymentRequestId,
+          reason,
+          true,
+          userId,
+          "USER",
+          null,
+          DEFAULT_USER_CANCEL_REASON,
+          payment ->
+              payment.getStatus() == PaymentStatus.SUCCESS
+                  ? "USER_REFUND_REQUESTED"
+                  : "USER_PAYMENT_CANCELLED");
+    }
     Payment payment =
         paymentRepository
             .findByPaymentRequestIdForUpdate(paymentRequestId)
@@ -247,6 +298,26 @@ public class PaymentService {
   @Transactional
   public PaymentBatchResultResponseDto cancelBatch(
       Long userId, List<String> paymentRequestIds, String reason) {
+    if (msaRuntimeProperties.isPaymentEnabled()) {
+      return new PaymentBatchResultResponseDto(
+          normalizePaymentRequestIds(paymentRequestIds).stream()
+              .map(
+                  paymentRequestId ->
+                      cancelViaExternal(
+                          userId,
+                          paymentRequestId,
+                          reason,
+                          true,
+                          userId,
+                          "USER",
+                          null,
+                          DEFAULT_USER_CANCEL_REASON,
+                          payment ->
+                              payment.getStatus() == PaymentStatus.SUCCESS
+                                  ? "USER_REFUND_REQUESTED"
+                                  : "USER_PAYMENT_CANCELLED"))
+              .toList());
+    }
     List<Payment> payments = findPaymentsForUpdate(paymentRequestIds);
     for (Payment payment : payments) {
       validateOwner(userId, payment);
@@ -280,6 +351,21 @@ public class PaymentService {
       throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
     }
     String adminReason = validateAndNormalizeAdminReason(reason);
+    if (msaRuntimeProperties.isPaymentEnabled()) {
+      return cancelViaExternal(
+          null,
+          paymentRequestId,
+          adminReason,
+          false,
+          adminId,
+          "ADMIN",
+          actorRole,
+          DEFAULT_ADMIN_CANCEL_REASON,
+          payment ->
+              payment.getStatus() == PaymentStatus.SUCCESS
+                  ? "ADMIN_REFUND_COMPENSATION"
+                  : "ADMIN_PAYMENT_CANCELLED");
+    }
     Payment payment =
         paymentRepository
             .findByPaymentRequestIdForUpdate(paymentRequestId)
@@ -311,6 +397,26 @@ public class PaymentService {
       throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
     }
     String adminReason = validateAndNormalizeAdminReason(reason);
+    if (msaRuntimeProperties.isPaymentEnabled()) {
+      return new PaymentBatchResultResponseDto(
+          normalizePaymentRequestIds(paymentRequestIds).stream()
+              .map(
+                  paymentRequestId ->
+                      cancelViaExternal(
+                          null,
+                          paymentRequestId,
+                          adminReason,
+                          false,
+                          adminId,
+                          "ADMIN",
+                          actorRole,
+                          DEFAULT_ADMIN_CANCEL_REASON,
+                          payment ->
+                              payment.getStatus() == PaymentStatus.SUCCESS
+                                  ? "ADMIN_REFUND_COMPENSATION"
+                                  : "ADMIN_PAYMENT_CANCELLED"))
+              .toList());
+    }
     List<Payment> payments = findPaymentsForUpdate(paymentRequestIds);
     for (Payment payment : payments) {
       cancelPaymentWithCompensation(
@@ -341,6 +447,9 @@ public class PaymentService {
       PaymentWebhookEventType eventType,
       String reason,
       PaymentProviderMetadata providerMetadata) {
+    if (msaRuntimeProperties.isPaymentEnabled()) {
+      return applyWebhookEventViaExternal(paymentRequestId, eventType, reason, providerMetadata);
+    }
     Payment payment =
         paymentRepository
             .findByPaymentRequestIdForUpdate(paymentRequestId)
@@ -511,6 +620,164 @@ public class PaymentService {
     return now.plusSeconds(checkoutGraceSeconds);
   }
 
+  private PaymentResultResponseDto successViaExternal(
+      Long userId, String paymentRequestId, PaymentProviderMetadata providerMetadata) {
+    Payment payment = findPayment(paymentRequestId);
+    validateOwner(userId, payment);
+    validateSuccessable(payment);
+
+    callExternalPaymentSuccess(paymentRequestId, providerMetadata);
+    Payment updatedPayment = reloadPayment(paymentRequestId);
+    if (updatedPayment.getStatus() == PaymentStatus.SUCCESS) {
+      PaymentReservationTransitionResult transition =
+          reservationPaymentPort.confirmForPaymentSuccess(updatedPayment);
+      operationalMetricsPort.paymentSucceeded();
+      publishSeatStatusEvent(updatedPayment, transition, SeatEventType.RESERVATION_CONFIRMED);
+      log.info(
+          "MSA payment success applied: paymentRequestId={}, reservationId={}, seatId={}, traceId={}",
+          updatedPayment.getPaymentRequestId(),
+          transition.reservationId(),
+          transition.seatId(),
+          MDC.get("traceId"));
+      updatedPayment = reloadPayment(paymentRequestId);
+    }
+    return toResultResponse(updatedPayment);
+  }
+
+  private PaymentResultResponseDto failViaExternal(
+      Long userId, String paymentRequestId, String reason) {
+    Payment payment = findPayment(paymentRequestId);
+    validateOwner(userId, payment);
+    if (payment.getStatus() == PaymentStatus.SUCCESS) {
+      throw new BusinessException(PaymentErrorCode.PAYMENT_ALREADY_FINALIZED);
+    }
+    if (payment.getStatus() == PaymentStatus.FAILED
+        || payment.getStatus() == PaymentStatus.CANCELLED) {
+      return toResultResponse(payment);
+    }
+
+    callExternalPaymentFailure(paymentRequestId, reason);
+    Payment updatedPayment = reloadPayment(paymentRequestId);
+    if (updatedPayment.getStatus() == PaymentStatus.FAILED) {
+      PaymentReservationTransitionResult transition =
+          reservationPaymentPort.failForPaymentFailure(updatedPayment);
+      boolean resaleOfferIssued = releaseResaleOfferIfPaymentAbandoned(updatedPayment);
+      if (resaleOfferIssued) {
+        transition = reservationPaymentPort.snapshot(updatedPayment);
+      }
+      operationalMetricsPort.paymentFailed();
+      publishSeatStatusEvent(
+          updatedPayment,
+          transition,
+          resaleOfferIssued ? SeatEventType.SEAT_HELD : SeatEventType.PAYMENT_FAILED);
+      updatedPayment = reloadPayment(paymentRequestId);
+    }
+    return toResultResponse(updatedPayment);
+  }
+
+  private PaymentResultResponseDto cancelViaExternal(
+      Long userId,
+      String paymentRequestId,
+      String reason,
+      boolean enforceRefundDeadline,
+      Long actorId,
+      String actorType,
+      String actorRole,
+      String defaultReason,
+      Function<Payment, String> actionResolver) {
+    Payment payment = findPayment(paymentRequestId);
+    if (userId != null) {
+      validateOwner(userId, payment);
+    }
+    if (payment.getStatus() == PaymentStatus.CANCELLED
+        || payment.getStatus() == PaymentStatus.FAILED
+        || payment.getStatus() == PaymentStatus.TIMEOUT) {
+      return toResultResponse(payment);
+    }
+    validateCancellablePayment(payment);
+    validateSettlementOpen(payment.getReservation());
+    if (enforceRefundDeadline && payment.getStatus() == PaymentStatus.SUCCESS) {
+      validateRefundDeadline(payment.getReservation());
+    }
+
+    PaymentStatus previousStatus = payment.getStatus();
+    String normalizedReason = normalizeCancelReason(reason, defaultReason);
+    callExternalPaymentCancellation(paymentRequestId, normalizedReason, previousStatus);
+    Payment updatedPayment = reloadPayment(paymentRequestId);
+    if (updatedPayment.getStatus() == PaymentStatus.CANCELLED) {
+      PaymentReservationTransitionResult transition =
+          reservationPaymentPort.cancelForPaymentCancellation(updatedPayment);
+      boolean resaleOfferIssued = false;
+      if (previousStatus != PaymentStatus.SUCCESS) {
+        resaleOfferIssued = releaseResaleOfferIfPaymentAbandoned(updatedPayment);
+        if (resaleOfferIssued) {
+          transition = reservationPaymentPort.snapshot(updatedPayment);
+        }
+      }
+      operationalMetricsPort.paymentCancelled();
+      publishSeatStatusEvent(
+          updatedPayment,
+          transition,
+          resaleOfferIssued ? SeatEventType.SEAT_HELD : SeatEventType.SEAT_RELEASED);
+      recordPaymentAudit(
+          updatedPayment,
+          transition,
+          actorId,
+          actorType,
+          actorRole,
+          normalizedReason,
+          actionResolver.apply(payment));
+      updatedPayment = reloadPayment(paymentRequestId);
+    }
+    return toResultResponse(updatedPayment);
+  }
+
+  private WebhookApplyResult applyWebhookEventViaExternal(
+      String paymentRequestId,
+      PaymentWebhookEventType eventType,
+      String reason,
+      PaymentProviderMetadata providerMetadata) {
+    Payment beforePayment = findPayment(paymentRequestId);
+    PaymentStatus previousStatus = beforePayment.getStatus();
+    callExternalPaymentWebhook(paymentRequestId, eventType, reason, providerMetadata);
+    Payment updatedPayment = reloadPayment(paymentRequestId);
+
+    if (updatedPayment.getStatus() == PaymentStatus.SUCCESS
+        && previousStatus != PaymentStatus.SUCCESS
+        && eventType == PaymentWebhookEventType.PAYMENT_SUCCEEDED) {
+      PaymentReservationTransitionResult transition =
+          reservationPaymentPort.confirmForPaymentSuccess(updatedPayment);
+      operationalMetricsPort.paymentSucceeded();
+      publishSeatStatusEvent(updatedPayment, transition, SeatEventType.RESERVATION_CONFIRMED);
+    } else if (updatedPayment.getStatus() == PaymentStatus.FAILED
+        && previousStatus != PaymentStatus.FAILED
+        && eventType == PaymentWebhookEventType.PAYMENT_FAILED) {
+      PaymentReservationTransitionResult transition =
+          reservationPaymentPort.failForPaymentFailure(updatedPayment);
+      boolean resaleOfferIssued = releaseResaleOfferIfPaymentAbandoned(updatedPayment);
+      if (resaleOfferIssued) {
+        transition = reservationPaymentPort.snapshot(updatedPayment);
+      }
+      operationalMetricsPort.paymentFailed();
+      publishSeatStatusEvent(
+          updatedPayment,
+          transition,
+          resaleOfferIssued ? SeatEventType.SEAT_HELD : SeatEventType.PAYMENT_FAILED);
+    } else if (updatedPayment.getStatus() == PaymentStatus.CANCELLED
+        && previousStatus != PaymentStatus.CANCELLED
+        && eventType == PaymentWebhookEventType.PAYMENT_CANCELLED) {
+      PaymentReservationTransitionResult transition =
+          reservationPaymentPort.cancelForPaymentCancellation(updatedPayment);
+      operationalMetricsPort.paymentCancelled();
+      publishSeatStatusEvent(updatedPayment, transition, SeatEventType.SEAT_RELEASED);
+    }
+
+    updatedPayment = reloadPayment(paymentRequestId);
+    boolean applied = previousStatus != updatedPayment.getStatus();
+    String ignoredReason = applied ? null : "FINALIZED_" + updatedPayment.getStatus().name();
+    return toWebhookResult(updatedPayment, applied, ignoredReason);
+  }
+
   private void confirmPayment(Payment payment) {
     payment.markSuccess();
     operationalMetricsPort.paymentSucceeded();
@@ -535,6 +802,87 @@ public class PaymentService {
             transition.userId(),
             transition.holdExpiresAt(),
             now()));
+  }
+
+  private void callExternalPaymentSuccess(
+      String paymentRequestId, PaymentProviderMetadata providerMetadata) {
+    try {
+      externalPaymentServiceClient.succeed(
+          paymentRequestId,
+          new ExternalPaymentOperationRequest(
+              eventId("payment-succeeded"), null, toExternalProviderMetadata(providerMetadata)));
+    } catch (RestClientException exception) {
+      throw upstreamUnavailable("payment-service success failed", exception);
+    }
+  }
+
+  private void callExternalPaymentFailure(String paymentRequestId, String reason) {
+    try {
+      externalPaymentServiceClient.fail(
+          paymentRequestId,
+          new ExternalPaymentOperationRequest(
+              eventId("payment-failed"),
+              reason == null || reason.isBlank() ? DEFAULT_FAIL_REASON : reason,
+              null));
+    } catch (RestClientException exception) {
+      throw upstreamUnavailable("payment-service failure transition failed", exception);
+    }
+  }
+
+  private void callExternalPaymentCancellation(
+      String paymentRequestId, String reason, PaymentStatus previousStatus) {
+    try {
+      var request =
+          new ExternalPaymentOperationRequest(
+              eventId(
+                  previousStatus == PaymentStatus.SUCCESS ? "payment-refund" : "payment-cancel"),
+              reason,
+              null);
+      if (previousStatus == PaymentStatus.SUCCESS) {
+        externalPaymentServiceClient.refund(paymentRequestId, request);
+      } else {
+        externalPaymentServiceClient.cancel(paymentRequestId, request);
+      }
+    } catch (RestClientException exception) {
+      throw upstreamUnavailable("payment-service cancellation transition failed", exception);
+    }
+  }
+
+  private void callExternalPaymentWebhook(
+      String paymentRequestId,
+      PaymentWebhookEventType eventType,
+      String reason,
+      PaymentProviderMetadata providerMetadata) {
+    try {
+      externalPaymentServiceClient.handleWebhook(
+          new ExternalPaymentWebhookRequest(
+              eventId("payment-webhook"),
+              paymentRequestId,
+              eventType.name(),
+              reason,
+              toExternalProviderMetadata(providerMetadata)));
+    } catch (RestClientException exception) {
+      throw upstreamUnavailable("payment-service webhook transition failed", exception);
+    }
+  }
+
+  private ExternalPaymentProviderMetadataRequest toExternalProviderMetadata(
+      PaymentProviderMetadata providerMetadata) {
+    if (providerMetadata == null || !providerMetadata.hasProviderPayload()) {
+      return null;
+    }
+    return new ExternalPaymentProviderMetadataRequest(
+        providerMetadata.providerCode(),
+        providerMetadata.providerTransactionId(),
+        providerMetadata.paymentMethodType() == null
+            ? null
+            : providerMetadata.paymentMethodType().name(),
+        providerMetadata.paymentMethodLabel(),
+        providerMetadata.receiptNumber(),
+        providerMetadata.supplyAmount(),
+        providerMetadata.vatAmount(),
+        providerMetadata.cashReceiptRequested(),
+        providerMetadata.taxInvoiceRequested());
   }
 
   private void validateSuccessable(Payment payment) {
@@ -787,6 +1135,64 @@ public class PaymentService {
     }
   }
 
+  private void validateCancellablePayment(Payment payment) {
+    if (payment.getStatus() != PaymentStatus.READY
+        && payment.getStatus() != PaymentStatus.SUCCESS) {
+      throw new BusinessException(PaymentErrorCode.PAYMENT_INVALID_STATE);
+    }
+  }
+
+  private void publishSeatStatusEvent(
+      Payment payment, PaymentReservationTransitionResult transition, SeatEventType eventType) {
+    seatEventPort.publish(
+        new SeatStatusEvent(
+            eventType,
+            null,
+            transition.gameId(),
+            transition.seatId(),
+            transition.seatStatus(),
+            transition.reservationStatus(),
+            payment.getStatus().name(),
+            transition.userId(),
+            transition.holdExpiresAt(),
+            now()));
+  }
+
+  private void recordPaymentAudit(
+      Payment payment,
+      PaymentReservationTransitionResult transition,
+      Long actorId,
+      String actorType,
+      String actorRole,
+      String reason,
+      String action) {
+    log.info(
+        "Payment audit: action={}, actorType={}, actorId={}, paymentRequestId={}, paymentStatus={}, reservationStatus={}, userId={}, gameId={}, seatId={}, reason={}, traceId={}",
+        action,
+        actorType,
+        actorId,
+        payment.getPaymentRequestId(),
+        payment.getStatus().name(),
+        transition.reservationStatus(),
+        transition.userId(),
+        transition.gameId(),
+        transition.seatId(),
+        reason,
+        MDC.get("traceId"));
+    if ("ADMIN".equals(actorType)) {
+      adminAuditLogService.record(
+          actorId,
+          actorRole == null ? "PAYMENT_ADMIN" : actorRole,
+          action,
+          "PAYMENT",
+          payment.getPaymentRequestId(),
+          reason,
+          payment.getBookingChannel().name(),
+          "GAME",
+          String.valueOf(transition.gameId()));
+    }
+  }
+
   private String normalizeCancelReason(String reason, String fallback) {
     if (reason == null || reason.isBlank()) {
       return fallback;
@@ -851,11 +1257,7 @@ public class PaymentService {
   }
 
   private List<Payment> findPaymentsForUpdate(List<String> paymentRequestIds) {
-    if (paymentRequestIds == null || paymentRequestIds.isEmpty()) {
-      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
-    }
-
-    List<String> uniqueIds = new ArrayList<>(new LinkedHashSet<>(paymentRequestIds));
+    List<String> uniqueIds = normalizePaymentRequestIds(paymentRequestIds);
     List<Payment> payments = paymentRepository.findByPaymentRequestIdsForUpdate(uniqueIds);
     if (payments.size() != uniqueIds.size()) {
       throw new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND);
@@ -866,6 +1268,34 @@ public class PaymentService {
             .collect(Collectors.toMap(Payment::getPaymentRequestId, Function.identity()));
 
     return uniqueIds.stream().map(paymentByRequestId::get).toList();
+  }
+
+  private List<String> normalizePaymentRequestIds(List<String> paymentRequestIds) {
+    if (paymentRequestIds == null || paymentRequestIds.isEmpty()) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
+    return new ArrayList<>(new LinkedHashSet<>(paymentRequestIds));
+  }
+
+  private Payment findPayment(String paymentRequestId) {
+    return paymentRepository
+        .findByPaymentRequestId(paymentRequestId)
+        .orElseThrow(() -> new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND));
+  }
+
+  private Payment reloadPayment(String paymentRequestId) {
+    entityManager.flush();
+    entityManager.clear();
+    return findPayment(paymentRequestId);
+  }
+
+  private String eventId(String prefix) {
+    return prefix + "-" + UUID.randomUUID().toString().replace("-", "");
+  }
+
+  private BusinessException upstreamUnavailable(String detail, RestClientException exception) {
+    return new BusinessException(
+        CommonErrorCode.UPSTREAM_SERVICE_UNAVAILABLE, detail + ": " + exception.getMessage());
   }
 
   private void validateOwner(Long userId, Payment payment) {

@@ -12,6 +12,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -25,10 +26,13 @@ import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.integration.config.MsaRuntimeProperties;
 import com.ticketwar.backend.integration.payment.PaymentResalePort;
 import com.ticketwar.backend.integration.payment.PaymentSeatEventPort;
 import com.ticketwar.backend.integration.payment.ReservationPaymentAdapter;
 import com.ticketwar.backend.integration.payment.ReservationPaymentPort;
+import com.ticketwar.backend.integration.paymentservice.ExternalPaymentOperationResponse;
+import com.ticketwar.backend.integration.paymentservice.ExternalPaymentServiceClient;
 import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryItemRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryRequestDto;
@@ -55,6 +59,7 @@ import com.ticketwar.backend.reservation.exception.ReservationErrorCode;
 import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
 import com.ticketwar.backend.reservation.service.ReservationService;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -84,13 +89,17 @@ class PaymentServiceTest {
   @Mock private GameSettlementRepository gameSettlementRepository;
   @Mock private OperationalMetricsPort operationalMetricsPort;
   @Mock private PaymentDomainEventPublisher paymentEventPublisher;
+  @Mock private ExternalPaymentServiceClient externalPaymentServiceClient;
+  @Mock private EntityManager entityManager;
 
   private ReservationPaymentPort reservationPaymentPort;
+  private MsaRuntimeProperties msaRuntimeProperties;
   private PaymentService paymentService;
 
   @BeforeEach
   void setUp() {
     reservationPaymentPort = spy(new ReservationPaymentAdapter());
+    msaRuntimeProperties = new MsaRuntimeProperties();
     paymentService =
         new PaymentService(
             paymentRepository,
@@ -104,6 +113,9 @@ class PaymentServiceTest {
             gameSettlementRepository,
             operationalMetricsPort,
             paymentEventPublisher,
+            externalPaymentServiceClient,
+            msaRuntimeProperties,
+            entityManager,
             FIXED_CLOCK);
     lenient().when(gameSettlementRepository.findByGameId(anyLong())).thenReturn(Optional.empty());
   }
@@ -332,6 +344,49 @@ class PaymentServiceTest {
     ArgumentCaptor<SeatStatusEvent> eventCaptor = ArgumentCaptor.forClass(SeatStatusEvent.class);
     verify(seatEventPort).publish(eventCaptor.capture());
     assertEquals(SeatEventType.RESERVATION_CONFIRMED, eventCaptor.getValue().eventType());
+  }
+
+  @Test
+  void success_shouldDelegatePaymentTransitionToExternalServiceWhenMsaPaymentEnabled() {
+    msaRuntimeProperties.setPaymentEnabled(true);
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            502L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now(FIXED_CLOCK).plusMinutes(5));
+    Payment payment =
+        payment(701L, reservation, "pay_success", "idem-success", 140000, PaymentStatus.READY);
+
+    when(paymentRepository.findByPaymentRequestId("pay_success")).thenReturn(Optional.of(payment));
+    doAnswer(
+            invocation -> {
+              payment.markSuccess();
+              return new ExternalPaymentOperationResponse(
+                  "pay_success",
+                  reservation.getId(),
+                  PaymentStatus.SUCCESS.name(),
+                  true,
+                  false,
+                  null,
+                  OffsetDateTime.now(FIXED_CLOCK));
+            })
+        .when(externalPaymentServiceClient)
+        .succeed(eq("pay_success"), any());
+
+    PaymentResultResponseDto response = paymentService.success(userId, "pay_success");
+
+    assertEquals("SUCCESS", response.paymentStatus());
+    assertEquals("CONFIRMED", response.reservationStatus());
+    assertEquals("BOOKED", response.seatStatus());
+    verify(externalPaymentServiceClient).succeed(eq("pay_success"), any());
+    verify(reservationPaymentPort).confirmForPaymentSuccess(payment);
+    verify(paymentEventPublisher, never()).publishPaymentSucceeded(any(), any());
   }
 
   @Test
