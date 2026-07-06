@@ -63,6 +63,20 @@ function Assert-TextNotContains {
   }
 }
 
+function Assert-NoTicketServiceCrossDomainForUpdate {
+  $path = "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/repository/JdbcTicketCommandStore.java"
+  $resolved = Resolve-RepoPath $path
+  if (-not (Test-Path $resolved)) {
+    Add-Failure "Missing text file: $path"
+    return
+  }
+
+  $content = Get-Content -Raw -Path $resolved
+  if ($content -match "FOR UPDATE(?! OF t)") {
+    Add-Failure "$path must only use ticket-row locks via 'FOR UPDATE OF t'"
+  }
+}
+
 Write-Host "MSA service ownership cutover check" -ForegroundColor Cyan
 Write-Host "Repository: $RepoRoot"
 
@@ -107,6 +121,7 @@ Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ti
 Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/repository/JdbcTicketCommandStore.java" @(
   "FOR UPDATE OF t"
 )
+Assert-NoTicketServiceCrossDomainForUpdate
 
 Assert-TextContains "ticket-service/src/test/java/com/ticketwar/ticketservice/ticket/service/TicketOperationServiceTest.java" @(
   "cancelByPaymentRequestId_shouldCancelIssuedTicketAndPublishEvent",

@@ -98,7 +98,6 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
                 AND r.id = :reservationId
                 AND r.status = 'CONFIRMED'
                 AND p.status = 'SUCCESS'
-              FOR UPDATE
               """,
               new MapSqlParameterSource()
                   .addValue("paymentRequestId", paymentRequestId)
