@@ -10,7 +10,8 @@
 - gateway bind: `GATEWAY_BIND_ADDRESS=127.0.0.1`
 - `/api/**`, `/ws/**`는 backend로 보낸다.
 - `/internal/notifications/**`, `/internal/reports/**`, `/internal/payments/**`, `/internal/reservations/**`, `/internal/tickets/**`는 로컬 편의를 위해 gateway에 존재할 수 있다.
-- 단, local mode에서도 internal route는 각 서비스의 `X-Internal-Service-Token` 검증을 통과해야 한다.
+- local mode에서는 개발 편의를 위해 internal token을 비워둘 수 있다.
+- token을 설정한 경우에는 local mode에서도 각 서비스의 `X-Internal-Service-Token` 검증을 통과해야 한다.
 
 **msa-dev mode**
 
@@ -32,10 +33,11 @@
 
 - `/internal/**`는 사용자 브라우저가 직접 호출하는 API가 아니다.
 - local mode를 제외하면 public ingress에는 `/internal/**`를 공개하지 않는다.
-- 모든 internal service는 `InternalApiTokenFilter`로 token header를 확인한다.
+- token이 설정된 모든 internal service는 `InternalApiTokenFilter`로 token header를 확인한다.
 - token header 기본값은 `X-Internal-Service-Token`이다.
 - token은 서비스별로 분리한다.
-- token 누락 또는 불일치 시 서비스는 401/403 계열 응답으로 차단해야 한다.
+- local mode에서는 token을 비워두면 internal endpoint 접근을 허용할 수 있다.
+- msa-dev mode와 production-like mode에서는 token 누락, 빈 값, 불일치 시 서비스가 401/403 계열 응답으로 차단해야 한다.
 
 ## TraceId Policy
 

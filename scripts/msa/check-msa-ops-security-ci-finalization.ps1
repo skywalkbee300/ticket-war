@@ -44,6 +44,40 @@ function Assert-TextContains {
   }
 }
 
+function Assert-OrderedTextContains {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [Parameter(Mandatory = $true)][string]$StartTerm,
+    [Parameter(Mandatory = $true)][string]$EndTerm,
+    [Parameter(Mandatory = $true)][string[]]$Terms
+  )
+
+  $resolved = Resolve-RepoPath $Path
+  if (-not (Test-Path $resolved)) {
+    Add-Failure "Missing text file: $Path"
+    return
+  }
+
+  $content = Get-Content -Raw -Path $resolved
+  $start = $content.IndexOf($StartTerm, [System.StringComparison]::Ordinal)
+  if ($start -lt 0) {
+    Add-Failure "$Path must contain block start '$StartTerm'"
+    return
+  }
+  $end = $content.IndexOf($EndTerm, $start + $StartTerm.Length, [System.StringComparison]::Ordinal)
+  if ($end -lt 0) {
+    Add-Failure "$Path must contain block end '$EndTerm' after '$StartTerm'"
+    return
+  }
+
+  $block = $content.Substring($start, $end - $start)
+  foreach ($term in $Terms) {
+    if ($block -notmatch [regex]::Escape($term)) {
+      Add-Failure "$Path block '$StartTerm' must contain '$term'"
+    }
+  }
+}
+
 function Assert-ServiceContracts {
   param(
     [Parameter(Mandatory = $true)][object[]]$Services
@@ -132,6 +166,7 @@ Assert-PathExists "docs/msa-ops-security-ci-finalization-v1.md"
 Assert-TextContains "docs/msa-ops-security-ci-finalization-v1.md" @(
   "Gateway/Internal Route Policy",
   "Internal API Token Policy",
+  "token이 설정된 모든 internal service",
   "Docker Compose Contract",
   "CI/Preflight Contract",
   "Rollback and Failure Policy",
@@ -150,6 +185,7 @@ Assert-TextContains "gateway/nginx.conf" @(
   "frontend_upstream",
   "backend_upstream",
   "map `$http_x_trace_id `$ticketwar_trace_id",
+  "`$request_id",
   "proxy_set_header X-Trace-Id",
   "`$ticketwar_trace_id",
   "/api/",
@@ -159,6 +195,18 @@ Assert-TextContains "gateway/nginx.conf" @(
   "/internal/payments/",
   "/internal/reservations/",
   "/internal/tickets/"
+)
+
+Assert-OrderedTextContains "gateway/nginx.conf" "location /ws/" "proxy_pass http://backend_upstream;" @(
+  "proxy_http_version 1.1",
+  "proxy_set_header Host",
+  "proxy_set_header X-Real-IP",
+  "proxy_set_header X-Forwarded-For",
+  "proxy_set_header X-Forwarded-Proto",
+  "proxy_set_header X-Forwarded-Host",
+  "proxy_set_header X-Trace-Id",
+  "proxy_set_header Upgrade",
+  "proxy_set_header Connection"
 )
 
 Assert-TextContains "docker-compose.yml" @(

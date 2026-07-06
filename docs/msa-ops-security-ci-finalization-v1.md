@@ -27,7 +27,7 @@
 
 ## Internal API Token Policy
 
-- 모든 internal service는 token header를 검사한다.
+- token이 설정된 모든 internal service는 token header를 검사한다.
 - 기본 header 이름은 `X-Internal-Service-Token`이다.
 - token env는 서비스별로 분리한다.
 - local mode에서는 token을 비워두면 internal endpoint 접근을 허용할 수 있다.
