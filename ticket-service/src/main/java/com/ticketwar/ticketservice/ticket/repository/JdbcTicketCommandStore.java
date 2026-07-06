@@ -69,6 +69,14 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
   }
 
   @Override
+  public Optional<TicketRecord> findByPaymentRequestIdForUpdate(String paymentRequestId) {
+    return findOne(
+        TICKET_SELECT
+            + " JOIN payments p ON p.id = t.payment_id WHERE p.payment_request_id = :paymentRequestId FOR UPDATE",
+        Map.of("paymentRequestId", paymentRequestId));
+  }
+
+  @Override
   public Optional<TicketIssueCandidate> findIssueCandidate(
       String paymentRequestId, Long reservationId) {
     try {

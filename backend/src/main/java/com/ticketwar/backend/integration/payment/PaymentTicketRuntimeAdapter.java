@@ -7,8 +7,6 @@ import com.ticketwar.backend.integration.ticketservice.ExternalTicketIssueReques
 import com.ticketwar.backend.integration.ticketservice.ExternalTicketOperationRequest;
 import com.ticketwar.backend.integration.ticketservice.ExternalTicketServiceClient;
 import com.ticketwar.backend.payment.entity.Payment;
-import com.ticketwar.backend.ticket.entity.Ticket;
-import com.ticketwar.backend.ticket.repository.TicketRepository;
 import java.util.UUID;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
@@ -21,26 +19,20 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
   private final MsaRuntimeProperties msaRuntimeProperties;
   private final PaymentTicketAdapter localAdapter;
   private final ExternalTicketServiceClient externalTicketServiceClient;
-  private final TicketRepository ticketRepository;
 
   public PaymentTicketRuntimeAdapter(
       MsaRuntimeProperties msaRuntimeProperties,
       PaymentTicketAdapter localAdapter,
-      ExternalTicketServiceClient externalTicketServiceClient,
-      TicketRepository ticketRepository) {
+      ExternalTicketServiceClient externalTicketServiceClient) {
     this.msaRuntimeProperties = msaRuntimeProperties;
     this.localAdapter = localAdapter;
     this.externalTicketServiceClient = externalTicketServiceClient;
-    this.ticketRepository = ticketRepository;
   }
 
   @Override
   public void issueForPaymentSuccess(Payment payment) {
     if (!msaRuntimeProperties.isTicketEnabled()) {
       localAdapter.issueForPaymentSuccess(payment);
-      return;
-    }
-    if (payment.getId() != null && ticketRepository.findByPaymentId(payment.getId()).isPresent()) {
       return;
     }
     try {
@@ -62,16 +54,12 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
       localAdapter.cancelIssuedTicketByPayment(payment, reason, actorType, actorId);
       return;
     }
-    if (payment.getId() == null) {
-      return;
-    }
-    Ticket ticket = ticketRepository.findByPaymentId(payment.getId()).orElse(null);
-    if (ticket == null) {
+    if (payment.getPaymentRequestId() == null || payment.getPaymentRequestId().isBlank()) {
       return;
     }
     try {
-      externalTicketServiceClient.cancel(
-          ticket.getTicketNumber(),
+      externalTicketServiceClient.cancelByPaymentRequestId(
+          payment.getPaymentRequestId(),
           new ExternalTicketOperationRequest(eventId("ticket-cancel"), reason, actorId, null));
     } catch (RestClientException exception) {
       throw upstreamUnavailable("ticket-service cancel failed", exception);

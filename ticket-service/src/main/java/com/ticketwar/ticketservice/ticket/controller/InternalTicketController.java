@@ -43,6 +43,14 @@ public class InternalTicketController {
     return ticketOperationService.cancel(ticketNumber, request, traceId);
   }
 
+  @PostMapping("/by-payment/{paymentRequestId}/cancel")
+  public TicketOperationResponseDto cancelByPaymentRequestId(
+      @PathVariable String paymentRequestId,
+      @RequestBody(required = false) TicketOperationRequestDto request,
+      @RequestHeader(value = "X-Trace-Id", required = false) String traceId) {
+    return ticketOperationService.cancelByPaymentRequestId(paymentRequestId, request, traceId);
+  }
+
   @PostMapping("/{ticketNumber}/check-in")
   public TicketOperationResponseDto checkIn(
       @PathVariable String ticketNumber,

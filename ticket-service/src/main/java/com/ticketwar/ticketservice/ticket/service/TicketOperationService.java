@@ -83,6 +83,29 @@ public class TicketOperationService {
   public TicketOperationResponseDto cancel(
       String ticketNumber, TicketOperationRequestDto request, String traceId) {
     TicketRecord ticket = findTicketForUpdate(ticketNumber);
+    return cancelTicket(ticket, request, traceId, null);
+  }
+
+  @Transactional
+  public TicketOperationResponseDto cancelByPaymentRequestId(
+      String paymentRequestId, TicketOperationRequestDto request, String traceId) {
+    if (paymentRequestId == null || paymentRequestId.isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment request id is required.");
+    }
+    TicketRecord ticket =
+        ticketCommandStore.findByPaymentRequestIdForUpdate(paymentRequestId.trim()).orElse(null);
+    if (ticket == null) {
+      return new TicketOperationResponseDto(
+          null, null, null, null, "NOT_ISSUED", false, false, "TICKET_NOT_ISSUED", now());
+    }
+    return cancelTicket(ticket, request, traceId, paymentRequestId.trim());
+  }
+
+  private TicketOperationResponseDto cancelTicket(
+      TicketRecord ticket,
+      TicketOperationRequestDto request,
+      String traceId,
+      String paymentRequestId) {
     if (ticket.status() == TicketStatus.CANCELLED) {
       return ignored(ticket, "ALREADY_CANCELLED", true);
     }
@@ -103,7 +126,7 @@ public class TicketOperationService {
     publishDomainEvent(
         updated,
         TicketDomainEventType.TICKET_CANCELLED,
-        null,
+        paymentRequestId,
         request == null ? null : request.reason(),
         request == null ? null : request.actorId(),
         traceId);
