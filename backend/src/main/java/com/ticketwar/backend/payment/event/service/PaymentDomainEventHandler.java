@@ -11,7 +11,6 @@ import com.ticketwar.backend.payment.event.entity.PaymentDomainEventType;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
 import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
-import com.ticketwar.backend.reservation.entity.Reservation;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import org.slf4j.MDC;
@@ -91,7 +90,7 @@ public class PaymentDomainEventHandler {
   }
 
   private void publishResaleOfferIfNeeded(Payment payment) {
-    Reservation reservation = payment.getReservation();
+    var reservation = payment.getReservation();
     if (reservation == null || reservation.getSeat() == null) {
       return;
     }

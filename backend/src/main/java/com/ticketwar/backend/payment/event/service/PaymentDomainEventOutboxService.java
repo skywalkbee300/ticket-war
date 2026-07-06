@@ -7,7 +7,6 @@ import com.ticketwar.backend.payment.event.dto.PaymentDomainEventPayload;
 import com.ticketwar.backend.payment.event.entity.PaymentDomainEventOutbox;
 import com.ticketwar.backend.payment.event.entity.PaymentDomainEventType;
 import com.ticketwar.backend.payment.event.repository.PaymentDomainEventOutboxRepository;
-import com.ticketwar.backend.reservation.entity.Reservation;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -103,7 +102,7 @@ public class PaymentDomainEventOutboxService implements PaymentDomainEventPublis
       String dedupeKey,
       String traceId,
       OffsetDateTime occurredAt) {
-    Reservation reservation = payment.getReservation();
+    var reservation = payment.getReservation();
     return new PaymentDomainEventPayload(
         UUID.randomUUID().toString(),
         eventType.eventType(),
