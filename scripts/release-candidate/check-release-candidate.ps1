@@ -111,6 +111,7 @@ $requiredDocs = @(
   "docs/ops-validation-simulation-v1.md",
   "docs/open-operations-checklist-v1.md",
   "docs/msa-readiness-v1.md",
+  "docs/msa-local-docker-compose-v1.md",
   "docs/msa-event-contracts-v1.json",
   "docs/msa-domain-dependency-baseline.json",
   "docs/time-dependency-baseline.json",
@@ -132,7 +133,8 @@ $requiredScripts = @(
   "scripts/spec/check-api-dto-sync.ps1",
   "scripts/spec/check-domain-dependency-baseline.ps1",
   "scripts/spec/check-time-dependency-baseline.ps1",
-  "scripts/spec/check-msa-readiness.ps1"
+  "scripts/spec/check-msa-readiness.ps1",
+  "scripts/msa-local/check-compose-local.ps1"
 )
 foreach ($path in $requiredScripts) {
   Assert-PathExists $path
@@ -157,11 +159,27 @@ Assert-TextContains "frontend/.env.example" @(
 )
 
 Assert-TextContains "compose.local.env.example" @(
+  "COMPOSE_NETWORK_NAME=",
+  "BACKEND_PORT=",
+  "FRONTEND_PORT=",
   "DB_HOST=",
   "REDIS_HOST=",
+  "REDIS_SSL_ENABLED=",
   "JWT_SECRET=",
+  "PAYMENT_CHECKOUT_TOKEN_SECRET=",
   "TICKET_QR_SECRET=",
+  "NOTIFICATION_SERVICE_BASE_URL=",
+  "REPORTING_SERVICE_BASE_URL=",
+  "PAYMENT_SERVICE_BASE_URL=",
+  "RESERVATION_SERVICE_BASE_URL=",
   "VITE_API_BASE_URL="
+)
+
+Assert-TextContains "docker-compose.yml" @(
+  "com.ticketwar.boundary",
+  "condition: service_healthy",
+  "healthcheck:",
+  "ticket-war-local"
 )
 
 Assert-TextContains "backend/build.gradle" @(
@@ -244,6 +262,12 @@ Invoke-CheckedStep "API DTO sync map" {
 Invoke-CheckedStep "MSA readiness contract" {
   Invoke-RepoRootStep {
     & (Resolve-RepoPath "scripts/spec/check-msa-readiness.ps1")
+  }
+}
+
+Invoke-CheckedStep "MSA local compose contract" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/msa-local/check-compose-local.ps1")
   }
 }
 
