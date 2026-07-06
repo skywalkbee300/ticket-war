@@ -79,6 +79,7 @@ class NotificationPreferenceServiceTest {
     when(notificationPreferenceRepository.findById(10L)).thenReturn(Optional.of(preference));
 
     assertTrue(service.allowsSms(10L, NotificationType.PAYMENT_SUCCESS));
+    assertTrue(service.allowsSms(10L, NotificationType.PAYMENT_FAILED));
     assertFalse(service.allowsSms(10L, NotificationType.REFUND_COMPLETED));
     assertEquals("01012345678", service.getSmsPhoneNumber(10L));
   }

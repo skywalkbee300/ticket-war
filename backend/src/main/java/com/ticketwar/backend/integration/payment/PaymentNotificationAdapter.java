@@ -19,6 +19,11 @@ public class PaymentNotificationAdapter implements PaymentNotificationPort {
   }
 
   @Override
+  public void notifyPaymentFailed(Payment payment, String reason) {
+    notificationRequestPort.notifyPaymentFailed(payment, reason);
+  }
+
+  @Override
   public void notifyRefundCompleted(Payment payment, String reason) {
     notificationRequestPort.notifyRefundCompleted(payment, reason);
   }

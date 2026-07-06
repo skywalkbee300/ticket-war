@@ -74,6 +74,10 @@ public class PaymentDomainEventHandler {
   }
 
   private void handlePaymentFailed(Payment payment, String reason) {
+    if (payment.getStatus() == PaymentStatus.FAILED) {
+      notificationPort.notifyPaymentFailed(payment, reason);
+      return;
+    }
     if (payment.getStatus() == PaymentStatus.CANCELLED) {
       notificationPort.notifyPaymentCancelled(payment, reason);
     }

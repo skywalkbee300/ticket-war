@@ -157,6 +157,7 @@
 **dedupe key 규칙**
 
 - 결제 성공: `payment:{paymentRequestId}:succeeded:v1`
+- 결제 실패: `payment:{paymentRequestId}:failed:v1`
 - 티켓 발급: `ticket:{ticketNumber}:issued:v1`
 - 환불 완료: `payment:{paymentRequestId}:refund-completed:v1`
 - 경기 변경: `game:{gameId}:changed:{changeSequence}:v1`

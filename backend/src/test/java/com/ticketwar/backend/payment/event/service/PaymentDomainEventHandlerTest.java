@@ -123,6 +123,21 @@ class PaymentDomainEventHandlerTest {
     verify(ticketPort, never()).issueForPaymentSuccess(any(Payment.class));
   }
 
+  @Test
+  void handle_shouldNotifyPaymentFailure_whenFailedEventRepresentsPaymentFailure() {
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.AVAILABLE);
+    Reservation reservation = reservation(201L, 10L, game, seat, ReservationStatus.FAILED, null);
+    Payment payment =
+        payment(301L, reservation, "pay-failed", "idem-failed", 120000, PaymentStatus.FAILED);
+    when(paymentRepository.findByPaymentRequestId("pay-failed")).thenReturn(Optional.of(payment));
+
+    eventHandler.handle(payload(PaymentDomainEventType.PAYMENT_FAILED, payment, "PG timeout"));
+
+    verify(notificationPort).notifyPaymentFailed(payment, "PG timeout");
+    verify(notificationPort, never()).notifyPaymentCancelled(any(Payment.class), any());
+  }
+
   private PaymentDomainEventPayload payload(
       PaymentDomainEventType type, Payment payment, String reason) {
     Reservation reservation = payment.getReservation();

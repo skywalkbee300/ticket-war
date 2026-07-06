@@ -10,6 +10,8 @@ public interface NotificationRequestPort {
 
   void notifyPaymentSuccess(Payment payment);
 
+  void notifyPaymentFailed(Payment payment, String reason);
+
   void notifyPaymentCancelled(Payment payment, String reason);
 
   void notifyRefundCompleted(Payment payment, String reason);

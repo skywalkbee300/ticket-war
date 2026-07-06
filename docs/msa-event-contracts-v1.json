@@ -21,14 +21,15 @@
       "dedupeKeyPattern": "payment:{paymentRequestId}:succeeded:v1",
       "consumers": ["Ticket", "Notification", "Reporting"],
       "requiredPayloadFields": [
+        "paymentId",
         "paymentRequestId",
         "reservationId",
         "userId",
         "gameId",
-        "seatIds",
+        "seatId",
         "amount",
-        "bookingChannel",
-        "paidAt"
+        "paymentStatus",
+        "bookingChannel"
       ]
     },
     {
@@ -39,15 +40,16 @@
       "dedupeKeyPattern": "payment:{paymentRequestId}:failed:v1",
       "consumers": ["Notification", "Reporting"],
       "requiredPayloadFields": [
+        "paymentId",
         "paymentRequestId",
         "reservationId",
         "userId",
         "gameId",
         "seatId",
         "amount",
+        "paymentStatus",
         "bookingChannel",
-        "reason",
-        "failedAt"
+        "reason"
       ]
     },
     {
@@ -76,14 +78,17 @@
       "dedupeKeyPattern": "payment:{paymentRequestId}:refund-completed:v1",
       "consumers": ["Ticket", "Notification", "Resale", "Reporting"],
       "requiredPayloadFields": [
+        "paymentId",
         "paymentRequestId",
         "reservationId",
         "userId",
         "gameId",
-        "seatIds",
-        "refundAmount",
+        "seatId",
+        "amount",
+        "paymentStatus",
+        "bookingChannel",
         "reason",
-        "refundedAt"
+        "actorType"
       ]
     },
     {
