@@ -1,6 +1,7 @@
 package com.ticketwar.backend.notification.service;
 
 import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
+import com.ticketwar.backend.notification.config.NotificationDeliveryProperties;
 import com.ticketwar.backend.notification.config.NotificationSmsProperties;
 import com.ticketwar.backend.notification.entity.NotificationSmsStatus;
 import com.ticketwar.backend.notification.entity.UserNotification;
@@ -24,6 +25,7 @@ public class NotificationSmsDeliveryService {
 
   private final UserNotificationRepository userNotificationRepository;
   private final NotificationSmsSender notificationSmsSender;
+  private final NotificationDeliveryProperties deliveryProperties;
   private final NotificationSmsProperties smsProperties;
   private final NotificationPreferenceService notificationPreferenceService;
   private final OperationalMetricsPort operationalMetricsPort;
@@ -32,12 +34,14 @@ public class NotificationSmsDeliveryService {
   public NotificationSmsDeliveryService(
       UserNotificationRepository userNotificationRepository,
       NotificationSmsSender notificationSmsSender,
+      NotificationDeliveryProperties deliveryProperties,
       NotificationSmsProperties smsProperties,
       NotificationPreferenceService notificationPreferenceService,
       OperationalMetricsPort operationalMetricsPort,
       Clock clock) {
     this.userNotificationRepository = userNotificationRepository;
     this.notificationSmsSender = notificationSmsSender;
+    this.deliveryProperties = deliveryProperties;
     this.smsProperties = smsProperties;
     this.notificationPreferenceService = notificationPreferenceService;
     this.operationalMetricsPort = operationalMetricsPort;
@@ -47,6 +51,9 @@ public class NotificationSmsDeliveryService {
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public void deliver(Long notificationId) {
     if (notificationId == null) {
+      return;
+    }
+    if (!deliveryProperties.isLocalProcessingEnabled()) {
       return;
     }
 
@@ -63,6 +70,9 @@ public class NotificationSmsDeliveryService {
   @Transactional
   public int retryDueSms() {
     if (!smsProperties.isEnabled()) {
+      return 0;
+    }
+    if (!deliveryProperties.isLocalProcessingEnabled()) {
       return 0;
     }
 
@@ -83,6 +93,9 @@ public class NotificationSmsDeliveryService {
   @Transactional
   public boolean requestManualRetry(Long notificationId) {
     if (notificationId == null || !smsProperties.isEnabled()) {
+      return false;
+    }
+    if (!deliveryProperties.isLocalProcessingEnabled()) {
       return false;
     }
 

@@ -1,6 +1,7 @@
 package com.ticketwar.backend.notification.service;
 
 import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
+import com.ticketwar.backend.notification.config.NotificationDeliveryProperties;
 import com.ticketwar.backend.notification.config.NotificationEmailProperties;
 import com.ticketwar.backend.notification.entity.NotificationEmailStatus;
 import com.ticketwar.backend.notification.entity.UserNotification;
@@ -27,6 +28,7 @@ public class NotificationEmailDeliveryService {
   private final UserNotificationRepository userNotificationRepository;
   private final UserRepository userRepository;
   private final NotificationEmailSender notificationEmailSender;
+  private final NotificationDeliveryProperties deliveryProperties;
   private final NotificationEmailProperties emailProperties;
   private final NotificationPreferenceService notificationPreferenceService;
   private final OperationalMetricsPort operationalMetricsPort;
@@ -36,6 +38,7 @@ public class NotificationEmailDeliveryService {
       UserNotificationRepository userNotificationRepository,
       UserRepository userRepository,
       NotificationEmailSender notificationEmailSender,
+      NotificationDeliveryProperties deliveryProperties,
       NotificationEmailProperties emailProperties,
       NotificationPreferenceService notificationPreferenceService,
       OperationalMetricsPort operationalMetricsPort,
@@ -43,6 +46,7 @@ public class NotificationEmailDeliveryService {
     this.userNotificationRepository = userNotificationRepository;
     this.userRepository = userRepository;
     this.notificationEmailSender = notificationEmailSender;
+    this.deliveryProperties = deliveryProperties;
     this.emailProperties = emailProperties;
     this.notificationPreferenceService = notificationPreferenceService;
     this.operationalMetricsPort = operationalMetricsPort;
@@ -52,6 +56,9 @@ public class NotificationEmailDeliveryService {
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public void deliver(Long notificationId) {
     if (notificationId == null) {
+      return;
+    }
+    if (!deliveryProperties.isLocalProcessingEnabled()) {
       return;
     }
 
@@ -68,6 +75,9 @@ public class NotificationEmailDeliveryService {
   @Transactional
   public int retryDueEmails() {
     if (!emailProperties.isEnabled()) {
+      return 0;
+    }
+    if (!deliveryProperties.isLocalProcessingEnabled()) {
       return 0;
     }
 
@@ -88,6 +98,9 @@ public class NotificationEmailDeliveryService {
   @Transactional
   public boolean requestManualRetry(Long notificationId) {
     if (notificationId == null) {
+      return false;
+    }
+    if (!deliveryProperties.isLocalProcessingEnabled()) {
       return false;
     }
     if (!emailProperties.isEnabled()) {

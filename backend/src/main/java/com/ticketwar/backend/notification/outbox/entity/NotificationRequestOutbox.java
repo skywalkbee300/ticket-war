@@ -40,6 +40,9 @@ public class NotificationRequestOutbox {
   @Column(nullable = false, length = 220, unique = true)
   private String dedupeKey;
 
+  @Column(length = 80)
+  private String traceId;
+
   @Column(nullable = false, columnDefinition = "TEXT")
   private String payloadJson;
 
@@ -69,6 +72,7 @@ public class NotificationRequestOutbox {
       String sourceType,
       String sourceId,
       String dedupeKey,
+      String traceId,
       String payloadJson,
       OffsetDateTime createdAt) {
     this.eventId = UUID.randomUUID().toString();
@@ -77,6 +81,7 @@ public class NotificationRequestOutbox {
     this.sourceType = sourceType;
     this.sourceId = sourceId;
     this.dedupeKey = dedupeKey;
+    this.traceId = normalizeTraceId(traceId);
     this.payloadJson = payloadJson;
     this.status = NotificationRequestStatus.PENDING;
     this.attemptCount = 0;
@@ -111,6 +116,10 @@ public class NotificationRequestOutbox {
 
   public String getDedupeKey() {
     return dedupeKey;
+  }
+
+  public String getTraceId() {
+    return traceId;
   }
 
   public String getPayloadJson() {
@@ -180,6 +189,17 @@ public class NotificationRequestOutbox {
 
   private int currentAttemptCount() {
     return attemptCount == null ? 0 : attemptCount;
+  }
+
+  private String normalizeTraceId(String traceId) {
+    if (traceId == null || traceId.isBlank()) {
+      return null;
+    }
+    String normalized = traceId.trim();
+    if (normalized.length() <= 80) {
+      return normalized;
+    }
+    return normalized.substring(0, 80);
   }
 
   private String truncateFailureMessage(String failureMessage) {

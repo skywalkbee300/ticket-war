@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
+import com.ticketwar.backend.notification.config.NotificationDeliveryProperties;
 import com.ticketwar.backend.notification.config.NotificationSmsProperties;
 import com.ticketwar.backend.notification.entity.NotificationSmsStatus;
 import com.ticketwar.backend.notification.entity.NotificationType;
@@ -38,15 +39,18 @@ class NotificationSmsDeliveryServiceTest {
   @Mock private OperationalMetricsPort operationalMetricsPort;
 
   private NotificationSmsProperties smsProperties;
+  private NotificationDeliveryProperties deliveryProperties;
   private NotificationSmsDeliveryService service;
 
   @BeforeEach
   void setUp() {
     smsProperties = new NotificationSmsProperties();
+    deliveryProperties = new NotificationDeliveryProperties();
     service =
         new NotificationSmsDeliveryService(
             userNotificationRepository,
             notificationSmsSender,
+            deliveryProperties,
             smsProperties,
             notificationPreferenceService,
             operationalMetricsPort,
@@ -154,6 +158,28 @@ class NotificationSmsDeliveryServiceTest {
 
     assertEquals(false, retried);
     verify(userNotificationRepository, never()).findByIdForSmsDelivery(any());
+  }
+
+  @Test
+  void deliver_shouldNoopWhenBackendLocalDeliveryDisabled() {
+    deliveryProperties.setLocalProcessingEnabled(false);
+
+    service.deliver(100L);
+
+    verify(userNotificationRepository, never()).findByIdForSmsDelivery(any());
+    verify(notificationSmsSender, never()).send(any());
+  }
+
+  @Test
+  void requestManualRetry_shouldReturnFalseWhenBackendLocalDeliveryDisabled() {
+    deliveryProperties.setLocalProcessingEnabled(false);
+    smsProperties.setEnabled(true);
+
+    boolean retried = service.requestManualRetry(100L);
+
+    assertEquals(false, retried);
+    verify(userNotificationRepository, never()).findByIdForSmsDelivery(any());
+    verify(notificationSmsSender, never()).send(any());
   }
 
   private UserNotification notification() {

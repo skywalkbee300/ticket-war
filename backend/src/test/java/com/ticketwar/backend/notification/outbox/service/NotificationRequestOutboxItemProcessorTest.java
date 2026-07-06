@@ -105,6 +105,7 @@ class NotificationRequestOutboxItemProcessorTest {
         "PAYMENT",
         "pay_1",
         payload.dedupeKey(),
+        "trace-1",
         objectMapper.writeValueAsString(payload),
         OffsetDateTime.parse("2026-07-01T00:00:00Z"));
   }

@@ -14,3 +14,9 @@ services:
         VITE_API_TIMEOUT_MS: ${VITE_API_TIMEOUT_MS:-10000}
         VITE_WS_BASE_URL: ${VITE_WS_BASE_URL:-ws://localhost:8080/ws}
     image: ${FRONTEND_IMAGE:-ticket-war/frontend:local}
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
+    image: ${NOTIFICATION_SERVICE_IMAGE:-ticket-war/notification-service:local}
