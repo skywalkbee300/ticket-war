@@ -100,6 +100,10 @@ app:
     captcha-secret: ${TRAFFIC_CAPTCHA_SECRET:change-this-captcha-secret}
     queue-token-secret: ${TRAFFIC_QUEUE_TOKEN_SECRET}
   payment:
+    service:
+      base-url: ${PAYMENT_SERVICE_BASE_URL:http://localhost:18083}
+      internal-api-token: ${PAYMENT_INTERNAL_API_TOKEN:}
+      internal-api-token-header: ${PAYMENT_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
     checkout:
       ttl-seconds: ${PAYMENT_CHECKOUT_TTL_SECONDS:480}
       token-secret: ${PAYMENT_CHECKOUT_TOKEN_SECRET}

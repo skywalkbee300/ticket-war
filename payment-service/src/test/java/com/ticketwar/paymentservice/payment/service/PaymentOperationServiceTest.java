@@ -1,0 +1,209 @@
+package com.ticketwar.paymentservice.payment.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticketwar.paymentservice.payment.domain.PaymentStatus;
+import com.ticketwar.paymentservice.payment.dto.PaymentOperationRequestDto;
+import com.ticketwar.paymentservice.payment.dto.PaymentProviderMetadataDto;
+import com.ticketwar.paymentservice.payment.dto.PaymentWebhookRequestDto;
+import com.ticketwar.paymentservice.payment.repository.PaymentCommandStore;
+import com.ticketwar.paymentservice.payment.repository.PaymentRecord;
+import com.ticketwar.paymentservice.payment.repository.PaymentUpdateCommand;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class PaymentOperationServiceTest {
+
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-07-06T00:00:00Z"), ZoneOffset.UTC);
+
+  @Mock private PaymentCommandStore paymentCommandStore;
+
+  private PaymentOperationService service;
+
+  @BeforeEach
+  void setUp() {
+    service =
+        new PaymentOperationService(
+            paymentCommandStore, new ObjectMapper().findAndRegisterModules(), FIXED_CLOCK);
+  }
+
+  @Test
+  void succeed_shouldMarkReadyPaymentSuccessAndPublishEvent() {
+    PaymentRecord ready = payment(PaymentStatus.READY, null);
+    PaymentRecord success = payment(PaymentStatus.SUCCESS, now());
+    when(paymentCommandStore.findByPaymentRequestIdForUpdate("pay_1"))
+        .thenReturn(Optional.of(ready));
+    when(paymentCommandStore.updatePayment(eq("pay_1"), any(PaymentUpdateCommand.class)))
+        .thenReturn(success);
+
+    var response =
+        service.succeed(
+            "pay_1",
+            new PaymentOperationRequestDto(
+                "evt-1",
+                null,
+                new PaymentProviderMetadataDto(
+                    "TICKET_WAR_LIVE", "pg-1", "CARD", "신용카드", null, null, null, null, null)),
+            "trace-1");
+
+    assertThat(response.applied()).isTrue();
+    assertThat(response.status()).isEqualTo("SUCCESS");
+
+    ArgumentCaptor<PaymentUpdateCommand> updateCaptor =
+        ArgumentCaptor.forClass(PaymentUpdateCommand.class);
+    verify(paymentCommandStore).updatePayment(eq("pay_1"), updateCaptor.capture());
+    assertThat(updateCaptor.getValue().status()).isEqualTo(PaymentStatus.SUCCESS);
+    assertThat(updateCaptor.getValue().providerCode()).isEqualTo("TICKET_WAR_LIVE");
+    assertThat(updateCaptor.getValue().paymentMethodType()).isEqualTo("CARD");
+    assertThat(updateCaptor.getValue().receiptNumber()).isEqualTo("TW-pay_1");
+    assertThat(updateCaptor.getValue().supplyAmount()).isEqualTo(10909);
+    assertThat(updateCaptor.getValue().vatAmount()).isEqualTo(1091);
+
+    ArgumentCaptor<String> payloadCaptor = ArgumentCaptor.forClass(String.class);
+    verify(paymentCommandStore)
+        .insertDomainEvent(
+            any(String.class),
+            eq("payment.succeeded.v1"),
+            eq(1),
+            eq("pay_1"),
+            eq("payment.succeeded.v1:pay_1"),
+            payloadCaptor.capture(),
+            eq(now()));
+    assertThat(payloadCaptor.getValue()).contains("trace-1", "payment.succeeded.v1");
+  }
+
+  @Test
+  void succeed_shouldIgnoreAlreadySuccessfulPayment() {
+    PaymentRecord success = payment(PaymentStatus.SUCCESS, now());
+    when(paymentCommandStore.findByPaymentRequestIdForUpdate("pay_1"))
+        .thenReturn(Optional.of(success));
+
+    var response = service.succeed("pay_1", null, "trace-1");
+
+    assertThat(response.applied()).isFalse();
+    assertThat(response.ignoredReason()).isEqualTo("ALREADY_SUCCESS");
+    verify(paymentCommandStore, never()).updatePayment(any(), any());
+    verify(paymentCommandStore, never())
+        .insertDomainEvent(any(), any(), any(Integer.class), any(), any(), any(), any());
+  }
+
+  @Test
+  void cancel_shouldPublishRefundEventWhenSuccessPaymentCancelled() {
+    PaymentRecord success = payment(PaymentStatus.SUCCESS, now());
+    PaymentRecord cancelled = payment(PaymentStatus.CANCELLED, now());
+    when(paymentCommandStore.findByPaymentRequestIdForUpdate("pay_1"))
+        .thenReturn(Optional.of(success));
+    when(paymentCommandStore.updatePayment(eq("pay_1"), any(PaymentUpdateCommand.class)))
+        .thenReturn(cancelled);
+
+    var response =
+        service.cancel("pay_1", new PaymentOperationRequestDto(null, "환불", null), "trace-2");
+
+    assertThat(response.applied()).isTrue();
+    assertThat(response.status()).isEqualTo("CANCELLED");
+    verify(paymentCommandStore)
+        .insertDomainEvent(
+            any(String.class),
+            eq("payment.refund.completed.v1"),
+            eq(1),
+            eq("pay_1"),
+            eq("payment.refund.completed.v1:pay_1"),
+            any(String.class),
+            eq(now()));
+  }
+
+  @Test
+  void handleWebhook_shouldReturnDuplicateWhenEventAlreadyExists() {
+    PaymentRecord success = payment(PaymentStatus.SUCCESS, now());
+    when(paymentCommandStore.insertWebhookProcessingEvent(
+            eq("webhook-1"), eq("pay_1"), eq("PAYMENT_SUCCEEDED"), eq(now())))
+        .thenReturn(false);
+    when(paymentCommandStore.findByPaymentRequestId("pay_1")).thenReturn(Optional.of(success));
+
+    var response =
+        service.handleWebhook(
+            new PaymentWebhookRequestDto("webhook-1", "pay_1", "PAYMENT_SUCCEEDED", null, null),
+            "trace-3");
+
+    assertThat(response.duplicate()).isTrue();
+    assertThat(response.applied()).isFalse();
+    assertThat(response.ignoredReason()).isEqualTo("DUPLICATE_EVENT");
+    verify(paymentCommandStore, never()).updatePayment(any(), any());
+  }
+
+  @Test
+  void handleWebhook_shouldMarkFailedReadyPaymentAndCompleteWebhookLedger() {
+    PaymentRecord ready = payment(PaymentStatus.READY, null);
+    PaymentRecord failed = payment(PaymentStatus.FAILED, now());
+    when(paymentCommandStore.insertWebhookProcessingEvent(
+            eq("webhook-1"), eq("pay_1"), eq("PAYMENT_FAILED"), eq(now())))
+        .thenReturn(true);
+    when(paymentCommandStore.findByPaymentRequestIdForUpdate("pay_1"))
+        .thenReturn(Optional.of(ready));
+    when(paymentCommandStore.updatePayment(eq("pay_1"), any(PaymentUpdateCommand.class)))
+        .thenReturn(failed);
+
+    var response =
+        service.handleWebhook(
+            new PaymentWebhookRequestDto("webhook-1", "pay_1", "PAYMENT_FAILED", "실패", null),
+            "trace-4");
+
+    assertThat(response.applied()).isTrue();
+    assertThat(response.paymentStatus()).isEqualTo("FAILED");
+    verify(paymentCommandStore).markWebhookProcessed("webhook-1", now(), null);
+    verify(paymentCommandStore)
+        .insertDomainEvent(
+            any(String.class),
+            eq("payment.failed.v1"),
+            eq(1),
+            eq("pay_1"),
+            eq("payment.failed.v1:pay_1"),
+            any(String.class),
+            eq(now()));
+  }
+
+  private PaymentRecord payment(PaymentStatus status, OffsetDateTime respondedAt) {
+    return new PaymentRecord(
+        10L,
+        "pay_1",
+        20L,
+        30L,
+        40L,
+        50L,
+        12000,
+        status,
+        "TICKET_WAR_SANDBOX",
+        null,
+        "UNKNOWN",
+        null,
+        null,
+        null,
+        null,
+        false,
+        false,
+        "ONLINE",
+        now().minusMinutes(1),
+        respondedAt);
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(FIXED_CLOCK);
+  }
+}

@@ -1,8 +1,8 @@
 ﻿# MSA 로컬 실행 / Docker Compose 정리 v1
 
 이 문서는 `ticket-war`를 MSA로 실제 분리하기 전에 로컬 실행 기준을 정리하기 위한 문서다.
-현재 기본 실행 단위는 단일 Spring Boot backend, Notification 독립 서비스, Reporting 독립 서비스의 혼합 모드다.
-Payment, Reservation을 이후 별도 서비스로 분리할 때 같은 Docker Compose 관례를 재사용할 수 있도록 한다.
+현재 기본 실행 단위는 단일 Spring Boot backend, Notification 독립 서비스, Reporting 독립 서비스, Payment 독립 서비스의 혼합 모드다.
+Reservation을 이후 별도 서비스로 분리할 때 같은 Docker Compose 관례를 재사용할 수 있도록 한다.
 
 ## 목표
 
@@ -36,7 +36,10 @@ Payment, Reservation을 이후 별도 서비스로 분리할 때 같은 Docker C
 - Reporting은 `reporting-service` 컨테이너로 분리되어 운영 리포트/정산/PG 대사 internal API를 제공한다.
 - `reporting-service`의 `/internal/**` 운영 API는 `REPORTING_INTERNAL_API_TOKEN`이 설정된 경우 `X-Internal-Service-Token` 헤더로 보호한다.
 - Reporting은 첫 단계에서 기존 PostgreSQL schema를 공유해 read model과 정산 상태를 처리한다.
-- Payment, Reservation은 서비스별 포트와 base URL 이름을 `compose.local.env.example`에 계약으로 남긴다.
+- Payment는 `payment-service` 컨테이너로 분리되어 결제 상태 전이, 웹훅 멱등성 ledger, 결제 도메인 이벤트 outbox 발행 internal API를 제공한다.
+- `payment-service`의 `/internal/**` 운영 API는 `PAYMENT_INTERNAL_API_TOKEN`이 설정된 경우 `X-Internal-Service-Token` 헤더로 보호한다.
+- Payment는 첫 단계에서 기존 PostgreSQL schema를 공유해 `payments`, `payment_domain_event_outbox`, `payment_service_webhook_events`를 처리한다.
+- Reservation은 서비스별 포트와 base URL 이름을 `compose.local.env.example`에 계약으로 남긴다.
 - 추후 서비스가 생기면 현재 Notification 방식처럼 기존 backend 일부 기능을 분리 서비스로 대체한다.
 
 ## Compose 파일 역할
@@ -46,11 +49,10 @@ Payment, Reservation을 이후 별도 서비스로 분리할 때 같은 Docker C
 - `compose.local.env.example`: 로컬 Docker 실행용 env 템플릿
 - `compose.ecr.env.example`: 원격 이미지 + 로컬 인프라 실행용 env 템플릿
 
-현재 Compose는 Notification, Reporting 독립 서비스 컨테이너를 포함한다.
+현재 Compose는 Notification, Reporting, Payment 독립 서비스 컨테이너를 포함한다.
 이후 서비스 분리는 다음 순서로 진행하는 것을 기본으로 한다.
 
-1. Payment
-2. Reservation
+1. Reservation
 
 ## 로컬 실행 명령
 
@@ -103,7 +105,7 @@ CI나 일반 preflight에서는 Docker가 없어도 정적 계약 검증만 통�
 | Redis | 공통 인프라 | `REDIS_PUBLISHED_PORT=6379` | `redis:6379` |
 | Notification | 독립 서비스 시작 | `NOTIFICATION_SERVICE_PORT=18081` | `NOTIFICATION_SERVICE_BASE_URL=http://notification-service:18081` |
 | Reporting | 독립 서비스 시작 | `REPORTING_SERVICE_PORT=18082` | `REPORTING_SERVICE_BASE_URL=http://reporting-service:18082` |
-| Payment | 분리 후보 | `PAYMENT_SERVICE_PORT=18083` | `PAYMENT_SERVICE_BASE_URL=http://payment-service:18083` |
+| Payment | 독립 서비스 시작 | `PAYMENT_SERVICE_PORT=18083` | `PAYMENT_SERVICE_BASE_URL=http://payment-service:18083` |
 | Reservation | 분리 후보 | `RESERVATION_SERVICE_PORT=18084` | `RESERVATION_SERVICE_BASE_URL=http://reservation-service:18084` |
 
 Backend 컨테이너 내부 포트는 `8080`으로 고정한다.
@@ -126,9 +128,10 @@ Backend 컨테이너 내부 포트는 `8080`으로 고정한다.
 - `backend`: `/api/v1/health`
 - `notification-service`: `/api/v1/health`
 - `reporting-service`: `/api/v1/health`
+- `payment-service`: `/api/v1/health`
 - `frontend`: `/`
 
-`frontend`는 `backend`, `notification-service`, `reporting-service`의 `service_healthy` 이후 시작한다.
+`frontend`는 `backend`, `notification-service`, `reporting-service`, `payment-service`의 `service_healthy` 이후 시작한다.
 이 기준은 나중에 분리 서비스가 생겨도 그대로 확장한다.
 
 ## 분리 서비스 추가 시 권장 방식
@@ -145,9 +148,11 @@ Backend 컨테이너 내부 포트는 `8080`으로 고정한다.
 
 - Notification은 독립 서비스로 분리되었지만, 첫 단계에서는 기존 PostgreSQL schema를 함께 읽는 전환 구조다.
 - Reporting은 독립 서비스로 분리되었지만, 첫 단계에서는 기존 PostgreSQL schema를 함께 읽고 `game_settlements`와 `admin_audit_logs`에 제한적으로 기록하는 전환 구조다.
+- Payment는 독립 서비스로 분리되었지만, 첫 단계에서는 기존 PostgreSQL schema를 함께 읽고 `payments` 상태 전이와 outbox 기록을 처리하는 전환 구조다.
 - 완전한 MSA가 되려면 후속 이슈에서 Notification 전용 DB/schema와 서비스 간 API/event 계약을 더 분리해야 한다.
 - `NOTIFICATION_INTERNAL_API_TOKEN`을 비워두면 `/internal/notifications/**` 운영 API가 토큰 없이 열린다. 로컬 외 환경에서는 반드시 값을 지정해야 한다.
 - `REPORTING_INTERNAL_API_TOKEN`을 비워두면 `/internal/reports/**` 운영 API가 토큰 없이 열린다. 로컬 외 환경에서는 반드시 값을 지정해야 한다.
+- `PAYMENT_INTERNAL_API_TOKEN`을 비워두면 `/internal/payments/**` 운영 API가 토큰 없이 열린다. 로컬 외 환경에서는 반드시 값을 지정해야 한다.
 - Docker Compose는 로컬 개발 편의를 위한 기준이며, 운영 인프라 정책을 대체하지 않는다.
 - AWS/ECS/RDS/Redis 설정은 별도 인프라 작업 범위다.
 - `compose.ecr.env.example`은 운영 인프라 연결용이 아니라, 원격 이미지를 로컬 PostgreSQL/Redis와 함께 실행하기 위한 템플릿이다.

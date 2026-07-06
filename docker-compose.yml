@@ -48,6 +48,7 @@ services:
       NOTIFICATION_BACKEND_LOCAL_DELIVERY_ENABLED: ${NOTIFICATION_BACKEND_LOCAL_DELIVERY_ENABLED:-false}
       NOTIFICATION_SERVICE_BASE_URL: ${NOTIFICATION_SERVICE_BASE_URL:-http://notification-service:18081}
       REPORTING_SERVICE_BASE_URL: ${REPORTING_SERVICE_BASE_URL:-http://reporting-service:18082}
+      PAYMENT_SERVICE_BASE_URL: ${PAYMENT_SERVICE_BASE_URL:-http://payment-service:18083}
       JWT_SECRET: ${JWT_SECRET:-change-this-to-at-least-32-bytes-secret-key}
       JWT_ACCESS_TOKEN_EXPIRATION_SECONDS: ${JWT_ACCESS_TOKEN_EXPIRATION_SECONDS:-3600}
       JWT_REFRESH_TOKEN_EXPIRATION_SECONDS: ${JWT_REFRESH_TOKEN_EXPIRATION_SECONDS:-1209600}
@@ -203,6 +204,37 @@ services:
     networks:
       - ticket-war-local
 
+  payment-service:
+    image: ${PAYMENT_SERVICE_IMAGE:-ticket-war/payment-service:local}
+    container_name: ticket-war-payment-service
+    restart: unless-stopped
+    labels:
+      com.ticketwar.boundary: payment-service
+      com.ticketwar.msa-ready: "true"
+    environment:
+      PAYMENT_SERVICE_PORT: ${PAYMENT_SERVICE_PORT:-18083}
+      PAYMENT_INTERNAL_API_TOKEN: ${PAYMENT_INTERNAL_API_TOKEN:-}
+      PAYMENT_INTERNAL_API_TOKEN_HEADER: ${PAYMENT_INTERNAL_API_TOKEN_HEADER:-X-Internal-Service-Token}
+      PAYMENT_QUERY_TIMEOUT_SECONDS: ${PAYMENT_QUERY_TIMEOUT_SECONDS:-5}
+      DB_HOST: ${DB_HOST:-postgres}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-ticket_war}
+      DB_USERNAME: ${DB_USERNAME:-ticket_user}
+      DB_PASSWORD: ${DB_PASSWORD:-ticket_pass}
+    ports:
+      - "${PAYMENT_SERVICE_PORT:-18083}:18083"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:18083/api/v1/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - ticket-war-local
+
   frontend:
     image: ${FRONTEND_IMAGE:-ticket-war/frontend:local}
     container_name: ticket-war-frontend
@@ -218,6 +250,8 @@ services:
       notification-service:
         condition: service_healthy
       reporting-service:
+        condition: service_healthy
+      payment-service:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost/ || exit 1"]

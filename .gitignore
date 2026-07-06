@@ -82,3 +82,4 @@ temp/
 .gradle-user/
 .gradle-user-home/
 backend/.gradle-user-home/
+payment-service/build/
