@@ -3,6 +3,9 @@ services:
     image: ${BACKEND_IMAGE:-ticket-war/backend:local}
     container_name: ticket-war-backend
     restart: unless-stopped
+    labels:
+      com.ticketwar.boundary: monolith-backend
+      com.ticketwar.msa-ready: "true"
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
       DB_HOST: ${DB_HOST:-postgres}
@@ -12,42 +15,131 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-ticket_pass}
       REDIS_HOST: ${REDIS_HOST:-redis}
       REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_SSL_ENABLED: ${REDIS_SSL_ENABLED:-false}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      MAIL_HOST: ${MAIL_HOST:-localhost}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_SMTP_STARTTLS_ENABLE: ${MAIL_SMTP_STARTTLS_ENABLE:-false}
+      NOTIFICATION_EMAIL_ENABLED: ${NOTIFICATION_EMAIL_ENABLED:-false}
+      NOTIFICATION_EMAIL_FROM: ${NOTIFICATION_EMAIL_FROM:-no-reply@ticket-war.local}
+      NOTIFICATION_EMAIL_REPLY_TO: ${NOTIFICATION_EMAIL_REPLY_TO:-}
+      NOTIFICATION_EMAIL_SUBJECT_PREFIX: ${NOTIFICATION_EMAIL_SUBJECT_PREFIX:-[Ticket War]}
+      NOTIFICATION_EMAIL_BRAND_NAME: ${NOTIFICATION_EMAIL_BRAND_NAME:-Ticket War}
+      NOTIFICATION_EMAIL_RETRY_SCAN_MS: ${NOTIFICATION_EMAIL_RETRY_SCAN_MS:-60000}
+      NOTIFICATION_EMAIL_RETRY_BATCH_SIZE: ${NOTIFICATION_EMAIL_RETRY_BATCH_SIZE:-50}
+      NOTIFICATION_EMAIL_MAX_RETRY_COUNT: ${NOTIFICATION_EMAIL_MAX_RETRY_COUNT:-3}
+      NOTIFICATION_EMAIL_RETRY_DELAY_SECONDS: ${NOTIFICATION_EMAIL_RETRY_DELAY_SECONDS:-300}
+      NOTIFICATION_SMS_ENABLED: ${NOTIFICATION_SMS_ENABLED:-false}
+      NOTIFICATION_SMS_BRAND_NAME: ${NOTIFICATION_SMS_BRAND_NAME:-Ticket War}
+      NOTIFICATION_SMS_SENDER_NUMBER: ${NOTIFICATION_SMS_SENDER_NUMBER:-0000}
+      NOTIFICATION_SMS_RETRY_SCAN_MS: ${NOTIFICATION_SMS_RETRY_SCAN_MS:-60000}
+      NOTIFICATION_SMS_RETRY_BATCH_SIZE: ${NOTIFICATION_SMS_RETRY_BATCH_SIZE:-50}
+      NOTIFICATION_SMS_MAX_RETRY_COUNT: ${NOTIFICATION_SMS_MAX_RETRY_COUNT:-3}
+      NOTIFICATION_SMS_RETRY_DELAY_SECONDS: ${NOTIFICATION_SMS_RETRY_DELAY_SECONDS:-300}
       JWT_SECRET: ${JWT_SECRET:-change-this-to-at-least-32-bytes-secret-key}
       JWT_ACCESS_TOKEN_EXPIRATION_SECONDS: ${JWT_ACCESS_TOKEN_EXPIRATION_SECONDS:-3600}
       JWT_REFRESH_TOKEN_EXPIRATION_SECONDS: ${JWT_REFRESH_TOKEN_EXPIRATION_SECONDS:-1209600}
       JWT_REFRESH_TOKEN_COOKIE_NAME: ${JWT_REFRESH_TOKEN_COOKIE_NAME:-refresh_token}
       JWT_REFRESH_TOKEN_COOKIE_SECURE: ${JWT_REFRESH_TOKEN_COOKIE_SECURE:-false}
       JWT_REFRESH_TOKEN_COOKIE_SAME_SITE: ${JWT_REFRESH_TOKEN_COOKIE_SAME_SITE:-Lax}
+      TRAFFIC_GUARD_ENABLED: ${TRAFFIC_GUARD_ENABLED:-false}
+      TRAFFIC_QUEUE_TOKEN_HEADER: ${TRAFFIC_QUEUE_TOKEN_HEADER:-X-Queue-Token}
+      TRAFFIC_QUEUE_TOKEN_TTL_SECONDS: ${TRAFFIC_QUEUE_TOKEN_TTL_SECONDS:-600}
+      TRAFFIC_MAX_CONCURRENT_PER_GAME: ${TRAFFIC_MAX_CONCURRENT_PER_GAME:-300}
+      TRAFFIC_RATE_LIMIT_PER_MINUTE_BY_IP: ${TRAFFIC_RATE_LIMIT_PER_MINUTE_BY_IP:-120}
+      TRAFFIC_RATE_LIMIT_PER_MINUTE_BY_USER: ${TRAFFIC_RATE_LIMIT_PER_MINUTE_BY_USER:-60}
+      TRAFFIC_QUEUE_TOKEN_ISSUE_RATE_LIMIT_PER_MINUTE_BY_IP: ${TRAFFIC_QUEUE_TOKEN_ISSUE_RATE_LIMIT_PER_MINUTE_BY_IP:-60}
+      TRAFFIC_QUEUE_TOKEN_ISSUE_RATE_LIMIT_PER_MINUTE_BY_USER: ${TRAFFIC_QUEUE_TOKEN_ISSUE_RATE_LIMIT_PER_MINUTE_BY_USER:-30}
+      TRAFFIC_BOT_PROTECTION_ENABLED: ${TRAFFIC_BOT_PROTECTION_ENABLED:-true}
+      TRAFFIC_BLOCKED_USER_AGENT_KEYWORDS: ${TRAFFIC_BLOCKED_USER_AGENT_KEYWORDS:-curl,wget,python-requests,postmanruntime,insomnia,headless,selenium,playwright,puppeteer,scrapy,aiohttp}
+      TRAFFIC_CAPTCHA_ENABLED: ${TRAFFIC_CAPTCHA_ENABLED:-false}
+      TRAFFIC_CAPTCHA_TOKEN_HEADER: ${TRAFFIC_CAPTCHA_TOKEN_HEADER:-X-Captcha-Token}
+      TRAFFIC_CAPTCHA_VERIFY_URL: ${TRAFFIC_CAPTCHA_VERIFY_URL:-https://hcaptcha.com/siteverify}
+      TRAFFIC_CAPTCHA_SECRET: ${TRAFFIC_CAPTCHA_SECRET:-change-this-captcha-secret}
+      TRAFFIC_QUEUE_TOKEN_SECRET: ${TRAFFIC_QUEUE_TOKEN_SECRET:-change-this-queue-secret}
+      RESERVATION_HOLD_SECONDS: ${RESERVATION_HOLD_SECONDS:-480}
+      RESERVATION_MAX_HOLD_PER_USER: ${RESERVATION_MAX_HOLD_PER_USER:-2}
+      RESERVATION_MAX_TICKETS_PER_USER_PER_GAME: ${RESERVATION_MAX_TICKETS_PER_USER_PER_GAME:-2}
+      RESERVATION_OPEN_MINUTES_BEFORE_GAME: ${RESERVATION_OPEN_MINUTES_BEFORE_GAME:-10080}
+      RESERVATION_CLOSE_MINUTES_BEFORE_GAME: ${RESERVATION_CLOSE_MINUTES_BEFORE_GAME:-10}
+      RESERVATION_CANCELLATION_DEADLINE_MINUTES_BEFORE_GAME: ${RESERVATION_CANCELLATION_DEADLINE_MINUTES_BEFORE_GAME:-30}
+      RESERVATION_CHECKOUT_GRACE_SECONDS: ${RESERVATION_CHECKOUT_GRACE_SECONDS:-480}
+      RESERVATION_BATCH_HOLD_LOCK_SECONDS: ${RESERVATION_BATCH_HOLD_LOCK_SECONDS:-5}
+      RESERVATION_EXPIRE_SCAN_MS: ${RESERVATION_EXPIRE_SCAN_MS:-5000}
+      RESERVATION_EXPIRE_BATCH_SIZE: ${RESERVATION_EXPIRE_BATCH_SIZE:-200}
+      RESALE_OFFER_TTL_SECONDS: ${RESALE_OFFER_TTL_SECONDS:-7200}
+      RESALE_OFFER_EXPIRE_SCAN_MS: ${RESALE_OFFER_EXPIRE_SCAN_MS:-60000}
+      RESALE_OFFER_EXPIRE_BATCH_SIZE: ${RESALE_OFFER_EXPIRE_BATCH_SIZE:-100}
+      RESALE_ACCEPTED_OFFER_PAYMENT_RETRY_LIMIT: ${RESALE_ACCEPTED_OFFER_PAYMENT_RETRY_LIMIT:-1}
+      PAYMENT_WEBHOOK_ENABLED: ${PAYMENT_WEBHOOK_ENABLED:-true}
+      PAYMENT_WEBHOOK_SIGNATURE_HEADER: ${PAYMENT_WEBHOOK_SIGNATURE_HEADER:-X-Payment-Webhook-Signature}
+      PAYMENT_WEBHOOK_TIMESTAMP_HEADER: ${PAYMENT_WEBHOOK_TIMESTAMP_HEADER:-X-Payment-Webhook-Timestamp}
+      PAYMENT_WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS: ${PAYMENT_WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS:-300}
+      PAYMENT_WEBHOOK_DEDUPE_TTL_SECONDS: ${PAYMENT_WEBHOOK_DEDUPE_TTL_SECONDS:-86400}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-change-this-payment-webhook-secret}
+      PAYMENT_CHECKOUT_TTL_SECONDS: ${PAYMENT_CHECKOUT_TTL_SECONDS:-480}
+      PAYMENT_CHECKOUT_TOKEN_SECRET: ${PAYMENT_CHECKOUT_TOKEN_SECRET:-change-this-payment-checkout-token-secret}
+      PAYMENT_CHECKOUT_PROVIDER: ${PAYMENT_CHECKOUT_PROVIDER:-TICKET_WAR_SANDBOX}
+      PAYMENT_CHECKOUT_FRONTEND_BASE_URL: ${PAYMENT_CHECKOUT_FRONTEND_BASE_URL:-http://localhost:5173}
+      PAYMENT_CHECKOUT_SANDBOX_PATH: ${PAYMENT_CHECKOUT_SANDBOX_PATH:-/payments/checkout/sandbox}
+      PAYMENT_CHECKOUT_CALLBACK_PATH: ${PAYMENT_CHECKOUT_CALLBACK_PATH:-/payments/checkout}
+      PAYMENT_CHECKOUT_LIVE_CHECKOUT_BASE_URL: ${PAYMENT_CHECKOUT_LIVE_CHECKOUT_BASE_URL:-http://localhost:5173/payments/checkout}
+      TICKET_GIFT_EXPIRE_SCAN_MS: ${TICKET_GIFT_EXPIRE_SCAN_MS:-60000}
+      TICKET_QR_SECRET: ${TICKET_QR_SECRET:-change-this-ticket-qr-secret}
     ports:
-      - "8080:8080"
+      - "${BACKEND_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/api/v1/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - ticket-war-local
 
   frontend:
     image: ${FRONTEND_IMAGE:-ticket-war/frontend:local}
     container_name: ticket-war-frontend
     restart: unless-stopped
+    labels:
+      com.ticketwar.boundary: frontend
+      com.ticketwar.msa-ready: "true"
     ports:
-      - "5173:80"
+      - "${FRONTEND_PORT:-5173}:80"
     depends_on:
       backend:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    networks:
+      - ticket-war-local
 
   postgres:
     image: postgres:16
     container_name: ticket-war-postgres
     restart: unless-stopped
+    labels:
+      com.ticketwar.boundary: shared-infra
+      com.ticketwar.role: postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-ticket_war}
       POSTGRES_USER: ${POSTGRES_USER:-ticket_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ticket_pass}
       TZ: Asia/Seoul
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -56,13 +148,18 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+    networks:
+      - ticket-war-local
 
   redis:
     image: redis:7-alpine
     container_name: ticket-war-redis
     restart: unless-stopped
+    labels:
+      com.ticketwar.boundary: shared-infra
+      com.ticketwar.role: redis
     ports:
-      - "6379:6379"
+      - "${REDIS_PUBLISHED_PORT:-6379}:6379"
     volumes:
       - redis-data:/data
     healthcheck:
@@ -71,7 +168,13 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+    networks:
+      - ticket-war-local
 
 volumes:
   postgres-data:
   redis-data:
+
+networks:
+  ticket-war-local:
+    name: ${COMPOSE_NETWORK_NAME:-ticket-war-local}

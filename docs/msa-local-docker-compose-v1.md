@@ -1,0 +1,142 @@
+﻿# MSA 로컬 실행 / Docker Compose 정리 v1
+
+이 문서는 `ticket-war`를 MSA로 실제 분리하기 전에 로컬 실행 기준을 정리하기 위한 문서다.
+현재 기본 실행 단위는 단일 Spring Boot backend지만, Notification, Reporting, Payment, Reservation을 이후 별도 서비스로 분리할 때 같은 Docker Compose 관례를 재사용할 수 있도록 한다.
+
+## 목표
+
+- 단일 backend 실행 모드와 분리 서비스 실행 모드를 명확히 구분한다.
+- PostgreSQL, Redis 같은 공통 인프라를 먼저 안정적으로 띄울 수 있게 한다.
+- 서비스별 포트, base URL, env 이름 규칙을 미리 고정한다.
+- Docker Desktop이 없어도 CI/preflight에서 문서와 compose 계약을 정적으로 검증한다.
+- Docker가 있으면 `docker compose config`와 실행 상태까지 확인할 수 있게 한다.
+
+## 현재 실행 모드
+
+**단일 backend 실행 모드**
+
+- 기본 개발 모드다.
+- `backend` 컨테이너 하나가 Reservation, Payment, Ticket, Notification, Reporting 로직을 모두 포함한다.
+- `postgres`, `redis`는 공통 인프라 컨테이너로 실행한다.
+- `frontend`는 Nginx 정적 서빙 컨테이너로 실행하거나, 로컬에서 `npm run dev`로 직접 실행한다.
+
+**인프라 only 모드**
+
+- DB/Redis만 Docker로 띄우고 backend/frontend는 IDE 또는 터미널에서 직접 실행한다.
+- 백엔드 직접 실행 시 `backend/.env`는 `DB_HOST=localhost`, `REDIS_HOST=localhost`를 사용한다.
+- Compose 실행 시 `compose.local.env`는 `DB_HOST=postgres`, `REDIS_HOST=redis`를 사용한다.
+
+**분리 서비스 실행 모드**
+
+- 아직 실제 서비스 컨테이너는 만들지 않는다.
+- 대신 서비스별 포트와 base URL 이름을 `compose.local.env.example`에 계약으로 남긴다.
+- 추후 서비스가 생기면 `docker-compose.msa.yml` 또는 별도 override 파일을 추가해 `backend` 일부 기능을 분리 서비스로 대체한다.
+
+## Compose 파일 역할
+
+- `docker-compose.yml`: 공통 실행 정의, 이미지 실행, 공통 인프라, 헬스체크, 네트워크, 포트 env 계약
+- `docker-compose.local.yml`: 로컬 소스 빌드 오버레이
+- `compose.local.env.example`: 로컬 Docker 실행용 env 템플릿
+- `compose.ecr.env.example`: 원격 이미지 + 로컬 인프라 실행용 env 템플릿
+
+현재 Compose는 실제 분리 서비스 컨테이너를 만들지 않는다.
+서비스 분리는 다음 순서로 진행하는 것을 기본으로 한다.
+
+1. Notification
+2. Reporting
+3. Payment
+4. Reservation
+
+## 로컬 실행 명령
+
+**전체 로컬 스택**
+
+```powershell
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml up -d --build
+```
+
+**인프라만 실행**
+
+```powershell
+docker compose --env-file compose.local.env -f docker-compose.yml up -d postgres redis
+```
+
+**Compose config 검증**
+
+```powershell
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml config --quiet
+```
+
+**MSA 로컬 실행 계약 검증**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/msa-local/check-compose-local.ps1
+```
+
+개인 `compose.local.env`가 example 대비 빠진 키를 보고 싶다면 다음 옵션을 사용한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/msa-local/check-compose-local.ps1 -ShowDriftWarnings
+```
+
+**컨테이너 실행 상태까지 검증**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/msa-local/check-compose-local.ps1 -CheckRunning
+```
+
+`-CheckRunning`은 Docker Desktop과 실행 중인 compose stack이 필요하다.
+CI나 일반 preflight에서는 Docker가 없어도 정적 계약 검증만 통과할 수 있게 한다.
+
+## 서비스 포트 / URL 계약
+
+| 경계 | 현재 상태 | 로컬 포트 계약 | 내부 base URL 계약 |
+| --- | --- | --- | --- |
+| Frontend | 컨테이너 또는 Vite 직접 실행 | `FRONTEND_PORT=5173` | `http://localhost:5173` |
+| Backend monolith | 현재 기본 API | `BACKEND_PORT=8080` | `http://backend:8080` |
+| PostgreSQL | 공통 인프라 | `POSTGRES_PORT=5432` | `postgres:5432` |
+| Redis | 공통 인프라 | `REDIS_PUBLISHED_PORT=6379` | `redis:6379` |
+| Notification | 분리 후보 | `NOTIFICATION_SERVICE_PORT=18081` | `NOTIFICATION_SERVICE_BASE_URL=http://notification-service:18081` |
+| Reporting | 분리 후보 | `REPORTING_SERVICE_PORT=18082` | `REPORTING_SERVICE_BASE_URL=http://reporting-service:18082` |
+| Payment | 분리 후보 | `PAYMENT_SERVICE_PORT=18083` | `PAYMENT_SERVICE_BASE_URL=http://payment-service:18083` |
+| Reservation | 분리 후보 | `RESERVATION_SERVICE_PORT=18084` | `RESERVATION_SERVICE_BASE_URL=http://reservation-service:18084` |
+
+Backend 컨테이너 내부 포트는 `8080`으로 고정한다.
+로컬 PC에서 노출되는 포트만 `BACKEND_PORT`로 변경한다.
+예를 들어 `BACKEND_PORT=18080`이면 호스트에서는 `http://localhost:18080`으로 접근하지만, 컨테이너 내부 healthcheck와 서비스 간 통신 기준은 계속 `8080`이다.
+
+## 환경 변수 네이밍 규칙
+
+- 외부 공개 포트는 `{SERVICE}_PORT` 또는 `{INFRA}_PUBLISHED_PORT` 형식으로 둔다.
+- 컨테이너 내부 포트는 서비스 코드 기본값을 우선한다.
+- 서비스 간 호출 URL은 `{DOMAIN}_SERVICE_BASE_URL` 형식으로 둔다.
+- Redis TLS 여부는 `REDIS_SSL_ENABLED`로 통일한다.
+- secret 값은 example에서는 `change-this-*` 또는 `change-me-*`만 사용한다.
+
+## 헬스체크 기준
+
+- `postgres`: `pg_isready`
+- `redis`: `redis-cli ping`
+- `backend`: `/api/v1/health`
+- `frontend`: `/`
+
+`frontend`는 `backend`의 `service_healthy` 이후 시작한다.
+이 기준은 나중에 분리 서비스가 생겨도 그대로 확장한다.
+
+## 분리 서비스 추가 시 권장 방식
+
+1. 새 서비스 Dockerfile 또는 모듈을 만든다.
+2. `docker-compose.msa.yml` 같은 override 파일에 새 서비스를 추가한다.
+3. 새 서비스에 `com.ticketwar.boundary` label을 붙인다.
+4. 새 서비스의 healthcheck를 추가한다.
+5. `compose.local.env.example`에 포트와 base URL을 추가한다.
+6. `scripts/msa-local/check-compose-local.ps1`의 필수 키/문서 검증을 갱신한다.
+7. 단일 backend와 분리 서비스가 동시에 같은 책임을 수행하지 않도록 profile 또는 feature flag를 둔다.
+
+## 주의할 점
+
+- 지금은 MSA 실제 분리가 아니다.
+- Docker Compose는 로컬 개발 편의를 위한 기준이며, 운영 인프라 정책을 대체하지 않는다.
+- AWS/ECS/RDS/Redis 설정은 별도 인프라 작업 범위다.
+- `compose.ecr.env.example`은 운영 인프라 연결용이 아니라, 원격 이미지를 로컬 PostgreSQL/Redis와 함께 실행하기 위한 템플릿이다.
+- 분리 서비스가 생기기 전까지 backend monolith는 기존 기능을 그대로 제공해야 한다.

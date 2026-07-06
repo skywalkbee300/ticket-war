@@ -14,6 +14,7 @@
 - [보안/운영 거버넌스 v1](docs/security-ops-governance-v1.md)
 - [k6 오픈 안정성 검증 가이드](loadtest/k6/README.md)
 - [Docker 실행 가이드](docs/docker-usage.md)
+- [MSA 로컬 실행 / Docker Compose 정리 v1](docs/msa-local-docker-compose-v1.md)
 - [프론트 런타임 최소 계약](docs/frontend-runtime-minimum.md)
 - [커버리지 상향 로드맵](docs/coverage-roadmap.md)
 - [릴리즈 후보 통합 검증 v1](docs/release-candidate-integration-hardening-v1.md)
@@ -34,7 +35,7 @@
 - Docker Compose 로컬 실행용: `compose.local.env`, `compose.local.env.example`
 - 백엔드 로컬 실행용: `backend/.env`, `backend/.env.example`
 - 프론트엔드 로컬 실행용: `frontend/.env`, `frontend/.env.example`
-- 원격 이미지(ECR) 실행용: `compose.ecr.env`(로컬 생성), `compose.ecr.env.example`
+- 원격 이미지(ECR) + 로컬 인프라 실행용: `compose.ecr.env`(로컬 생성), `compose.ecr.env.example`
 
 ### 파일 역할
 
@@ -72,7 +73,20 @@ make infra-logs
 make infra-down
 ```
 
-원격 이미지(ECR) 실행:
+Compose 설정과 MSA 로컬 실행 계약 검증:
+
+```bash
+make compose-config
+make msa-local-check
+```
+
+실행 중인 컨테이너 상태까지 확인:
+
+```bash
+make msa-local-running-check
+```
+
+원격 이미지(ECR) + 로컬 인프라 실행:
 
 ```bash
 make ecr-up
@@ -86,6 +100,18 @@ Windows에서 `make` 명령이 없다면 기존 `docker compose ...` 명령을 �
 
 ```bash
 docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml up -d --build
+```
+
+Compose 설정만 검증:
+
+```bash
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml config --quiet
+```
+
+MSA 로컬 실행 계약 검증:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/msa-local/check-compose-local.ps1
 ```
 
 ### 2) 상태 확인
@@ -128,9 +154,11 @@ npm install
 npm run dev
 ```
 
-## 원격 이미지(ECR) 실행
+## 원격 이미지(ECR) + 로컬 인프라 실행
 
-`compose.ecr.env.example`을 `compose.ecr.env`로 복사해 실제 값을 입력한 뒤 실행합니다.
+`compose.ecr.env.example`을 `compose.ecr.env`로 복사해 실제 이미지 값을 입력한 뒤 실행합니다.
+이 모드는 ECR 등 원격 이미지로 backend/frontend를 실행하되, PostgreSQL/Redis는 이 Compose 파일의 로컬 컨테이너를 사용합니다.
+외부 RDS/Redis를 붙이는 운영 유사 실행은 별도 override 또는 인프라 작업 범위로 분리합니다.
 
 ```bash
 docker compose --env-file compose.ecr.env -f docker-compose.yml up -d

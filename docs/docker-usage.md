@@ -10,16 +10,24 @@
 - `postgres`: `localhost:5432`
 - `redis`: `localhost:6379`
 
+MSA 분리 준비용 서비스 포트 계약:
+- `notification-service`: `18081` (분리 후보)
+- `reporting-service`: `18082` (분리 후보)
+- `payment-service`: `18083` (분리 후보)
+- `reservation-service`: `18084` (분리 후보)
+
 Compose 파일 역할:
 - `docker-compose.yml`: 공통 실행 정의(이미지 실행/인프라 포함)
 - `docker-compose.local.yml`: 로컬 소스 빌드 오버레이(frontend/backend에 `build` 추가)
+
+MSA 로컬 실행 기준은 `docs/msa-local-docker-compose-v1.md`에 별도로 정리합니다.
 
 ## 환경변수 파일 역할
 
 - `compose.local.env`: Docker 로컬 실행용 실제 파일
 - `compose.local.env.example`: Docker 로컬 실행용 템플릿
-- `compose.ecr.env`: 원격 이미지(ECR) 실행용 실제 파일(로컬 생성, gitignore)
-- `compose.ecr.env.example`: 원격 이미지(ECR) 실행용 템플릿
+- `compose.ecr.env`: 원격 이미지(ECR) + 로컬 인프라 실행용 실제 파일(로컬 생성, gitignore)
+- `compose.ecr.env.example`: 원격 이미지(ECR) + 로컬 인프라 실행용 템플릿
 - `backend/.env`: 백엔드 로컬 직접 실행용
 - `frontend/.env`: 프론트 로컬 직접 실행용
 
@@ -51,6 +59,12 @@ frontend/backend를 현재 소스로 빌드해서 컨테이너 실행합니다.
 
 ```bash
 docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml up -d --build
+```
+
+Compose 설정만 먼저 검증:
+
+```bash
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml config --quiet
 ```
 
 상태/로그:
@@ -86,9 +100,11 @@ docker compose --env-file compose.local.env -f docker-compose.yml logs -f postgr
 docker compose --env-file compose.local.env -f docker-compose.yml stop postgres redis
 ```
 
-### 3) 원격 이미지(ECR) 실행
+### 3) 원격 이미지(ECR) + 로컬 인프라 실행
 
-`compose.ecr.env.example`을 복사해 실제 값을 넣고 실행합니다.
+`compose.ecr.env.example`을 복사해 실제 이미지 값을 넣고 실행합니다.
+이 모드는 backend/frontend 이미지만 원격 이미지를 사용하고, PostgreSQL/Redis는 로컬 compose 컨테이너를 사용합니다.
+외부 RDS/Redis를 붙이는 운영 유사 실행은 별도 override 또는 인프라 작업 범위로 분리합니다.
 
 ```bash
 # Linux/macOS
@@ -134,7 +150,7 @@ make infra-logs
 make infra-down
 ```
 
-ECR:
+ECR 이미지 + 로컬 인프라:
 
 ```bash
 make ecr-up
@@ -144,10 +160,31 @@ make ecr-down
 
 Windows에서 `make` 명령이 없다면 위의 `docker compose ...` 명령을 그대로 사용하세요.
 
+Compose 설정과 MSA 로컬 실행 계약 검증:
+
+```bash
+make compose-config
+make msa-local-check
+```
+
+컨테이너 실행 상태까지 검증:
+
+```bash
+make msa-local-running-check
+```
+
+PowerShell에서 직접 실행:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/msa-local/check-compose-local.ps1
+powershell -ExecutionPolicy Bypass -File scripts/msa-local/check-compose-local.ps1 -CheckRunning
+```
+
 ## 접속 확인
 
 - 프론트: `http://localhost:5173`
 - 백엔드 Swagger: `http://localhost:8080/swagger-ui/index.html`
+- 백엔드 Health: `http://localhost:8080/api/v1/health`
 
 ## 볼륨/데이터 초기화
 
