@@ -81,6 +81,9 @@ public class TicketOperationService {
     if (ticket.status() == TicketStatus.CANCELLED) {
       return ignored(ticket, "ALREADY_CANCELLED", true);
     }
+    if (ticket.status() == TicketStatus.CHECKED_IN) {
+      return ignored(ticket, "ALREADY_CHECKED_IN", false);
+    }
     OffsetDateTime now = now();
     TicketRecord updated =
         ticketCommandStore.updateTicket(

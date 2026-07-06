@@ -77,6 +77,20 @@ class TicketOperationServiceTest {
     assertThat(store.ticket.checkedInGate()).isEqualTo("GATE-A");
   }
 
+  @Test
+  void cancel_shouldIgnoreCheckedInTicket() {
+    store.ticket = ticket("TW-1", TicketStatus.CHECKED_IN);
+
+    TicketOperationResponseDto response =
+        service.cancel(
+            "TW-1", new TicketOperationRequestDto("evt-3", "refund", 99L, null), "trace-1");
+
+    assertThat(response.applied()).isFalse();
+    assertThat(response.ignoredReason()).isEqualTo("ALREADY_CHECKED_IN");
+    assertThat(store.ticket.status()).isEqualTo(TicketStatus.CHECKED_IN);
+    assertThat(store.events).isEmpty();
+  }
+
   private TicketIssueCandidate candidate() {
     return new TicketIssueCandidate(10L, 20L, 30L, 40L, 50L, "MOBILE_QR", "ONLINE", "GENERAL");
   }

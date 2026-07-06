@@ -177,8 +177,14 @@ public class ReservationOperationService {
       return new PaymentEventOutcome(
           ReservationStatus.CANCELLED, SeatStatus.AVAILABLE, DEFAULT_CANCEL_REASON);
     }
-    return new PaymentEventOutcome(
-        ReservationStatus.FAILED, SeatStatus.AVAILABLE, DEFAULT_FAIL_REASON);
+    if ("payment.failed.v1".equalsIgnoreCase(eventType)
+        || "PAYMENT_FAILED".equals(eventType)
+        || "PAYMENT_TIMEOUT".equals(eventType)) {
+      return new PaymentEventOutcome(
+          ReservationStatus.FAILED, SeatStatus.AVAILABLE, DEFAULT_FAIL_REASON);
+    }
+    throw new ResponseStatusException(
+        HttpStatus.BAD_REQUEST, "Unsupported payment event type: " + eventType);
   }
 
   private ReservationRecord findReservationForUpdate(Long reservationId) {

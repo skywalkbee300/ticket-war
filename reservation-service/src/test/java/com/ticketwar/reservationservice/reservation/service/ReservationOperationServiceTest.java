@@ -1,6 +1,7 @@
 package com.ticketwar.reservationservice.reservation.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
 
 class ReservationOperationServiceTest {
 
@@ -73,6 +75,22 @@ class ReservationOperationServiceTest {
     assertThat(response.status()).isEqualTo("FAILED");
     assertThat(store.reservation.seatStatus()).isEqualTo("AVAILABLE");
     assertThat(store.reservation.failureReason()).isEqualTo("declined");
+  }
+
+  @Test
+  void handlePaymentEvent_shouldRejectUnsupportedEventType() {
+    store.reservation = reservation(10L, ReservationStatus.PAYMENT_PENDING, "HELD", null);
+
+    assertThatThrownBy(
+            () ->
+                service.handlePaymentEvent(
+                    new ReservationPaymentEventRequestDto(
+                        "pay-evt-3", "payment.unknown.v1", "pay_1", 10L, null),
+                    "trace-1"))
+        .isInstanceOf(ResponseStatusException.class);
+
+    assertThat(store.reservation.status()).isEqualTo(ReservationStatus.PAYMENT_PENDING);
+    assertThat(store.events).isEmpty();
   }
 
   private ReservationRecord reservation(
