@@ -407,4 +407,3 @@ SELECT 'simulation seed complete' AS result,
        (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park') AS simulation_game_id,
        (SELECT COUNT(*) FROM seats WHERE game_id = (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park')) AS simulation_seat_count,
        (SELECT COUNT(*) FROM tickets WHERE ticket_number LIKE 'sim_tk_%') AS simulation_ticket_count;
-

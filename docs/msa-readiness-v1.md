@@ -340,4 +340,3 @@ powershell -ExecutionPolicy Bypass -File scripts/spec/check-time-dependency-base
 ## 현재 결론
 
 지금 당장 MSA로 분리하지 않는다. 먼저 Notification을 이벤트 소비자로 분리할 수 있게 Outbox 표준을 도입하고, 이후 Payment, Ticket, Reporting 순서로 경계를 단단히 만든다. 이 순서가 현재 코드의 결합도를 가장 적게 흔들면서 운영 안정성을 높이는 경로다.
-
