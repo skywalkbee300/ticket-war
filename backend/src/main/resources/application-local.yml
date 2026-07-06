@@ -48,6 +48,10 @@ jwt:
   refresh-token-cookie-same-site: ${JWT_REFRESH_TOKEN_COOKIE_SAME_SITE:Lax}
 
 app:
+  msa:
+    payment-enabled: ${MSA_PAYMENT_ENABLED:false}
+    reservation-enabled: ${MSA_RESERVATION_ENABLED:false}
+    ticket-enabled: ${MSA_TICKET_ENABLED:false}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   reservation:

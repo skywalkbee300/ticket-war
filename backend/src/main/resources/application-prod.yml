@@ -38,6 +38,10 @@ jwt:
   refresh-token-cookie-same-site: ${JWT_REFRESH_TOKEN_COOKIE_SAME_SITE:None}
 
 app:
+  msa:
+    payment-enabled: ${MSA_PAYMENT_ENABLED:false}
+    reservation-enabled: ${MSA_RESERVATION_ENABLED:false}
+    ticket-enabled: ${MSA_TICKET_ENABLED:false}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS}
   reservation:

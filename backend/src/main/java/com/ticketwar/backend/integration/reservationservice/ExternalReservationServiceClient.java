@@ -1,5 +1,6 @@
 package com.ticketwar.backend.integration.reservationservice;
 
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -20,7 +21,7 @@ public class ExternalReservationServiceClient {
     return restClient
         .get()
         .uri("/internal/reservations/{reservationId}", reservationId)
-        .headers(this::addInternalTokenHeader)
+        .headers(this::addInternalHeaders)
         .retrieve()
         .body(ExternalReservationSnapshotResponse.class);
   }
@@ -45,7 +46,7 @@ public class ExternalReservationServiceClient {
     return restClient
         .post()
         .uri("/internal/reservations/payment-events")
-        .headers(this::addInternalTokenHeader)
+        .headers(this::addInternalHeaders)
         .body(request)
         .retrieve()
         .body(ExternalReservationPaymentEventResponse.class);
@@ -56,15 +57,19 @@ public class ExternalReservationServiceClient {
     return restClient
         .post()
         .uri("/internal/reservations/{reservationId}/{action}", reservationId, action)
-        .headers(this::addInternalTokenHeader)
+        .headers(this::addInternalHeaders)
         .body(request == null ? new ExternalReservationOperationRequest(null, null, null) : request)
         .retrieve()
         .body(ExternalReservationOperationResponse.class);
   }
 
-  private void addInternalTokenHeader(HttpHeaders headers) {
+  private void addInternalHeaders(HttpHeaders headers) {
     if (properties.hasInternalApiToken()) {
       headers.set(properties.getInternalApiTokenHeader(), properties.getInternalApiToken());
+    }
+    String traceId = MDC.get("traceId");
+    if (traceId != null && !traceId.isBlank()) {
+      headers.set("X-Trace-Id", traceId);
     }
   }
 }
