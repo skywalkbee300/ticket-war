@@ -319,7 +319,3 @@ Write-Host ""
 Write-Host "MSA local compose readiness passed." -ForegroundColor Green
 Write-Host "Optional compose config: powershell -ExecutionPolicy Bypass -File scripts/msa-local/check-compose-local.ps1 -ValidateConfig"
 Write-Host "Optional running check: powershell -ExecutionPolicy Bypass -File scripts/msa-local/check-compose-local.ps1 -CheckRunning"
-
-
-
-
