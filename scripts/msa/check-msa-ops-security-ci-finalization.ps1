@@ -138,6 +138,8 @@ Assert-TextContains "docs/msa-ops-security-ci-finalization-v1.md" @(
   "MSA v2 Follow-up",
   "/internal/**",
   "X-Internal-Service-Token",
+  "token을 비워둘 수 있다",
+  "msa-dev mode와 production-like mode에서는 token 누락",
   "GATEWAY_BIND_ADDRESS=127.0.0.1",
   "service_healthy",
   "Release Candidate Readiness Check"
@@ -147,7 +149,9 @@ Assert-TextContains "gateway/nginx.conf" @(
   "listen 8080",
   "frontend_upstream",
   "backend_upstream",
+  "map `$http_x_trace_id `$ticketwar_trace_id",
   "proxy_set_header X-Trace-Id",
+  "`$ticketwar_trace_id",
   "/api/",
   "/ws/",
   "/internal/notifications/",
