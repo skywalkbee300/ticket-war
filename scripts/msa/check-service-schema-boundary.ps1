@@ -43,18 +43,6 @@ function Assert-TextContains {
   }
 }
 
-function Convert-ToStringArray {
-  param($Value)
-
-  if ($null -eq $Value) {
-    return @()
-  }
-  if ($Value -is [array]) {
-    return @($Value | ForEach-Object { [string]$_ })
-  }
-  return @([string]$Value)
-}
-
 Write-Host "MSA service schema boundary contract check" -ForegroundColor Cyan
 Write-Host "Repository: $RepoRoot"
 

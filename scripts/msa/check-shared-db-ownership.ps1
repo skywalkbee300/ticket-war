@@ -131,20 +131,39 @@ if ($null -ne $contract) {
     $ownedTables = Convert-ToStringArray $definition.ownedTables
     $readTables = Convert-ToStringArray $definition.readTables
     $writeTables = Convert-ToStringArray $definition.writeTables
+    $transitionalWriteTables = Convert-ToStringArray $definition.transitionalWriteTables
     $schema = [string]$definition.schema
 
     if ([string]::IsNullOrWhiteSpace($schema)) {
       Add-Failure "$serviceName must declare a target schema in docs/msa-db-ownership-map-v1.json"
     }
 
+    foreach ($declaredTable in @($ownedTables + $readTables + $writeTables + $transitionalWriteTables)) {
+      if ($knownTables -notcontains $declaredTable) {
+        Add-Failure "$serviceName declares unknown table '$declaredTable'"
+      }
+    }
+
     foreach ($writeTable in $writeTables) {
-      if (($ownedTables -notcontains $writeTable) -and ($definition.transitionalWriteTables -notcontains $writeTable)) {
+      if (($ownedTables -notcontains $writeTable) -and ($transitionalWriteTables -notcontains $writeTable)) {
         Add-Failure "$serviceName writes '$writeTable' but it is neither owned nor transitional"
       }
     }
 
     $serviceAllowList[$serviceName] = @($ownedTables + $readTables | Sort-Object -Unique)
     $serviceWriteAllowList[$serviceName] = @($writeTables | Sort-Object -Unique)
+  }
+
+  $ownedTableRegistry = @{}
+  foreach ($entry in $contract.services.PSObject.Properties) {
+    $serviceName = $entry.Name
+    foreach ($ownedTable in (Convert-ToStringArray $entry.Value.ownedTables)) {
+      if ($ownedTableRegistry.ContainsKey($ownedTable)) {
+        Add-Failure "Table '$ownedTable' is owned by both $($ownedTableRegistry[$ownedTable]) and $serviceName"
+      } else {
+        $ownedTableRegistry[$ownedTable] = $serviceName
+      }
+    }
   }
 }
 

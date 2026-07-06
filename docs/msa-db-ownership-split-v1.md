@@ -57,6 +57,7 @@
 | 서비스 | 제거 대상 | 대체 방식 |
 | --- | --- | --- |
 | `payment-service` | `reservations` JOIN | payment request 생성 시 reservation snapshot 저장 또는 reservation internal API |
+| `reservation-service` | `seats` JOIN | seat availability를 reservation ownership으로 이관하거나 seat availability projection/event로 대체 |
 | `ticket-service` | `payments`, `reservations` JOIN | ticket issue command에 필요한 snapshot 포함 또는 payment/reservation event payload |
 | `reporting-service` | 운영 리포트 JOIN | reporting projection/read model |
 

@@ -28,4 +28,4 @@
 
 ## Next Step
 
-다음 `feat: MSA 이벤트/Saga 전환 패키지 v1`에서 결제 성공 이벤트 payload와 reservation/ticket snapshot 계약을 확장한 뒤, 위 세 JOIN부터 제거한다.
+다음 `feat: MSA 이벤트/Saga 전환 패키지 v1`에서 결제 성공 이벤트 payload와 reservation/ticket/seat availability snapshot 계약을 확장한 뒤, 위 direct JOIN 대상부터 제거한다.
