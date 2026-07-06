@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +27,8 @@ import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.integration.payment.PaymentResalePort;
 import com.ticketwar.backend.integration.payment.PaymentSeatEventPort;
+import com.ticketwar.backend.integration.payment.ReservationPaymentAdapter;
+import com.ticketwar.backend.integration.payment.ReservationPaymentPort;
 import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryItemRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryRequestDto;
@@ -82,10 +85,12 @@ class PaymentServiceTest {
   @Mock private OperationalMetricsPort operationalMetricsPort;
   @Mock private PaymentDomainEventPublisher paymentEventPublisher;
 
+  private ReservationPaymentPort reservationPaymentPort;
   private PaymentService paymentService;
 
   @BeforeEach
   void setUp() {
+    reservationPaymentPort = spy(new ReservationPaymentAdapter());
     paymentService =
         new PaymentService(
             paymentRepository,
@@ -93,6 +98,7 @@ class PaymentServiceTest {
             reservationPolicyService,
             reservationProperties,
             seatEventPort,
+            reservationPaymentPort,
             adminAuditLogService,
             resalePort,
             gameSettlementRepository,
@@ -321,6 +327,7 @@ class PaymentServiceTest {
     assertEquals(PaymentStatus.SUCCESS, payment.getStatus());
     assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
     assertEquals(SeatStatus.BOOKED, seat.getStatus());
+    verify(reservationPaymentPort).confirmForPaymentSuccess(payment);
     verify(paymentEventPublisher).publishPaymentSucceeded(eq(payment), any());
     ArgumentCaptor<SeatStatusEvent> eventCaptor = ArgumentCaptor.forClass(SeatStatusEvent.class);
     verify(seatEventPort).publish(eventCaptor.capture());
@@ -352,6 +359,7 @@ class PaymentServiceTest {
     assertEquals(PaymentStatus.CANCELLED, payment.getStatus());
     assertEquals(ReservationStatus.EXPIRED, reservation.getStatus());
     assertEquals(SeatStatus.AVAILABLE, seat.getStatus());
+    verify(reservationPaymentPort).expireForPaymentHoldExpired(payment);
     verify(seatEventPort).publish(any(SeatStatusEvent.class));
   }
 
@@ -381,6 +389,7 @@ class PaymentServiceTest {
     assertEquals("AVAILABLE", response.seatStatus());
     assertEquals("pg timeout", payment.getFailReason());
     assertEquals(SeatStatus.AVAILABLE, seat.getStatus());
+    verify(reservationPaymentPort).failForPaymentFailure(payment);
     ArgumentCaptor<SeatStatusEvent> eventCaptor = ArgumentCaptor.forClass(SeatStatusEvent.class);
     verify(seatEventPort).publish(eventCaptor.capture());
     assertEquals(SeatEventType.PAYMENT_FAILED, eventCaptor.getValue().eventType());
@@ -485,6 +494,7 @@ class PaymentServiceTest {
     assertEquals(ReservationStatus.CANCELLED, reservation.getStatus());
     assertEquals(SeatStatus.AVAILABLE, seat.getStatus());
     assertEquals("Payment cancelled by user", payment.getFailReason());
+    verify(reservationPaymentPort).cancelForPaymentCancellation(payment);
     ArgumentCaptor<SeatStatusEvent> eventCaptor = ArgumentCaptor.forClass(SeatStatusEvent.class);
     verify(seatEventPort).publish(eventCaptor.capture());
     assertEquals(SeatEventType.SEAT_RELEASED, eventCaptor.getValue().eventType());
@@ -565,6 +575,7 @@ class PaymentServiceTest {
     assertEquals("CANCELLED", response.reservationStatus());
     assertEquals("AVAILABLE", response.seatStatus());
     assertEquals("웹훅 장애 수동 보상", payment.getFailReason());
+    verify(reservationPaymentPort).cancelForPaymentCancellation(payment);
     verify(reservationPolicyService, never()).resolveForGame(game);
     verify(paymentEventPublisher)
         .publishPaymentRefundCompleted(
@@ -630,6 +641,7 @@ class PaymentServiceTest {
     assertEquals(PaymentStatus.SUCCESS, payment.getStatus());
     assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
     assertEquals(SeatStatus.BOOKED, seat.getStatus());
+    verify(reservationPaymentPort, never()).cancelForPaymentCancellation(payment);
     verify(paymentEventPublisher, never())
         .publishPaymentRefundCompleted(
             any(Payment.class), anyString(), anyString(), anyLong(), anyString());
@@ -817,6 +829,7 @@ class PaymentServiceTest {
     assertEquals(10909, payment.getVatAmount());
     assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
     assertEquals(SeatStatus.BOOKED, seat.getStatus());
+    verify(reservationPaymentPort).confirmForPaymentSuccess(payment);
     verify(paymentEventPublisher).publishPaymentSucceeded(eq(payment), any());
   }
 
