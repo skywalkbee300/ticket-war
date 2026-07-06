@@ -4,6 +4,7 @@ import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.reservation.entity.Reservation;
+import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import java.time.OffsetDateTime;
 import org.springframework.stereotype.Component;
 
@@ -14,7 +15,9 @@ public class ReservationPaymentAdapter implements ReservationPaymentPort {
   public PaymentReservationTransitionResult confirmForPaymentSuccess(Payment payment) {
     Reservation reservation = payment.getReservation();
     Seat seat = reservation.getSeat();
-    reservation.confirm();
+    if (reservation.getStatus() != ReservationStatus.CONFIRMED) {
+      reservation.confirm();
+    }
     seat.markBooked();
     return snapshot(payment);
   }
@@ -34,7 +37,9 @@ public class ReservationPaymentAdapter implements ReservationPaymentPort {
   public PaymentReservationTransitionResult failForPaymentFailure(Payment payment) {
     Reservation reservation = payment.getReservation();
     Seat seat = reservation.getSeat();
-    reservation.fail(payment.getFailReason());
+    if (reservation.getStatus() != ReservationStatus.FAILED) {
+      reservation.fail(payment.getFailReason());
+    }
     if (seat.getStatus() == SeatStatus.HELD) {
       seat.markAvailable();
     }
@@ -45,7 +50,9 @@ public class ReservationPaymentAdapter implements ReservationPaymentPort {
   public PaymentReservationTransitionResult cancelForPaymentCancellation(Payment payment) {
     Reservation reservation = payment.getReservation();
     Seat seat = reservation.getSeat();
-    reservation.cancel();
+    if (reservation.getStatus() != ReservationStatus.CANCELLED) {
+      reservation.cancel();
+    }
     if (seat.getStatus() == SeatStatus.HELD || seat.getStatus() == SeatStatus.BOOKED) {
       seat.markAvailable();
     }

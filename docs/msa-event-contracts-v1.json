@@ -65,7 +65,9 @@
         "seatId",
         "userId",
         "status",
-        "bookingChannel",
+        "bookingChannel"
+      ],
+      "optionalPayloadFields": [
         "sourcePaymentRequestId"
       ]
     },
@@ -83,7 +85,9 @@
         "userId",
         "status",
         "bookingChannel",
-        "reason",
+        "reason"
+      ],
+      "optionalPayloadFields": [
         "sourcePaymentRequestId"
       ]
     },
@@ -101,7 +105,9 @@
         "userId",
         "status",
         "bookingChannel",
-        "reason",
+        "reason"
+      ],
+      "optionalPayloadFields": [
         "sourcePaymentRequestId"
       ]
     },

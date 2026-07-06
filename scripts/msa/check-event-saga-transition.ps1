@@ -43,6 +43,68 @@ function Assert-TextContains {
   }
 }
 
+function Read-EventContracts {
+  $path = Resolve-RepoPath "docs/msa-event-contracts-v1.json"
+  if (-not (Test-Path $path)) {
+    Add-Failure "Missing event contract file: docs/msa-event-contracts-v1.json"
+    return @()
+  }
+
+  try {
+    return @((Get-Content -Raw -Path $path | ConvertFrom-Json).events)
+  } catch {
+    Add-Failure "docs/msa-event-contracts-v1.json must be valid JSON: $($_.Exception.Message)"
+    return @()
+  }
+}
+
+function Find-EventContract {
+  param(
+    [Parameter(Mandatory = $true)][array]$Events,
+    [Parameter(Mandatory = $true)][string]$EventType
+  )
+
+  return @($Events | Where-Object { $_.eventType -eq $EventType })[0]
+}
+
+function Assert-EventConsumers {
+  param(
+    [Parameter(Mandatory = $true)][array]$Events,
+    [Parameter(Mandatory = $true)][string]$EventType,
+    [Parameter(Mandatory = $true)][string[]]$Consumers
+  )
+
+  $event = Find-EventContract -Events $Events -EventType $EventType
+  if ($null -eq $event) {
+    Add-Failure "Missing event contract: $EventType"
+    return
+  }
+
+  foreach ($consumer in $Consumers) {
+    if (@($event.consumers) -notcontains $consumer) {
+      Add-Failure "$EventType must include consumer '$consumer'"
+    }
+  }
+}
+
+function Assert-EventOptionalField {
+  param(
+    [Parameter(Mandatory = $true)][array]$Events,
+    [Parameter(Mandatory = $true)][string]$EventType,
+    [Parameter(Mandatory = $true)][string]$Field
+  )
+
+  $event = Find-EventContract -Events $Events -EventType $EventType
+  if ($null -eq $event) {
+    Add-Failure "Missing event contract: $EventType"
+    return
+  }
+
+  if (@($event.optionalPayloadFields) -notcontains $Field) {
+    Add-Failure "$EventType must define optional payload field '$Field'"
+  }
+}
+
 Write-Host "MSA event/Saga transition contract check" -ForegroundColor Cyan
 Write-Host "Repository: $RepoRoot"
 
@@ -84,6 +146,15 @@ Assert-TextContains "reservation-service/src/main/java/com/ticketwar/reservation
 Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/dto/TicketDomainEventPayload.java" @(
   "paymentRequestId"
 )
+
+$events = Read-EventContracts
+Assert-EventConsumers -Events $events -EventType "payment.succeeded.v1" -Consumers @("Reservation", "Ticket", "Notification")
+Assert-EventConsumers -Events $events -EventType "payment.failed.v1" -Consumers @("Reservation", "Notification")
+Assert-EventConsumers -Events $events -EventType "payment.refund.completed.v1" -Consumers @("Reservation", "Ticket", "Notification")
+Assert-EventConsumers -Events $events -EventType "reservation.confirmed.v1" -Consumers @("Ticket", "Notification", "Reporting")
+Assert-EventOptionalField -Events $events -EventType "reservation.confirmed.v1" -Field "sourcePaymentRequestId"
+Assert-EventOptionalField -Events $events -EventType "reservation.cancelled.v1" -Field "sourcePaymentRequestId"
+Assert-EventOptionalField -Events $events -EventType "reservation.failed.v1" -Field "sourcePaymentRequestId"
 
 if ($Failures.Count -gt 0) {
   Write-Host ""
