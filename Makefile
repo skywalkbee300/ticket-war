@@ -1,4 +1,4 @@
-.PHONY: help up down ps logs infra-up infra-down infra-logs compose-config msa-local-check msa-local-running-check ecr-up ecr-down ecr-logs
+.PHONY: help up down ps logs infra-up infra-down infra-logs compose-config msa-local-check msa-local-running-check msa-service-quality msa-db-ownership-check ecr-up ecr-down ecr-logs
 
 ENV_LOCAL ?= compose.local.env
 ENV_ECR ?= compose.ecr.env
@@ -18,6 +18,8 @@ help:
 	@echo "make compose-config - Validate docker compose config"
 	@echo "make msa-local-check - Validate MSA local compose contract"
 	@echo "make msa-local-running-check - Validate running local compose services"
+	@echo "make msa-service-quality - Validate MSA service contracts"
+	@echo "make msa-db-ownership-check - Validate shared DB ownership contract"
 	@echo "make ecr-up     - Run remote images with local compose infra (requires compose.ecr.env)"
 	@echo "make ecr-down   - Stop and remove ecr mode stack"
 	@echo "make ecr-logs   - Follow logs for ecr mode stack"
@@ -51,6 +53,12 @@ msa-local-check:
 
 msa-local-running-check:
 	powershell -ExecutionPolicy Bypass -File scripts/msa-local/check-compose-local.ps1 -EnvFile $(ENV_LOCAL) -CheckRunning
+
+msa-service-quality:
+	powershell -ExecutionPolicy Bypass -File scripts/msa/check-msa-service-quality.ps1
+
+msa-db-ownership-check:
+	powershell -ExecutionPolicy Bypass -File scripts/msa/check-shared-db-ownership.ps1
 
 ecr-up:
 	$(COMPOSE_ECR) up -d

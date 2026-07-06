@@ -257,6 +257,62 @@ jobs:
             sys.exit(1)
           PY
 
+  msa-service-quality:
+    name: MSA Service Quality (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - notification-service
+          - reporting-service
+          - payment-service
+          - reservation-service
+          - ticket-service
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: ticket_war
+          POSTGRES_USER: ticket_user
+          POSTGRES_PASSWORD: ticket_pass
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ticket_user -d ticket_war"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: ticket_war
+      DB_USERNAME: ticket_user
+      DB_PASSWORD: ticket_pass
+      MAIL_HOST: localhost
+      MAIL_PORT: 1025
+      NOTIFICATION_INTERNAL_API_TOKEN: ci-notification-token
+      REPORTING_INTERNAL_API_TOKEN: ci-reporting-token
+      PAYMENT_INTERNAL_API_TOKEN: ci-payment-token
+      RESERVATION_INTERNAL_API_TOKEN: ci-reservation-token
+      TICKET_INTERNAL_API_TOKEN: ci-ticket-token
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Make gradlew executable
+        run: chmod +x backend/gradlew
+
+      - name: Run service format check and tests
+        run: ./backend/gradlew -p ${{ matrix.service }} spotlessCheck test --no-daemon
+
   contract-check:
     name: API DTO Contract Check
     runs-on: ubuntu-latest
@@ -267,6 +323,14 @@ jobs:
       - name: Check API DTO sync map
         shell: pwsh
         run: ./scripts/spec/check-api-dto-sync.ps1
+
+      - name: Check MSA service quality contract
+        shell: pwsh
+        run: ./scripts/msa/check-msa-service-quality.ps1
+
+      - name: Check shared DB ownership contract
+        shell: pwsh
+        run: ./scripts/msa/check-shared-db-ownership.ps1
 
   release-candidate-readiness:
     name: Release Candidate Readiness Check

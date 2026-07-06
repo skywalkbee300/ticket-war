@@ -112,6 +112,7 @@ $requiredDocs = @(
   "docs/open-operations-checklist-v1.md",
   "docs/msa-readiness-v1.md",
   "docs/msa-local-docker-compose-v1.md",
+  "docs/msa-db-ownership-v1.md",
   "docs/msa-event-contracts-v1.json",
   "docs/msa-domain-dependency-baseline.json",
   "docs/time-dependency-baseline.json",
@@ -134,7 +135,9 @@ $requiredScripts = @(
   "scripts/spec/check-domain-dependency-baseline.ps1",
   "scripts/spec/check-time-dependency-baseline.ps1",
   "scripts/spec/check-msa-readiness.ps1",
-  "scripts/msa-local/check-compose-local.ps1"
+  "scripts/msa-local/check-compose-local.ps1",
+  "scripts/msa/check-msa-service-quality.ps1",
+  "scripts/msa/check-shared-db-ownership.ps1"
 )
 foreach ($path in $requiredScripts) {
   Assert-PathExists $path
@@ -175,6 +178,7 @@ Assert-TextContains "compose.local.env.example" @(
   "COMPOSE_NETWORK_NAME=",
   "BACKEND_PORT=",
   "FRONTEND_PORT=",
+  "GATEWAY_PORT=",
   "DB_HOST=",
   "REDIS_HOST=",
   "REDIS_SSL_ENABLED=",
@@ -223,7 +227,8 @@ Assert-TextContains "docker-compose.yml" @(
   "reporting-service",
   "payment-service",
   "reservation-service",
-  "ticket-service"
+  "ticket-service",
+  "gateway"
 )
 
 Assert-TextContains "backend/build.gradle" @(
@@ -246,7 +251,9 @@ Assert-TextContains ".github/workflows/ci.yml" @(
   "Frontend Lint, Typecheck, Test & Build",
   "Secret Scan (gitleaks)",
   "API DTO Contract Check",
-  "Release Candidate Readiness Check"
+  "Release Candidate Readiness Check",
+  "MSA Service Quality",
+  "Check shared DB ownership contract"
 )
 
 Assert-TextContains ".github/workflows/quality-stability.yml" @(
@@ -312,6 +319,18 @@ Invoke-CheckedStep "MSA readiness contract" {
 Invoke-CheckedStep "MSA local compose contract" {
   Invoke-RepoRootStep {
     & (Resolve-RepoPath "scripts/msa-local/check-compose-local.ps1")
+  }
+}
+
+Invoke-CheckedStep "MSA service quality contract" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/msa/check-msa-service-quality.ps1")
+  }
+}
+
+Invoke-CheckedStep "Shared DB ownership contract" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/msa/check-shared-db-ownership.ps1")
   }
 }
 

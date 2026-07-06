@@ -166,7 +166,7 @@ function Invoke-DockerComposeRunningCheck {
   $envPath = Resolve-RepoPath $SelectedEnvFile
   Push-Location $RepoRoot
   try {
-    $services = @("postgres", "redis", "backend", "notification-service", "reporting-service", "payment-service", "reservation-service", "ticket-service", "frontend")
+    $services = @("postgres", "redis", "backend", "notification-service", "reporting-service", "payment-service", "reservation-service", "ticket-service", "frontend", "gateway")
     foreach ($service in $services) {
       $status =
           Invoke-WithSafeDockerConfig {
@@ -196,6 +196,7 @@ $requiredEnvKeys = @(
   "COMPOSE_NETWORK_NAME",
   "FRONTEND_PORT",
   "BACKEND_PORT",
+  "GATEWAY_PORT",
   "POSTGRES_PORT",
   "REDIS_PUBLISHED_PORT",
   "NOTIFICATION_SERVICE_IMAGE",
@@ -262,12 +263,14 @@ Assert-TextContains "docker-compose.yml" @(
   "ticket-war-local",
   "BACKEND_PORT",
   "FRONTEND_PORT",
+  "GATEWAY_PORT",
   "REDIS_PUBLISHED_PORT",
   "notification-service",
   "reporting-service",
   "payment-service",
   "reservation-service",
-  "ticket-service"
+  "ticket-service",
+  "gateway"
 )
 
 Assert-TextContains "docs/msa-local-docker-compose-v1.md" @(
@@ -278,6 +281,7 @@ Assert-TextContains "docs/msa-local-docker-compose-v1.md" @(
   "Payment",
   "Reservation",
   "Ticket",
+  "Gateway",
   "docker compose config",
   "헬스체크"
 )
