@@ -40,6 +40,9 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
       localAdapter.issueForPaymentSuccess(payment);
       return;
     }
+    if (payment.getId() != null && ticketRepository.findByPaymentId(payment.getId()).isPresent()) {
+      return;
+    }
     try {
       externalTicketServiceClient.issue(
           new ExternalTicketIssueRequest(

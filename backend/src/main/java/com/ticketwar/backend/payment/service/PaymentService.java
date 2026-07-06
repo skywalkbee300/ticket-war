@@ -639,26 +639,15 @@ public class PaymentService {
     Payment payment = findPayment(paymentRequestId);
     validateOwner(userId, payment);
     if (payment.getStatus() == PaymentStatus.SUCCESS) {
-      return toResultResponse(payment);
+      return toResultResponse(completeExternalPaymentSuccessDownstream(payment, false));
     }
     validateSuccessable(payment);
 
     ExternalPaymentOperationResponse response =
         callExternalPaymentSuccess(paymentRequestId, providerMetadata);
     Payment updatedPayment = reloadPayment(paymentRequestId);
-    if (response.applied() && updatedPayment.getStatus() == PaymentStatus.SUCCESS) {
-      PaymentReservationTransitionResult transition =
-          reservationPaymentPort.confirmForPaymentSuccess(updatedPayment);
-      paymentTicketPort.issueForPaymentSuccess(updatedPayment);
-      operationalMetricsPort.paymentSucceeded();
-      publishSeatStatusEvent(updatedPayment, transition, SeatEventType.RESERVATION_CONFIRMED);
-      log.info(
-          "MSA payment success applied: paymentRequestId={}, reservationId={}, seatId={}, traceId={}",
-          updatedPayment.getPaymentRequestId(),
-          transition.reservationId(),
-          transition.seatId(),
-          MDC.get("traceId"));
-      updatedPayment = reloadPayment(paymentRequestId);
+    if (updatedPayment.getStatus() == PaymentStatus.SUCCESS) {
+      updatedPayment = completeExternalPaymentSuccessDownstream(updatedPayment, response.applied());
     }
     return toResultResponse(updatedPayment);
   }
@@ -762,15 +751,9 @@ public class PaymentService {
         callExternalPaymentWebhook(paymentRequestId, eventType, reason, providerMetadata);
     Payment updatedPayment = reloadPayment(paymentRequestId);
 
-    if (response.applied()
-        && updatedPayment.getStatus() == PaymentStatus.SUCCESS
-        && previousStatus != PaymentStatus.SUCCESS
+    if (updatedPayment.getStatus() == PaymentStatus.SUCCESS
         && eventType == PaymentWebhookEventType.PAYMENT_SUCCEEDED) {
-      PaymentReservationTransitionResult transition =
-          reservationPaymentPort.confirmForPaymentSuccess(updatedPayment);
-      paymentTicketPort.issueForPaymentSuccess(updatedPayment);
-      operationalMetricsPort.paymentSucceeded();
-      publishSeatStatusEvent(updatedPayment, transition, SeatEventType.RESERVATION_CONFIRMED);
+      updatedPayment = completeExternalPaymentSuccessDownstream(updatedPayment, response.applied());
     } else if (response.applied()
         && updatedPayment.getStatus() == PaymentStatus.FAILED
         && previousStatus != PaymentStatus.FAILED
@@ -799,6 +782,29 @@ public class PaymentService {
     updatedPayment = reloadPayment(paymentRequestId);
     return toWebhookResult(
         updatedPayment, response.applied(), resolveWebhookIgnoredReason(response));
+  }
+
+  private Payment completeExternalPaymentSuccessDownstream(
+      Payment payment, boolean recordSuccessMetric) {
+    PaymentReservationTransitionResult transition = null;
+    if (payment.getReservation().getStatus() != ReservationStatus.CONFIRMED) {
+      transition = reservationPaymentPort.confirmForPaymentSuccess(payment);
+    }
+    paymentTicketPort.issueForPaymentSuccess(payment);
+
+    if (recordSuccessMetric) {
+      operationalMetricsPort.paymentSucceeded();
+    }
+    if (transition != null) {
+      publishSeatStatusEvent(payment, transition, SeatEventType.RESERVATION_CONFIRMED);
+      log.info(
+          "MSA payment success downstream completed: paymentRequestId={}, reservationId={}, seatId={}, traceId={}",
+          payment.getPaymentRequestId(),
+          transition.reservationId(),
+          transition.seatId(),
+          MDC.get("traceId"));
+    }
+    return reloadPayment(payment.getPaymentRequestId());
   }
 
   private void confirmPayment(Payment payment) {

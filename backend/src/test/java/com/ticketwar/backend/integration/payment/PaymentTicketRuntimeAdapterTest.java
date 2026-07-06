@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
@@ -18,8 +19,10 @@ import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import com.ticketwar.backend.ticket.entity.Ticket;
 import com.ticketwar.backend.ticket.repository.TicketRepository;
 import java.time.OffsetDateTime;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,6 +35,7 @@ class PaymentTicketRuntimeAdapterTest {
   @Mock private PaymentTicketAdapter localAdapter;
   @Mock private ExternalTicketServiceClient externalTicketServiceClient;
   @Mock private TicketRepository ticketRepository;
+  @Mock private Ticket existingTicket;
 
   private MsaRuntimeProperties properties;
   private PaymentTicketRuntimeAdapter adapter;
@@ -67,6 +71,18 @@ class PaymentTicketRuntimeAdapterTest {
                 request ->
                     "pay_1".equals(request.paymentRequestId())
                         && Long.valueOf(1001L).equals(request.reservationId())));
+    verify(localAdapter, never()).issueForPaymentSuccess(payment);
+  }
+
+  @Test
+  void issueForPaymentSuccess_shouldSkipTicketServiceWhenTicketAlreadyExists() {
+    properties.setTicketEnabled(true);
+    Payment payment = paymentFixture();
+    when(ticketRepository.findByPaymentId(1L)).thenReturn(Optional.of(existingTicket));
+
+    adapter.issueForPaymentSuccess(payment);
+
+    verify(externalTicketServiceClient, never()).issue(any());
     verify(localAdapter, never()).issueForPaymentSuccess(payment);
   }
 

@@ -395,7 +395,7 @@ class PaymentServiceTest {
   }
 
   @Test
-  void success_shouldSkipExternalTransition_whenMsaPaymentAlreadySucceeded() {
+  void success_shouldSkipExternalTransitionAndEnsureTicket_whenMsaPaymentAlreadySucceeded() {
     msaRuntimeProperties.setPaymentEnabled(true);
     Long userId = 10L;
     Game game = game(1L);
@@ -419,8 +419,38 @@ class PaymentServiceTest {
     assertEquals("CONFIRMED", response.reservationStatus());
     verify(externalPaymentServiceClient, never()).succeed(anyString(), any());
     verify(reservationPaymentPort, never()).confirmForPaymentSuccess(any());
-    verify(paymentTicketPort, never()).issueForPaymentSuccess(any());
+    verify(paymentTicketPort).issueForPaymentSuccess(payment);
     verify(seatEventPort, never()).publish(any());
+  }
+
+  @Test
+  void success_shouldRepairReservationAndTicket_whenMsaPaymentSucceededBeforeDownstream() {
+    msaRuntimeProperties.setPaymentEnabled(true);
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            502L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now(FIXED_CLOCK).plusMinutes(5));
+    Payment payment =
+        payment(701L, reservation, "pay_success", "idem-success", 140000, PaymentStatus.SUCCESS);
+
+    when(paymentRepository.findByPaymentRequestId("pay_success")).thenReturn(Optional.of(payment));
+
+    PaymentResultResponseDto response = paymentService.success(userId, "pay_success");
+
+    assertEquals("SUCCESS", response.paymentStatus());
+    assertEquals("CONFIRMED", response.reservationStatus());
+    assertEquals("BOOKED", response.seatStatus());
+    verify(externalPaymentServiceClient, never()).succeed(anyString(), any());
+    verify(reservationPaymentPort).confirmForPaymentSuccess(payment);
+    verify(paymentTicketPort).issueForPaymentSuccess(payment);
+    verify(seatEventPort).publish(any(SeatStatusEvent.class));
   }
 
   @Test
@@ -1086,7 +1116,7 @@ class PaymentServiceTest {
     assertEquals("ALREADY_SUCCESS", result.ignoredReason());
     assertEquals("SUCCESS", result.paymentResult().paymentStatus());
     verify(reservationPaymentPort, never()).confirmForPaymentSuccess(any());
-    verify(paymentTicketPort, never()).issueForPaymentSuccess(any());
+    verify(paymentTicketPort).issueForPaymentSuccess(payment);
   }
 
   @Test
