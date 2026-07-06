@@ -166,7 +166,7 @@ function Invoke-DockerComposeRunningCheck {
   $envPath = Resolve-RepoPath $SelectedEnvFile
   Push-Location $RepoRoot
   try {
-    $services = @("postgres", "redis", "backend", "notification-service", "frontend")
+    $services = @("postgres", "redis", "backend", "notification-service", "reporting-service", "frontend")
     foreach ($service in $services) {
       $status =
           Invoke-WithSafeDockerConfig {
@@ -199,8 +199,11 @@ $requiredEnvKeys = @(
   "POSTGRES_PORT",
   "REDIS_PUBLISHED_PORT",
   "NOTIFICATION_SERVICE_IMAGE",
+  "REPORTING_SERVICE_IMAGE",
   "NOTIFICATION_INTERNAL_API_TOKEN",
   "NOTIFICATION_INTERNAL_API_TOKEN_HEADER",
+  "REPORTING_INTERNAL_API_TOKEN",
+  "REPORTING_INTERNAL_API_TOKEN_HEADER",
   "DB_HOST",
   "REDIS_HOST",
   "REDIS_SSL_ENABLED",
@@ -218,6 +221,9 @@ $requiredEnvKeys = @(
   "NOTIFICATION_REQUEST_OUTBOX_PROCESSING_TIMEOUT_SECONDS",
   "NOTIFICATION_BACKEND_LOCAL_OUTBOX_PROCESSING_ENABLED",
   "NOTIFICATION_BACKEND_LOCAL_DELIVERY_ENABLED",
+  "REPORTING_QUERY_TIMEOUT_SECONDS",
+  "REPORTING_DEFAULT_OPEN_MINUTES_BEFORE_GAME",
+  "REPORTING_DEFAULT_CLOSE_MINUTES_BEFORE_GAME",
   "NOTIFICATION_SERVICE_PORT",
   "REPORTING_SERVICE_PORT",
   "PAYMENT_SERVICE_PORT",
@@ -243,7 +249,8 @@ Assert-TextContains "docker-compose.yml" @(
   "BACKEND_PORT",
   "FRONTEND_PORT",
   "REDIS_PUBLISHED_PORT",
-  "notification-service"
+  "notification-service",
+  "reporting-service"
 )
 
 Assert-TextContains "docs/msa-local-docker-compose-v1.md" @(

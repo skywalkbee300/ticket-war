@@ -20,3 +20,9 @@ services:
       context: .
       dockerfile: notification-service/Dockerfile
     image: ${NOTIFICATION_SERVICE_IMAGE:-ticket-war/notification-service:local}
+
+  reporting-service:
+    build:
+      context: .
+      dockerfile: reporting-service/Dockerfile
+    image: ${REPORTING_SERVICE_IMAGE:-ticket-war/reporting-service:local}
