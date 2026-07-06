@@ -76,7 +76,11 @@ function Invoke-CheckedStep {
 
   Write-Host ""
   Write-Host "==> $Name" -ForegroundColor Cyan
+  $global:LASTEXITCODE = 0
   & $Command
+  if ($LASTEXITCODE -ne 0) {
+    throw "$Name failed with exit code $LASTEXITCODE"
+  }
 }
 
 function Invoke-NativeCommand {
@@ -113,6 +117,9 @@ $requiredDocs = @(
   "docs/msa-readiness-v1.md",
   "docs/msa-local-docker-compose-v1.md",
   "docs/msa-db-ownership-v1.md",
+  "docs/msa-db-ownership-split-v1.md",
+  "docs/msa-db-ownership-map-v1.json",
+  "docs/msa-direct-db-join-removal-plan-v1.md",
   "docs/msa-event-db-boundary-v2.md",
   "docs/msa-operational-readiness-v2.md",
   "docs/msa-event-contracts-v1.json",
@@ -139,8 +146,10 @@ $requiredScripts = @(
   "scripts/spec/check-msa-readiness.ps1",
   "scripts/msa-local/check-compose-local.ps1",
   "scripts/msa/check-event-db-boundary.ps1",
+  "scripts/msa/check-direct-db-join-debt.ps1",
   "scripts/msa/check-msa-service-quality.ps1",
   "scripts/msa/check-msa-operational-readiness.ps1",
+  "scripts/msa/check-service-schema-boundary.ps1",
   "scripts/msa/check-shared-db-ownership.ps1"
 )
 foreach ($path in $requiredScripts) {
@@ -197,6 +206,11 @@ Assert-TextContains "compose.local.env.example" @(
   "PAYMENT_SERVICE_IMAGE=",
   "RESERVATION_SERVICE_IMAGE=",
   "TICKET_SERVICE_IMAGE=",
+  "NOTIFICATION_DB_SCHEMA=",
+  "REPORTING_DB_SCHEMA=",
+  "PAYMENT_DB_SCHEMA=",
+  "RESERVATION_DB_SCHEMA=",
+  "TICKET_DB_SCHEMA=",
   "NOTIFICATION_INTERNAL_API_TOKEN=",
   "NOTIFICATION_INTERNAL_API_TOKEN_HEADER=",
   "REPORTING_INTERNAL_API_TOKEN=",
@@ -232,6 +246,11 @@ Assert-TextContains "docker-compose.yml" @(
   "condition: service_healthy",
   "INTERNAL_SERVICE_CONNECT_TIMEOUT",
   "INTERNAL_SERVICE_READ_TIMEOUT",
+  "PAYMENT_DB_SCHEMA",
+  "RESERVATION_DB_SCHEMA",
+  "TICKET_DB_SCHEMA",
+  "NOTIFICATION_DB_SCHEMA",
+  "REPORTING_DB_SCHEMA",
   "healthcheck:",
   "ticket-war-local",
   "notification-service",
@@ -343,6 +362,18 @@ Invoke-CheckedStep "MSA service quality contract" {
 Invoke-CheckedStep "Shared DB ownership contract" {
   Invoke-RepoRootStep {
     & (Resolve-RepoPath "scripts/msa/check-shared-db-ownership.ps1")
+  }
+}
+
+Invoke-CheckedStep "MSA service schema boundary contract" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/msa/check-service-schema-boundary.ps1")
+  }
+}
+
+Invoke-CheckedStep "MSA direct DB JOIN debt contract" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/msa/check-direct-db-join-debt.ps1")
   }
 }
 

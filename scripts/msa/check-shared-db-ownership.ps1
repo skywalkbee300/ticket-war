@@ -36,6 +36,18 @@ function Assert-TextContains {
   }
 }
 
+function Convert-ToStringArray {
+  param($Value)
+
+  if ($null -eq $Value) {
+    return @()
+  }
+  if ($Value -is [array]) {
+    return @($Value | ForEach-Object { [string]$_ })
+  }
+  return @([string]$Value)
+}
+
 function Get-ServiceSourceText {
   param([Parameter(Mandatory = $true)][string]$ServiceName)
 
@@ -49,13 +61,20 @@ function Get-ServiceSourceText {
       ForEach-Object { Get-Content -Raw -Path $_.FullName }) -join "`n"
 }
 
+function Get-TableSqlPattern {
+  param([Parameter(Mandatory = $true)][string]$TableName)
+
+  $escaped = [regex]::Escape($TableName)
+  return '(?<![A-Za-z0-9_])(?:"?[A-Za-z_][A-Za-z0-9_]*"?\.)?"?' + $escaped + '"?(?![A-Za-z0-9_])'
+}
+
 function Test-TableReference {
   param(
     [Parameter(Mandatory = $true)][string]$Content,
     [Parameter(Mandatory = $true)][string]$TableName
   )
 
-  return $Content -match "(?<![A-Za-z0-9_])$([regex]::Escape($TableName))(?![A-Za-z0-9_])"
+  return $Content -match (Get-TableSqlPattern $TableName)
 }
 
 function Test-TableWriteReference {
@@ -64,111 +83,10 @@ function Test-TableWriteReference {
     [Parameter(Mandatory = $true)][string]$TableName
   )
 
-  $escaped = [regex]::Escape($TableName)
-  return $Content -match "(?is)\bINSERT\s+INTO\s+$escaped\b" `
-      -or $Content -match "(?is)\bUPDATE\s+$escaped\b" `
-      -or $Content -match "(?is)\bDELETE\s+FROM\s+$escaped\b"
-}
-
-$knownTables = @(
-  "admin_audit_logs",
-  "booking_access_grants",
-  "booking_ops_approval_requests",
-  "booking_ops_contents",
-  "booking_ops_csv_jobs",
-  "booking_ops_notices",
-  "domain_event_consumer_inbox",
-  "game_settlements",
-  "games",
-  "group_booking_requests",
-  "legal_documents",
-  "membership_benefits",
-  "membership_plans",
-  "membership_subscriptions",
-  "notification_preferences",
-  "notification_request_outbox",
-  "payment_domain_event_outbox",
-  "payment_service_webhook_events",
-  "payments",
-  "pricing_policies",
-  "promotion_codes",
-  "reservation_domain_event_outbox",
-  "reservations",
-  "resale_offers",
-  "resale_waitlist_entries",
-  "seats",
-  "stadium_reservation_policies",
-  "stadium_seat_template_rules",
-  "stadium_seat_templates",
-  "support_inquiries",
-  "ticket_domain_event_outbox",
-  "tickets",
-  "user_agreement_consents",
-  "user_notifications",
-  "users"
-)
-
-$serviceAllowList = @{
-  "notification-service" = @(
-    "notification_preferences",
-    "notification_request_outbox",
-    "user_notifications",
-    "users"
-  )
-  "reporting-service" = @(
-    "admin_audit_logs",
-    "game_settlements",
-    "games",
-    "payments",
-    "reservations",
-    "seats",
-    "stadium_reservation_policies",
-    "support_inquiries",
-    "user_notifications"
-  )
-  "payment-service" = @(
-    "payment_domain_event_outbox",
-    "payment_service_webhook_events",
-    "payments",
-    "reservations"
-  )
-  "reservation-service" = @(
-    "reservation_domain_event_outbox",
-    "reservations",
-    "seats"
-  )
-  "ticket-service" = @(
-    "payments",
-    "reservations",
-    "ticket_domain_event_outbox",
-    "tickets"
-  )
-}
-
-$serviceWriteAllowList = @{
-  "notification-service" = @(
-    "notification_preferences",
-    "notification_request_outbox",
-    "user_notifications"
-  )
-  "reporting-service" = @(
-    "admin_audit_logs",
-    "game_settlements"
-  )
-  "payment-service" = @(
-    "payment_domain_event_outbox",
-    "payment_service_webhook_events",
-    "payments"
-  )
-  "reservation-service" = @(
-    "reservation_domain_event_outbox",
-    "reservations",
-    "seats"
-  )
-  "ticket-service" = @(
-    "ticket_domain_event_outbox",
-    "tickets"
-  )
+  $tablePattern = Get-TableSqlPattern $TableName
+  return $Content -match "(?is)\bINSERT\s+INTO\s+$tablePattern" `
+      -or $Content -match "(?is)\bUPDATE\s+$tablePattern" `
+      -or $Content -match "(?is)\bDELETE\s+FROM\s+$tablePattern"
 }
 
 Write-Host "Shared DB ownership contract check" -ForegroundColor Cyan
@@ -187,6 +105,74 @@ Assert-TextContains "docs/msa-db-ownership-v1.md" @(
   "쓰기 허용",
   "차단 기준"
 )
+
+Assert-TextContains "docs/msa-db-ownership-map-v1.json" @(
+  "schemaSeparatedMode",
+  "payment_schema",
+  "reservation_schema",
+  "ticket_schema",
+  "notification_schema",
+  "reporting_schema",
+  "ownedTables",
+  "readTables",
+  "writeTables",
+  "directJoinRemovalTarget"
+)
+
+$contractPath = Resolve-RepoPath "docs/msa-db-ownership-map-v1.json"
+if (-not (Test-Path $contractPath)) {
+  Add-Failure "Missing DB ownership map: docs/msa-db-ownership-map-v1.json"
+} else {
+  $contract = Get-Content -Raw -Path $contractPath | ConvertFrom-Json
+}
+
+$knownTables = @()
+$serviceAllowList = @{}
+$serviceWriteAllowList = @{}
+
+if ($null -ne $contract) {
+  $knownTables = Convert-ToStringArray $contract.knownTables
+  foreach ($entry in $contract.services.PSObject.Properties) {
+    $serviceName = $entry.Name
+    $definition = $entry.Value
+    $ownedTables = Convert-ToStringArray $definition.ownedTables
+    $readTables = Convert-ToStringArray $definition.readTables
+    $writeTables = Convert-ToStringArray $definition.writeTables
+    $transitionalWriteTables = Convert-ToStringArray $definition.transitionalWriteTables
+    $schema = [string]$definition.schema
+
+    if ([string]::IsNullOrWhiteSpace($schema)) {
+      Add-Failure "$serviceName must declare a target schema in docs/msa-db-ownership-map-v1.json"
+    }
+
+    foreach ($declaredTable in @($ownedTables + $readTables + $writeTables + $transitionalWriteTables)) {
+      if ($knownTables -notcontains $declaredTable) {
+        Add-Failure "$serviceName declares unknown table '$declaredTable'"
+      }
+    }
+
+    foreach ($writeTable in $writeTables) {
+      if (($ownedTables -notcontains $writeTable) -and ($transitionalWriteTables -notcontains $writeTable)) {
+        Add-Failure "$serviceName writes '$writeTable' but it is neither owned nor transitional"
+      }
+    }
+
+    $serviceAllowList[$serviceName] = @($ownedTables + $readTables | Sort-Object -Unique)
+    $serviceWriteAllowList[$serviceName] = @($writeTables | Sort-Object -Unique)
+  }
+
+  $ownedTableRegistry = @{}
+  foreach ($entry in $contract.services.PSObject.Properties) {
+    $serviceName = $entry.Name
+    foreach ($ownedTable in (Convert-ToStringArray $entry.Value.ownedTables)) {
+      if ($ownedTableRegistry.ContainsKey($ownedTable)) {
+        Add-Failure "Table '$ownedTable' is owned by both $($ownedTableRegistry[$ownedTable]) and $serviceName"
+      } else {
+        $ownedTableRegistry[$ownedTable] = $serviceName
+      }
+    }
+  }
+}
 
 foreach ($entry in $serviceAllowList.GetEnumerator()) {
   $serviceName = $entry.Key

@@ -5,9 +5,9 @@ spring:
   application:
     name: reservation-service
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ticket_war}
-    username: ${DB_USERNAME:ticket_user}
-    password: ${DB_PASSWORD:ticket_pass}
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ticket_war}?currentSchema=${RESERVATION_DB_SCHEMA:${DB_SCHEMA:public}}
+    username: ${RESERVATION_DB_USERNAME:${DB_USERNAME:ticket_user}}
+    password: ${RESERVATION_DB_PASSWORD:${DB_PASSWORD:ticket_pass}}
   flyway:
     enabled: false
   jdbc:
