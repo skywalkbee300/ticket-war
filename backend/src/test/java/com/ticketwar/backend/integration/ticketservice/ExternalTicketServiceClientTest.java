@@ -76,7 +76,19 @@ class ExternalTicketServiceClientTest {
                 MediaType.APPLICATION_JSON));
 
     ExternalTicketOperationResponse response =
-        client.issue(new ExternalTicketIssueRequest("evt-1", "pay_1", 10L, null));
+        client.issue(
+            new ExternalTicketIssueRequest(
+                "evt-1",
+                "pay_1",
+                10L,
+                20L,
+                30L,
+                40L,
+                50L,
+                "MOBILE_QR",
+                "ONLINE",
+                "GENERAL",
+                null));
 
     assertThat(response.applied()).isTrue();
     assertThat(response.status()).isEqualTo("ISSUED");

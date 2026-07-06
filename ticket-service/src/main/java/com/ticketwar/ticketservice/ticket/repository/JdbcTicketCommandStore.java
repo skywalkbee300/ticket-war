@@ -24,10 +24,10 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
         t.ticket_number,
         t.qr_nonce,
         t.status,
-        r.user_id,
+        t.user_id,
         t.owner_user_id,
-        r.game_id,
-        r.seat_id,
+        t.game_id,
+        t.seat_id,
         t.delivery_method,
         t.booking_channel,
         t.booking_audience_type,
@@ -37,7 +37,6 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
         t.checked_in_by_admin_id,
         t.cancelled_at
       FROM tickets t
-      JOIN reservations r ON r.id = t.reservation_id
       """;
 
   private final NamedParameterJdbcTemplate jdbcTemplate;
@@ -63,49 +62,15 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
   @Override
   public Optional<TicketRecord> findByPaymentRequestId(String paymentRequestId) {
     return findOne(
-        TICKET_SELECT
-            + " JOIN payments p ON p.id = t.payment_id WHERE p.payment_request_id = :paymentRequestId",
+        TICKET_SELECT + " WHERE t.payment_request_id = :paymentRequestId",
         Map.of("paymentRequestId", paymentRequestId));
   }
 
   @Override
   public Optional<TicketRecord> findByPaymentRequestIdForUpdate(String paymentRequestId) {
     return findOne(
-        TICKET_SELECT
-            + " JOIN payments p ON p.id = t.payment_id WHERE p.payment_request_id = :paymentRequestId FOR UPDATE OF t",
+        TICKET_SELECT + " WHERE t.payment_request_id = :paymentRequestId FOR UPDATE OF t",
         Map.of("paymentRequestId", paymentRequestId));
-  }
-
-  @Override
-  public Optional<TicketIssueCandidate> findIssueCandidate(
-      String paymentRequestId, Long reservationId) {
-    try {
-      return Optional.of(
-          jdbcTemplate.queryForObject(
-              """
-              SELECT
-                r.id AS reservation_id,
-                p.id AS payment_id,
-                r.user_id,
-                r.game_id,
-                r.seat_id,
-                r.delivery_method,
-                r.booking_channel,
-                r.booking_audience_type
-              FROM reservations r
-              JOIN payments p ON p.reservation_id = r.id
-              WHERE p.payment_request_id = :paymentRequestId
-                AND r.id = :reservationId
-                AND r.status = 'CONFIRMED'
-                AND p.status = 'SUCCESS'
-              """,
-              new MapSqlParameterSource()
-                  .addValue("paymentRequestId", paymentRequestId)
-                  .addValue("reservationId", reservationId),
-              this::mapIssueCandidate));
-    } catch (EmptyResultDataAccessException exception) {
-      return Optional.empty();
-    }
   }
 
   @Override
@@ -118,17 +83,23 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
       jdbcTemplate.update(
           """
           INSERT INTO tickets (
-            reservation_id, payment_id, ticket_number, qr_nonce, status, issued_at,
+            reservation_id, payment_id, payment_request_id, user_id, game_id, seat_id,
+            ticket_number, qr_nonce, status, issued_at,
             owner_user_id, booking_channel, booking_audience_type, delivery_method, created_at, updated_at
           )
           VALUES (
-            :reservationId, :paymentId, :ticketNumber, :qrNonce, 'ISSUED', :issuedAt,
+            :reservationId, :paymentId, :paymentRequestId, :userId, :gameId, :seatId,
+            :ticketNumber, :qrNonce, 'ISSUED', :issuedAt,
             :userId, :bookingChannel, :bookingAudienceType, :deliveryMethod, :issuedAt, :issuedAt
           )
           """,
           new MapSqlParameterSource()
               .addValue("reservationId", candidate.reservationId())
               .addValue("paymentId", candidate.paymentId())
+              .addValue("paymentRequestId", candidate.paymentRequestId())
+              .addValue("userId", candidate.userId())
+              .addValue("gameId", candidate.gameId())
+              .addValue("seatId", candidate.seatId())
               .addValue("ticketNumber", ticketNumber)
               .addValue("qrNonce", qrNonce)
               .addValue("issuedAt", issuedAt)
@@ -208,18 +179,6 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
   private Optional<TicketRecord> findByPaymentId(Long paymentId) {
     return findOne(
         TICKET_SELECT + " WHERE t.payment_id = :paymentId", Map.of("paymentId", paymentId));
-  }
-
-  private TicketIssueCandidate mapIssueCandidate(ResultSet rs, int rowNum) throws SQLException {
-    return new TicketIssueCandidate(
-        rs.getLong("reservation_id"),
-        rs.getLong("payment_id"),
-        rs.getLong("user_id"),
-        rs.getLong("game_id"),
-        rs.getLong("seat_id"),
-        rs.getString("delivery_method"),
-        rs.getString("booking_channel"),
-        rs.getString("booking_audience_type"));
   }
 
   private TicketRecord mapTicket(ResultSet rs, int rowNum) throws SQLException {

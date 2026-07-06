@@ -37,6 +37,18 @@ public class Ticket extends BaseTimeEntity {
   @Column(nullable = false, length = 80, unique = true)
   private String ticketNumber;
 
+  @Column(nullable = false, length = 100)
+  private String paymentRequestId;
+
+  @Column(nullable = false)
+  private Long userId;
+
+  @Column(nullable = false)
+  private Long gameId;
+
+  @Column(nullable = false)
+  private Long seatId;
+
   @Column(nullable = false, length = 120)
   private String qrNonce;
 
@@ -95,6 +107,10 @@ public class Ticket extends BaseTimeEntity {
     this.reservation = reservation;
     this.payment = payment;
     this.ticketNumber = ticketNumber;
+    this.paymentRequestId = payment.getPaymentRequestId();
+    this.userId = reservation.getUserId();
+    this.gameId = reservation.getGame().getId();
+    this.seatId = reservation.getSeat().getId();
     this.qrNonce = qrNonce;
     this.status = TicketStatus.ISSUED;
     this.issuedAt = OffsetDateTime.now();
@@ -117,6 +133,22 @@ public class Ticket extends BaseTimeEntity {
 
   public String getTicketNumber() {
     return ticketNumber;
+  }
+
+  public String getPaymentRequestId() {
+    return paymentRequestId;
+  }
+
+  public Long getUserId() {
+    return userId;
+  }
+
+  public Long getGameId() {
+    return gameId;
+  }
+
+  public Long getSeatId() {
+    return seatId;
   }
 
   public String getQrNonce() {
@@ -208,7 +240,7 @@ public class Ticket extends BaseTimeEntity {
   }
 
   public Long getCurrentOwnerUserId() {
-    return ownerUserId != null ? ownerUserId : reservation.getUserId();
+    return ownerUserId != null ? ownerUserId : userId;
   }
 
   public void markCheckedIn(Long adminId, String gate) {

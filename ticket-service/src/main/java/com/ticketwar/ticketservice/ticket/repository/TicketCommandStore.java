@@ -13,8 +13,6 @@ public interface TicketCommandStore {
 
   Optional<TicketRecord> findByPaymentRequestIdForUpdate(String paymentRequestId);
 
-  Optional<TicketIssueCandidate> findIssueCandidate(String paymentRequestId, Long reservationId);
-
   TicketRecord insertTicket(
       TicketIssueCandidate candidate, String ticketNumber, String qrNonce, OffsetDateTime issuedAt);
 

@@ -38,6 +38,15 @@ public class Payment extends BaseTimeEntity {
   @Column(nullable = false)
   private Integer amount;
 
+  @Column(nullable = false)
+  private Long gameId;
+
+  @Column(nullable = false)
+  private Long seatId;
+
+  @Column(nullable = false)
+  private Long userId;
+
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 30)
   private PaymentStatus status;
@@ -91,6 +100,9 @@ public class Payment extends BaseTimeEntity {
     this.paymentRequestId = paymentRequestId;
     this.idempotencyKey = idempotencyKey;
     this.amount = amount;
+    this.gameId = reservation.getGame().getId();
+    this.seatId = reservation.getSeat().getId();
+    this.userId = reservation.getUserId();
     this.status = PaymentStatus.READY;
     this.requestedAt = OffsetDateTime.now();
     this.bookingChannel = reservation.getBookingChannel();
@@ -115,6 +127,18 @@ public class Payment extends BaseTimeEntity {
 
   public Integer getAmount() {
     return amount;
+  }
+
+  public Long getGameId() {
+    return gameId;
+  }
+
+  public Long getSeatId() {
+    return seatId;
+  }
+
+  public Long getUserId() {
+    return userId;
   }
 
   public PaymentStatus getStatus() {

@@ -43,6 +43,13 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
                   eventId("ticket-issue"),
                   payment.getPaymentRequestId(),
                   payment.getReservation().getId(),
+                  payment.getId(),
+                  payment.getUserId(),
+                  payment.getGameId(),
+                  payment.getSeatId(),
+                  payment.getReservation().getDeliveryMethod().name(),
+                  payment.getBookingChannel().name(),
+                  payment.getBookingAudienceType().name(),
                   "Payment succeeded"));
       requireAccepted(response, "ticket-service issue");
     } catch (RestClientException exception) {
