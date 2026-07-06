@@ -22,6 +22,12 @@
 | `reservation-service` | `reservations`, `reservation_domain_event_outbox` | `seats` |
 | `ticket-service` | `tickets`, `ticket_domain_event_outbox` | `reservations`, `payments` |
 
+## 전환 공통 테이블
+
+| 테이블 | 목적 | 소유 기준 |
+| --- | --- | --- |
+| `domain_event_consumer_inbox` | outbox 이벤트를 소비하는 consumer별 멱등 처리 ledger | MSA 전환 공통 테이블. broker 도입 전까지 backend relay/consumer가 사용하고, 후속 단계에서 서비스별 inbox 또는 broker consumer store로 분리한다. |
+
 ## 차단 기준
 
 - 독립 서비스가 allowlist 밖 테이블명을 source code에서 직접 참조하면 preflight가 실패한다.

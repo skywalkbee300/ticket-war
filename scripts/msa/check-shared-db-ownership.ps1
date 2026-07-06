@@ -65,6 +65,7 @@ $knownTables = @(
   "booking_ops_contents",
   "booking_ops_csv_jobs",
   "booking_ops_notices",
+  "domain_event_consumer_inbox",
   "game_settlements",
   "games",
   "group_booking_requests",
@@ -137,6 +138,7 @@ Write-Host "Repository: $RepoRoot"
 
 Assert-TextContains "docs/msa-db-ownership-v1.md" @(
   "Shared DB",
+  "domain_event_consumer_inbox",
   "notification-service",
   "reporting-service",
   "payment-service",
