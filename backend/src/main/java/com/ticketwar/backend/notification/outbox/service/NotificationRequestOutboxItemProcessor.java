@@ -8,6 +8,7 @@ import com.ticketwar.backend.notification.outbox.repository.NotificationRequestO
 import com.ticketwar.backend.notification.service.UserNotificationService;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,8 +44,16 @@ public class NotificationRequestOutboxItemProcessor {
       return false;
     }
 
-    outbox.markProcessing(now);
+    return processWithTrace(outbox);
+  }
+
+  private boolean processWithTrace(NotificationRequestOutbox outbox) {
+    String previousTraceId = MDC.get("traceId");
+    if (outbox.getTraceId() != null && !outbox.getTraceId().isBlank()) {
+      MDC.put("traceId", outbox.getTraceId());
+    }
     try {
+      outbox.markProcessing(now());
       NotificationRequestPayload payload =
           objectMapper.readValue(outbox.getPayloadJson(), NotificationRequestPayload.class);
       userNotificationService.createRequestedNotification(payload);
@@ -57,6 +66,12 @@ public class NotificationRequestOutboxItemProcessor {
           properties.getMaxRetryCount(),
           properties.getRetryDelaySeconds());
       return false;
+    } finally {
+      if (previousTraceId == null) {
+        MDC.remove("traceId");
+      } else {
+        MDC.put("traceId", previousTraceId);
+      }
     }
   }
 

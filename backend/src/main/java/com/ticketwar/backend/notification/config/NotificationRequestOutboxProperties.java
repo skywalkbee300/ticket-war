@@ -10,6 +10,7 @@ public class NotificationRequestOutboxProperties {
   private int batchSize = 100;
   private int maxRetryCount = 5;
   private long retryDelaySeconds = 60;
+  private boolean localProcessingEnabled = true;
 
   public int getBatchSize() {
     return batchSize;
@@ -33,5 +34,13 @@ public class NotificationRequestOutboxProperties {
 
   public void setRetryDelaySeconds(long retryDelaySeconds) {
     this.retryDelaySeconds = retryDelaySeconds;
+  }
+
+  public boolean isLocalProcessingEnabled() {
+    return localProcessingEnabled;
+  }
+
+  public void setLocalProcessingEnabled(boolean localProcessingEnabled) {
+    this.localProcessingEnabled = localProcessingEnabled;
   }
 }

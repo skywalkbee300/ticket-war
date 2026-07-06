@@ -2,11 +2,13 @@ package com.ticketwar.backend.notification.outbox.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticketwar.backend.notification.config.NotificationRequestOutboxProperties;
 import com.ticketwar.backend.notification.outbox.dto.NotificationRequestPayload;
 import com.ticketwar.backend.notification.outbox.entity.NotificationRequestOutbox;
 import com.ticketwar.backend.notification.outbox.repository.NotificationRequestOutboxRepository;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,15 +20,18 @@ public class NotificationRequestOutboxService {
 
   private final NotificationRequestOutboxRepository outboxRepository;
   private final NotificationRequestOutboxItemProcessor itemProcessor;
+  private final NotificationRequestOutboxProperties properties;
   private final ObjectMapper objectMapper = new ObjectMapper();
   private final Clock clock;
 
   public NotificationRequestOutboxService(
       NotificationRequestOutboxRepository outboxRepository,
       NotificationRequestOutboxItemProcessor itemProcessor,
+      NotificationRequestOutboxProperties properties,
       Clock clock) {
     this.outboxRepository = outboxRepository;
     this.itemProcessor = itemProcessor;
+    this.properties = properties;
     this.clock = clock;
   }
 
@@ -46,6 +51,7 @@ public class NotificationRequestOutboxService {
                   normalizeSourceType(sourceType),
                   normalizeSourceId(sourceId),
                   payload.dedupeKey(),
+                  MDC.get("traceId"),
                   toPayloadJson(payload),
                   now()));
       scheduleProcessingAfterCommit(saved.getId());
@@ -63,7 +69,7 @@ public class NotificationRequestOutboxService {
   }
 
   private void scheduleProcessingAfterCommit(Long outboxId) {
-    if (outboxId == null) {
+    if (outboxId == null || !properties.isLocalProcessingEnabled()) {
       return;
     }
     if (!TransactionSynchronizationManager.isSynchronizationActive()) {

@@ -1,0 +1,63 @@
+server:
+  port: ${NOTIFICATION_SERVICE_PORT:18081}
+
+spring:
+  application:
+    name: notification-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ticket_war}
+    username: ${DB_USERNAME:ticket_user}
+    password: ${DB_PASSWORD:ticket_pass}
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+  flyway:
+    enabled: false
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:false}
+          starttls:
+            enable: ${MAIL_SMTP_STARTTLS_ENABLE:false}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+app:
+  notification:
+    internal-api:
+      token: ${NOTIFICATION_INTERNAL_API_TOKEN:}
+      token-header: ${NOTIFICATION_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
+    request-outbox:
+      scan-ms: ${NOTIFICATION_REQUEST_OUTBOX_SCAN_MS:15000}
+      batch-size: ${NOTIFICATION_REQUEST_OUTBOX_BATCH_SIZE:100}
+      max-retry-count: ${NOTIFICATION_REQUEST_OUTBOX_MAX_RETRY_COUNT:5}
+      retry-delay-seconds: ${NOTIFICATION_REQUEST_OUTBOX_RETRY_DELAY_SECONDS:60}
+      processing-timeout-seconds: ${NOTIFICATION_REQUEST_OUTBOX_PROCESSING_TIMEOUT_SECONDS:300}
+    email:
+      enabled: ${NOTIFICATION_EMAIL_ENABLED:false}
+      from: ${NOTIFICATION_EMAIL_FROM:no-reply@ticket-war.local}
+      reply-to: ${NOTIFICATION_EMAIL_REPLY_TO:}
+      subject-prefix: ${NOTIFICATION_EMAIL_SUBJECT_PREFIX:[Ticket War]}
+      brand-name: ${NOTIFICATION_EMAIL_BRAND_NAME:Ticket War}
+      retry-scan-ms: ${NOTIFICATION_EMAIL_RETRY_SCAN_MS:60000}
+      retry-batch-size: ${NOTIFICATION_EMAIL_RETRY_BATCH_SIZE:50}
+      max-retry-count: ${NOTIFICATION_EMAIL_MAX_RETRY_COUNT:3}
+      retry-delay-seconds: ${NOTIFICATION_EMAIL_RETRY_DELAY_SECONDS:300}
+    sms:
+      enabled: ${NOTIFICATION_SMS_ENABLED:false}
+      brand-name: ${NOTIFICATION_SMS_BRAND_NAME:Ticket War}
+      sender-number: ${NOTIFICATION_SMS_SENDER_NUMBER:0000}
+      retry-scan-ms: ${NOTIFICATION_SMS_RETRY_SCAN_MS:60000}
+      retry-batch-size: ${NOTIFICATION_SMS_RETRY_BATCH_SIZE:50}
+      max-retry-count: ${NOTIFICATION_SMS_MAX_RETRY_COUNT:3}
+      retry-delay-seconds: ${NOTIFICATION_SMS_RETRY_DELAY_SECONDS:300}

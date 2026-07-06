@@ -67,6 +67,14 @@ app:
     offer-expire-batch-size: ${RESALE_OFFER_EXPIRE_BATCH_SIZE:100}
     accepted-offer-payment-retry-limit: ${RESALE_ACCEPTED_OFFER_PAYMENT_RETRY_LIMIT:1}
   notification:
+    delivery:
+      local-processing-enabled: ${NOTIFICATION_BACKEND_LOCAL_DELIVERY_ENABLED:true}
+    request-outbox:
+      local-processing-enabled: ${NOTIFICATION_BACKEND_LOCAL_OUTBOX_PROCESSING_ENABLED:true}
+      scan-ms: ${NOTIFICATION_REQUEST_OUTBOX_SCAN_MS:15000}
+      batch-size: ${NOTIFICATION_REQUEST_OUTBOX_BATCH_SIZE:100}
+      max-retry-count: ${NOTIFICATION_REQUEST_OUTBOX_MAX_RETRY_COUNT:5}
+      retry-delay-seconds: ${NOTIFICATION_REQUEST_OUTBOX_RETRY_DELAY_SECONDS:60}
     email:
       enabled: ${NOTIFICATION_EMAIL_ENABLED:false}
       from: ${NOTIFICATION_EMAIL_FROM:no-reply@ticket-war.local}

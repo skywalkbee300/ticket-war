@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.ticketwar.backend.notification.config.NotificationRequestOutboxProperties;
 import com.ticketwar.backend.notification.entity.NotificationType;
 import com.ticketwar.backend.notification.outbox.dto.NotificationRequestPayload;
 import com.ticketwar.backend.notification.outbox.entity.NotificationRequestOutbox;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.MDC;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -33,12 +35,15 @@ class NotificationRequestOutboxServiceTest {
   @Mock private NotificationRequestOutboxItemProcessor itemProcessor;
 
   private NotificationRequestOutboxService service;
+  private NotificationRequestOutboxProperties properties;
   private Clock clock;
 
   @BeforeEach
   void setUp() {
     clock = Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
-    service = new NotificationRequestOutboxService(outboxRepository, itemProcessor, clock);
+    properties = new NotificationRequestOutboxProperties();
+    service =
+        new NotificationRequestOutboxService(outboxRepository, itemProcessor, properties, clock);
   }
 
   @Test
@@ -54,6 +59,7 @@ class NotificationRequestOutboxServiceTest {
             });
 
     TransactionSynchronizationManager.initSynchronization();
+    MDC.put("traceId", "trace-1");
     try {
       service.enqueue("PAYMENT", "pay_1", payload);
 
@@ -62,6 +68,7 @@ class NotificationRequestOutboxServiceTest {
           .forEach(TransactionSynchronization::afterCommit);
       verify(itemProcessor).processOne(900L);
     } finally {
+      MDC.clear();
       TransactionSynchronizationManager.clearSynchronization();
     }
 
@@ -74,6 +81,7 @@ class NotificationRequestOutboxServiceTest {
     assertEquals("PAYMENT", outbox.getSourceType());
     assertEquals("pay_1", outbox.getSourceId());
     assertEquals("PAYMENT_SUCCESS:pay_1", outbox.getDedupeKey());
+    assertEquals("trace-1", outbox.getTraceId());
     assertEquals(NotificationRequestStatus.PENDING, outbox.getStatus());
     assertEquals(OffsetDateTime.parse("2026-07-01T00:00:00Z"), outbox.getCreatedAt());
     assertTrue(outbox.getPayloadJson().contains("\"userId\":10"));
@@ -105,6 +113,25 @@ class NotificationRequestOutboxServiceTest {
     service.enqueue("PAYMENT", "pay_1", payload);
 
     verify(itemProcessor).processOne(901L);
+  }
+
+  @Test
+  void enqueue_shouldOnlyPersistOutboxWhenLocalProcessingDisabled() {
+    properties.setLocalProcessingEnabled(false);
+    NotificationRequestPayload payload = payload("PAYMENT_SUCCESS:pay_1");
+    when(outboxRepository.existsByDedupeKey("PAYMENT_SUCCESS:pay_1")).thenReturn(false);
+    when(outboxRepository.save(any(NotificationRequestOutbox.class)))
+        .thenAnswer(
+            invocation -> {
+              NotificationRequestOutbox outbox = invocation.getArgument(0);
+              ReflectionTestUtils.setField(outbox, "id", 902L);
+              return outbox;
+            });
+
+    service.enqueue("PAYMENT", "pay_1", payload);
+
+    verify(outboxRepository).save(any(NotificationRequestOutbox.class));
+    verify(itemProcessor, never()).processOne(any());
   }
 
   private NotificationRequestPayload payload(String dedupeKey) {

@@ -1,7 +1,8 @@
 ﻿# MSA 로컬 실행 / Docker Compose 정리 v1
 
 이 문서는 `ticket-war`를 MSA로 실제 분리하기 전에 로컬 실행 기준을 정리하기 위한 문서다.
-현재 기본 실행 단위는 단일 Spring Boot backend지만, Notification, Reporting, Payment, Reservation을 이후 별도 서비스로 분리할 때 같은 Docker Compose 관례를 재사용할 수 있도록 한다.
+현재 기본 실행 단위는 단일 Spring Boot backend와 Notification 독립 서비스의 혼합 모드다.
+Reporting, Payment, Reservation을 이후 별도 서비스로 분리할 때 같은 Docker Compose 관례를 재사용할 수 있도록 한다.
 
 ## 목표
 
@@ -28,9 +29,12 @@
 
 **분리 서비스 실행 모드**
 
-- 아직 실제 서비스 컨테이너는 만들지 않는다.
-- 대신 서비스별 포트와 base URL 이름을 `compose.local.env.example`에 계약으로 남긴다.
-- 추후 서비스가 생기면 `docker-compose.msa.yml` 또는 별도 override 파일을 추가해 `backend` 일부 기능을 분리 서비스로 대체한다.
+- Notification은 `notification-service` 컨테이너로 분리되어 outbox 소비/발송/재시도를 담당한다.
+- backend는 Notification 요청 outbox를 생성하고, compose 실행 시 backend local notification processor는 기본적으로 비활성화한다.
+- `notification-service`의 `/internal/**` 운영 API는 `NOTIFICATION_INTERNAL_API_TOKEN`이 설정된 경우 `X-Internal-Service-Token` 헤더로 보호한다.
+- `notification-service`는 `PROCESSING` 상태로 멈춘 outbox를 `NOTIFICATION_REQUEST_OUTBOX_PROCESSING_TIMEOUT_SECONDS` 이후 재처리 대상으로 본다.
+- Reporting, Payment, Reservation은 서비스별 포트와 base URL 이름을 `compose.local.env.example`에 계약으로 남긴다.
+- 추후 서비스가 생기면 현재 Notification 방식처럼 기존 backend 일부 기능을 분리 서비스로 대체한다.
 
 ## Compose 파일 역할
 
@@ -39,13 +43,12 @@
 - `compose.local.env.example`: 로컬 Docker 실행용 env 템플릿
 - `compose.ecr.env.example`: 원격 이미지 + 로컬 인프라 실행용 env 템플릿
 
-현재 Compose는 실제 분리 서비스 컨테이너를 만들지 않는다.
-서비스 분리는 다음 순서로 진행하는 것을 기본으로 한다.
+현재 Compose는 Notification 독립 서비스 컨테이너를 포함한다.
+이후 서비스 분리는 다음 순서로 진행하는 것을 기본으로 한다.
 
-1. Notification
-2. Reporting
-3. Payment
-4. Reservation
+1. Reporting
+2. Payment
+3. Reservation
 
 ## 로컬 실행 명령
 
@@ -96,7 +99,7 @@ CI나 일반 preflight에서는 Docker가 없어도 정적 계약 검증만 통�
 | Backend monolith | 현재 기본 API | `BACKEND_PORT=8080` | `http://backend:8080` |
 | PostgreSQL | 공통 인프라 | `POSTGRES_PORT=5432` | `postgres:5432` |
 | Redis | 공통 인프라 | `REDIS_PUBLISHED_PORT=6379` | `redis:6379` |
-| Notification | 분리 후보 | `NOTIFICATION_SERVICE_PORT=18081` | `NOTIFICATION_SERVICE_BASE_URL=http://notification-service:18081` |
+| Notification | 독립 서비스 시작 | `NOTIFICATION_SERVICE_PORT=18081` | `NOTIFICATION_SERVICE_BASE_URL=http://notification-service:18081` |
 | Reporting | 분리 후보 | `REPORTING_SERVICE_PORT=18082` | `REPORTING_SERVICE_BASE_URL=http://reporting-service:18082` |
 | Payment | 분리 후보 | `PAYMENT_SERVICE_PORT=18083` | `PAYMENT_SERVICE_BASE_URL=http://payment-service:18083` |
 | Reservation | 분리 후보 | `RESERVATION_SERVICE_PORT=18084` | `RESERVATION_SERVICE_BASE_URL=http://reservation-service:18084` |
@@ -112,15 +115,17 @@ Backend 컨테이너 내부 포트는 `8080`으로 고정한다.
 - 서비스 간 호출 URL은 `{DOMAIN}_SERVICE_BASE_URL` 형식으로 둔다.
 - Redis TLS 여부는 `REDIS_SSL_ENABLED`로 통일한다.
 - secret 값은 example에서는 `change-this-*` 또는 `change-me-*`만 사용한다.
+- 독립 서비스의 내부 운영 API 토큰은 `{SERVICE}_INTERNAL_API_TOKEN` 형식을 사용한다. 로컬 개발에서는 비워둘 수 있지만, 원격 이미지/운영 유사 실행에서는 반드시 값을 설정한다.
 
 ## 헬스체크 기준
 
 - `postgres`: `pg_isready`
 - `redis`: `redis-cli ping`
 - `backend`: `/api/v1/health`
+- `notification-service`: `/api/v1/health`
 - `frontend`: `/`
 
-`frontend`는 `backend`의 `service_healthy` 이후 시작한다.
+`frontend`는 `backend`와 `notification-service`의 `service_healthy` 이후 시작한다.
 이 기준은 나중에 분리 서비스가 생겨도 그대로 확장한다.
 
 ## 분리 서비스 추가 시 권장 방식
@@ -135,7 +140,9 @@ Backend 컨테이너 내부 포트는 `8080`으로 고정한다.
 
 ## 주의할 점
 
-- 지금은 MSA 실제 분리가 아니다.
+- Notification은 독립 서비스로 분리되었지만, 첫 단계에서는 기존 PostgreSQL schema를 함께 읽는 전환 구조다.
+- 완전한 MSA가 되려면 후속 이슈에서 Notification 전용 DB/schema와 서비스 간 API/event 계약을 더 분리해야 한다.
+- `NOTIFICATION_INTERNAL_API_TOKEN`을 비워두면 `/internal/notifications/**` 운영 API가 토큰 없이 열린다. 로컬 외 환경에서는 반드시 값을 지정해야 한다.
 - Docker Compose는 로컬 개발 편의를 위한 기준이며, 운영 인프라 정책을 대체하지 않는다.
 - AWS/ECS/RDS/Redis 설정은 별도 인프라 작업 범위다.
 - `compose.ecr.env.example`은 운영 인프라 연결용이 아니라, 원격 이미지를 로컬 PostgreSQL/Redis와 함께 실행하기 위한 템플릿이다.

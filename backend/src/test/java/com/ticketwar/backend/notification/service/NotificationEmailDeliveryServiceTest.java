@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.global.security.Role;
 import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
+import com.ticketwar.backend.notification.config.NotificationDeliveryProperties;
 import com.ticketwar.backend.notification.config.NotificationEmailProperties;
 import com.ticketwar.backend.notification.entity.NotificationEmailStatus;
 import com.ticketwar.backend.notification.entity.NotificationType;
@@ -43,18 +44,21 @@ class NotificationEmailDeliveryServiceTest {
   @Mock private OperationalMetricsPort operationalMetricsPort;
 
   private NotificationEmailProperties emailProperties;
+  private NotificationDeliveryProperties deliveryProperties;
   private NotificationEmailDeliveryService service;
   private Clock clock;
 
   @BeforeEach
   void setUp() {
     emailProperties = new NotificationEmailProperties();
+    deliveryProperties = new NotificationDeliveryProperties();
     clock = Clock.fixed(Instant.parse("2026-06-01T00:00:00Z"), ZoneOffset.UTC);
     service =
         new NotificationEmailDeliveryService(
             userNotificationRepository,
             userRepository,
             notificationEmailSender,
+            deliveryProperties,
             emailProperties,
             notificationPreferenceService,
             operationalMetricsPort,
@@ -233,6 +237,28 @@ class NotificationEmailDeliveryServiceTest {
     assertEquals(0, retryCount);
     verify(userNotificationRepository, never())
         .findRetryableEmailIds(any(), any(OffsetDateTime.class), any(PageRequest.class));
+    verify(notificationEmailSender, never()).send(any());
+  }
+
+  @Test
+  void deliver_shouldNoopWhenBackendLocalDeliveryDisabled() {
+    deliveryProperties.setLocalProcessingEnabled(false);
+
+    service.deliver(100L);
+
+    verify(userNotificationRepository, never()).findByIdForEmailDelivery(any());
+    verify(notificationEmailSender, never()).send(any());
+  }
+
+  @Test
+  void requestManualRetry_shouldReturnFalseWhenBackendLocalDeliveryDisabled() {
+    deliveryProperties.setLocalProcessingEnabled(false);
+    emailProperties.setEnabled(true);
+
+    boolean retried = service.requestManualRetry(100L);
+
+    assertEquals(false, retried);
+    verify(userNotificationRepository, never()).findByIdForEmailDelivery(any());
     verify(notificationEmailSender, never()).send(any());
   }
 
