@@ -1,0 +1,93 @@
+package com.ticketwar.backend.integration.ticketservice;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.client.ExpectedCount.once;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+class ExternalTicketServiceClientTest {
+
+  @Test
+  void getTicket_shouldCallTicketServiceWithInternalTokenHeader() {
+    RestClient.Builder builder = RestClient.builder();
+    MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    ExternalTicketServiceClient client = new ExternalTicketServiceClient(properties(), builder);
+
+    server
+        .expect(once(), requestTo("http://ticket-service:18085/internal/tickets/TW-1"))
+        .andExpect(method(HttpMethod.GET))
+        .andExpect(header("X-Internal-Service-Token", "ticket-token"))
+        .andRespond(
+            withSuccess(
+                """
+                {
+                  "ticketId":1,
+                  "reservationId":10,
+                  "paymentId":20,
+                  "ticketNumber":"TW-1",
+                  "status":"ISSUED",
+                  "userId":30,
+                  "ownerUserId":30,
+                  "gameId":40,
+                  "seatId":50,
+                  "deliveryMethod":"MOBILE_QR"
+                }
+                """,
+                MediaType.APPLICATION_JSON));
+
+    ExternalTicketSnapshotResponse response = client.getTicket("TW-1");
+
+    assertThat(response.ticketNumber()).isEqualTo("TW-1");
+    assertThat(response.status()).isEqualTo("ISSUED");
+    server.verify();
+  }
+
+  @Test
+  void issue_shouldPostIssueRequest() {
+    RestClient.Builder builder = RestClient.builder();
+    MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    ExternalTicketServiceClient client = new ExternalTicketServiceClient(properties(), builder);
+
+    server
+        .expect(once(), requestTo("http://ticket-service:18085/internal/tickets/issue"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(header("X-Internal-Service-Token", "ticket-token"))
+        .andRespond(
+            withSuccess(
+                """
+                {
+                  "ticketId":1,
+                  "ticketNumber":"TW-1",
+                  "reservationId":10,
+                  "paymentId":20,
+                  "status":"ISSUED",
+                  "applied":true,
+                  "duplicate":false
+                }
+                """,
+                MediaType.APPLICATION_JSON));
+
+    ExternalTicketOperationResponse response =
+        client.issue(new ExternalTicketIssueRequest("evt-1", "pay_1", 10L, null));
+
+    assertThat(response.applied()).isTrue();
+    assertThat(response.status()).isEqualTo("ISSUED");
+    server.verify();
+  }
+
+  private ExternalTicketServiceProperties properties() {
+    ExternalTicketServiceProperties properties = new ExternalTicketServiceProperties();
+    properties.setBaseUrl("http://ticket-service:18085");
+    properties.setInternalApiToken("ticket-token");
+    properties.setInternalApiTokenHeader("X-Internal-Service-Token");
+    return properties;
+  }
+}

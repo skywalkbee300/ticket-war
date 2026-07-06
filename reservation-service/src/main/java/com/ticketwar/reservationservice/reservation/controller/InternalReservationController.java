@@ -1,0 +1,62 @@
+package com.ticketwar.reservationservice.reservation.controller;
+
+import com.ticketwar.reservationservice.reservation.dto.ReservationOperationRequestDto;
+import com.ticketwar.reservationservice.reservation.dto.ReservationOperationResponseDto;
+import com.ticketwar.reservationservice.reservation.dto.ReservationPaymentEventRequestDto;
+import com.ticketwar.reservationservice.reservation.dto.ReservationPaymentEventResponseDto;
+import com.ticketwar.reservationservice.reservation.dto.ReservationSnapshotResponseDto;
+import com.ticketwar.reservationservice.reservation.service.ReservationOperationService;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/internal/reservations")
+public class InternalReservationController {
+
+  private final ReservationOperationService reservationOperationService;
+
+  public InternalReservationController(ReservationOperationService reservationOperationService) {
+    this.reservationOperationService = reservationOperationService;
+  }
+
+  @GetMapping("/{reservationId}")
+  public ReservationSnapshotResponseDto getReservation(@PathVariable Long reservationId) {
+    return reservationOperationService.getReservation(reservationId);
+  }
+
+  @PostMapping("/{reservationId}/confirm")
+  public ReservationOperationResponseDto confirm(
+      @PathVariable Long reservationId,
+      @RequestBody(required = false) ReservationOperationRequestDto request,
+      @RequestHeader(value = "X-Trace-Id", required = false) String traceId) {
+    return reservationOperationService.confirm(reservationId, request, traceId);
+  }
+
+  @PostMapping("/{reservationId}/cancel")
+  public ReservationOperationResponseDto cancel(
+      @PathVariable Long reservationId,
+      @RequestBody(required = false) ReservationOperationRequestDto request,
+      @RequestHeader(value = "X-Trace-Id", required = false) String traceId) {
+    return reservationOperationService.cancel(reservationId, request, traceId);
+  }
+
+  @PostMapping("/{reservationId}/expire")
+  public ReservationOperationResponseDto expire(
+      @PathVariable Long reservationId,
+      @RequestBody(required = false) ReservationOperationRequestDto request,
+      @RequestHeader(value = "X-Trace-Id", required = false) String traceId) {
+    return reservationOperationService.expire(reservationId, request, traceId);
+  }
+
+  @PostMapping("/payment-events")
+  public ReservationPaymentEventResponseDto handlePaymentEvent(
+      @RequestBody ReservationPaymentEventRequestDto request,
+      @RequestHeader(value = "X-Trace-Id", required = false) String traceId) {
+    return reservationOperationService.handlePaymentEvent(request, traceId);
+  }
+}

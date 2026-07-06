@@ -1,0 +1,65 @@
+package com.ticketwar.backend.integration.ticketservice;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+
+@Component
+public class ExternalTicketServiceClient {
+
+  private final ExternalTicketServiceProperties properties;
+  private final RestClient restClient;
+
+  public ExternalTicketServiceClient(
+      ExternalTicketServiceProperties properties, RestClient.Builder restClientBuilder) {
+    this.properties = properties;
+    this.restClient = restClientBuilder.baseUrl(properties.getBaseUrl()).build();
+  }
+
+  public ExternalTicketSnapshotResponse getTicket(String ticketNumber) {
+    return restClient
+        .get()
+        .uri("/internal/tickets/{ticketNumber}", ticketNumber)
+        .headers(this::addInternalTokenHeader)
+        .retrieve()
+        .body(ExternalTicketSnapshotResponse.class);
+  }
+
+  public ExternalTicketOperationResponse issue(ExternalTicketIssueRequest request) {
+    return restClient
+        .post()
+        .uri("/internal/tickets/issue")
+        .headers(this::addInternalTokenHeader)
+        .body(request)
+        .retrieve()
+        .body(ExternalTicketOperationResponse.class);
+  }
+
+  public ExternalTicketOperationResponse cancel(
+      String ticketNumber, ExternalTicketOperationRequest request) {
+    return operation(ticketNumber, "cancel", request);
+  }
+
+  public ExternalTicketOperationResponse checkIn(
+      String ticketNumber, ExternalTicketOperationRequest request) {
+    return operation(ticketNumber, "check-in", request);
+  }
+
+  private ExternalTicketOperationResponse operation(
+      String ticketNumber, String action, ExternalTicketOperationRequest request) {
+    return restClient
+        .post()
+        .uri("/internal/tickets/{ticketNumber}/{action}", ticketNumber, action)
+        .headers(this::addInternalTokenHeader)
+        .body(
+            request == null ? new ExternalTicketOperationRequest(null, null, null, null) : request)
+        .retrieve()
+        .body(ExternalTicketOperationResponse.class);
+  }
+
+  private void addInternalTokenHeader(HttpHeaders headers) {
+    if (properties.hasInternalApiToken()) {
+      headers.set(properties.getInternalApiTokenHeader(), properties.getInternalApiToken());
+    }
+  }
+}

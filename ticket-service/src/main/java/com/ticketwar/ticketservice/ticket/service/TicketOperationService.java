@@ -1,0 +1,255 @@
+package com.ticketwar.ticketservice.ticket.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticketwar.ticketservice.ticket.domain.TicketDomainEventType;
+import com.ticketwar.ticketservice.ticket.domain.TicketStatus;
+import com.ticketwar.ticketservice.ticket.dto.TicketDomainEventPayload;
+import com.ticketwar.ticketservice.ticket.dto.TicketIssueRequestDto;
+import com.ticketwar.ticketservice.ticket.dto.TicketOperationRequestDto;
+import com.ticketwar.ticketservice.ticket.dto.TicketOperationResponseDto;
+import com.ticketwar.ticketservice.ticket.dto.TicketSnapshotResponseDto;
+import com.ticketwar.ticketservice.ticket.repository.TicketCommandStore;
+import com.ticketwar.ticketservice.ticket.repository.TicketIssueCandidate;
+import com.ticketwar.ticketservice.ticket.repository.TicketRecord;
+import com.ticketwar.ticketservice.ticket.repository.TicketUpdateCommand;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class TicketOperationService {
+
+  private final TicketCommandStore ticketCommandStore;
+  private final ObjectMapper objectMapper;
+  private final Clock clock;
+
+  public TicketOperationService(
+      TicketCommandStore ticketCommandStore, ObjectMapper objectMapper, Clock clock) {
+    this.ticketCommandStore = ticketCommandStore;
+    this.objectMapper = objectMapper;
+    this.clock = clock;
+  }
+
+  @Transactional(readOnly = true)
+  public TicketSnapshotResponseDto getTicket(String ticketNumber) {
+    return ticketCommandStore
+        .findByTicketNumber(ticketNumber)
+        .map(this::toSnapshot)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found."));
+  }
+
+  @Transactional
+  public TicketOperationResponseDto issue(TicketIssueRequestDto request, String traceId) {
+    if (request == null
+        || request.paymentRequestId() == null
+        || request.paymentRequestId().isBlank()
+        || request.reservationId() == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Payment request id and reservation id are required.");
+    }
+    TicketRecord existing =
+        ticketCommandStore.findByPaymentRequestId(request.paymentRequestId()).orElse(null);
+    if (existing != null) {
+      return ignored(existing, "ALREADY_ISSUED", true);
+    }
+    TicketIssueCandidate candidate =
+        ticketCommandStore
+            .findIssueCandidate(request.paymentRequestId().trim(), request.reservationId())
+            .orElseThrow(
+                () ->
+                    new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Confirmed reservation and successful payment are required."));
+    OffsetDateTime issuedAt = now();
+    TicketRecord ticket =
+        ticketCommandStore.insertTicket(
+            candidate, generateTicketNumber(), generateQrNonce(), issuedAt);
+    publishDomainEvent(
+        ticket, TicketDomainEventType.TICKET_ISSUED, request.reason(), null, traceId);
+    return response(ticket, true, false, null, issuedAt);
+  }
+
+  @Transactional
+  public TicketOperationResponseDto cancel(
+      String ticketNumber, TicketOperationRequestDto request, String traceId) {
+    TicketRecord ticket = findTicketForUpdate(ticketNumber);
+    if (ticket.status() == TicketStatus.CANCELLED) {
+      return ignored(ticket, "ALREADY_CANCELLED", true);
+    }
+    if (ticket.status() == TicketStatus.CHECKED_IN) {
+      return ignored(ticket, "ALREADY_CHECKED_IN", false);
+    }
+    OffsetDateTime now = now();
+    TicketRecord updated =
+        ticketCommandStore.updateTicket(
+            ticket.ticketNumber(),
+            new TicketUpdateCommand(
+                TicketStatus.CANCELLED,
+                ticket.checkedInAt(),
+                ticket.checkedInGate(),
+                ticket.checkedInByAdminId(),
+                now,
+                now));
+    publishDomainEvent(
+        updated,
+        TicketDomainEventType.TICKET_CANCELLED,
+        request == null ? null : request.reason(),
+        request == null ? null : request.actorId(),
+        traceId);
+    return response(updated, true, false, null, now);
+  }
+
+  @Transactional
+  public TicketOperationResponseDto checkIn(
+      String ticketNumber, TicketOperationRequestDto request, String traceId) {
+    TicketRecord ticket = findTicketForUpdate(ticketNumber);
+    if (ticket.status() == TicketStatus.CANCELLED) {
+      return ignored(ticket, "CANCELLED_TICKET", false);
+    }
+    if (ticket.status() == TicketStatus.CHECKED_IN) {
+      return ignored(ticket, "ALREADY_CHECKED_IN", true);
+    }
+    OffsetDateTime now = now();
+    TicketRecord updated =
+        ticketCommandStore.updateTicket(
+            ticket.ticketNumber(),
+            new TicketUpdateCommand(
+                TicketStatus.CHECKED_IN,
+                now,
+                request == null ? null : normalizeText(request.gate()),
+                request == null ? null : request.actorId(),
+                ticket.cancelledAt(),
+                now));
+    publishDomainEvent(
+        updated,
+        TicketDomainEventType.TICKET_CHECKED_IN,
+        request == null ? null : request.reason(),
+        request == null ? null : request.actorId(),
+        traceId);
+    return response(updated, true, false, null, now);
+  }
+
+  private TicketRecord findTicketForUpdate(String ticketNumber) {
+    if (ticketNumber == null || ticketNumber.isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ticket number is required.");
+    }
+    return ticketCommandStore
+        .findByTicketNumberForUpdate(ticketNumber.trim())
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found."));
+  }
+
+  private TicketOperationResponseDto ignored(
+      TicketRecord ticket, String reason, boolean duplicate) {
+    return response(ticket, false, duplicate, reason, now());
+  }
+
+  private TicketOperationResponseDto response(
+      TicketRecord ticket,
+      boolean applied,
+      boolean duplicate,
+      String ignoredReason,
+      OffsetDateTime respondedAt) {
+    return new TicketOperationResponseDto(
+        ticket.ticketId(),
+        ticket.ticketNumber(),
+        ticket.reservationId(),
+        ticket.paymentId(),
+        ticket.status().name(),
+        applied,
+        duplicate,
+        ignoredReason,
+        respondedAt);
+  }
+
+  private void publishDomainEvent(
+      TicketRecord ticket,
+      TicketDomainEventType eventType,
+      String reason,
+      Long actorId,
+      String traceId) {
+    OffsetDateTime occurredAt = now();
+    String dedupeKey = eventType.eventType() + ":" + ticket.ticketNumber();
+    String eventId = "tkt_evt_" + UUID.randomUUID().toString().replace("-", "");
+    TicketDomainEventPayload payload =
+        new TicketDomainEventPayload(
+            eventId,
+            eventType.eventType(),
+            eventType.version(),
+            occurredAt,
+            ticket.ticketId(),
+            ticket.ticketNumber(),
+            ticket.reservationId(),
+            ticket.paymentId(),
+            ticket.gameId(),
+            ticket.seatId(),
+            ticket.ownerUserId() == null ? ticket.userId() : ticket.ownerUserId(),
+            ticket.status().name(),
+            ticket.bookingChannel(),
+            normalizeText(reason),
+            actorId,
+            dedupeKey,
+            traceId);
+    ticketCommandStore.insertDomainEvent(
+        eventId,
+        eventType.eventType(),
+        eventType.version(),
+        ticket.ticketNumber(),
+        dedupeKey,
+        toJson(payload),
+        occurredAt);
+  }
+
+  private TicketSnapshotResponseDto toSnapshot(TicketRecord ticket) {
+    return new TicketSnapshotResponseDto(
+        ticket.ticketId(),
+        ticket.reservationId(),
+        ticket.paymentId(),
+        ticket.ticketNumber(),
+        ticket.status().name(),
+        ticket.userId(),
+        ticket.ownerUserId(),
+        ticket.gameId(),
+        ticket.seatId(),
+        ticket.deliveryMethod(),
+        ticket.bookingChannel(),
+        ticket.bookingAudienceType(),
+        ticket.issuedAt(),
+        ticket.checkedInAt(),
+        ticket.checkedInGate(),
+        ticket.checkedInByAdminId(),
+        ticket.cancelledAt());
+  }
+
+  private String generateTicketNumber() {
+    return "TW-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase();
+  }
+
+  private String generateQrNonce() {
+    return UUID.randomUUID().toString().replace("-", "");
+  }
+
+  private String normalizeText(String value) {
+    if (value == null || value.isBlank()) {
+      return null;
+    }
+    return value.trim();
+  }
+
+  private String toJson(TicketDomainEventPayload payload) {
+    try {
+      return objectMapper.writeValueAsString(payload);
+    } catch (JsonProcessingException exception) {
+      throw new IllegalStateException(
+          "Ticket domain event payload cannot be serialized.", exception);
+    }
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock);
+  }
+}

@@ -31,6 +31,8 @@ backend/build/
 backend/out/
 notification-service/build/
 reporting-service/build/
+reservation-service/build/
+ticket-service/build/
 backend/.classpath
 backend/.project
 backend/.settings/
