@@ -8,11 +8,14 @@ import com.ticketwar.backend.integration.config.MsaRuntimeProperties;
 import com.ticketwar.backend.integration.payment.PaymentResalePort;
 import com.ticketwar.backend.integration.payment.PaymentReservationTransitionResult;
 import com.ticketwar.backend.integration.payment.PaymentSeatEventPort;
+import com.ticketwar.backend.integration.payment.PaymentTicketPort;
 import com.ticketwar.backend.integration.payment.ReservationPaymentPort;
 import com.ticketwar.backend.integration.paymentservice.ExternalPaymentOperationRequest;
+import com.ticketwar.backend.integration.paymentservice.ExternalPaymentOperationResponse;
 import com.ticketwar.backend.integration.paymentservice.ExternalPaymentProviderMetadataRequest;
 import com.ticketwar.backend.integration.paymentservice.ExternalPaymentServiceClient;
 import com.ticketwar.backend.integration.paymentservice.ExternalPaymentWebhookRequest;
+import com.ticketwar.backend.integration.paymentservice.ExternalPaymentWebhookResponse;
 import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryResponseDto;
@@ -76,6 +79,7 @@ public class PaymentService {
   private final ReservationProperties reservationProperties;
   private final PaymentSeatEventPort seatEventPort;
   private final ReservationPaymentPort reservationPaymentPort;
+  private final PaymentTicketPort paymentTicketPort;
   private final AdminAuditLogService adminAuditLogService;
   private final PaymentResalePort resalePort;
   private final GameSettlementRepository gameSettlementRepository;
@@ -93,6 +97,7 @@ public class PaymentService {
       ReservationProperties reservationProperties,
       PaymentSeatEventPort seatEventPort,
       ReservationPaymentPort reservationPaymentPort,
+      PaymentTicketPort paymentTicketPort,
       AdminAuditLogService adminAuditLogService,
       PaymentResalePort resalePort,
       GameSettlementRepository gameSettlementRepository,
@@ -108,6 +113,7 @@ public class PaymentService {
     this.reservationProperties = reservationProperties;
     this.seatEventPort = seatEventPort;
     this.reservationPaymentPort = reservationPaymentPort;
+    this.paymentTicketPort = paymentTicketPort;
     this.adminAuditLogService = adminAuditLogService;
     this.resalePort = resalePort;
     this.gameSettlementRepository = gameSettlementRepository;
@@ -632,13 +638,18 @@ public class PaymentService {
       Long userId, String paymentRequestId, PaymentProviderMetadata providerMetadata) {
     Payment payment = findPayment(paymentRequestId);
     validateOwner(userId, payment);
+    if (payment.getStatus() == PaymentStatus.SUCCESS) {
+      return toResultResponse(payment);
+    }
     validateSuccessable(payment);
 
-    callExternalPaymentSuccess(paymentRequestId, providerMetadata);
+    ExternalPaymentOperationResponse response =
+        callExternalPaymentSuccess(paymentRequestId, providerMetadata);
     Payment updatedPayment = reloadPayment(paymentRequestId);
-    if (updatedPayment.getStatus() == PaymentStatus.SUCCESS) {
+    if (response.applied() && updatedPayment.getStatus() == PaymentStatus.SUCCESS) {
       PaymentReservationTransitionResult transition =
           reservationPaymentPort.confirmForPaymentSuccess(updatedPayment);
+      paymentTicketPort.issueForPaymentSuccess(updatedPayment);
       operationalMetricsPort.paymentSucceeded();
       publishSeatStatusEvent(updatedPayment, transition, SeatEventType.RESERVATION_CONFIRMED);
       log.info(
@@ -747,17 +758,21 @@ public class PaymentService {
       PaymentProviderMetadata providerMetadata) {
     Payment beforePayment = findPayment(paymentRequestId);
     PaymentStatus previousStatus = beforePayment.getStatus();
-    callExternalPaymentWebhook(paymentRequestId, eventType, reason, providerMetadata);
+    ExternalPaymentWebhookResponse response =
+        callExternalPaymentWebhook(paymentRequestId, eventType, reason, providerMetadata);
     Payment updatedPayment = reloadPayment(paymentRequestId);
 
-    if (updatedPayment.getStatus() == PaymentStatus.SUCCESS
+    if (response.applied()
+        && updatedPayment.getStatus() == PaymentStatus.SUCCESS
         && previousStatus != PaymentStatus.SUCCESS
         && eventType == PaymentWebhookEventType.PAYMENT_SUCCEEDED) {
       PaymentReservationTransitionResult transition =
           reservationPaymentPort.confirmForPaymentSuccess(updatedPayment);
+      paymentTicketPort.issueForPaymentSuccess(updatedPayment);
       operationalMetricsPort.paymentSucceeded();
       publishSeatStatusEvent(updatedPayment, transition, SeatEventType.RESERVATION_CONFIRMED);
-    } else if (updatedPayment.getStatus() == PaymentStatus.FAILED
+    } else if (response.applied()
+        && updatedPayment.getStatus() == PaymentStatus.FAILED
         && previousStatus != PaymentStatus.FAILED
         && eventType == PaymentWebhookEventType.PAYMENT_FAILED) {
       PaymentReservationTransitionResult transition =
@@ -771,7 +786,8 @@ public class PaymentService {
           updatedPayment,
           transition,
           resaleOfferIssued ? SeatEventType.SEAT_HELD : SeatEventType.PAYMENT_FAILED);
-    } else if (updatedPayment.getStatus() == PaymentStatus.CANCELLED
+    } else if (response.applied()
+        && updatedPayment.getStatus() == PaymentStatus.CANCELLED
         && previousStatus != PaymentStatus.CANCELLED
         && eventType == PaymentWebhookEventType.PAYMENT_CANCELLED) {
       PaymentReservationTransitionResult transition =
@@ -781,9 +797,8 @@ public class PaymentService {
     }
 
     updatedPayment = reloadPayment(paymentRequestId);
-    boolean applied = previousStatus != updatedPayment.getStatus();
-    String ignoredReason = applied ? null : "FINALIZED_" + updatedPayment.getStatus().name();
-    return toWebhookResult(updatedPayment, applied, ignoredReason);
+    return toWebhookResult(
+        updatedPayment, response.applied(), resolveWebhookIgnoredReason(response));
   }
 
   private void confirmPayment(Payment payment) {
@@ -812,13 +827,17 @@ public class PaymentService {
             now()));
   }
 
-  private void callExternalPaymentSuccess(
+  private ExternalPaymentOperationResponse callExternalPaymentSuccess(
       String paymentRequestId, PaymentProviderMetadata providerMetadata) {
     try {
-      externalPaymentServiceClient.succeed(
-          paymentRequestId,
-          new ExternalPaymentOperationRequest(
-              eventId("payment-succeeded"), null, toExternalProviderMetadata(providerMetadata)));
+      ExternalPaymentOperationResponse response =
+          externalPaymentServiceClient.succeed(
+              paymentRequestId,
+              new ExternalPaymentOperationRequest(
+                  eventId("payment-succeeded"),
+                  null,
+                  toExternalProviderMetadata(providerMetadata)));
+      return requireExternalResponse(response, "payment-service success returned empty response");
     } catch (RestClientException exception) {
       throw upstreamUnavailable("payment-service success failed", exception);
     }
@@ -856,22 +875,34 @@ public class PaymentService {
     }
   }
 
-  private void callExternalPaymentWebhook(
+  private ExternalPaymentWebhookResponse callExternalPaymentWebhook(
       String paymentRequestId,
       PaymentWebhookEventType eventType,
       String reason,
       PaymentProviderMetadata providerMetadata) {
     try {
-      externalPaymentServiceClient.handleWebhook(
-          new ExternalPaymentWebhookRequest(
-              eventId("payment-webhook"),
-              paymentRequestId,
-              eventType.name(),
-              reason,
-              toExternalProviderMetadata(providerMetadata)));
+      ExternalPaymentWebhookResponse response =
+          externalPaymentServiceClient.handleWebhook(
+              new ExternalPaymentWebhookRequest(
+                  eventId("payment-webhook"),
+                  paymentRequestId,
+                  eventType.name(),
+                  reason,
+                  toExternalProviderMetadata(providerMetadata)));
+      return requireExternalResponse(response, "payment-service webhook returned empty response");
     } catch (RestClientException exception) {
       throw upstreamUnavailable("payment-service webhook transition failed", exception);
     }
+  }
+
+  private String resolveWebhookIgnoredReason(ExternalPaymentWebhookResponse response) {
+    if (response.applied()) {
+      return null;
+    }
+    if (response.ignoredReason() != null && !response.ignoredReason().isBlank()) {
+      return response.ignoredReason();
+    }
+    return response.duplicate() ? "DUPLICATE_EVENT" : "IGNORED_BY_PAYMENT_SERVICE";
   }
 
   private ExternalPaymentProviderMetadataRequest toExternalProviderMetadata(
@@ -1337,6 +1368,13 @@ public class PaymentService {
 
   private String eventId(String prefix) {
     return prefix + "-" + UUID.randomUUID().toString().replace("-", "");
+  }
+
+  private <T> T requireExternalResponse(T response, String detail) {
+    if (response == null) {
+      throw upstreamUnavailable(detail, new RestClientException("empty response"));
+    }
+    return response;
   }
 
   private BusinessException upstreamUnavailable(String detail, RestClientException exception) {

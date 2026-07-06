@@ -29,10 +29,12 @@ import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.integration.config.MsaRuntimeProperties;
 import com.ticketwar.backend.integration.payment.PaymentResalePort;
 import com.ticketwar.backend.integration.payment.PaymentSeatEventPort;
+import com.ticketwar.backend.integration.payment.PaymentTicketPort;
 import com.ticketwar.backend.integration.payment.ReservationPaymentAdapter;
 import com.ticketwar.backend.integration.payment.ReservationPaymentPort;
 import com.ticketwar.backend.integration.paymentservice.ExternalPaymentOperationResponse;
 import com.ticketwar.backend.integration.paymentservice.ExternalPaymentServiceClient;
+import com.ticketwar.backend.integration.paymentservice.ExternalPaymentWebhookResponse;
 import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryItemRequestDto;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryRequestDto;
@@ -84,6 +86,7 @@ class PaymentServiceTest {
   @Mock private ReservationPolicyService reservationPolicyService;
   @Mock private ReservationProperties reservationProperties;
   @Mock private PaymentSeatEventPort seatEventPort;
+  @Mock private PaymentTicketPort paymentTicketPort;
   @Mock private AdminAuditLogService adminAuditLogService;
   @Mock private PaymentResalePort resalePort;
   @Mock private GameSettlementRepository gameSettlementRepository;
@@ -108,6 +111,7 @@ class PaymentServiceTest {
             reservationProperties,
             seatEventPort,
             reservationPaymentPort,
+            paymentTicketPort,
             adminAuditLogService,
             resalePort,
             gameSettlementRepository,
@@ -386,7 +390,37 @@ class PaymentServiceTest {
     assertEquals("BOOKED", response.seatStatus());
     verify(externalPaymentServiceClient).succeed(eq("pay_success"), any());
     verify(reservationPaymentPort).confirmForPaymentSuccess(payment);
+    verify(paymentTicketPort).issueForPaymentSuccess(payment);
     verify(paymentEventPublisher, never()).publishPaymentSucceeded(any(), any());
+  }
+
+  @Test
+  void success_shouldSkipExternalTransition_whenMsaPaymentAlreadySucceeded() {
+    msaRuntimeProperties.setPaymentEnabled(true);
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            502L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now(FIXED_CLOCK).plusMinutes(5));
+    Payment payment =
+        payment(701L, reservation, "pay_success", "idem-success", 140000, PaymentStatus.SUCCESS);
+
+    when(paymentRepository.findByPaymentRequestId("pay_success")).thenReturn(Optional.of(payment));
+
+    PaymentResultResponseDto response = paymentService.success(userId, "pay_success");
+
+    assertEquals("SUCCESS", response.paymentStatus());
+    assertEquals("CONFIRMED", response.reservationStatus());
+    verify(externalPaymentServiceClient, never()).succeed(anyString(), any());
+    verify(reservationPaymentPort, never()).confirmForPaymentSuccess(any());
+    verify(paymentTicketPort, never()).issueForPaymentSuccess(any());
+    verify(seatEventPort, never()).publish(any());
   }
 
   @Test
@@ -953,6 +987,106 @@ class PaymentServiceTest {
     assertEquals(false, result.applied());
     assertEquals("ALREADY_SUCCESS", result.ignoredReason());
     assertEquals("SUCCESS", result.paymentResult().paymentStatus());
+  }
+
+  @Test
+  void applyWebhookEvent_shouldBridgeTicketIssue_whenMsaPaymentWebhookSucceeded() {
+    msaRuntimeProperties.setPaymentEnabled(true);
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            902L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now(FIXED_CLOCK).plusMinutes(5));
+    Payment payment =
+        payment(
+            1002L,
+            reservation,
+            "pay-webhook-msa-success",
+            "idem-wh-msa",
+            120000,
+            PaymentStatus.READY);
+
+    when(paymentRepository.findByPaymentRequestId("pay-webhook-msa-success"))
+        .thenReturn(Optional.of(payment));
+    doAnswer(
+            invocation -> {
+              payment.markSuccess();
+              return new ExternalPaymentWebhookResponse(
+                  "evt-1",
+                  "pay-webhook-msa-success",
+                  PaymentWebhookEventType.PAYMENT_SUCCEEDED.name(),
+                  true,
+                  false,
+                  null,
+                  PaymentStatus.SUCCESS.name(),
+                  OffsetDateTime.now(FIXED_CLOCK));
+            })
+        .when(externalPaymentServiceClient)
+        .handleWebhook(any());
+
+    PaymentService.WebhookApplyResult result =
+        paymentService.applyWebhookEvent(
+            "pay-webhook-msa-success", PaymentWebhookEventType.PAYMENT_SUCCEEDED, null);
+
+    assertEquals(true, result.applied());
+    assertEquals("SUCCESS", result.paymentResult().paymentStatus());
+    verify(reservationPaymentPort).confirmForPaymentSuccess(payment);
+    verify(paymentTicketPort).issueForPaymentSuccess(payment);
+    verify(seatEventPort).publish(any(SeatStatusEvent.class));
+  }
+
+  @Test
+  void applyWebhookEvent_shouldKeepExternalIgnoredReason_whenMsaPaymentWebhookDuplicated() {
+    msaRuntimeProperties.setPaymentEnabled(true);
+    Long userId = 10L;
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.BOOKED);
+    Reservation reservation =
+        reservation(
+            902L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.CONFIRMED,
+            OffsetDateTime.now(FIXED_CLOCK).plusMinutes(5));
+    Payment payment =
+        payment(
+            1002L,
+            reservation,
+            "pay-webhook-msa-duplicate",
+            "idem-wh-dup",
+            120000,
+            PaymentStatus.SUCCESS);
+
+    when(paymentRepository.findByPaymentRequestId("pay-webhook-msa-duplicate"))
+        .thenReturn(Optional.of(payment));
+    when(externalPaymentServiceClient.handleWebhook(any()))
+        .thenReturn(
+            new ExternalPaymentWebhookResponse(
+                "evt-duplicate",
+                "pay-webhook-msa-duplicate",
+                PaymentWebhookEventType.PAYMENT_SUCCEEDED.name(),
+                false,
+                true,
+                "ALREADY_SUCCESS",
+                PaymentStatus.SUCCESS.name(),
+                OffsetDateTime.now(FIXED_CLOCK)));
+
+    PaymentService.WebhookApplyResult result =
+        paymentService.applyWebhookEvent(
+            "pay-webhook-msa-duplicate", PaymentWebhookEventType.PAYMENT_SUCCEEDED, null);
+
+    assertEquals(false, result.applied());
+    assertEquals("ALREADY_SUCCESS", result.ignoredReason());
+    assertEquals("SUCCESS", result.paymentResult().paymentStatus());
+    verify(reservationPaymentPort, never()).confirmForPaymentSuccess(any());
+    verify(paymentTicketPort, never()).issueForPaymentSuccess(any());
   }
 
   @Test
