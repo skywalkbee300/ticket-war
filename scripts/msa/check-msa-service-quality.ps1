@@ -155,6 +155,9 @@ Assert-TextContains "gateway/nginx.conf" @(
   "ticket_upstream",
   "/api/",
   "/ws/",
+  "proxy_read_timeout 3600s",
+  "proxy_send_timeout 3600s",
+  "proxy_buffering off",
   "/internal/notifications/",
   "/internal/reports/",
   "/internal/payments/",
@@ -166,6 +169,7 @@ Assert-TextContains "docker-compose.yml" @(
   "ticket-war-gateway",
   "local-gateway",
   "nginx:1.27-alpine",
+  "GATEWAY_BIND_ADDRESS",
   "GATEWAY_PORT",
   "./gateway/nginx.conf:/etc/nginx/nginx.conf:ro"
 )

@@ -178,6 +178,7 @@ Assert-TextContains "compose.local.env.example" @(
   "COMPOSE_NETWORK_NAME=",
   "BACKEND_PORT=",
   "FRONTEND_PORT=",
+  "GATEWAY_BIND_ADDRESS=",
   "GATEWAY_PORT=",
   "DB_HOST=",
   "REDIS_HOST=",

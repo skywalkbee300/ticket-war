@@ -17,7 +17,7 @@
 - `redis`: `localhost:6379`
 
 MSA 서비스 포트 계약:
-- `gateway`: `18080` (frontend/API/WebSocket/internal API 로컬 통합 진입점)
+- `gateway`: `127.0.0.1:18080` (frontend/API/WebSocket/internal API 로컬 통합 진입점)
 - `notification-service`: `18081` (독립 서비스 시작)
 - `reporting-service`: `18082` (독립 서비스 시작)
 - `payment-service`: `18083` (독립 서비스 시작)
@@ -48,6 +48,7 @@ MSA 로컬 실행 기준은 `docs/msa-local-docker-compose-v1.md`에 별도로 �
 - Payment 내부 운영 API(`/internal/payments/**`)는 `PAYMENT_INTERNAL_API_TOKEN`을 설정하면 `X-Internal-Service-Token` 헤더가 필요합니다. 로컬 개발에서는 비워둘 수 있지만 원격 이미지 실행에서는 값을 넣는 것을 권장합니다.
 - Reservation 내부 운영 API(`/internal/reservations/**`)는 `RESERVATION_INTERNAL_API_TOKEN`을 설정하면 `X-Internal-Service-Token` 헤더가 필요합니다. 로컬 개발에서는 비워둘 수 있지만 원격 이미지 실행에서는 값을 넣는 것을 권장합니다.
 - Ticket 내부 운영 API(`/internal/tickets/**`)는 `TICKET_INTERNAL_API_TOKEN`을 설정하면 `X-Internal-Service-Token` 헤더가 필요합니다. 로컬 개발에서는 비워둘 수 있지만 원격 이미지 실행에서는 값을 넣는 것을 권장합니다.
+- Gateway는 기본적으로 `GATEWAY_BIND_ADDRESS=127.0.0.1`에만 바인딩합니다. `/internal/**` route도 포함하므로 로컬 외 환경에 노출하지 마세요.
 
 ## 사전 준비
 
