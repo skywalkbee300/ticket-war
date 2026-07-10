@@ -15,6 +15,8 @@ import com.ticketwar.backend.realtime.dto.SeatEventType;
 import com.ticketwar.backend.realtime.dto.SeatStatusEvent;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -82,33 +84,72 @@ public class PaymentDomainEventHandler {
     if (payment.getStatus() != PaymentStatus.SUCCESS) {
       return;
     }
-    consumerInboxService.process(
-        payload, CONSUMER_RESERVATION, () -> reservationPort.confirmForPaymentSuccess(payment));
-    consumerInboxService.process(
-        payload, CONSUMER_TICKET, () -> ticketPort.issueForPaymentSuccess(payment));
-    consumerInboxService.process(
-        payload, CONSUMER_NOTIFICATION, () -> notificationPort.notifyPaymentSuccess(payment));
+    List<String> failedConsumers = new ArrayList<>();
+    List<RuntimeException> failureCauses = new ArrayList<>();
+    if (!processConsumer(
+        payload,
+        CONSUMER_RESERVATION,
+        failedConsumers,
+        failureCauses,
+        () -> reservationPort.confirmForPaymentSuccess(payment))) {
+      throwSagaFailure(payload, failedConsumers, failureCauses);
+    }
+    if (!processConsumer(
+        payload,
+        CONSUMER_TICKET,
+        failedConsumers,
+        failureCauses,
+        () -> ticketPort.issueForPaymentSuccess(payment))) {
+      throwSagaFailure(payload, failedConsumers, failureCauses);
+    }
+    processConsumer(
+        payload,
+        CONSUMER_NOTIFICATION,
+        failedConsumers,
+        failureCauses,
+        () -> notificationPort.notifyPaymentSuccess(payment));
+    throwSagaFailureIfNeeded(payload, failedConsumers, failureCauses);
   }
 
   private void handlePaymentFailed(PaymentDomainEventPayload payload, Payment payment) {
     if (payment.getStatus() == PaymentStatus.FAILED) {
-      consumerInboxService.process(
-          payload, CONSUMER_RESERVATION, () -> reservationPort.failForPaymentFailure(payment));
-      consumerInboxService.process(
+      List<String> failedConsumers = new ArrayList<>();
+      List<RuntimeException> failureCauses = new ArrayList<>();
+      if (!processConsumer(
+          payload,
+          CONSUMER_RESERVATION,
+          failedConsumers,
+          failureCauses,
+          () -> reservationPort.failForPaymentFailure(payment))) {
+        throwSagaFailure(payload, failedConsumers, failureCauses);
+      }
+      processConsumer(
           payload,
           CONSUMER_NOTIFICATION,
+          failedConsumers,
+          failureCauses,
           () -> notificationPort.notifyPaymentFailed(payment, payload.reason()));
+      throwSagaFailureIfNeeded(payload, failedConsumers, failureCauses);
       return;
     }
     if (payment.getStatus() == PaymentStatus.CANCELLED) {
-      consumerInboxService.process(
+      List<String> failedConsumers = new ArrayList<>();
+      List<RuntimeException> failureCauses = new ArrayList<>();
+      if (!processConsumer(
           payload,
           CONSUMER_RESERVATION,
-          () -> reservationPort.cancelForPaymentCancellation(payment));
-      consumerInboxService.process(
+          failedConsumers,
+          failureCauses,
+          () -> reservationPort.cancelForPaymentCancellation(payment))) {
+        throwSagaFailure(payload, failedConsumers, failureCauses);
+      }
+      processConsumer(
           payload,
           CONSUMER_NOTIFICATION,
+          failedConsumers,
+          failureCauses,
           () -> notificationPort.notifyPaymentCancelled(payment, payload.reason()));
+      throwSagaFailureIfNeeded(payload, failedConsumers, failureCauses);
     }
   }
 
@@ -116,20 +157,41 @@ public class PaymentDomainEventHandler {
     if (payment.getStatus() != PaymentStatus.CANCELLED) {
       return;
     }
-    consumerInboxService.process(
-        payload, CONSUMER_RESERVATION, () -> reservationPort.cancelForPaymentCancellation(payment));
-    consumerInboxService.process(
+    List<String> failedConsumers = new ArrayList<>();
+    List<RuntimeException> failureCauses = new ArrayList<>();
+    if (!processConsumer(
+        payload,
+        CONSUMER_RESERVATION,
+        failedConsumers,
+        failureCauses,
+        () -> reservationPort.cancelForPaymentCancellation(payment))) {
+      throwSagaFailure(payload, failedConsumers, failureCauses);
+    }
+    if (!processConsumer(
         payload,
         CONSUMER_TICKET,
+        failedConsumers,
+        failureCauses,
         () ->
             ticketPort.cancelIssuedTicketByPayment(
-                payment, payload.reason(), payload.actorType(), payload.actorId()));
-    consumerInboxService.process(
+                payment, payload.reason(), payload.actorType(), payload.actorId()))) {
+      throwSagaFailure(payload, failedConsumers, failureCauses);
+    }
+    if (!processConsumer(
         payload,
         CONSUMER_NOTIFICATION,
-        () -> notificationPort.notifyRefundCompleted(payment, payload.reason()));
-    consumerInboxService.process(
-        payload, CONSUMER_RESALE, () -> publishResaleOfferIfNeeded(payment));
+        failedConsumers,
+        failureCauses,
+        () -> notificationPort.notifyRefundCompleted(payment, payload.reason()))) {
+      throwSagaFailure(payload, failedConsumers, failureCauses);
+    }
+    processConsumer(
+        payload,
+        CONSUMER_RESALE,
+        failedConsumers,
+        failureCauses,
+        () -> publishResaleOfferIfNeeded(payment));
+    throwSagaFailureIfNeeded(payload, failedConsumers, failureCauses);
   }
 
   private void publishResaleOfferIfNeeded(Payment payment) {
@@ -169,6 +231,39 @@ public class PaymentDomainEventHandler {
         MDC.put("traceId", previousTraceId);
       }
     }
+  }
+
+  private boolean processConsumer(
+      PaymentDomainEventPayload payload,
+      String consumerName,
+      List<String> failedConsumers,
+      List<RuntimeException> failureCauses,
+      Runnable action) {
+    try {
+      consumerInboxService.process(payload, consumerName, action);
+      return true;
+    } catch (RuntimeException exception) {
+      failedConsumers.add(consumerName);
+      failureCauses.add(exception);
+      return false;
+    }
+  }
+
+  private void throwSagaFailureIfNeeded(
+      PaymentDomainEventPayload payload,
+      List<String> failedConsumers,
+      List<RuntimeException> failureCauses) {
+    if (!failedConsumers.isEmpty()) {
+      throwSagaFailure(payload, failedConsumers, failureCauses);
+    }
+  }
+
+  private void throwSagaFailure(
+      PaymentDomainEventPayload payload,
+      List<String> failedConsumers,
+      List<RuntimeException> failureCauses) {
+    RuntimeException cause = failureCauses.isEmpty() ? null : failureCauses.get(0);
+    throw new PaymentDomainEventSagaException(payload, failedConsumers, cause);
   }
 
   private OffsetDateTime now() {

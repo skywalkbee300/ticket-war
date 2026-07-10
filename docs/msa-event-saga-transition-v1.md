@@ -49,6 +49,10 @@
 7. ticket-service가 티켓을 발급하고 `ticket.issued.v1`을 `ticket_domain_event_outbox`에 저장한다.
 8. `notification` consumer가 결제/발권 알림 요청을 생성한다.
 
+전환기 Saga orchestrator는 consumer 실패를 `PaymentDomainEventSagaException`으로 감싸 outbox retry 대상으로 남긴다.
+각 consumer side effect는 `domain_event_consumer_inbox`에 독립적으로 기록되므로 이미 성공한 consumer는 재시도 시 건너뛰고, 실패한 consumer부터 다시 시도할 수 있다.
+의존 관계가 있는 단계는 앞 단계가 실패하면 실행하지 않는다.
+
 실패/취소/환불 흐름:
 
 - `payment.failed.v1`은 reservation-service의 예약 실패 전이를 먼저 수행하고, 이후 알림/리포팅으로 전파한다.
@@ -78,6 +82,7 @@ consumer 이름:
 - 이미 `PROCESSED`인 consumer는 side effect를 다시 실행하지 않는다.
 - `FAILED`는 같은 event/consumer 조합에서 재시도 가능 상태로 남긴다.
 - consumer 실행 중 예외가 발생하면 last error를 저장하고 outbox item은 retry 대상이 된다.
+- Saga orchestrator는 실패한 consumer 이름을 outbox last error에 남겨 운영자가 실패 지점을 추적할 수 있게 한다.
 - 전환기 relay에서는 특정 consumer 실패가 앞선 consumer의 `PROCESSED` 상태까지 롤백하지 않도록 handler/inbox 트랜잭션을 전체 롤백하지 않는다.
 
 ## Outbox 상태
