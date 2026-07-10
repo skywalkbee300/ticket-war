@@ -87,7 +87,7 @@ function Assert-EventConsumers {
   }
 }
 
-function Assert-EventOptionalField {
+function Assert-EventPayloadField {
   param(
     [Parameter(Mandatory = $true)][array]$Events,
     [Parameter(Mandatory = $true)][string]$EventType,
@@ -100,8 +100,9 @@ function Assert-EventOptionalField {
     return
   }
 
-  if (@($event.optionalPayloadFields) -notcontains $Field) {
-    Add-Failure "$EventType must define optional payload field '$Field'"
+  if ((@($event.optionalPayloadFields) -notcontains $Field) -and
+      (@($event.requiredPayloadFields) -notcontains $Field)) {
+    Add-Failure "$EventType must define payload field '$Field'"
   }
 }
 
@@ -168,13 +169,14 @@ Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ti
 )
 
 $events = Read-EventContracts
-Assert-EventConsumers -Events $events -EventType "payment.succeeded.v1" -Consumers @("Reservation", "Ticket", "Notification")
+Assert-EventConsumers -Events $events -EventType "payment.succeeded.v1" -Consumers @("Reservation", "Notification")
 Assert-EventConsumers -Events $events -EventType "payment.failed.v1" -Consumers @("Reservation", "Notification")
 Assert-EventConsumers -Events $events -EventType "payment.refund.completed.v1" -Consumers @("Reservation", "Ticket", "Notification")
 Assert-EventConsumers -Events $events -EventType "reservation.confirmed.v1" -Consumers @("Ticket", "Notification", "Reporting")
-Assert-EventOptionalField -Events $events -EventType "reservation.confirmed.v1" -Field "sourcePaymentRequestId"
-Assert-EventOptionalField -Events $events -EventType "reservation.cancelled.v1" -Field "sourcePaymentRequestId"
-Assert-EventOptionalField -Events $events -EventType "reservation.failed.v1" -Field "sourcePaymentRequestId"
+Assert-EventPayloadField -Events $events -EventType "reservation.confirmed.v1" -Field "sourcePaymentRequestId"
+Assert-EventPayloadField -Events $events -EventType "reservation.confirmed.v1" -Field "sourcePaymentId"
+Assert-EventPayloadField -Events $events -EventType "reservation.cancelled.v1" -Field "sourcePaymentRequestId"
+Assert-EventPayloadField -Events $events -EventType "reservation.failed.v1" -Field "sourcePaymentRequestId"
 
 if ($Failures.Count -gt 0) {
   Write-Host ""

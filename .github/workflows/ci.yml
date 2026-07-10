@@ -371,6 +371,10 @@ jobs:
         shell: pwsh
         run: ./scripts/msa/check-gateway-operational-independence.ps1
 
+      - name: Check Kafka MSA v2 cutover contract
+        shell: pwsh
+        run: ./scripts/msa/check-kafka-msa-v2-cutover.ps1
+
   release-candidate-readiness:
     name: Release Candidate Readiness Check
     runs-on: ubuntu-latest

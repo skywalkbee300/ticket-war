@@ -33,8 +33,7 @@ class TicketOperationServiceTest {
 
   @Test
   void issue_shouldCreateTicketAndPublishEvent() {
-    TicketOperationResponseDto response =
-        service.issue(issueRequest(), "trace-1");
+    TicketOperationResponseDto response = service.issue(issueRequest(), "trace-1");
 
     assertThat(response.applied()).isTrue();
     assertThat(response.status()).isEqualTo("ISSUED");
@@ -187,6 +186,37 @@ class TicketOperationServiceTest {
     assertThat(store.events).isEmpty();
   }
 
+  @Test
+  void cancelByReservationId_shouldCancelIssuedTicketAndPublishEvent() {
+    store.ticket = ticket("TW-1", TicketStatus.ISSUED);
+
+    TicketOperationResponseDto response =
+        service.cancelByReservationId(
+            10L, new TicketOperationRequestDto("evt-6", "expired", 99L, null), "trace-1");
+
+    assertThat(response.applied()).isTrue();
+    assertThat(response.status()).isEqualTo("CANCELLED");
+    assertThat(store.ticket.status()).isEqualTo(TicketStatus.CANCELLED);
+    assertThat(store.events).singleElement().asString().contains("ticket.cancelled.v1");
+    assertThat(store.payloads)
+        .singleElement()
+        .asString()
+        .contains("\"eventType\":\"ticket.cancelled.v1\"", "\"paymentRequestId\":\"pay_1\"");
+  }
+
+  @Test
+  void cancelByReservationId_shouldReturnNoopWhenTicketIsNotIssuedYet() {
+    TicketOperationResponseDto response =
+        service.cancelByReservationId(
+            10L, new TicketOperationRequestDto("evt-7", "expired", 99L, null), "trace-1");
+
+    assertThat(response.applied()).isFalse();
+    assertThat(response.status()).isEqualTo("NOT_ISSUED");
+    assertThat(response.reservationId()).isEqualTo(10L);
+    assertThat(response.ignoredReason()).isEqualTo("TICKET_NOT_ISSUED");
+    assertThat(store.events).isEmpty();
+  }
+
   private TicketIssueRequestDto issueRequest() {
     return new TicketIssueRequestDto(
         "evt-1",
@@ -209,6 +239,7 @@ class TicketOperationServiceTest {
         1L,
         10L,
         20L,
+        "pay_1",
         ticketNumber,
         "nonce",
         status,
@@ -253,6 +284,12 @@ class TicketOperationServiceTest {
     }
 
     @Override
+    public Optional<TicketRecord> findByReservationIdForUpdate(Long reservationId) {
+      return Optional.ofNullable(ticket)
+          .filter(value -> value.reservationId().equals(reservationId));
+    }
+
+    @Override
     public TicketRecord insertTicket(
         TicketIssueCandidate candidate,
         String ticketNumber,
@@ -263,6 +300,7 @@ class TicketOperationServiceTest {
               1L,
               candidate.reservationId(),
               candidate.paymentId(),
+              candidate.paymentRequestId(),
               ticketNumber,
               qrNonce,
               TicketStatus.ISSUED,
@@ -288,6 +326,7 @@ class TicketOperationServiceTest {
               ticket.ticketId(),
               ticket.reservationId(),
               ticket.paymentId(),
+              ticket.paymentRequestId(),
               ticket.ticketNumber(),
               ticket.qrNonce(),
               command.status(),

@@ -19,7 +19,7 @@
       "producer": "Payment",
       "aggregateType": "PAYMENT",
       "dedupeKeyPattern": "payment:{paymentRequestId}:succeeded:v1",
-      "consumers": ["Reservation", "Ticket", "Notification", "Reporting"],
+      "consumers": ["Reservation", "Notification", "Reporting"],
       "requiredPayloadFields": [
         "paymentId",
         "paymentRequestId",
@@ -65,11 +65,13 @@
         "seatId",
         "userId",
         "status",
-        "bookingChannel"
+        "bookingChannel",
+        "bookingAudienceType",
+        "deliveryMethod",
+        "sourcePaymentRequestId",
+        "sourcePaymentId"
       ],
-      "optionalPayloadFields": [
-        "sourcePaymentRequestId"
-      ]
+      "optionalPayloadFields": []
     },
     {
       "eventType": "reservation.cancelled.v1",
@@ -88,7 +90,10 @@
         "reason"
       ],
       "optionalPayloadFields": [
-        "sourcePaymentRequestId"
+        "sourcePaymentRequestId",
+        "sourcePaymentId",
+        "bookingAudienceType",
+        "deliveryMethod"
       ]
     },
     {
@@ -108,7 +113,10 @@
         "reason"
       ],
       "optionalPayloadFields": [
-        "sourcePaymentRequestId"
+        "sourcePaymentRequestId",
+        "sourcePaymentId",
+        "bookingAudienceType",
+        "deliveryMethod"
       ]
     },
     {

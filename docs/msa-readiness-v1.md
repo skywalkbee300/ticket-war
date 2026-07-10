@@ -94,7 +94,7 @@
 
 | 이벤트 | Producer | 주요 Consumer | 목적 |
 | --- | --- | --- | --- |
-| `payment.succeeded.v1` | Payment | Reservation, Ticket, Notification, Reporting | 결제 성공 후 예약 확정/발권/알림/매출 집계 |
+| `payment.succeeded.v1` | Payment | Reservation, Notification, Reporting | 결제 성공 후 예약 확정/알림/매출 집계 |
 | `payment.failed.v1` | Payment | Reservation, Notification, Reporting | 결제 실패 후 예약 실패 보상 및 실패 집계 |
 | `reservation.confirmed.v1` | Reservation | Ticket, Notification, Reporting | 예약 확정 후 티켓 발급/알림/read model 반영 |
 | `reservation.cancelled.v1` | Reservation | Ticket, Notification, Reporting | 예약 취소 후 티켓 취소/알림/read model 반영 |
@@ -188,7 +188,7 @@
 
 | 적용 위치 | 포트 | 현재 adapter | 다음 전환 후보 |
 | --- | --- | --- | --- |
-| `PaymentService` | `PaymentTicketPort` | `TicketService` | `payment.succeeded.v1`, `payment.refund.completed.v1` 소비 기반 발권/취소 |
+| `PaymentService` | `PaymentTicketPort` | `TicketService` | `reservation.confirmed.v1`, `payment.refund.completed.v1` 소비 기반 발권/취소 |
 | `PaymentService` | `PaymentNotificationPort` | `NotificationRequestPort` | `notification.send.requested.v1` outbox 발행 |
 | `PaymentService` | `PaymentResalePort` | `ResaleService` | `payment.refund.completed.v1` 기반 취소표 offer 발행 |
 | `PaymentService` | `PaymentSeatEventPort` | `SeatEventPublisher` | payment-owned event contract 또는 Reservation/Seat 이벤트로 정규화 |
@@ -263,9 +263,9 @@
 
 | 이벤트 | Producer test | Consumer test |
 | --- | --- | --- |
-| `payment.succeeded.v1` | 결제 성공 시 필수 payload와 dedupe key 생성 | Reservation 확정 후 Ticket이 동일 이벤트 중복 수신 시 티켓 1장만 발급 |
+| `payment.succeeded.v1` | 결제 성공 시 필수 payload와 dedupe key 생성 | Reservation이 동일 이벤트를 중복 수신해도 예약 확정이 1회만 반영 |
+| `reservation.confirmed.v1` | 예약 확정 시 sourcePaymentRequestId/sourcePaymentId 포함 | Ticket이 예약 확정 이벤트를 중복 수신해도 티켓 1장만 발급 |
 | `payment.failed.v1` | 결제 실패/취소 시 사유와 dedupe key 생성 | Reservation 실패와 Notification/Reporting 중복 반영 방지 |
-| `reservation.confirmed.v1` | 예약 확정 시 sourcePaymentRequestId 포함 | Ticket/Reporting이 예약 확정 이벤트를 중복 반영하지 않음 |
 | `reservation.cancelled.v1` | 예약 취소 시 reason/sourcePaymentRequestId 포함 | Ticket 취소와 Notification 발송이 멱등 처리 |
 | `reservation.failed.v1` | 예약 실패 시 reason/sourcePaymentRequestId 포함 | Notification/Reporting이 실패 이벤트 중복 반영 방지 |
 | `reservation.expired.v1` | 예약 만료 시 reason 포함 | Notification/Reporting이 만료 이벤트 중복 반영 방지 |

@@ -13,6 +13,8 @@ spring:
   jdbc:
     template:
       query-timeout: ${REPORTING_QUERY_TIMEOUT_SECONDS:5}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
 
 management:
   endpoints:
@@ -21,6 +23,13 @@ management:
         include: health,info
 
 app:
+  msa:
+    kafka:
+      consumer:
+        enabled: ${MSA_KAFKA_CONSUMER_ENABLED:false}
+        group-id: ${REPORTING_KAFKA_GROUP_ID:reporting-service}
+        topics: ${REPORTING_KAFKA_TOPICS:payment.events.v1,reservation.events.v1,ticket.events.v1,reporting.events.v1}
+        processing-timeout-seconds: ${MSA_KAFKA_CONSUMER_PROCESSING_TIMEOUT_SECONDS:300}
   reporting:
     internal-api:
       token: ${REPORTING_INTERNAL_API_TOKEN:}
