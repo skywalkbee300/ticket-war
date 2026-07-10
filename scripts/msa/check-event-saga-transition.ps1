@@ -137,12 +137,26 @@ Assert-TextContains "backend/src/main/java/com/ticketwar/backend/payment/event/s
   "confirmForPaymentSuccess",
   "failForPaymentFailure",
   "cancelForPaymentCancellation",
-  "noRollbackFor = RuntimeException.class"
+  "noRollbackFor = RuntimeException.class",
+  "processConsumer",
+  "throwSagaFailureIfNeeded",
+  "PaymentDomainEventSagaException"
+)
+
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/payment/event/service/PaymentDomainEventSagaException.java" @(
+  "failedConsumers",
+  "Payment domain event saga failed"
 )
 
 Assert-TextContains "backend/src/main/java/com/ticketwar/backend/msa/event/consumer/DomainEventConsumerInboxService.java" @(
   "noRollbackFor = RuntimeException.class",
   "markFailed"
+)
+
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/msa/event/consumer/DomainEventConsumerInboxAdminController.java" @(
+  "/api/v1/admin/msa-events/inbox",
+  "Role.AUDITOR",
+  "Role.OPS_ADMIN"
 )
 
 Assert-TextContains "reservation-service/src/main/java/com/ticketwar/reservationservice/reservation/dto/ReservationDomainEventPayload.java" @(

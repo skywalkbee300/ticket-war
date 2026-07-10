@@ -1,6 +1,8 @@
 package com.ticketwar.backend.msa.event.consumer;
 
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -19,4 +21,19 @@ public interface DomainEventConsumerInboxRepository
           """)
   Optional<DomainEventConsumerInbox> findByEventIdAndConsumerNameForUpdate(
       @Param("eventId") String eventId, @Param("consumerName") String consumerName);
+
+  @Query(
+      """
+          select i
+          from DomainEventConsumerInbox i
+          where (:status is null or i.status = :status)
+            and (:consumerName is null or i.consumerName = :consumerName)
+            and (:eventType is null or i.eventType = :eventType)
+          order by i.updatedAt desc
+          """)
+  Page<DomainEventConsumerInbox> search(
+      @Param("status") DomainEventConsumerInboxStatus status,
+      @Param("consumerName") String consumerName,
+      @Param("eventType") String eventType,
+      Pageable pageable);
 }

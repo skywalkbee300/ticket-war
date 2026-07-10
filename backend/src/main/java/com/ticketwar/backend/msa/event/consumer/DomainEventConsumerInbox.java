@@ -85,6 +85,18 @@ public class DomainEventConsumerInbox {
     return consumerName;
   }
 
+  public String getEventType() {
+    return eventType;
+  }
+
+  public Integer getEventVersion() {
+    return eventVersion;
+  }
+
+  public String getDedupeKey() {
+    return dedupeKey;
+  }
+
   public DomainEventConsumerInboxStatus getStatus() {
     return status;
   }
@@ -95,6 +107,14 @@ public class DomainEventConsumerInbox {
 
   public OffsetDateTime getProcessedAt() {
     return processedAt;
+  }
+
+  public OffsetDateTime getCreatedAt() {
+    return createdAt;
+  }
+
+  public OffsetDateTime getUpdatedAt() {
+    return updatedAt;
   }
 
   public boolean isProcessed() {

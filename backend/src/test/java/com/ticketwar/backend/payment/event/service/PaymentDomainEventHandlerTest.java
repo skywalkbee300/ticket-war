@@ -5,10 +5,12 @@ import static com.ticketwar.backend.support.DomainFixtures.payment;
 import static com.ticketwar.backend.support.DomainFixtures.reservation;
 import static com.ticketwar.backend.support.DomainFixtures.seat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -36,6 +38,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -111,6 +114,33 @@ class PaymentDomainEventHandlerTest {
     verify(consumerInboxService)
         .process(any(PaymentDomainEventPayload.class), eq("notification"), any(Runnable.class));
     verify(resalePort, never()).issueOfferForReleasedSeat(any(Seat.class));
+  }
+
+  @Test
+  void handle_shouldStopDependentConsumersAndExposeFailure_whenTicketSagaStepFails() {
+    Game game = game(1L);
+    Seat seat = seat(101L, game, SeatStatus.BOOKED);
+    Reservation reservation = reservation(201L, 10L, game, seat, ReservationStatus.CONFIRMED, null);
+    Payment payment =
+        payment(301L, reservation, "pay-success", "idem-success", 120000, PaymentStatus.SUCCESS);
+    when(paymentRepository.findByPaymentRequestId("pay-success")).thenReturn(Optional.of(payment));
+    doThrow(new IllegalStateException("ticket-service down"))
+        .when(ticketPort)
+        .issueForPaymentSuccess(payment);
+
+    PaymentDomainEventSagaException exception =
+        assertThrows(
+            PaymentDomainEventSagaException.class,
+            () ->
+                eventHandler.handle(
+                    payload(PaymentDomainEventType.PAYMENT_SUCCEEDED, payment, null)));
+
+    assertEquals("payment.succeeded.v1", exception.getEventType());
+    assertEquals(List.of("ticket"), exception.getFailedConsumers());
+    assertEquals("ticket-service down", exception.getCause().getMessage());
+    verify(reservationPort).confirmForPaymentSuccess(payment);
+    verify(ticketPort).issueForPaymentSuccess(payment);
+    verify(notificationPort, never()).notifyPaymentSuccess(any(Payment.class));
   }
 
   @Test
