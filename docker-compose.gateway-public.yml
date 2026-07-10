@@ -1,0 +1,7 @@
+services:
+  gateway:
+    labels:
+      com.ticketwar.boundary: public-gateway
+      com.ticketwar.msa-ready: "true"
+    volumes:
+      - ./gateway/nginx.public.conf:/etc/nginx/nginx.conf:ro

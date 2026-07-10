@@ -23,6 +23,7 @@
 
 - public gateway는 `/api/**`, `/ws/**`, frontend 정적 route만 노출한다.
 - `/internal/**`는 private network, service mesh, 또는 내부 load balancer에서만 접근 가능해야 한다.
+- production-like rehearsal은 `gateway/nginx.public.conf`와 `docker-compose.gateway-public.yml`을 사용해 public ingress에서 `/internal/**`가 `404`로 차단되는지 확인한다.
 - gateway route rollback은 internal route를 public ingress에서 제거하거나 backend-only path로 되돌리는 방식으로 수행한다.
 
 ## Internal API Token Policy
@@ -78,5 +79,6 @@
 
 ## Verification
 
+- gateway 운영 독립성 검사: `powershell -ExecutionPolicy Bypass -File scripts/msa/check-gateway-operational-independence.ps1`
 - 빠른 최종 계약 검사: `powershell -ExecutionPolicy Bypass -File scripts/msa/check-msa-ops-security-ci-finalization.ps1`
 - 릴리즈 후보 검사: `powershell -ExecutionPolicy Bypass -File scripts/release-candidate/check-release-candidate.ps1`

@@ -26,6 +26,7 @@
 - 대상: 운영 전 rehearsal
 - public gateway는 `/api/**`, `/ws/**`, frontend 정적 파일만 노출한다.
 - `/internal/**`는 private network 또는 service mesh 내부에서만 접근 가능해야 한다.
+- `gateway/nginx.public.conf`는 public ingress에서 `/internal/**`를 `404`로 차단하는 기준 config다.
 - internal API token은 서비스별로 분리한다.
 - 변경은 backend flag off -> service deploy -> smoke -> flag on -> gateway verification 순서로 진행한다.
 
@@ -94,6 +95,7 @@
 
 ## Verification
 
+- gateway 운영 독립성 검사: `powershell -ExecutionPolicy Bypass -File scripts/msa/check-gateway-operational-independence.ps1`
 - 빠른 계약 검사: `powershell -ExecutionPolicy Bypass -File scripts/msa/check-msa-operational-readiness.ps1`
 - 운영/보안/CI 최종 계약 검사: `powershell -ExecutionPolicy Bypass -File scripts/msa/check-msa-ops-security-ci-finalization.ps1`
 - 릴리즈 후보 검사: `powershell -ExecutionPolicy Bypass -File scripts/release-candidate/check-release-candidate.ps1`
