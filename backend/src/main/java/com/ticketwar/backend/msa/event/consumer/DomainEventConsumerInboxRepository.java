@@ -27,8 +27,8 @@ public interface DomainEventConsumerInboxRepository
           select i
           from DomainEventConsumerInbox i
           where (:status is null or i.status = :status)
-            and (:consumerName is null or lower(i.consumerName) like lower(concat('%', :consumerName, '%')))
-            and (:eventType is null or lower(i.eventType) like lower(concat('%', :eventType, '%')))
+            and (:consumerName is null or i.consumerName = :consumerName)
+            and (:eventType is null or i.eventType = :eventType)
           order by i.updatedAt desc
           """)
   Page<DomainEventConsumerInbox> search(

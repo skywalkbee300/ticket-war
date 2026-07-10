@@ -36,12 +36,13 @@ class DomainEventConsumerInboxQueryServiceTest {
     when(inboxRepository.search(
             eq(DomainEventConsumerInboxStatus.FAILED),
             eq("ticket"),
-            eq("payment"),
+            eq("payment.succeeded.v1"),
             org.mockito.ArgumentMatchers.any(PageRequest.class)))
         .thenReturn(new PageImpl<>(List.of(inbox), PageRequest.of(0, 100), 1));
 
     var response =
-        service.search(DomainEventConsumerInboxStatus.FAILED, " ticket ", " payment ", -1, 999);
+        service.search(
+            DomainEventConsumerInboxStatus.FAILED, " ticket ", " payment.succeeded.v1 ", -1, 999);
 
     assertThat(response.page()).isZero();
     assertThat(response.size()).isEqualTo(100);
@@ -61,7 +62,7 @@ class DomainEventConsumerInboxQueryServiceTest {
         .search(
             eq(DomainEventConsumerInboxStatus.FAILED),
             eq("ticket"),
-            eq("payment"),
+            eq("payment.succeeded.v1"),
             pageRequestCaptor.capture());
     assertThat(pageRequestCaptor.getValue().getPageNumber()).isZero();
     assertThat(pageRequestCaptor.getValue().getPageSize()).isEqualTo(100);
