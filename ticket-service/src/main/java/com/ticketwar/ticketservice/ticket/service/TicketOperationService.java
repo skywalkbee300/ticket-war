@@ -15,6 +15,7 @@ import com.ticketwar.ticketservice.ticket.repository.TicketRecord;
 import com.ticketwar.ticketservice.ticket.repository.TicketUpdateCommand;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.Locale;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -48,23 +49,32 @@ public class TicketOperationService {
     if (request == null
         || request.paymentRequestId() == null
         || request.paymentRequestId().isBlank()
-        || request.reservationId() == null) {
+        || request.reservationId() == null
+        || request.paymentId() == null
+        || request.userId() == null
+        || request.gameId() == null
+        || request.seatId() == null) {
       throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Payment request id and reservation id are required.");
+          HttpStatus.BAD_REQUEST, "Ticket issue snapshot is required.");
     }
+    String paymentRequestId = request.paymentRequestId().trim();
+    validateIssueState(request);
     TicketRecord existing =
-        ticketCommandStore.findByPaymentRequestId(request.paymentRequestId()).orElse(null);
+        ticketCommandStore.findByPaymentRequestId(paymentRequestId).orElse(null);
     if (existing != null) {
       return ignored(existing, "ALREADY_ISSUED", true);
     }
     TicketIssueCandidate candidate =
-        ticketCommandStore
-            .findIssueCandidate(request.paymentRequestId().trim(), request.reservationId())
-            .orElseThrow(
-                () ->
-                    new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Confirmed reservation and successful payment are required."));
+        new TicketIssueCandidate(
+            request.reservationId(),
+            request.paymentId(),
+            paymentRequestId,
+            request.userId(),
+            request.gameId(),
+            request.seatId(),
+            firstText(request.deliveryMethod(), "MOBILE_QR"),
+            firstText(request.bookingChannel(), "ONLINE"),
+            firstText(request.bookingAudienceType(), "GENERAL"));
     OffsetDateTime issuedAt = now();
     TicketRecord ticket =
         ticketCommandStore.insertTicket(
@@ -72,7 +82,7 @@ public class TicketOperationService {
     publishDomainEvent(
         ticket,
         TicketDomainEventType.TICKET_ISSUED,
-        request.paymentRequestId().trim(),
+        paymentRequestId,
         request.reason(),
         null,
         traceId);
@@ -283,6 +293,25 @@ public class TicketOperationService {
       return null;
     }
     return value.trim();
+  }
+
+  private String firstText(String value, String fallback) {
+    String normalized = normalizeText(value);
+    return normalized == null ? fallback : normalized;
+  }
+
+  private void validateIssueState(TicketIssueRequestDto request) {
+    if (!"CONFIRMED".equals(normalizeStatus(request.reservationStatus()))) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT, "Confirmed reservation is required.");
+    }
+    if (!"SUCCESS".equals(normalizeStatus(request.paymentStatus()))) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Successful payment is required.");
+    }
+  }
+
+  private String normalizeStatus(String value) {
+    return firstText(value, "").toUpperCase(Locale.ROOT);
   }
 
   private String toJson(TicketDomainEventPayload payload) {

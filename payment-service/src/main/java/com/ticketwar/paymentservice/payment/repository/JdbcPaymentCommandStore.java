@@ -20,9 +20,9 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
         p.id AS payment_id,
         p.payment_request_id,
         p.reservation_id,
-        r.game_id,
-        r.seat_id,
-        r.user_id,
+        p.game_id,
+        p.seat_id,
+        p.user_id,
         p.amount,
         p.status,
         p.provider_code,
@@ -38,7 +38,6 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
         p.requested_at,
         p.responded_at
       FROM payments p
-      JOIN reservations r ON r.id = p.reservation_id
       WHERE p.payment_request_id = :paymentRequestId
       """;
 

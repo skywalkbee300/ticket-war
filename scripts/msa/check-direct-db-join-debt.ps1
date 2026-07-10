@@ -58,6 +58,26 @@ function Test-JoinReference {
   return $Content -match "(?is)\bJOIN\s+$tablePattern"
 }
 
+function Assert-TextContains {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [Parameter(Mandatory = $true)][string[]]$Terms
+  )
+
+  $resolved = Resolve-RepoPath $Path
+  if (-not (Test-Path $resolved)) {
+    Add-Failure "Missing text file: $Path"
+    return
+  }
+
+  $content = Get-Content -Raw -Path $resolved
+  foreach ($term in $Terms) {
+    if ($content -notmatch [regex]::Escape($term)) {
+      Add-Failure "$Path must contain '$term'"
+    }
+  }
+}
+
 Write-Host "MSA direct DB JOIN debt check" -ForegroundColor Cyan
 Write-Host "Repository: $RepoRoot"
 
@@ -74,6 +94,30 @@ if (-not (Test-Path $planPath)) {
 if ($Failures.Count -eq 0) {
   $contract = Get-Content -Raw -Path $contractPath | ConvertFrom-Json
   $plan = Get-Content -Raw -Path $planPath
+  Assert-TextContains "docs/msa-direct-db-join-removal-plan-v1.md" @(
+    "Removed Targets",
+    "payment-service:reservations",
+    "ticket-service:payments",
+    "ticket-service:reservations",
+    "snapshot",
+    "reporting-service"
+  )
+  Assert-TextContains "backend/src/main/resources/db/migration/V44__add_msa_data_boundary_snapshots.sql" @(
+    "ALTER TABLE payments",
+    "game_id",
+    "seat_id",
+    "user_id",
+    "ALTER TABLE tickets",
+    "payment_request_id"
+  )
+  Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/dto/TicketIssueRequestDto.java" @(
+    "reservationStatus",
+    "paymentStatus"
+  )
+  Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/service/TicketOperationService.java" @(
+    "Confirmed reservation is required.",
+    "Successful payment is required."
+  )
   foreach ($entry in $contract.services.PSObject.Properties) {
     $serviceName = $entry.Name
     $definition = $entry.Value
@@ -84,6 +128,10 @@ if ($Failures.Count -eq 0) {
 
     if ($serviceName -eq "reporting-service") {
       $allowedReportingJoins = $readTables
+    }
+    if (($serviceName -eq "payment-service" -or $serviceName -eq "ticket-service") `
+        -and $removalTargets.Count -gt 0) {
+      Add-Failure "$serviceName must keep directJoinRemovalTarget empty after snapshot cutover"
     }
 
     $content = Get-ServiceSourceText $serviceName

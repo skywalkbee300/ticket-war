@@ -12,25 +12,25 @@
     "findings":  [
                      {
                          "file":  "com\\ticketwar\\backend\\payment\\entity\\Payment.java",
-                         "line":  95,
+                         "line":  107,
                          "pattern":  "OffsetDateTime.now()",
                          "code":  "this.requestedAt = OffsetDateTime.now();"
                      },
                      {
                          "file":  "com\\ticketwar\\backend\\payment\\entity\\Payment.java",
-                         "line":  237,
+                         "line":  261,
                          "pattern":  "OffsetDateTime.now()",
                          "code":  "this.respondedAt = OffsetDateTime.now();"
                      },
                      {
                          "file":  "com\\ticketwar\\backend\\payment\\entity\\Payment.java",
-                         "line":  243,
+                         "line":  267,
                          "pattern":  "OffsetDateTime.now()",
                          "code":  "this.respondedAt = OffsetDateTime.now();"
                      },
                      {
                          "file":  "com\\ticketwar\\backend\\payment\\entity\\Payment.java",
-                         "line":  249,
+                         "line":  273,
                          "pattern":  "OffsetDateTime.now()",
                          "code":  "this.respondedAt = OffsetDateTime.now();"
                      },
@@ -66,19 +66,19 @@
                      },
                      {
                          "file":  "com\\ticketwar\\backend\\ticket\\entity\\Ticket.java",
-                         "line":  100,
+                         "line":  116,
                          "pattern":  "OffsetDateTime.now()",
                          "code":  "this.issuedAt = OffsetDateTime.now();"
                      },
                      {
                          "file":  "com\\ticketwar\\backend\\ticket\\entity\\Ticket.java",
-                         "line":  216,
+                         "line":  248,
                          "pattern":  "OffsetDateTime.now()",
                          "code":  "this.checkedInAt = OffsetDateTime.now();"
                      },
                      {
                          "file":  "com\\ticketwar\\backend\\ticket\\entity\\Ticket.java",
-                         "line":  223,
+                         "line":  255,
                          "pattern":  "OffsetDateTime.now()",
                          "code":  "this.cancelledAt = OffsetDateTime.now();"
                      }

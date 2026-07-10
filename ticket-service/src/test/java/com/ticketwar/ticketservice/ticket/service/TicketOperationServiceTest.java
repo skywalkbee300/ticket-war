@@ -33,10 +33,8 @@ class TicketOperationServiceTest {
 
   @Test
   void issue_shouldCreateTicketAndPublishEvent() {
-    store.candidate = candidate();
-
     TicketOperationResponseDto response =
-        service.issue(new TicketIssueRequestDto("evt-1", "pay_1", 10L, null), "trace-1");
+        service.issue(issueRequest(), "trace-1");
 
     assertThat(response.applied()).isTrue();
     assertThat(response.status()).isEqualTo("ISSUED");
@@ -57,8 +55,7 @@ class TicketOperationServiceTest {
   void issue_shouldReturnDuplicateWhenTicketAlreadyExists() {
     store.ticket = ticket("TW-EXISTING", TicketStatus.ISSUED);
 
-    TicketOperationResponseDto response =
-        service.issue(new TicketIssueRequestDto("evt-1", "pay_1", 10L, null), "trace-1");
+    TicketOperationResponseDto response = service.issue(issueRequest(), "trace-1");
 
     assertThat(response.applied()).isFalse();
     assertThat(response.duplicate()).isTrue();
@@ -66,9 +63,68 @@ class TicketOperationServiceTest {
   }
 
   @Test
-  void issue_shouldRejectWhenReservationAndPaymentAreNotReady() {
+  void issue_shouldRejectWhenSnapshotIsIncomplete() {
     assertThatThrownBy(
-            () -> service.issue(new TicketIssueRequestDto("evt-1", "pay_1", 10L, null), "trace-1"))
+            () ->
+                service.issue(
+                    new TicketIssueRequestDto(
+                        "evt-1",
+                        "pay_1",
+                        10L,
+                        null,
+                        30L,
+                        40L,
+                        50L,
+                        "CONFIRMED",
+                        "SUCCESS",
+                        "MOBILE_QR",
+                        "ONLINE",
+                        "GENERAL",
+                        null),
+                    "trace-1"))
+        .isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
+  void issue_shouldRejectWhenReservationOrPaymentStateIsNotReady() {
+    assertThatThrownBy(
+            () ->
+                service.issue(
+                    new TicketIssueRequestDto(
+                        "evt-1",
+                        "pay_1",
+                        10L,
+                        20L,
+                        30L,
+                        40L,
+                        50L,
+                        "HOLDING",
+                        "SUCCESS",
+                        "MOBILE_QR",
+                        "ONLINE",
+                        "GENERAL",
+                        null),
+                    "trace-1"))
+        .isInstanceOf(ResponseStatusException.class);
+
+    assertThatThrownBy(
+            () ->
+                service.issue(
+                    new TicketIssueRequestDto(
+                        "evt-1",
+                        "pay_1",
+                        10L,
+                        20L,
+                        30L,
+                        40L,
+                        50L,
+                        "CONFIRMED",
+                        "FAILED",
+                        "MOBILE_QR",
+                        "ONLINE",
+                        "GENERAL",
+                        null),
+                    "trace-1"))
         .isInstanceOf(ResponseStatusException.class);
   }
 
@@ -131,8 +187,21 @@ class TicketOperationServiceTest {
     assertThat(store.events).isEmpty();
   }
 
-  private TicketIssueCandidate candidate() {
-    return new TicketIssueCandidate(10L, 20L, 30L, 40L, 50L, "MOBILE_QR", "ONLINE", "GENERAL");
+  private TicketIssueRequestDto issueRequest() {
+    return new TicketIssueRequestDto(
+        "evt-1",
+        "pay_1",
+        10L,
+        20L,
+        30L,
+        40L,
+        50L,
+        "CONFIRMED",
+        "SUCCESS",
+        "MOBILE_QR",
+        "ONLINE",
+        "GENERAL",
+        null);
   }
 
   private TicketRecord ticket(String ticketNumber, TicketStatus status) {
@@ -159,7 +228,6 @@ class TicketOperationServiceTest {
 
   private class InMemoryTicketCommandStore implements TicketCommandStore {
 
-    private TicketIssueCandidate candidate;
     private TicketRecord ticket;
     private final List<String> events = new ArrayList<>();
     private final List<String> payloads = new ArrayList<>();
@@ -182,12 +250,6 @@ class TicketOperationServiceTest {
     @Override
     public Optional<TicketRecord> findByPaymentRequestIdForUpdate(String paymentRequestId) {
       return findByPaymentRequestId(paymentRequestId);
-    }
-
-    @Override
-    public Optional<TicketIssueCandidate> findIssueCandidate(
-        String paymentRequestId, Long reservationId) {
-      return Optional.ofNullable(candidate);
     }
 
     @Override

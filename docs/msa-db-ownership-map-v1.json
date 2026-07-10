@@ -94,18 +94,14 @@
         "payment_service_webhook_events",
         "payments"
       ],
-      "readTables": [
-        "reservations"
-      ],
+      "readTables": [],
       "writeTables": [
         "payment_domain_event_outbox",
         "payment_service_webhook_events",
         "payments"
       ],
       "migrationOwner": true,
-      "directJoinRemovalTarget": [
-        "reservations"
-      ]
+      "directJoinRemovalTarget": []
     },
     "reservation-service": {
       "schema": "reservation_schema",
@@ -135,19 +131,13 @@
         "ticket_domain_event_outbox",
         "tickets"
       ],
-      "readTables": [
-        "payments",
-        "reservations"
-      ],
+      "readTables": [],
       "writeTables": [
         "ticket_domain_event_outbox",
         "tickets"
       ],
       "migrationOwner": true,
-      "directJoinRemovalTarget": [
-        "payments",
-        "reservations"
-      ]
+      "directJoinRemovalTarget": []
     }
   },
   "migrationOrder": [
