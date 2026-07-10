@@ -57,14 +57,19 @@
         "user_notifications"
       ],
       "readTables": [
-        "users"
+        "users",
+        "domain_event_consumer_inbox"
       ],
       "writeTables": [
         "notification_preferences",
         "notification_request_outbox",
-        "user_notifications"
+        "user_notifications",
+        "domain_event_consumer_inbox"
       ],
-      "migrationOwner": true
+      "migrationOwner": true,
+      "transitionalWriteTables": [
+        "domain_event_consumer_inbox"
+      ]
     },
     "reporting-service": {
       "schema": "reporting_schema",
@@ -79,13 +84,18 @@
         "seats",
         "stadium_reservation_policies",
         "support_inquiries",
-        "user_notifications"
+        "user_notifications",
+        "domain_event_consumer_inbox"
       ],
       "writeTables": [
         "admin_audit_logs",
-        "game_settlements"
+        "game_settlements",
+        "domain_event_consumer_inbox"
       ],
-      "migrationOwner": true
+      "migrationOwner": true,
+      "transitionalWriteTables": [
+        "domain_event_consumer_inbox"
+      ]
     },
     "payment-service": {
       "schema": "payment_schema",
@@ -110,9 +120,11 @@
         "reservations"
       ],
       "readTables": [
-        "seats"
+        "seats",
+        "domain_event_consumer_inbox"
       ],
       "writeTables": [
+        "domain_event_consumer_inbox",
         "reservation_domain_event_outbox",
         "reservations",
         "seats"
@@ -122,6 +134,7 @@
         "seats"
       ],
       "transitionalWriteTables": [
+        "domain_event_consumer_inbox",
         "seats"
       ]
     },
@@ -131,13 +144,19 @@
         "ticket_domain_event_outbox",
         "tickets"
       ],
-      "readTables": [],
+      "readTables": [
+        "domain_event_consumer_inbox"
+      ],
       "writeTables": [
+        "domain_event_consumer_inbox",
         "ticket_domain_event_outbox",
         "tickets"
       ],
       "migrationOwner": true,
-      "directJoinRemovalTarget": []
+      "directJoinRemovalTarget": [],
+      "transitionalWriteTables": [
+        "domain_event_consumer_inbox"
+      ]
     }
   },
   "migrationOrder": [

@@ -25,6 +25,8 @@ spring:
           auth: ${MAIL_SMTP_AUTH:false}
           starttls:
             enable: ${MAIL_SMTP_STARTTLS_ENABLE:false}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
 
 management:
   endpoints:
@@ -33,6 +35,13 @@ management:
         include: health,info
 
 app:
+  msa:
+    kafka:
+      consumer:
+        enabled: ${MSA_KAFKA_CONSUMER_ENABLED:false}
+        group-id: ${NOTIFICATION_KAFKA_GROUP_ID:notification-service}
+        topics: ${NOTIFICATION_KAFKA_TOPICS:payment.events.v1,reservation.events.v1,ticket.events.v1,notification.commands.v1}
+        processing-timeout-seconds: ${MSA_KAFKA_CONSUMER_PROCESSING_TIMEOUT_SECONDS:300}
   notification:
     internal-api:
       token: ${NOTIFICATION_INTERNAL_API_TOKEN:}

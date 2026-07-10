@@ -53,7 +53,7 @@ class ReservationOperationServiceTest {
     ReservationPaymentEventResponseDto response =
         service.handlePaymentEvent(
             new ReservationPaymentEventRequestDto(
-                "pay-evt-1", "payment.succeeded.v1", "pay_1", 10L, null),
+                "pay-evt-1", "payment.succeeded.v1", "pay_1", 20L, 10L, null),
             "trace-1");
 
     assertThat(response.applied()).isFalse();
@@ -68,7 +68,7 @@ class ReservationOperationServiceTest {
     ReservationPaymentEventResponseDto response =
         service.handlePaymentEvent(
             new ReservationPaymentEventRequestDto(
-                "pay-evt-2", "payment.failed.v1", "pay_1", 10L, "declined"),
+                "pay-evt-2", "payment.failed.v1", "pay_1", 20L, 10L, "declined"),
             "trace-1");
 
     assertThat(response.applied()).isTrue();
@@ -92,7 +92,7 @@ class ReservationOperationServiceTest {
             () ->
                 service.handlePaymentEvent(
                     new ReservationPaymentEventRequestDto(
-                        "pay-evt-3", "payment.unknown.v1", "pay_1", 10L, null),
+                        "pay-evt-3", "payment.unknown.v1", "pay_1", 20L, 10L, null),
                     "trace-1"))
         .isInstanceOf(ResponseStatusException.class);
 

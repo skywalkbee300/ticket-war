@@ -13,8 +13,11 @@ public record ReservationDomainEventPayload(
     Long userId,
     String status,
     String bookingChannel,
+    String bookingAudienceType,
+    String deliveryMethod,
     String reason,
     String actorType,
     String sourcePaymentRequestId,
+    Long sourcePaymentId,
     String dedupeKey,
     String traceId) {}

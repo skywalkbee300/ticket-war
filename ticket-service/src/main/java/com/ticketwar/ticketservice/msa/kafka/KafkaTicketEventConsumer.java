@@ -1,0 +1,144 @@
+package com.ticketwar.ticketservice.msa.kafka;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticketwar.ticketservice.ticket.dto.TicketIssueRequestDto;
+import com.ticketwar.ticketservice.ticket.dto.TicketOperationRequestDto;
+import com.ticketwar.ticketservice.ticket.service.TicketOperationService;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.stereotype.Service;
+
+@Service
+public class KafkaTicketEventConsumer {
+
+  private static final String CONSUMER_NAME = "ticket-service";
+  private static final Logger log = LoggerFactory.getLogger(KafkaTicketEventConsumer.class);
+
+  private final ObjectMapper objectMapper;
+  private final KafkaConsumerInboxStore inboxStore;
+  private final TicketOperationService ticketOperationService;
+
+  public KafkaTicketEventConsumer(
+      ObjectMapper objectMapper,
+      KafkaConsumerInboxStore inboxStore,
+      TicketOperationService ticketOperationService) {
+    this.objectMapper = objectMapper;
+    this.inboxStore = inboxStore;
+    this.ticketOperationService = ticketOperationService;
+  }
+
+  @KafkaListener(
+      topics = "#{'${app.msa.kafka.consumer.topics:}'.split(',')}",
+      groupId = "${app.msa.kafka.consumer.group-id:ticket-service}",
+      autoStartup = "${app.msa.kafka.consumer.enabled:false}")
+  public void consume(String message) throws Exception {
+    KafkaDomainEventEnvelope event =
+        objectMapper.readValue(message, KafkaDomainEventEnvelope.class);
+    validate(event);
+    Optional<TicketEventAction> action = toAction(event);
+    if (action.isEmpty()) {
+      log.debug(
+          "Skip Kafka ticket consumer event: eventId={}, eventType={}",
+          event.eventId(),
+          event.eventType());
+      return;
+    }
+    if (!inboxStore.start(event, CONSUMER_NAME)) {
+      return;
+    }
+
+    try {
+      action.get().apply(ticketOperationService, event);
+      inboxStore.markProcessed(event, CONSUMER_NAME);
+    } catch (Exception exception) {
+      inboxStore.markFailed(event, CONSUMER_NAME, exception.getMessage());
+      throw exception;
+    }
+  }
+
+  private Optional<TicketEventAction> toAction(KafkaDomainEventEnvelope event) {
+    if ("reservation.confirmed.v1".equals(event.eventType())) {
+      return Optional.of(this::issueTicket);
+    }
+    if ("payment.refund.completed.v1".equals(event.eventType())
+        || "reservation.cancelled.v1".equals(event.eventType())
+        || "reservation.expired.v1".equals(event.eventType())
+        || "reservation.failed.v1".equals(event.eventType())) {
+      return Optional.of(this::cancelTicket);
+    }
+    return Optional.empty();
+  }
+
+  private void issueTicket(
+      TicketOperationService ticketOperationService, KafkaDomainEventEnvelope event) {
+    ticketOperationService.issue(
+        new TicketIssueRequestDto(
+            event.eventId(),
+            text(event, "sourcePaymentRequestId"),
+            longValue(event, "reservationId"),
+            longValue(event, "sourcePaymentId"),
+            longValue(event, "userId"),
+            longValue(event, "gameId"),
+            longValue(event, "seatId"),
+            "CONFIRMED",
+            "SUCCESS",
+            firstText(event, "deliveryMethod", "MOBILE_QR"),
+            firstText(event, "bookingChannel", "ONLINE"),
+            firstText(event, "bookingAudienceType", "GENERAL"),
+            text(event, "reason")),
+        event.traceId());
+  }
+
+  private void cancelTicket(
+      TicketOperationService ticketOperationService, KafkaDomainEventEnvelope event) {
+    String paymentRequestId =
+        firstText(event, "paymentRequestId", text(event, "sourcePaymentRequestId"));
+    TicketOperationRequestDto request =
+        new TicketOperationRequestDto(
+            event.eventId(), firstText(event, "reason", "Kafka event cancellation"), null, null);
+    if (paymentRequestId != null) {
+      ticketOperationService.cancelByPaymentRequestId(paymentRequestId, request, event.traceId());
+      return;
+    }
+    ticketOperationService.cancelByReservationId(
+        longValue(event, "reservationId"), request, event.traceId());
+  }
+
+  private String firstText(KafkaDomainEventEnvelope event, String field, String fallback) {
+    String value = text(event, field);
+    return value == null ? fallback : value;
+  }
+
+  private String text(KafkaDomainEventEnvelope event, String field) {
+    if (event.payload() == null || event.payload().get(field) == null) {
+      return null;
+    }
+    String value = event.payload().get(field).asText(null);
+    return value == null || value.isBlank() ? null : value.trim();
+  }
+
+  private Long longValue(KafkaDomainEventEnvelope event, String field) {
+    if (event.payload() == null || event.payload().get(field) == null) {
+      return null;
+    }
+    return event.payload().get(field).canConvertToLong()
+        ? event.payload().get(field).asLong()
+        : null;
+  }
+
+  private void validate(KafkaDomainEventEnvelope event) {
+    if (event == null || event.eventId() == null || event.eventId().isBlank()) {
+      throw new IllegalArgumentException("Kafka domain event must contain eventId.");
+    }
+    if (event.eventType() == null || event.eventType().isBlank()) {
+      throw new IllegalArgumentException("Kafka domain event must contain eventType.");
+    }
+  }
+
+  @FunctionalInterface
+  private interface TicketEventAction {
+    void apply(TicketOperationService ticketOperationService, KafkaDomainEventEnvelope event);
+  }
+}

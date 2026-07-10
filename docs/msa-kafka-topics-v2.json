@@ -1,0 +1,65 @@
+{
+  "version": 2,
+  "bootstrapServersEnv": "KAFKA_BOOTSTRAP_SERVERS",
+  "topics": [
+    {
+      "name": "payment.events.v1",
+      "producer": "payment-service",
+      "producerOutboxTable": "payment_domain_event_outbox",
+      "consumers": [
+        "reservation-service",
+        "ticket-service",
+        "notification-service",
+        "reporting-service"
+      ],
+      "eventTypes": [
+        "payment.succeeded.v1",
+        "payment.failed.v1",
+        "payment.refund.completed.v1"
+      ]
+    },
+    {
+      "name": "reservation.events.v1",
+      "producer": "reservation-service",
+      "producerOutboxTable": "reservation_domain_event_outbox",
+      "consumers": [
+        "ticket-service",
+        "notification-service",
+        "reporting-service"
+      ],
+      "eventTypes": [
+        "reservation.confirmed.v1",
+        "reservation.cancelled.v1",
+        "reservation.failed.v1",
+        "reservation.expired.v1"
+      ]
+    },
+    {
+      "name": "ticket.events.v1",
+      "producer": "ticket-service",
+      "producerOutboxTable": "ticket_domain_event_outbox",
+      "consumers": [
+        "notification-service",
+        "reporting-service"
+      ],
+      "eventTypes": [
+        "ticket.issued.v1",
+        "ticket.cancelled.v1"
+      ]
+    },
+    {
+      "name": "notification.commands.v1",
+      "producer": "backend-or-domain-service",
+      "consumers": ["notification-service"],
+      "eventTypes": ["notification.send.requested.v1"]
+    },
+    {
+      "name": "reporting.events.v1",
+      "producer": "backend-or-domain-service",
+      "consumers": ["reporting-service"],
+      "eventTypes": ["reporting.projection.refresh.requested.v1"]
+    }
+  ],
+  "deadLetterTopicPattern": "{topic}.dead-letter.v1",
+  "consumerInboxTable": "domain_event_consumer_inbox"
+}

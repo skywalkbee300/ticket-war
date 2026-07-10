@@ -93,7 +93,7 @@ public class TicketOperationService {
   public TicketOperationResponseDto cancel(
       String ticketNumber, TicketOperationRequestDto request, String traceId) {
     TicketRecord ticket = findTicketForUpdate(ticketNumber);
-    return cancelTicket(ticket, request, traceId, null);
+    return cancelTicket(ticket, request, traceId, ticket.paymentRequestId());
   }
 
   @Transactional
@@ -109,6 +109,21 @@ public class TicketOperationService {
           null, null, null, null, "NOT_ISSUED", false, false, "TICKET_NOT_ISSUED", now());
     }
     return cancelTicket(ticket, request, traceId, paymentRequestId.trim());
+  }
+
+  @Transactional
+  public TicketOperationResponseDto cancelByReservationId(
+      Long reservationId, TicketOperationRequestDto request, String traceId) {
+    if (reservationId == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reservation id is required.");
+    }
+    TicketRecord ticket =
+        ticketCommandStore.findByReservationIdForUpdate(reservationId).orElse(null);
+    if (ticket == null) {
+      return new TicketOperationResponseDto(
+          null, null, reservationId, null, "NOT_ISSUED", false, false, "TICKET_NOT_ISSUED", now());
+    }
+    return cancelTicket(ticket, request, traceId, ticket.paymentRequestId());
   }
 
   private TicketOperationResponseDto cancelTicket(
@@ -302,8 +317,7 @@ public class TicketOperationService {
 
   private void validateIssueState(TicketIssueRequestDto request) {
     if (!"CONFIRMED".equals(normalizeStatus(request.reservationStatus()))) {
-      throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Confirmed reservation is required.");
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Confirmed reservation is required.");
     }
     if (!"SUCCESS".equals(normalizeStatus(request.paymentStatus()))) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Successful payment is required.");

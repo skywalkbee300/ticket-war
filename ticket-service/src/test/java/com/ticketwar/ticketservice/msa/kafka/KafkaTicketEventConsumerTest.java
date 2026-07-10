@@ -1,0 +1,172 @@
+package com.ticketwar.ticketservice.msa.kafka;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticketwar.ticketservice.ticket.dto.TicketIssueRequestDto;
+import com.ticketwar.ticketservice.ticket.dto.TicketOperationRequestDto;
+import com.ticketwar.ticketservice.ticket.service.TicketOperationService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class KafkaTicketEventConsumerTest {
+
+  @Mock private KafkaConsumerInboxStore inboxStore;
+  @Mock private TicketOperationService ticketOperationService;
+
+  private KafkaTicketEventConsumer consumer;
+
+  @BeforeEach
+  void setUp() {
+    consumer = new KafkaTicketEventConsumer(new ObjectMapper(), inboxStore, ticketOperationService);
+  }
+
+  @Test
+  void consume_shouldIssueTicketWhenReservationConfirmed() throws Exception {
+    when(inboxStore.start(
+            org.mockito.ArgumentMatchers.any(KafkaDomainEventEnvelope.class), eq("ticket-service")))
+        .thenReturn(true);
+
+    consumer.consume(reservationConfirmedMessage());
+
+    ArgumentCaptor<TicketIssueRequestDto> captor =
+        ArgumentCaptor.forClass(TicketIssueRequestDto.class);
+    verify(ticketOperationService).issue(captor.capture(), eq("trace-1"));
+    TicketIssueRequestDto request = captor.getValue();
+    org.assertj.core.api.Assertions.assertThat(request.eventId()).isEqualTo("res-evt-0");
+    org.assertj.core.api.Assertions.assertThat(request.paymentRequestId()).isEqualTo("pay_1");
+    org.assertj.core.api.Assertions.assertThat(request.reservationId()).isEqualTo(10L);
+    org.assertj.core.api.Assertions.assertThat(request.paymentId()).isEqualTo(20L);
+    org.assertj.core.api.Assertions.assertThat(request.userId()).isEqualTo(30L);
+    org.assertj.core.api.Assertions.assertThat(request.gameId()).isEqualTo(40L);
+    org.assertj.core.api.Assertions.assertThat(request.seatId()).isEqualTo(50L);
+    org.assertj.core.api.Assertions.assertThat(request.reservationStatus()).isEqualTo("CONFIRMED");
+    org.assertj.core.api.Assertions.assertThat(request.paymentStatus()).isEqualTo("SUCCESS");
+    verify(inboxStore)
+        .markProcessed(
+            org.mockito.ArgumentMatchers.any(KafkaDomainEventEnvelope.class), eq("ticket-service"));
+  }
+
+  @Test
+  void consume_shouldCancelTicketWhenReservationCancelled() throws Exception {
+    when(inboxStore.start(
+            org.mockito.ArgumentMatchers.any(KafkaDomainEventEnvelope.class), eq("ticket-service")))
+        .thenReturn(true);
+
+    consumer.consume(reservationCancelledMessage());
+
+    ArgumentCaptor<TicketOperationRequestDto> captor =
+        ArgumentCaptor.forClass(TicketOperationRequestDto.class);
+    verify(ticketOperationService).cancelByReservationId(eq(10L), captor.capture(), eq(null));
+    org.assertj.core.api.Assertions.assertThat(captor.getValue().eventId()).isEqualTo("res-evt-1");
+    org.assertj.core.api.Assertions.assertThat(captor.getValue().reason()).isEqualTo("cancelled");
+  }
+
+  @Test
+  void consume_shouldCancelTicketByPaymentRequestWhenPaymentEventContainsRequestId()
+      throws Exception {
+    when(inboxStore.start(
+            org.mockito.ArgumentMatchers.any(KafkaDomainEventEnvelope.class), eq("ticket-service")))
+        .thenReturn(true);
+
+    consumer.consume(paymentRefundCompletedMessage());
+
+    ArgumentCaptor<TicketOperationRequestDto> captor =
+        ArgumentCaptor.forClass(TicketOperationRequestDto.class);
+    verify(ticketOperationService)
+        .cancelByPaymentRequestId(eq("pay_1"), captor.capture(), eq("trace-2"));
+    org.assertj.core.api.Assertions.assertThat(captor.getValue().eventId()).isEqualTo("pay-evt-1");
+    org.assertj.core.api.Assertions.assertThat(captor.getValue().reason()).isEqualTo("refunded");
+  }
+
+  @Test
+  void consume_shouldSkipDuplicateInboxEvent() throws Exception {
+    when(inboxStore.start(
+            org.mockito.ArgumentMatchers.any(KafkaDomainEventEnvelope.class), eq("ticket-service")))
+        .thenReturn(false);
+
+    consumer.consume(reservationConfirmedMessage());
+
+    verify(ticketOperationService, never())
+        .issue(
+            org.mockito.ArgumentMatchers.any(TicketIssueRequestDto.class),
+            org.mockito.ArgumentMatchers.any());
+  }
+
+  @Test
+  void consume_shouldMarkFailedWhenOperationFails() {
+    when(inboxStore.start(
+            org.mockito.ArgumentMatchers.any(KafkaDomainEventEnvelope.class), eq("ticket-service")))
+        .thenReturn(true);
+    org.mockito.Mockito.doThrow(new IllegalStateException("boom"))
+        .when(ticketOperationService)
+        .issue(org.mockito.ArgumentMatchers.any(TicketIssueRequestDto.class), eq("trace-1"));
+
+    assertThatThrownBy(() -> consumer.consume(reservationConfirmedMessage()))
+        .isInstanceOf(IllegalStateException.class);
+
+    verify(inboxStore)
+        .markFailed(
+            org.mockito.ArgumentMatchers.any(KafkaDomainEventEnvelope.class),
+            eq("ticket-service"),
+            eq("boom"));
+  }
+
+  private String reservationConfirmedMessage() {
+    return """
+        {
+          "eventId": "res-evt-0",
+          "eventType": "reservation.confirmed.v1",
+          "eventVersion": 1,
+          "traceId": "trace-1",
+          "payload": {
+            "sourcePaymentRequestId": "pay_1",
+            "sourcePaymentId": 20,
+            "reservationId": 10,
+            "userId": 30,
+            "gameId": 40,
+            "seatId": 50,
+            "bookingChannel": "ONLINE"
+          }
+        }
+        """;
+  }
+
+  private String reservationCancelledMessage() {
+    return """
+        {
+          "eventId": "res-evt-1",
+          "eventType": "reservation.cancelled.v1",
+          "eventVersion": 1,
+          "payload": {
+            "reservationId": 10,
+            "reason": "cancelled"
+          }
+        }
+        """;
+  }
+
+  private String paymentRefundCompletedMessage() {
+    return """
+        {
+          "eventId": "pay-evt-1",
+          "eventType": "payment.refund.completed.v1",
+          "eventVersion": 1,
+          "traceId": "trace-2",
+          "payload": {
+            "paymentRequestId": "pay_1",
+            "reason": "refunded"
+          }
+        }
+        """;
+  }
+}

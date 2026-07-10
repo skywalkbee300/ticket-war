@@ -7,6 +7,7 @@ public record TicketRecord(
     Long ticketId,
     Long reservationId,
     Long paymentId,
+    String paymentRequestId,
     String ticketNumber,
     String qrNonce,
     TicketStatus status,

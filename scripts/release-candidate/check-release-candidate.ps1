@@ -126,6 +126,8 @@ $requiredDocs = @(
   "docs/msa-service-ownership-cutover-v2.md",
   "docs/msa-ops-security-ci-finalization-v1.md",
   "docs/msa-gateway-operational-independence-v1.md",
+  "docs/msa-kafka-v2-cutover.md",
+  "docs/msa-kafka-topics-v2.json",
   "docs/msa-event-contracts-v1.json",
   "docs/msa-domain-dependency-baseline.json",
   "docs/time-dependency-baseline.json",
@@ -157,6 +159,7 @@ $requiredScripts = @(
   "scripts/msa/check-service-ownership-cutover.ps1",
   "scripts/msa/check-msa-ops-security-ci-finalization.ps1",
   "scripts/msa/check-gateway-operational-independence.ps1",
+  "scripts/msa/check-kafka-msa-v2-cutover.ps1",
   "scripts/msa/check-service-schema-boundary.ps1",
   "scripts/msa/check-shared-db-ownership.ps1"
 )
@@ -246,6 +249,15 @@ Assert-TextContains "compose.local.env.example" @(
   "PAYMENT_SERVICE_BASE_URL=",
   "RESERVATION_SERVICE_BASE_URL=",
   "TICKET_SERVICE_BASE_URL=",
+  "KAFKA_PORT=",
+  "KAFKA_BOOTSTRAP_SERVERS=",
+  "MSA_KAFKA_RELAY_ENABLED=",
+  "MSA_KAFKA_CONSUMER_ENABLED=",
+  "PAYMENT_EVENTS_TOPIC=",
+  "RESERVATION_EVENTS_TOPIC=",
+  "TICKET_EVENTS_TOPIC=",
+  "NOTIFICATION_KAFKA_TOPICS=",
+  "REPORTING_KAFKA_TOPICS=",
   "VITE_API_BASE_URL="
 )
 
@@ -266,7 +278,11 @@ Assert-TextContains "docker-compose.yml" @(
   "payment-service",
   "reservation-service",
   "ticket-service",
-  "gateway"
+  "gateway",
+  "kafka",
+  "KAFKA_BOOTSTRAP_SERVERS",
+  "MSA_KAFKA_RELAY_ENABLED",
+  "MSA_KAFKA_CONSUMER_ENABLED"
 )
 
 Assert-TextContains "backend/build.gradle" @(
@@ -293,6 +309,7 @@ Assert-TextContains ".github/workflows/ci.yml" @(
   "MSA Service Quality",
   "MSA Docker Build",
   "Check shared DB ownership contract"
+  "Check Kafka MSA v2 cutover contract"
 )
 
 Assert-TextContains ".github/workflows/quality-stability.yml" @(
@@ -418,6 +435,12 @@ Invoke-CheckedStep "MSA ops/security/CI finalization contract" {
 Invoke-CheckedStep "MSA gateway operational independence contract" {
   Invoke-RepoRootStep {
     & (Resolve-RepoPath "scripts/msa/check-gateway-operational-independence.ps1")
+  }
+}
+
+Invoke-CheckedStep "Kafka MSA v2 cutover contract" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/msa/check-kafka-msa-v2-cutover.ps1")
   }
 }
 

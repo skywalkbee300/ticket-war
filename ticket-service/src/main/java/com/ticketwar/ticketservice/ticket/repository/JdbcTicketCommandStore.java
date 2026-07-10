@@ -21,6 +21,7 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
         t.id AS ticket_id,
         t.reservation_id,
         t.payment_id,
+        t.payment_request_id,
         t.ticket_number,
         t.qr_nonce,
         t.status,
@@ -71,6 +72,13 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
     return findOne(
         TICKET_SELECT + " WHERE t.payment_request_id = :paymentRequestId FOR UPDATE OF t",
         Map.of("paymentRequestId", paymentRequestId));
+  }
+
+  @Override
+  public Optional<TicketRecord> findByReservationIdForUpdate(Long reservationId) {
+    return findOne(
+        TICKET_SELECT + " WHERE t.reservation_id = :reservationId FOR UPDATE OF t",
+        Map.of("reservationId", reservationId));
   }
 
   @Override
@@ -185,6 +193,7 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
         rs.getLong("ticket_id"),
         rs.getLong("reservation_id"),
         rs.getLong("payment_id"),
+        rs.getString("payment_request_id"),
         rs.getString("ticket_number"),
         rs.getString("qr_nonce"),
         TicketStatus.from(rs.getString("status")),
