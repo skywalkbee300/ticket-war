@@ -83,6 +83,7 @@ consumer 이름:
 - `FAILED`는 같은 event/consumer 조합에서 재시도 가능 상태로 남긴다.
 - consumer 실행 중 예외가 발생하면 last error를 저장하고 outbox item은 retry 대상이 된다.
 - Saga orchestrator는 실패한 consumer 이름을 outbox last error에 남겨 운영자가 실패 지점을 추적할 수 있게 한다.
+- 실패한 consumer inbox는 `/api/v1/admin/msa-events/inbox?status=FAILED`에서 조회할 수 있다.
 - 전환기 relay에서는 특정 consumer 실패가 앞선 consumer의 `PROCESSED` 상태까지 롤백하지 않도록 handler/inbox 트랜잭션을 전체 롤백하지 않는다.
 
 ## Outbox 상태

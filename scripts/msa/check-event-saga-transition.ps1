@@ -153,6 +153,12 @@ Assert-TextContains "backend/src/main/java/com/ticketwar/backend/msa/event/consu
   "markFailed"
 )
 
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/msa/event/consumer/DomainEventConsumerInboxAdminController.java" @(
+  "/api/v1/admin/msa-events/inbox",
+  "Role.AUDITOR",
+  "Role.OPS_ADMIN"
+)
+
 Assert-TextContains "reservation-service/src/main/java/com/ticketwar/reservationservice/reservation/dto/ReservationDomainEventPayload.java" @(
   "sourcePaymentRequestId"
 )
