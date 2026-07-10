@@ -19,21 +19,34 @@ public class KafkaDomainEventOutboxRepository {
     this.clock = clock;
   }
 
-  public List<Long> findDueIds(OffsetDateTime now, int limit) {
+  public List<Long> findDueIds(OffsetDateTime now, int limit, long processingTimeoutSeconds) {
+    OffsetDateTime processingExpiredAt = now.minusSeconds(Math.max(1, processingTimeoutSeconds));
     return jdbcTemplate.query(
         """
         SELECT id
         FROM ticket_domain_event_outbox
-        WHERE status IN ('PENDING', 'FAILED')
-          AND (next_retry_at IS NULL OR next_retry_at <= :now)
+        WHERE (
+            status IN ('PENDING', 'FAILED')
+            AND (next_retry_at IS NULL OR next_retry_at <= :now)
+          )
+          OR (
+            status = 'PROCESSING'
+            AND updated_at <= :processingExpiredAt
+          )
         ORDER BY created_at ASC, id ASC
         LIMIT :limit
         """,
-        new MapSqlParameterSource().addValue("now", now).addValue("limit", limit),
+        new MapSqlParameterSource()
+            .addValue("now", now)
+            .addValue("processingExpiredAt", processingExpiredAt)
+            .addValue("limit", limit),
         (rs, rowNum) -> rs.getLong("id"));
   }
 
-  public Optional<KafkaDomainEventOutboxRecord> findByIdForUpdate(Long id) {
+  public Optional<KafkaDomainEventOutboxRecord> findByIdForUpdate(
+      Long id, long processingTimeoutSeconds) {
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    OffsetDateTime processingExpiredAt = now.minusSeconds(Math.max(1, processingTimeoutSeconds));
     List<KafkaDomainEventOutboxRecord> rows =
         jdbcTemplate.query(
             """
@@ -41,13 +54,22 @@ public class KafkaDomainEventOutboxRepository {
                    dedupe_key, payload_json, attempt_count, created_at
             FROM ticket_domain_event_outbox
             WHERE id = :id
-              AND status IN ('PENDING', 'FAILED')
-              AND (next_retry_at IS NULL OR next_retry_at <= :now)
+              AND (
+                (
+                  status IN ('PENDING', 'FAILED')
+                  AND (next_retry_at IS NULL OR next_retry_at <= :now)
+                )
+                OR (
+                  status = 'PROCESSING'
+                  AND updated_at <= :processingExpiredAt
+                )
+              )
             FOR UPDATE SKIP LOCKED
             """,
             new MapSqlParameterSource()
                 .addValue("id", id)
-                .addValue("now", OffsetDateTime.now(clock)),
+                .addValue("now", now)
+                .addValue("processingExpiredAt", processingExpiredAt),
             (rs, rowNum) ->
                 new KafkaDomainEventOutboxRecord(
                     rs.getLong("id"),

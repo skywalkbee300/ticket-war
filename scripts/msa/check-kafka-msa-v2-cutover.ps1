@@ -97,6 +97,7 @@ Assert-TextContains "docker-compose.yml" @(
   "KAFKA_BOOTSTRAP_SERVERS",
   "KAFKA_AUTO_CREATE_TOPICS_ENABLE",
   "MSA_KAFKA_RELAY_ENABLED",
+  "MSA_KAFKA_RELAY_PROCESSING_TIMEOUT_SECONDS",
   "MSA_KAFKA_CONSUMER_ENABLED",
   "MSA_KAFKA_CONSUMER_PROCESSING_TIMEOUT_SECONDS",
   "PAYMENT_EVENTS_TOPIC",
@@ -113,6 +114,7 @@ Assert-TextContains "compose.local.env.example" @(
   "KAFKA_PORT=",
   "KAFKA_BOOTSTRAP_SERVERS=",
   "MSA_KAFKA_RELAY_ENABLED=",
+  "MSA_KAFKA_RELAY_PROCESSING_TIMEOUT_SECONDS=",
   "MSA_KAFKA_CONSUMER_ENABLED=",
   "MSA_KAFKA_CONSUMER_PROCESSING_TIMEOUT_SECONDS=",
   "PAYMENT_EVENTS_TOPIC=payment.events.v1",
@@ -135,7 +137,9 @@ foreach ($service in $producerServices) {
     $service.Outbox,
     "FOR UPDATE SKIP LOCKED",
     "Clock clock",
-    "DEAD_LETTER"
+    "DEAD_LETTER",
+    "status = 'PROCESSING'",
+    "processingExpiredAt"
   )
   Assert-TextContains "$base/KafkaDomainEventOutboxRelay.java" @(
     "KafkaTemplate<String, String>",
@@ -150,7 +154,8 @@ foreach ($service in $producerServices) {
     "kafka:",
     "relay:",
     "enabled: `${MSA_KAFKA_RELAY_ENABLED:false}",
-    "topic: `${$($service.TopicEnv):$($service.Topic)}"
+    "topic: `${$($service.TopicEnv):$($service.Topic)}",
+    "processing-timeout-seconds: `${MSA_KAFKA_RELAY_PROCESSING_TIMEOUT_SECONDS:300}"
   )
 }
 

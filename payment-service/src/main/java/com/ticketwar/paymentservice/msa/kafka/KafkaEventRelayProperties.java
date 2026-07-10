@@ -12,6 +12,7 @@ public class KafkaEventRelayProperties {
   private int batchSize = 100;
   private int maxRetryCount = 5;
   private long retryDelaySeconds = 60;
+  private long processingTimeoutSeconds = 300;
 
   public boolean isEnabled() {
     return enabled;
@@ -51,5 +52,13 @@ public class KafkaEventRelayProperties {
 
   public void setRetryDelaySeconds(long retryDelaySeconds) {
     this.retryDelaySeconds = Math.max(1, retryDelaySeconds);
+  }
+
+  public long getProcessingTimeoutSeconds() {
+    return processingTimeoutSeconds;
+  }
+
+  public void setProcessingTimeoutSeconds(long processingTimeoutSeconds) {
+    this.processingTimeoutSeconds = Math.max(1, processingTimeoutSeconds);
   }
 }

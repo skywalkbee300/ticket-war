@@ -40,8 +40,11 @@ Relay는 기본적으로 비활성화되어 있으며, 다음 env로 켠다.
 - `MSA_KAFKA_RELAY_BATCH_SIZE=100`
 - `MSA_KAFKA_RELAY_MAX_RETRY_COUNT=5`
 - `MSA_KAFKA_RELAY_RETRY_DELAY_SECONDS=60`
+- `MSA_KAFKA_RELAY_PROCESSING_TIMEOUT_SECONDS=300`
 
 Relay 성공 시 outbox 상태를 `PROCESSED`로 전환하고, 실패 시 `FAILED` 또는 `DEAD_LETTER`로 전환한다. Kafka 장애 시 이벤트는 outbox에 남기 때문에 핵심 도메인 트랜잭션과 broker 장애가 직접 결합되지 않는다.
+
+Relay worker가 이벤트를 `PROCESSING`으로 잡은 뒤 프로세스가 종료될 수 있으므로, `MSA_KAFKA_RELAY_PROCESSING_TIMEOUT_SECONDS`를 넘긴 stale `PROCESSING` outbox는 다시 relay 대상으로 본다.
 
 ## Consumer Inbox
 
@@ -94,6 +97,7 @@ Kafka 도입 후에도 사용자-facing API route는 당장 backend facade와 ga
 Kafka event flow를 시험하려면 다음 env를 켠다.
 
 - `MSA_KAFKA_RELAY_ENABLED=true`
+- `MSA_KAFKA_RELAY_PROCESSING_TIMEOUT_SECONDS=300`
 - `MSA_KAFKA_CONSUMER_ENABLED=true`
 - `MSA_KAFKA_CONSUMER_PROCESSING_TIMEOUT_SECONDS=300`
 

@@ -44,14 +44,19 @@ public class KafkaDomainEventOutboxRelay {
     if (!properties.isEnabled()) {
       return;
     }
-    for (Long outboxId : outboxRepository.findDueIds(now(), properties.getBatchSize())) {
+    for (Long outboxId :
+        outboxRepository.findDueIds(
+            now(), properties.getBatchSize(), properties.getProcessingTimeoutSeconds())) {
       relayOne(outboxId);
     }
   }
 
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public boolean relayOne(Long outboxId) {
-    KafkaDomainEventOutboxRecord record = outboxRepository.findByIdForUpdate(outboxId).orElse(null);
+    KafkaDomainEventOutboxRecord record =
+        outboxRepository
+            .findByIdForUpdate(outboxId, properties.getProcessingTimeoutSeconds())
+            .orElse(null);
     if (record == null) {
       return false;
     }

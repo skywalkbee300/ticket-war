@@ -37,6 +37,7 @@ app:
         batch-size: ${MSA_KAFKA_RELAY_BATCH_SIZE:100}
         max-retry-count: ${MSA_KAFKA_RELAY_MAX_RETRY_COUNT:5}
         retry-delay-seconds: ${MSA_KAFKA_RELAY_RETRY_DELAY_SECONDS:60}
+        processing-timeout-seconds: ${MSA_KAFKA_RELAY_PROCESSING_TIMEOUT_SECONDS:300}
   ticket:
     internal-api:
       token: ${TICKET_INTERNAL_API_TOKEN:}
