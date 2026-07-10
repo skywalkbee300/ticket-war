@@ -47,6 +47,8 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
                   payment.getUserId(),
                   payment.getGameId(),
                   payment.getSeatId(),
+                  payment.getReservation().getStatus().name(),
+                  payment.getStatus().name(),
                   payment.getReservation().getDeliveryMethod().name(),
                   payment.getBookingChannel().name(),
                   payment.getBookingAudienceType().name(),

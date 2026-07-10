@@ -103,7 +103,6 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
               .addValue("ticketNumber", ticketNumber)
               .addValue("qrNonce", qrNonce)
               .addValue("issuedAt", issuedAt)
-              .addValue("userId", candidate.userId())
               .addValue("bookingChannel", candidate.bookingChannel())
               .addValue("bookingAudienceType", candidate.bookingAudienceType())
               .addValue("deliveryMethod", candidate.deliveryMethod()));

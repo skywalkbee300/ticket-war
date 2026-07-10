@@ -18,7 +18,7 @@
 | --- | --- |
 | `payment-service:reservations` | `payments.game_id`, `payments.seat_id`, `payments.user_id` snapshot으로 대체 |
 | `ticket-service:payments` | `tickets.payment_request_id` snapshot과 issue command의 `paymentId`로 대체 |
-| `ticket-service:reservations` | `tickets.user_id`, `tickets.game_id`, `tickets.seat_id` snapshot과 issue command snapshot으로 대체 |
+| `ticket-service:reservations` | `tickets.user_id`, `tickets.game_id`, `tickets.seat_id` snapshot과 issue command의 `reservationStatus`, `paymentStatus` 검증으로 대체 |
 
 ## Reporting Exception
 

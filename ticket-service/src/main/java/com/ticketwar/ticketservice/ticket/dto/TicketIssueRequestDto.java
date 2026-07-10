@@ -8,6 +8,8 @@ public record TicketIssueRequestDto(
     Long userId,
     Long gameId,
     Long seatId,
+    String reservationStatus,
+    String paymentStatus,
     String deliveryMethod,
     String bookingChannel,
     String bookingAudienceType,

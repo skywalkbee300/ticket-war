@@ -75,6 +75,51 @@ class TicketOperationServiceTest {
                         30L,
                         40L,
                         50L,
+                        "CONFIRMED",
+                        "SUCCESS",
+                        "MOBILE_QR",
+                        "ONLINE",
+                        "GENERAL",
+                        null),
+                    "trace-1"))
+        .isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
+  void issue_shouldRejectWhenReservationOrPaymentStateIsNotReady() {
+    assertThatThrownBy(
+            () ->
+                service.issue(
+                    new TicketIssueRequestDto(
+                        "evt-1",
+                        "pay_1",
+                        10L,
+                        20L,
+                        30L,
+                        40L,
+                        50L,
+                        "HOLDING",
+                        "SUCCESS",
+                        "MOBILE_QR",
+                        "ONLINE",
+                        "GENERAL",
+                        null),
+                    "trace-1"))
+        .isInstanceOf(ResponseStatusException.class);
+
+    assertThatThrownBy(
+            () ->
+                service.issue(
+                    new TicketIssueRequestDto(
+                        "evt-1",
+                        "pay_1",
+                        10L,
+                        20L,
+                        30L,
+                        40L,
+                        50L,
+                        "CONFIRMED",
+                        "FAILED",
                         "MOBILE_QR",
                         "ONLINE",
                         "GENERAL",
@@ -144,7 +189,19 @@ class TicketOperationServiceTest {
 
   private TicketIssueRequestDto issueRequest() {
     return new TicketIssueRequestDto(
-        "evt-1", "pay_1", 10L, 20L, 30L, 40L, 50L, "MOBILE_QR", "ONLINE", "GENERAL", null);
+        "evt-1",
+        "pay_1",
+        10L,
+        20L,
+        30L,
+        40L,
+        50L,
+        "CONFIRMED",
+        "SUCCESS",
+        "MOBILE_QR",
+        "ONLINE",
+        "GENERAL",
+        null);
   }
 
   private TicketRecord ticket(String ticketNumber, TicketStatus status) {

@@ -110,6 +110,14 @@ if ($Failures.Count -eq 0) {
     "ALTER TABLE tickets",
     "payment_request_id"
   )
+  Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/dto/TicketIssueRequestDto.java" @(
+    "reservationStatus",
+    "paymentStatus"
+  )
+  Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/service/TicketOperationService.java" @(
+    "Confirmed reservation is required.",
+    "Successful payment is required."
+  )
   foreach ($entry in $contract.services.PSObject.Properties) {
     $serviceName = $entry.Name
     $definition = $entry.Value

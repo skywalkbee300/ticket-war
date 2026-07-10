@@ -15,6 +15,7 @@ import com.ticketwar.ticketservice.ticket.repository.TicketRecord;
 import com.ticketwar.ticketservice.ticket.repository.TicketUpdateCommand;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.Locale;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -56,8 +57,10 @@ public class TicketOperationService {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Ticket issue snapshot is required.");
     }
+    String paymentRequestId = request.paymentRequestId().trim();
+    validateIssueState(request);
     TicketRecord existing =
-        ticketCommandStore.findByPaymentRequestId(request.paymentRequestId()).orElse(null);
+        ticketCommandStore.findByPaymentRequestId(paymentRequestId).orElse(null);
     if (existing != null) {
       return ignored(existing, "ALREADY_ISSUED", true);
     }
@@ -65,7 +68,7 @@ public class TicketOperationService {
         new TicketIssueCandidate(
             request.reservationId(),
             request.paymentId(),
-            request.paymentRequestId().trim(),
+            paymentRequestId,
             request.userId(),
             request.gameId(),
             request.seatId(),
@@ -79,7 +82,7 @@ public class TicketOperationService {
     publishDomainEvent(
         ticket,
         TicketDomainEventType.TICKET_ISSUED,
-        request.paymentRequestId().trim(),
+        paymentRequestId,
         request.reason(),
         null,
         traceId);
@@ -295,6 +298,20 @@ public class TicketOperationService {
   private String firstText(String value, String fallback) {
     String normalized = normalizeText(value);
     return normalized == null ? fallback : normalized;
+  }
+
+  private void validateIssueState(TicketIssueRequestDto request) {
+    if (!"CONFIRMED".equals(normalizeStatus(request.reservationStatus()))) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT, "Confirmed reservation is required.");
+    }
+    if (!"SUCCESS".equals(normalizeStatus(request.paymentStatus()))) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Successful payment is required.");
+    }
+  }
+
+  private String normalizeStatus(String value) {
+    return firstText(value, "").toUpperCase(Locale.ROOT);
   }
 
   private String toJson(TicketDomainEventPayload payload) {

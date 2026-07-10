@@ -85,6 +85,8 @@ class ExternalTicketServiceClientTest {
                 30L,
                 40L,
                 50L,
+                "CONFIRMED",
+                "SUCCESS",
                 "MOBILE_QR",
                 "ONLINE",
                 "GENERAL",
