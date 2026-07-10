@@ -184,7 +184,8 @@ Assert-TextContains "docs/msa-ops-security-ci-finalization-v1.md" @(
   "Release Candidate Readiness Check",
   "gateway/nginx.public.conf",
   "docker-compose.gateway-public.yml",
-  "check-gateway-operational-independence.ps1"
+  "check-gateway-operational-independence.ps1",
+  "ports: !reset []"
 )
 
 Assert-TextContains "docs/msa-gateway-operational-independence-v1.md" @(
@@ -193,7 +194,8 @@ Assert-TextContains "docs/msa-gateway-operational-independence-v1.md" @(
   "Gateway route rollback",
   "Internal API exposure",
   "Service independent operation",
-  "MSA v1 completion"
+  "MSA v1 completion",
+  "ports: !reset []"
 )
 
 Assert-TextContains "gateway/nginx.conf" @(
@@ -214,6 +216,7 @@ Assert-TextContains "gateway/nginx.conf" @(
 )
 
 Assert-TextContains "gateway/nginx.public.conf" @(
+  "location = /internal",
   "location /internal/",
   "return 404",
   "proxy_set_header X-Trace-Id",
@@ -223,7 +226,8 @@ Assert-TextContains "gateway/nginx.public.conf" @(
 
 Assert-TextContains "docker-compose.gateway-public.yml" @(
   "public-gateway",
-  "./gateway/nginx.public.conf:/etc/nginx/nginx.conf:ro"
+  "./gateway/nginx.public.conf:/etc/nginx/nginx.conf:ro",
+  "ports: !reset []"
 )
 
 Assert-OrderedTextContains "gateway/nginx.conf" "location /ws/" "proxy_pass http://backend_upstream;" @(

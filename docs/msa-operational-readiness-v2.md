@@ -26,7 +26,8 @@
 - 대상: 운영 전 rehearsal
 - public gateway는 `/api/**`, `/ws/**`, frontend 정적 파일만 노출한다.
 - `/internal/**`는 private network 또는 service mesh 내부에서만 접근 가능해야 한다.
-- `gateway/nginx.public.conf`는 public ingress에서 `/internal/**`를 `404`로 차단하는 기준 config다.
+- `gateway/nginx.public.conf`는 public ingress에서 `/internal`과 `/internal/**`를 `404`로 차단하는 기준 config다.
+- `docker-compose.gateway-public.yml`은 internal service의 host port publish를 `ports: !reset []`로 제거한다.
 - internal API token은 서비스별로 분리한다.
 - 변경은 backend flag off -> service deploy -> smoke -> flag on -> gateway verification 순서로 진행한다.
 

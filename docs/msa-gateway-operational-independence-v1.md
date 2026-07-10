@@ -18,8 +18,9 @@
 - compose override: `docker-compose.gateway-public.yml`
 - 목적: production-like rehearsal, public ingress 정책 검증
 - public gateway는 `/api/**`, `/ws/**`, frontend route만 노출한다.
-- `/internal/**`는 public gateway에서 `404`로 차단한다.
+- `/internal`과 `/internal/**`는 public gateway에서 `404`로 차단한다.
 - public gateway config에는 `notification_upstream`, `reporting_upstream`, `payment_upstream`, `reservation_upstream`, `ticket_upstream`을 두지 않는다.
+- public gateway compose override는 internal service의 host port publish를 `ports: !reset []`로 제거해 gateway 우회 접근을 막는다.
 
 실행 예시:
 
@@ -30,6 +31,7 @@ docker compose --env-file compose.local.env -f docker-compose.yml -f docker-comp
 ## Internal API Exposure
 
 - Internal API exposure는 public ingress가 아니라 compose network 또는 private network를 기본 경로로 한다.
+- production-like public profile에서는 internal service port를 host에 publish하지 않는다.
 - service-to-service 호출은 backend internal service client가 담당한다.
 - token header 기본값은 `X-Internal-Service-Token`이다.
 - token이 비어 있는 것은 local mode에서만 허용한다.

@@ -1,4 +1,19 @@
 services:
+  notification-service:
+    ports: !reset []
+
+  reporting-service:
+    ports: !reset []
+
+  payment-service:
+    ports: !reset []
+
+  reservation-service:
+    ports: !reset []
+
+  ticket-service:
+    ports: !reset []
+
   gateway:
     labels:
       com.ticketwar.boundary: public-gateway

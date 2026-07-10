@@ -78,7 +78,7 @@ function Assert-RouteBlockContains {
 
   $content = Get-Content -Raw -Path $resolved
   $escapedRoute = [regex]::Escape($Route)
-  $match = [regex]::Match($content, "location\s+$escapedRoute\s*\{(?<body>.*?)\}", "Singleline")
+  $match = [regex]::Match($content, "location\s+(?:=\s+)?$escapedRoute\s*\{(?<body>.*?)\}", "Singleline")
   if (-not $match.Success) {
     Add-Failure "$Path must define route block '$Route'"
     return
@@ -88,6 +88,38 @@ function Assert-RouteBlockContains {
   foreach ($term in $Terms) {
     if ($body -notmatch [regex]::Escape($term)) {
       Add-Failure "$Path route '$Route' must contain '$term'"
+    }
+  }
+}
+
+function Assert-ServiceBlockContains {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [Parameter(Mandatory = $true)][string]$Service,
+    [Parameter(Mandatory = $true)][string[]]$Terms
+  )
+
+  $resolved = Resolve-RepoPath $Path
+  if (-not (Test-Path $resolved)) {
+    Add-Failure "Missing text file: $Path"
+    return
+  }
+
+  $content = Get-Content -Raw -Path $resolved
+  $escapedService = [regex]::Escape($Service)
+  $match = [regex]::Match(
+    $content,
+    "(?ms)^\s{2}$escapedService\s*:\s*(?<body>.*?)(?=^\s{2}\S|\z)"
+  )
+  if (-not $match.Success) {
+    Add-Failure "$Path must define service block '$Service'"
+    return
+  }
+
+  $body = $match.Groups["body"].Value
+  foreach ($term in $Terms) {
+    if ($body -notmatch [regex]::Escape($term)) {
+      Add-Failure "$Path service '$Service' must contain '$term'"
     }
   }
 }
@@ -111,6 +143,7 @@ Assert-TextContains "gateway/nginx.conf" @(
 )
 
 Assert-TextContains "gateway/nginx.public.conf" @(
+  "location = /internal",
   "location /internal/",
   "return 404",
   "proxy_set_header X-Trace-Id",
@@ -120,6 +153,7 @@ Assert-TextContains "gateway/nginx.public.conf" @(
   "backend_upstream"
 )
 
+Assert-RouteBlockContains "gateway/nginx.public.conf" "/internal" @("return 404")
 Assert-RouteBlockContains "gateway/nginx.public.conf" "/internal/" @("return 404")
 
 Assert-TextNotContains "gateway/nginx.public.conf" @(
@@ -137,8 +171,20 @@ Assert-TextNotContains "gateway/nginx.public.conf" @(
 
 Assert-TextContains "docker-compose.gateway-public.yml" @(
   "public-gateway",
-  "./gateway/nginx.public.conf:/etc/nginx/nginx.conf:ro"
+  "./gateway/nginx.public.conf:/etc/nginx/nginx.conf:ro",
+  "ports: !reset []"
 )
+
+$internalServices = @(
+  "notification-service",
+  "reporting-service",
+  "payment-service",
+  "reservation-service",
+  "ticket-service"
+)
+foreach ($service in $internalServices) {
+  Assert-ServiceBlockContains "docker-compose.gateway-public.yml" $service @("ports: !reset []")
+}
 
 Assert-TextContains "docs/msa-gateway-operational-independence-v1.md" @(
   "local gateway profile",
@@ -146,7 +192,8 @@ Assert-TextContains "docs/msa-gateway-operational-independence-v1.md" @(
   "Gateway route rollback",
   "Internal API exposure",
   "Service independent operation",
-  "MSA v1 completion"
+  "MSA v1 completion",
+  "ports: !reset []"
 )
 
 if ($Failures.Count -gt 0) {
