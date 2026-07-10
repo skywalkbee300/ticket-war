@@ -11,8 +11,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @ConditionalOnProperty(prefix = "app.msa.kafka.relay", name = "enabled", havingValue = "true")
@@ -25,18 +26,22 @@ public class KafkaDomainEventOutboxRelay {
   private final KafkaTemplate<String, String> kafkaTemplate;
   private final ObjectMapper objectMapper;
   private final Clock clock;
+  private final TransactionTemplate transactionTemplate;
 
   public KafkaDomainEventOutboxRelay(
       KafkaDomainEventOutboxRepository outboxRepository,
       KafkaEventRelayProperties properties,
       KafkaTemplate<String, String> kafkaTemplate,
       ObjectMapper objectMapper,
-      Clock clock) {
+      Clock clock,
+      PlatformTransactionManager transactionManager) {
     this.outboxRepository = outboxRepository;
     this.properties = properties;
     this.kafkaTemplate = kafkaTemplate;
     this.objectMapper = objectMapper;
     this.clock = clock;
+    this.transactionTemplate = new TransactionTemplate(transactionManager);
+    this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
   }
 
   @Scheduled(fixedDelayString = "${app.msa.kafka.relay.poll-ms:5000}")
@@ -47,12 +52,11 @@ public class KafkaDomainEventOutboxRelay {
     for (Long outboxId :
         outboxRepository.findDueIds(
             now(), properties.getBatchSize(), properties.getProcessingTimeoutSeconds())) {
-      relayOne(outboxId);
+      transactionTemplate.executeWithoutResult(status -> relayOne(outboxId));
     }
   }
 
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
-  public boolean relayOne(Long outboxId) {
+  private boolean relayOne(Long outboxId) {
     KafkaDomainEventOutboxRecord record =
         outboxRepository
             .findByIdForUpdate(outboxId, properties.getProcessingTimeoutSeconds())

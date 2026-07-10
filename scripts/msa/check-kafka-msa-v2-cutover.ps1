@@ -143,6 +143,9 @@ foreach ($service in $producerServices) {
   )
   Assert-TextContains "$base/KafkaDomainEventOutboxRelay.java" @(
     "KafkaTemplate<String, String>",
+    "PlatformTransactionManager",
+    "TransactionDefinition.PROPAGATION_REQUIRES_NEW",
+    "TransactionTemplate",
     "@Scheduled",
     "objectMapper.writeValueAsString",
     "markPublished",

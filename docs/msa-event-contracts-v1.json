@@ -102,7 +102,7 @@
       "producer": "Reservation",
       "aggregateType": "RESERVATION",
       "dedupeKeyPattern": "reservation:{reservationId}:failed:v1",
-      "consumers": ["Notification", "Reporting"],
+      "consumers": ["Ticket", "Notification", "Reporting"],
       "requiredPayloadFields": [
         "reservationId",
         "gameId",
@@ -125,7 +125,7 @@
       "producer": "Reservation",
       "aggregateType": "RESERVATION",
       "dedupeKeyPattern": "reservation:{reservationId}:expired:v1",
-      "consumers": ["Notification", "Reporting"],
+      "consumers": ["Ticket", "Notification", "Reporting"],
       "requiredPayloadFields": [
         "reservationId",
         "gameId",
