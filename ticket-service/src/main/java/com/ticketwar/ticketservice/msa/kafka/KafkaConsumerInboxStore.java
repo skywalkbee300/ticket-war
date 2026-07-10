@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class KafkaConsumerInboxStore {
@@ -25,6 +26,7 @@ public class KafkaConsumerInboxStore {
     this.processingTimeoutSeconds = Math.max(1, processingTimeoutSeconds);
   }
 
+  @Transactional
   public boolean start(KafkaDomainEventEnvelope event, String consumerName) {
     OffsetDateTime now = OffsetDateTime.now(clock);
     int inserted =

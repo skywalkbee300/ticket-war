@@ -179,7 +179,8 @@ foreach ($service in $consumerServices) {
     "KafkaConsumerInboxStatus.PROCESSED",
     "KafkaConsumerInboxStatus.PROCESSING",
     "processingTimeoutSeconds",
-    "isProcessingExpired"
+    "isProcessingExpired",
+    "@Transactional"
   )
   Assert-TextContains "$($service.Name)/src/main/resources/application.yml" @(
     "consumer:",
