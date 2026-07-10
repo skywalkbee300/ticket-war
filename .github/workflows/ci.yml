@@ -367,6 +367,10 @@ jobs:
         shell: pwsh
         run: ./scripts/msa/check-msa-ops-security-ci-finalization.ps1
 
+      - name: Check MSA gateway operational independence contract
+        shell: pwsh
+        run: ./scripts/msa/check-gateway-operational-independence.ps1
+
   release-candidate-readiness:
     name: Release Candidate Readiness Check
     runs-on: ubuntu-latest

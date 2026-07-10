@@ -163,6 +163,10 @@ Write-Host "MSA ops/security/CI finalization contract check" -ForegroundColor Cy
 Write-Host "Repository: $RepoRoot"
 
 Assert-PathExists "docs/msa-ops-security-ci-finalization-v1.md"
+Assert-PathExists "docs/msa-gateway-operational-independence-v1.md"
+Assert-PathExists "gateway/nginx.public.conf"
+Assert-PathExists "docker-compose.gateway-public.yml"
+Assert-PathExists "scripts/msa/check-gateway-operational-independence.ps1"
 Assert-TextContains "docs/msa-ops-security-ci-finalization-v1.md" @(
   "Gateway/Internal Route Policy",
   "Internal API Token Policy",
@@ -177,7 +181,21 @@ Assert-TextContains "docs/msa-ops-security-ci-finalization-v1.md" @(
   "msa-dev mode와 production-like mode에서는 token 누락",
   "GATEWAY_BIND_ADDRESS=127.0.0.1",
   "service_healthy",
-  "Release Candidate Readiness Check"
+  "Release Candidate Readiness Check",
+  "gateway/nginx.public.conf",
+  "docker-compose.gateway-public.yml",
+  "check-gateway-operational-independence.ps1",
+  "ports: !reset []"
+)
+
+Assert-TextContains "docs/msa-gateway-operational-independence-v1.md" @(
+  "local gateway profile",
+  "public gateway profile",
+  "Gateway route rollback",
+  "Internal API exposure",
+  "Service independent operation",
+  "MSA v1 completion",
+  "ports: !reset []"
 )
 
 Assert-TextContains "gateway/nginx.conf" @(
@@ -195,6 +213,21 @@ Assert-TextContains "gateway/nginx.conf" @(
   "/internal/payments/",
   "/internal/reservations/",
   "/internal/tickets/"
+)
+
+Assert-TextContains "gateway/nginx.public.conf" @(
+  "location = /internal",
+  "location /internal/",
+  "return 404",
+  "proxy_set_header X-Trace-Id",
+  "/api/",
+  "/ws/"
+)
+
+Assert-TextContains "docker-compose.gateway-public.yml" @(
+  "public-gateway",
+  "./gateway/nginx.public.conf:/etc/nginx/nginx.conf:ro",
+  "ports: !reset []"
 )
 
 Assert-OrderedTextContains "gateway/nginx.conf" "location /ws/" "proxy_pass http://backend_upstream;" @(
@@ -240,13 +273,17 @@ Assert-TextContains ".github/workflows/ci.yml" @(
   "MSA Docker Build",
   "Check MSA operational readiness contract",
   "Check MSA ops/security/CI finalization contract",
+  "Check MSA gateway operational independence contract",
   "Release Candidate Readiness Check"
 )
 
 Assert-TextContains "scripts/release-candidate/check-release-candidate.ps1" @(
   "docs/msa-ops-security-ci-finalization-v1.md",
+  "docs/msa-gateway-operational-independence-v1.md",
   "scripts/msa/check-msa-ops-security-ci-finalization.ps1",
-  "MSA ops/security/CI finalization contract"
+  "scripts/msa/check-gateway-operational-independence.ps1",
+  "MSA ops/security/CI finalization contract",
+  "MSA gateway operational independence contract"
 )
 
 Assert-ServiceContracts $services
