@@ -3,6 +3,7 @@ package com.ticketwar.notificationservice.notification.service;
 import com.ticketwar.notificationservice.notification.entity.UserNotification;
 import com.ticketwar.notificationservice.notification.outbox.dto.NotificationRequestPayload;
 import com.ticketwar.notificationservice.notification.repository.UserNotificationRepository;
+import com.ticketwar.notificationservice.user.service.NotificationContactService;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -18,16 +19,19 @@ public class UserNotificationService {
   private final UserNotificationRepository userNotificationRepository;
   private final NotificationEmailDeliveryService notificationEmailDeliveryService;
   private final NotificationSmsDeliveryService notificationSmsDeliveryService;
+  private final NotificationContactService notificationContactService;
   private final Clock clock;
 
   public UserNotificationService(
       UserNotificationRepository userNotificationRepository,
       NotificationEmailDeliveryService notificationEmailDeliveryService,
       NotificationSmsDeliveryService notificationSmsDeliveryService,
+      NotificationContactService notificationContactService,
       Clock clock) {
     this.userNotificationRepository = userNotificationRepository;
     this.notificationEmailDeliveryService = notificationEmailDeliveryService;
     this.notificationSmsDeliveryService = notificationSmsDeliveryService;
+    this.notificationContactService = notificationContactService;
     this.clock = clock;
   }
 
@@ -38,6 +42,11 @@ public class UserNotificationService {
     if (userNotificationRepository.existsByDedupeKey(payload.dedupeKey())) {
       return;
     }
+    notificationContactService.sync(
+        payload.userId(),
+        payload.recipientEmail(),
+        payload.recipientPhoneNumber(),
+        payload.recipientContactUpdatedAt());
 
     try {
       UserNotification notification =

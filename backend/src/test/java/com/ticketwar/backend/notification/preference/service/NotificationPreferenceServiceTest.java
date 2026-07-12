@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.integration.notificationservice.NotificationPreferenceProjectionSyncService;
 import com.ticketwar.backend.notification.entity.NotificationType;
 import com.ticketwar.backend.notification.preference.dto.NotificationPreferenceUpdateRequestDto;
 import com.ticketwar.backend.notification.preference.entity.NotificationPreference;
@@ -30,6 +31,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class NotificationPreferenceServiceTest {
 
   @Mock private NotificationPreferenceRepository notificationPreferenceRepository;
+  @Mock private NotificationPreferenceProjectionSyncService projectionSyncService;
 
   private NotificationPreferenceService service;
 
@@ -38,6 +40,7 @@ class NotificationPreferenceServiceTest {
     service =
         new NotificationPreferenceService(
             notificationPreferenceRepository,
+            projectionSyncService,
             Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC));
   }
 
@@ -68,6 +71,7 @@ class NotificationPreferenceServiceTest {
     assertEquals("01012345678", response.phoneNumber());
     assertFalse(response.refundNotificationsEnabled());
     verify(notificationPreferenceRepository).save(any(NotificationPreference.class));
+    verify(projectionSyncService).sync(any(NotificationPreference.class));
   }
 
   @Test

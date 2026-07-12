@@ -8,9 +8,16 @@ import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.resale.entity.ResaleOffer;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.ticket.entity.Ticket;
+import com.ticketwar.backend.user.entity.User;
+import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -20,9 +27,14 @@ public class UserNotificationRequestAdapter implements NotificationRequestPort {
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
   private final NotificationRequestOutboxService outboxService;
+  private final UserRepository userRepository;
+  private final Clock clock;
 
-  public UserNotificationRequestAdapter(NotificationRequestOutboxService outboxService) {
+  public UserNotificationRequestAdapter(
+      NotificationRequestOutboxService outboxService, UserRepository userRepository, Clock clock) {
     this.outboxService = outboxService;
+    this.userRepository = userRepository;
+    this.clock = clock;
   }
 
   @Override
@@ -81,8 +93,10 @@ public class UserNotificationRequestAdapter implements NotificationRequestPort {
 
   @Override
   public void notifyGameCanceled(Game game, Collection<Long> userIds, String reason) {
-    for (Long userId : uniqueUserIds(userIds)) {
-      enqueue(
+    LinkedHashSet<Long> recipients = uniqueUserIds(userIds);
+    Map<Long, User> contacts = contactsByUserId(recipients);
+    for (Long userId : recipients) {
+      enqueueWithContact(
           "GAME",
           String.valueOf(game.getId()),
           new NotificationRequestPayload(
@@ -93,15 +107,18 @@ public class UserNotificationRequestAdapter implements NotificationRequestPort {
                   .formatted(game.getHomeTeam(), game.getAwayTeam(), toReasonSuffix(reason)),
               "GAME",
               String.valueOf(game.getId()),
-              "GAME_CANCELED:" + game.getId() + ":" + userId));
+              "GAME_CANCELED:" + game.getId() + ":" + userId),
+          contacts.get(userId));
     }
   }
 
   @Override
   public void notifyGamePostponed(Game game, Collection<Long> userIds, String reason) {
     String startsAt = game.getStartsAt().format(DATE_TIME_FORMATTER);
-    for (Long userId : uniqueUserIds(userIds)) {
-      enqueue(
+    LinkedHashSet<Long> recipients = uniqueUserIds(userIds);
+    Map<Long, User> contacts = contactsByUserId(recipients);
+    for (Long userId : recipients) {
+      enqueueWithContact(
           "GAME",
           String.valueOf(game.getId()),
           new NotificationRequestPayload(
@@ -113,7 +130,8 @@ public class UserNotificationRequestAdapter implements NotificationRequestPort {
                       game.getHomeTeam(), game.getAwayTeam(), startsAt, toReasonSuffix(reason)),
               "GAME",
               String.valueOf(game.getId()),
-              "GAME_POSTPONED:" + game.getId() + ":" + userId + ":" + game.getStartsAt()));
+              "GAME_POSTPONED:" + game.getId() + ":" + userId + ":" + game.getStartsAt()),
+          contacts.get(userId));
     }
   }
 
@@ -343,7 +361,26 @@ public class UserNotificationRequestAdapter implements NotificationRequestPort {
   }
 
   private void enqueue(String sourceType, String sourceId, NotificationRequestPayload payload) {
-    outboxService.enqueue(sourceType, sourceId, payload);
+    User recipient = userRepository.findById(payload.userId()).orElse(null);
+    enqueueWithContact(sourceType, sourceId, payload, recipient);
+  }
+
+  private void enqueueWithContact(
+      String sourceType, String sourceId, NotificationRequestPayload payload, User recipient) {
+    NotificationRequestPayload enrichedPayload =
+        recipient == null
+            ? payload
+            : payload.withRecipientContact(
+                recipient.getEmail(), recipient.getPhoneNumber(), OffsetDateTime.now(clock));
+    outboxService.enqueue(sourceType, sourceId, enrichedPayload);
+  }
+
+  private Map<Long, User> contactsByUserId(Collection<Long> userIds) {
+    if (userIds.isEmpty()) {
+      return Map.of();
+    }
+    return userRepository.findAllById(userIds).stream()
+        .collect(Collectors.toMap(User::getId, Function.identity()));
   }
 
   private LinkedHashSet<Long> uniqueUserIds(Collection<Long> userIds) {

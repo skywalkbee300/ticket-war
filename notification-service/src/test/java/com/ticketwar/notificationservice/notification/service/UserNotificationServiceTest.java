@@ -9,8 +9,10 @@ import com.ticketwar.notificationservice.notification.entity.NotificationType;
 import com.ticketwar.notificationservice.notification.entity.UserNotification;
 import com.ticketwar.notificationservice.notification.outbox.dto.NotificationRequestPayload;
 import com.ticketwar.notificationservice.notification.repository.UserNotificationRepository;
+import com.ticketwar.notificationservice.user.service.NotificationContactService;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +28,7 @@ class UserNotificationServiceTest {
   @Mock private UserNotificationRepository userNotificationRepository;
   @Mock private NotificationEmailDeliveryService notificationEmailDeliveryService;
   @Mock private NotificationSmsDeliveryService notificationSmsDeliveryService;
+  @Mock private NotificationContactService notificationContactService;
 
   private UserNotificationService service;
 
@@ -37,6 +40,7 @@ class UserNotificationServiceTest {
             userNotificationRepository,
             notificationEmailDeliveryService,
             notificationSmsDeliveryService,
+            notificationContactService,
             clock);
   }
 
@@ -57,6 +61,9 @@ class UserNotificationServiceTest {
 
     ArgumentCaptor<UserNotification> captor = ArgumentCaptor.forClass(UserNotification.class);
     verify(userNotificationRepository).save(captor.capture());
+    verify(notificationContactService)
+        .sync(
+            10L, "fan@example.com", "010-1234-5678", OffsetDateTime.parse("2026-07-01T00:00:00Z"));
     verify(notificationEmailDeliveryService).deliver(500L);
     verify(notificationSmsDeliveryService).deliver(500L);
   }
@@ -69,6 +76,7 @@ class UserNotificationServiceTest {
     service.createRequestedNotification(payload);
 
     verify(userNotificationRepository, never()).save(any(UserNotification.class));
+    verify(notificationContactService, never()).sync(any(), any(), any(), any());
     verify(notificationEmailDeliveryService, never()).deliver(any());
     verify(notificationSmsDeliveryService, never()).deliver(any());
   }
@@ -81,6 +89,9 @@ class UserNotificationServiceTest {
         "결제가 완료되었습니다.",
         "PAYMENT",
         "pay_1",
-        dedupeKey);
+        dedupeKey,
+        "fan@example.com",
+        "010-1234-5678",
+        OffsetDateTime.parse("2026-07-01T00:00:00Z"));
   }
 }
