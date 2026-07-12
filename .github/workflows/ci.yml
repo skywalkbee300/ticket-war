@@ -379,6 +379,24 @@ jobs:
         shell: pwsh
         run: ./scripts/msa/check-kafka-ops-recovery.ps1
 
+      - name: Check MSA data routing security operations contract
+        shell: pwsh
+        run: ./scripts/msa/check-msa-data-routing-security-ops.ps1
+
+      - name: Validate isolated DB and gateway cutover compose profiles
+        run: |
+          docker compose --env-file compose.local.env.example \
+            -f docker-compose.yml \
+            -f docker-compose.local.yml \
+            -f docker-compose.msa-isolated.yml \
+            config --quiet
+          docker compose --env-file compose.local.env.example \
+            -f docker-compose.yml \
+            -f docker-compose.local.yml \
+            -f docker-compose.gateway-public.yml \
+            -f docker-compose.gateway-cutover.yml \
+            config --quiet
+
   release-candidate-readiness:
     name: Release Candidate Readiness Check
     runs-on: ubuntu-latest

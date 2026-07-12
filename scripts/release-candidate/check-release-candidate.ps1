@@ -128,6 +128,7 @@ $requiredDocs = @(
   "docs/msa-gateway-operational-independence-v1.md",
   "docs/msa-kafka-v2-cutover.md",
   "docs/msa-kafka-ops-recovery-v1.md",
+  "docs/msa-data-routing-security-ops-v1.md",
   "docs/msa-kafka-topics-v2.json",
   "docs/msa-event-contracts-v1.json",
   "docs/msa-domain-dependency-baseline.json",
@@ -162,6 +163,7 @@ $requiredScripts = @(
   "scripts/msa/check-gateway-operational-independence.ps1",
   "scripts/msa/check-kafka-msa-v2-cutover.ps1",
   "scripts/msa/check-kafka-ops-recovery.ps1",
+  "scripts/msa/check-msa-data-routing-security-ops.ps1",
   "scripts/msa/check-service-schema-boundary.ps1",
   "scripts/msa/check-shared-db-ownership.ps1"
 )
@@ -450,6 +452,12 @@ Invoke-CheckedStep "Kafka MSA v2 cutover contract" {
 Invoke-CheckedStep "Kafka ops recovery contract" {
   Invoke-RepoRootStep {
     & (Resolve-RepoPath "scripts/msa/check-kafka-ops-recovery.ps1")
+  }
+}
+
+Invoke-CheckedStep "MSA data/routing/security operations contract" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/msa/check-msa-data-routing-security-ops.ps1")
   }
 }
 

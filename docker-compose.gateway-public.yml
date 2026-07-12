@@ -1,4 +1,10 @@
 services:
+  backend:
+    ports: !reset []
+
+  frontend:
+    ports: !reset []
+
   notification-service:
     ports: !reset []
 
@@ -12,6 +18,15 @@ services:
     ports: !reset []
 
   ticket-service:
+    ports: !reset []
+
+  kafka:
+    ports: !reset []
+
+  postgres:
+    ports: !reset []
+
+  redis:
     ports: !reset []
 
   gateway:

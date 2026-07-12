@@ -180,11 +180,8 @@ Compose 기본값은 `127.0.0.1:18080`으로 바인딩하므로 로컬 PC 밖에
 - 완전한 MSA가 되려면 후속 이슈에서 Notification 전용 DB/schema와 서비스 간 API/event 계약을 더 분리해야 한다.
 - Shared DB 접근 기준은 `docs/msa-db-ownership-v1.md`와 `scripts/msa/check-shared-db-ownership.ps1`로 관리한다.
 - 서비스별 품질 게이트 기준은 `scripts/msa/check-msa-service-quality.ps1`와 CI matrix로 관리한다.
-- `NOTIFICATION_INTERNAL_API_TOKEN`을 비워두면 `/internal/notifications/**` 운영 API가 토큰 없이 열린다. 로컬 외 환경에서는 반드시 값을 지정해야 한다.
-- `REPORTING_INTERNAL_API_TOKEN`을 비워두면 `/internal/reports/**` 운영 API가 토큰 없이 열린다. 로컬 외 환경에서는 반드시 값을 지정해야 한다.
-- `PAYMENT_INTERNAL_API_TOKEN`을 비워두면 `/internal/payments/**` 운영 API가 토큰 없이 열린다. 로컬 외 환경에서는 반드시 값을 지정해야 한다.
-- `RESERVATION_INTERNAL_API_TOKEN`을 비워두면 `/internal/reservations/**` 운영 API가 토큰 없이 열린다. 로컬 외 환경에서는 반드시 값을 지정해야 한다.
-- `TICKET_INTERNAL_API_TOKEN`을 비워두면 `/internal/tickets/**` 운영 API가 토큰 없이 열린다. 로컬 외 환경에서는 반드시 값을 지정해야 한다.
+- 모든 `{SERVICE}_INTERNAL_API_TOKEN`은 비어 있으면 `/internal/**` 요청을 `503`으로 차단하는 fail-closed 정책을 사용한다.
+- 무중단 회전 중에는 `{SERVICE}_INTERNAL_API_PREVIOUS_TOKEN`에 직전 토큰을 잠시 지정할 수 있으며, caller 전환 후 반드시 제거한다.
 - Docker Compose는 로컬 개발 편의를 위한 기준이며, 운영 인프라 정책을 대체하지 않는다.
 - AWS/ECS/RDS/Redis 설정은 별도 인프라 작업 범위다.
 - `compose.ecr.env.example`은 운영 인프라 연결용이 아니라, 원격 이미지를 로컬 PostgreSQL/Redis와 함께 실행하기 위한 템플릿이다.
