@@ -1,7 +1,6 @@
 package com.ticketwar.backend.notification.outbox.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ticketwar.backend.notification.config.NotificationRequestOutboxProperties;
 import com.ticketwar.backend.notification.outbox.dto.NotificationRequestPayload;
 import com.ticketwar.backend.notification.outbox.entity.NotificationRequestOutbox;
 import com.ticketwar.backend.notification.outbox.repository.NotificationRequestOutboxRepository;
@@ -18,18 +17,15 @@ public class NotificationRequestOutboxItemProcessor {
 
   private final NotificationRequestOutboxRepository outboxRepository;
   private final UserNotificationService userNotificationService;
-  private final NotificationRequestOutboxProperties properties;
   private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
   private final Clock clock;
 
   public NotificationRequestOutboxItemProcessor(
       NotificationRequestOutboxRepository outboxRepository,
       UserNotificationService userNotificationService,
-      NotificationRequestOutboxProperties properties,
       Clock clock) {
     this.outboxRepository = outboxRepository;
     this.userNotificationService = userNotificationService;
-    this.properties = properties;
     this.clock = clock;
   }
 
@@ -59,13 +55,10 @@ public class NotificationRequestOutboxItemProcessor {
       userNotificationService.createRequestedNotification(payload);
       outbox.markProcessed(now());
       return true;
+    } catch (RuntimeException exception) {
+      throw exception;
     } catch (Exception exception) {
-      outbox.markFailed(
-          exception.getMessage(),
-          now(),
-          properties.getMaxRetryCount(),
-          properties.getRetryDelaySeconds());
-      return false;
+      throw new IllegalStateException("Notification request payload processing failed.", exception);
     } finally {
       if (previousTraceId == null) {
         MDC.remove("traceId");

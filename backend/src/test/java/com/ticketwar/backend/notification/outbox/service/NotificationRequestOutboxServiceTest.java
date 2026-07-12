@@ -32,7 +32,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class NotificationRequestOutboxServiceTest {
 
   @Mock private NotificationRequestOutboxRepository outboxRepository;
-  @Mock private NotificationRequestOutboxItemProcessor itemProcessor;
+  @Mock private NotificationRequestOutboxDispatcher dispatcher;
 
   private NotificationRequestOutboxService service;
   private NotificationRequestOutboxProperties properties;
@@ -42,8 +42,7 @@ class NotificationRequestOutboxServiceTest {
   void setUp() {
     clock = Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
     properties = new NotificationRequestOutboxProperties();
-    service =
-        new NotificationRequestOutboxService(outboxRepository, itemProcessor, properties, clock);
+    service = new NotificationRequestOutboxService(outboxRepository, dispatcher, properties, clock);
   }
 
   @Test
@@ -63,10 +62,10 @@ class NotificationRequestOutboxServiceTest {
     try {
       service.enqueue("PAYMENT", "pay_1", payload);
 
-      verify(itemProcessor, never()).processOne(900L);
+      verify(dispatcher, never()).dispatch(900L);
       TransactionSynchronizationManager.getSynchronizations().stream()
           .forEach(TransactionSynchronization::afterCommit);
-      verify(itemProcessor).processOne(900L);
+      verify(dispatcher).dispatch(900L);
     } finally {
       MDC.clear();
       TransactionSynchronizationManager.clearSynchronization();
@@ -96,7 +95,7 @@ class NotificationRequestOutboxServiceTest {
     service.enqueue("PAYMENT", "pay_1", payload);
 
     verify(outboxRepository, never()).save(any(NotificationRequestOutbox.class));
-    verify(itemProcessor, never()).processOne(any());
+    verify(dispatcher, never()).dispatch(any());
   }
 
   @Test
@@ -113,7 +112,7 @@ class NotificationRequestOutboxServiceTest {
 
     service.enqueue("PAYMENT", "pay_1", payload);
 
-    verify(itemProcessor).processOne(901L);
+    verify(dispatcher).dispatch(901L);
   }
 
   @Test
@@ -132,7 +131,7 @@ class NotificationRequestOutboxServiceTest {
     service.enqueue("PAYMENT", "pay_1", payload);
 
     verify(outboxRepository).save(any(NotificationRequestOutbox.class));
-    verify(itemProcessor, never()).processOne(any());
+    verify(dispatcher, never()).dispatch(any());
   }
 
   private NotificationRequestPayload payload(String dedupeKey) {
