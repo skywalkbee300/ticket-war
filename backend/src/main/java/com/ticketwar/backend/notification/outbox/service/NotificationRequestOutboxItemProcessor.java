@@ -19,7 +19,7 @@ public class NotificationRequestOutboxItemProcessor {
   private final NotificationRequestOutboxRepository outboxRepository;
   private final UserNotificationService userNotificationService;
   private final NotificationRequestOutboxProperties properties;
-  private final ObjectMapper objectMapper = new ObjectMapper();
+  private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
   private final Clock clock;
 
   public NotificationRequestOutboxItemProcessor(

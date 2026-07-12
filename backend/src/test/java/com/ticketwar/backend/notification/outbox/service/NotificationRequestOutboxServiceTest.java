@@ -85,6 +85,7 @@ class NotificationRequestOutboxServiceTest {
     assertEquals(NotificationRequestStatus.PENDING, outbox.getStatus());
     assertEquals(OffsetDateTime.parse("2026-07-01T00:00:00Z"), outbox.getCreatedAt());
     assertTrue(outbox.getPayloadJson().contains("\"userId\":10"));
+    assertTrue(outbox.getPayloadJson().contains("\"recipientContactUpdatedAt\""));
   }
 
   @Test
@@ -136,12 +137,14 @@ class NotificationRequestOutboxServiceTest {
 
   private NotificationRequestPayload payload(String dedupeKey) {
     return new NotificationRequestPayload(
-        10L,
-        NotificationType.PAYMENT_SUCCESS,
-        "결제가 완료되었습니다",
-        "결제가 완료되었습니다.",
-        "PAYMENT",
-        "pay_1",
-        dedupeKey);
+            10L,
+            NotificationType.PAYMENT_SUCCESS,
+            "결제가 완료되었습니다",
+            "결제가 완료되었습니다.",
+            "PAYMENT",
+            "pay_1",
+            dedupeKey)
+        .withRecipientContact(
+            "fan@example.com", "010-0000-0000", OffsetDateTime.parse("2026-07-01T00:00:00Z"));
   }
 }

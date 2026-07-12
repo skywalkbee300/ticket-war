@@ -20,16 +20,16 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class PaymentDomainEventOutboxService implements PaymentDomainEventPublisher {
 
   private final PaymentDomainEventOutboxRepository outboxRepository;
-  private final PaymentDomainEventOutboxItemProcessor itemProcessor;
+  private final PaymentDomainEventOutboxDispatcher dispatcher;
   private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
   private final Clock clock;
 
   public PaymentDomainEventOutboxService(
       PaymentDomainEventOutboxRepository outboxRepository,
-      PaymentDomainEventOutboxItemProcessor itemProcessor,
+      PaymentDomainEventOutboxDispatcher dispatcher,
       Clock clock) {
     this.outboxRepository = outboxRepository;
-    this.itemProcessor = itemProcessor;
+    this.dispatcher = dispatcher;
     this.clock = clock;
   }
 
@@ -147,14 +147,14 @@ public class PaymentDomainEventOutboxService implements PaymentDomainEventPublis
       return;
     }
     if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-      itemProcessor.processOne(outboxId);
+      dispatcher.dispatch(outboxId);
       return;
     }
     TransactionSynchronizationManager.registerSynchronization(
         new TransactionSynchronization() {
           @Override
           public void afterCommit() {
-            itemProcessor.processOne(outboxId);
+            dispatcher.dispatch(outboxId);
           }
         });
   }
