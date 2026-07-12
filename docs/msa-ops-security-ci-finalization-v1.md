@@ -7,10 +7,11 @@
 **local mode**
 
 - `GATEWAY_BIND_ADDRESS=127.0.0.1`을 기본값으로 사용한다.
+- `MSA_SERVICE_BIND_ADDRESS=127.0.0.1`로 개별 서비스 host port도 loopback에만 공개한다.
 - `/api/**`, `/ws/**`, frontend route는 로컬 gateway를 통해 접근할 수 있다.
 - `/internal/notifications/**`, `/internal/reports/**`, `/internal/payments/**`, `/internal/reservations/**`, `/internal/tickets/**`는 로컬 smoke 검증 편의를 위해 gateway에 존재할 수 있다.
-- local mode에서는 개발 편의를 위해 token을 비워둘 수 있다.
-- token을 설정한 경우에는 local mode에서도 각 service가 `X-Internal-Service-Token` 검증을 통과해야 한다.
+- local mode에서도 internal endpoint token은 필수다. 예제 token은 로컬 전용이며 운영 secret으로 사용하지 않는다.
+- token이 누락되면 503, 불일치하면 401로 차단한다.
 
 **msa-dev mode**
 
@@ -29,11 +30,11 @@
 
 ## Internal API Token Policy
 
-- token이 설정된 모든 internal service는 token header를 검사한다.
+- 모든 internal service는 token header를 검사한다.
 - 기본 header 이름은 `X-Internal-Service-Token`이다.
 - token env는 서비스별로 분리한다.
-- local mode에서는 token을 비워두면 internal endpoint 접근을 허용할 수 있다.
-- msa-dev mode와 production-like mode에서는 token 누락, 빈 값, 불일치 시 internal endpoint를 차단해야 한다.
+- local mode를 포함한 모든 실행 모드에서 token 누락과 빈 값을 허용하지 않는다.
+- token 미설정은 503, token 누락 또는 불일치는 401로 차단한다.
 - local 예시는 `.env`에만 채우고, repository에는 실제 secret을 커밋하지 않는다.
 
 | Service | Base URL env | Token env | Header env |

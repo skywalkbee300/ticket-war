@@ -34,8 +34,8 @@ docker compose --env-file compose.local.env -f docker-compose.yml -f docker-comp
 - production-like public profile에서는 internal service port를 host에 publish하지 않는다.
 - service-to-service 호출은 backend internal service client가 담당한다.
 - token header 기본값은 `X-Internal-Service-Token`이다.
-- token이 비어 있는 것은 local mode에서만 허용한다.
-- msa-dev mode와 production-like mode에서는 token 누락, 빈 값, 불일치가 차단되어야 한다.
+- local mode를 포함한 모든 실행 모드에서 token은 필수다.
+- token 미설정은 503, token 누락 또는 불일치는 401로 차단되어야 한다.
 
 ## Gateway Route Rollback
 
