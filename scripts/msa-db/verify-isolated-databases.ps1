@@ -1,7 +1,8 @@
 param(
   [string]$SourceContainer = "ticket-war-postgres",
   [string]$SourceDatabase = $(if ($env:DB_NAME) { $env:DB_NAME } else { "ticket_war" }),
-  [string]$SourceUsername = $(if ($env:DB_USERNAME) { $env:DB_USERNAME } else { "ticket_user" })
+  [string]$SourceUsername = $(if ($env:DB_USERNAME) { $env:DB_USERNAME } else { "ticket_user" }),
+  [switch]$RequireDomainData
 )
 
 $ErrorActionPreference = "Stop"
@@ -68,7 +69,46 @@ function Assert-ScalarEqual {
   Write-Host "PASS $Name value=$sourceValue" -ForegroundColor Green
 }
 
+function Assert-SourceZero {
+  param(
+    [Parameter(Mandatory = $true)][string]$Name,
+    [Parameter(Mandatory = $true)][string]$Query
+  )
+  $value = Invoke-Count $SourceContainer $SourceDatabase $SourceUsername $Query
+  if ($value -ne 0) {
+    throw "$Name failed: count=$value"
+  }
+  Write-Host "PASS $Name count=0" -ForegroundColor Green
+}
+
+function Assert-SourcePopulated {
+  param(
+    [Parameter(Mandatory = $true)][string]$Name,
+    [Parameter(Mandatory = $true)][string]$Table
+  )
+  $count = Invoke-Count $SourceContainer $SourceDatabase $SourceUsername "SELECT COUNT(*) FROM $Table"
+  if ($count -le 0) {
+    throw "$Name must contain at least one row for a populated cutover rehearsal."
+  }
+  Write-Host "PASS populated $Name count=$count" -ForegroundColor Green
+}
+
 Write-Host "MSA isolated database verification" -ForegroundColor Cyan
+
+if ($RequireDomainData) {
+  Assert-SourcePopulated "payments" "payments"
+  Assert-SourcePopulated "reservations" "reservations"
+  Assert-SourcePopulated "tickets" "tickets"
+}
+
+Assert-SourceZero "payment reservation references" `
+  "SELECT COUNT(*) FROM payments p LEFT JOIN reservations r ON r.id = p.reservation_id WHERE r.id IS NULL"
+Assert-SourceZero "ticket reservation references" `
+  "SELECT COUNT(*) FROM tickets t LEFT JOIN reservations r ON r.id = t.reservation_id WHERE r.id IS NULL"
+Assert-SourceZero "ticket payment references" `
+  "SELECT COUNT(*) FROM tickets t LEFT JOIN payments p ON p.id = t.payment_id WHERE p.id IS NULL"
+Assert-SourceZero "reservation seat references" `
+  "SELECT COUNT(*) FROM reservations r LEFT JOIN seats s ON s.id = r.seat_id WHERE s.id IS NULL"
 
 Assert-CountEqual "payments" "ticket-war-payment-db" `
   $(if ($env:PAYMENT_ISOLATED_DB_NAME) { $env:PAYMENT_ISOLATED_DB_NAME } else { "ticket_payment" }) `

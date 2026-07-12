@@ -129,6 +129,7 @@ $requiredDocs = @(
   "docs/msa-kafka-v2-cutover.md",
   "docs/msa-kafka-ops-recovery-v1.md",
   "docs/msa-data-routing-security-ops-v1.md",
+  "docs/msa-populated-cutover-rehearsal-v1.md",
   "docs/msa-kafka-topics-v2.json",
   "docs/msa-event-contracts-v1.json",
   "docs/msa-domain-dependency-baseline.json",
@@ -165,7 +166,10 @@ $requiredScripts = @(
   "scripts/msa/check-kafka-ops-recovery.ps1",
   "scripts/msa/check-msa-data-routing-security-ops.ps1",
   "scripts/msa/check-service-schema-boundary.ps1",
-  "scripts/msa/check-shared-db-ownership.ps1"
+  "scripts/msa/check-shared-db-ownership.ps1",
+  "scripts/msa-db/seed-populated-cutover-fixture.sql",
+  "scripts/msa-db/seed-populated-cutover-fixture.ps1",
+  "scripts/msa-db/rehearse-populated-cutover.ps1"
 )
 foreach ($path in $requiredScripts) {
   Assert-PathExists $path
