@@ -7,6 +7,10 @@ public interface PaymentProviderAdapter {
 
   String providerCode();
 
+  default boolean acceptsClientResult() {
+    return false;
+  }
+
   String buildCheckoutUrl(
       PaymentCheckoutProperties properties,
       String checkoutToken,

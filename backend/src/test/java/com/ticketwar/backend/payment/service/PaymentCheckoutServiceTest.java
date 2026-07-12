@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.global.exception.BusinessException;
@@ -69,6 +71,7 @@ class PaymentCheckoutServiceTest {
             paymentService,
             paymentProviderResolver,
             FIXED_CLOCK);
+    lenient().when(paymentProviderAdapter.acceptsClientResult()).thenReturn(true);
   }
 
   @Test
@@ -349,6 +352,28 @@ class PaymentCheckoutServiceTest {
 
     assertEquals("SUCCESS", response.checkoutResult());
     assertEquals(1, response.appliedCount());
+  }
+
+  @Test
+  void complete_shouldRejectClientResult_whenProviderRequiresWebhookConfirmation() {
+    PaymentCheckoutTokenPayload payload =
+        new PaymentCheckoutTokenPayload(
+            "jti-live", 1L, 10L, "TICKET_WAR_LIVE", List.of("pay_1"), 9999999999L, "v1");
+    when(tokenCodec.decodeAndValidate("token")).thenReturn(payload);
+    when(paymentProviderResolver.resolve("TICKET_WAR_LIVE")).thenReturn(paymentProviderAdapter);
+    when(paymentProviderAdapter.acceptsClientResult()).thenReturn(false);
+
+    BusinessException exception =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                service.complete(
+                    1L,
+                    new PaymentCheckoutCompleteRequestDto(
+                        "token", "SUCCESS", "TICKET_WAR_LIVE", "PAID", "tx-forged", null)));
+
+    assertEquals(PaymentErrorCode.PAYMENT_PROVIDER_CONFIRMATION_REQUIRED, exception.getErrorCode());
+    verifyNoInteractions(paymentService);
   }
 
   private Payment readyPayment(String paymentRequestId, Long userId, Long gameId, Long seatId) {

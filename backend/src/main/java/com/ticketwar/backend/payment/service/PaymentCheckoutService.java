@@ -137,6 +137,9 @@ public class PaymentCheckoutService {
     }
 
     PaymentProviderAdapter providerAdapter = paymentProviderResolver.resolve(payload.provider());
+    if (!providerAdapter.acceptsClientResult()) {
+      throw new BusinessException(PaymentErrorCode.PAYMENT_PROVIDER_CONFIRMATION_REQUIRED);
+    }
     PaymentCheckoutOutcome outcome =
         providerAdapter.resolveOutcome(request.outcome(), request.providerStatus());
     String reason =
