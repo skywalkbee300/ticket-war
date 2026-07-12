@@ -164,7 +164,7 @@ jobs:
       - name: Run real browser release smoke
         working-directory: frontend
         env:
-          PLAYWRIGHT_BASE_URL: http://127.0.0.1:18080
+          PLAYWRIGHT_BASE_URL: http://localhost:18080
           PLAYWRIGHT_RUN_BOOKING: "true"
         run: npm run test:browser-e2e
 

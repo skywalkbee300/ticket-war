@@ -132,6 +132,7 @@ WHERE email LIKE 'sim-%@example.com';
 INSERT INTO users (email, password, role, created_at, updated_at)
 VALUES
   ('sim-user@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'USER', NOW(), NOW()),
+  ('sim-browser@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'USER', NOW(), NOW()),
   ('sim-gift-recipient@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'USER', NOW(), NOW()),
   ('sim-resale-user@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'USER', NOW(), NOW()),
   ('sim-ops@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'OPS_ADMIN', NOW(), NOW()),
@@ -237,7 +238,7 @@ WITH scenario AS (
   SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park'
 ), reservation_rows AS (
   INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, booking_channel, booking_audience_type, price_snapshot, base_price_snapshot, discount_amount_snapshot, promotion_discount_amount_snapshot, ticket_type, delivery_method, created_at, updated_at)
-  SELECT u.id, g.id, s.id, 'CONFIRMED', NOW() - INTERVAL '6 hours', scenario.channel, scenario.audience_type, s.price, s.price, 0, 0, 'ADULT', CASE WHEN scenario.channel = 'BOX_OFFICE' THEN 'PAPER' ELSE 'MOBILE_QR' END, NOW() - INTERVAL '6 hours', NOW() - INTERVAL '6 hours'
+  SELECT u.id, g.id, s.id, 'CONFIRMED', NOW() - INTERVAL '6 hours', scenario.channel, scenario.audience_type, s.price, s.price, 0, 0, 'ADULT', CASE WHEN scenario.channel = 'BOX_OFFICE' THEN 'BOX_OFFICE_PAPER' ELSE 'MOBILE_QR' END, NOW() - INTERVAL '6 hours', NOW() - INTERVAL '6 hours'
   FROM scenario
   JOIN users u ON u.email = scenario.email
   CROSS JOIN g

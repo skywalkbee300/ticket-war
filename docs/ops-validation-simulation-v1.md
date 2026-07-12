@@ -64,6 +64,7 @@ Docker 우회를 강제하려면 다음처럼 실행합니다.
 | 이메일 | 역할 | 확인 용도 |
 | --- | --- | --- |
 | `sim-user@example.com` | USER | 일반 예매, 다중 좌석, 환불, 선물 발신, 특수 발권 티켓 확인 |
+| `sim-browser@example.com` | USER | 실제 브라우저 좌석 선택/결제/티켓 E2E 전용 |
 | `sim-gift-recipient@example.com` | USER | 선물 받은 티켓 확인 |
 | `sim-resale-user@example.com` | USER | 취소표 대기/offer 확인 |
 | `sim-ops@example.com` | OPS_ADMIN | 강제 해제/운영 조치 시나리오 |

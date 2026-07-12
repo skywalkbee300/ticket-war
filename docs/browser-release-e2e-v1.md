@@ -1,6 +1,8 @@
 # Browser Release E2E v1
 
 The existing `src/e2e` suite is a fast mocked component flow. The Playwright suite in `frontend/e2e-browser` drives a real Chromium browser against a running gateway and backend.
+Use the same `localhost` origin documented in `CORS_ALLOWED_ORIGINS`; mixing it with `127.0.0.1`
+causes browsers to correctly reject credentialed cross-origin authentication.
 
 ## Prerequisites
 
@@ -26,4 +28,7 @@ $env:PLAYWRIGHT_RUN_BOOKING = "true"
 npm run test:browser-e2e
 ```
 
-The booking smoke requires the simulation seed and verifies that the sports schedule opens the protected seat selection window. It is separated from the default suite because queue capacity and game opening policies are intentionally configurable.
+The booking smoke uses the dedicated `sim-browser@example.com` account and verifies section/seat
+selection, atomic Hold, discount/delivery navigation, sandbox approval, booking completion, and the
+issued-ticket page. It is separated from the default suite because it mutates booking data and queue
+capacity/game opening policies are intentionally configurable.
