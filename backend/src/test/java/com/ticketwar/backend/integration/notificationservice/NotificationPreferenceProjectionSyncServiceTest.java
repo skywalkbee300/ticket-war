@@ -1,63 +1,61 @@
 package com.ticketwar.backend.integration.notificationservice;
 
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.integration.notificationservice.outbox.NotificationPreferenceProjectionOutbox;
+import com.ticketwar.backend.integration.notificationservice.outbox.NotificationPreferenceProjectionOutboxRepository;
 import com.ticketwar.backend.notification.preference.entity.NotificationPreference;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.web.client.RestClientException;
 
 @ExtendWith(MockitoExtension.class)
 class NotificationPreferenceProjectionSyncServiceTest {
 
   @Mock private ExternalNotificationServiceProperties properties;
-  @Mock private ExternalNotificationServiceClient client;
+  @Mock private NotificationPreferenceProjectionOutboxRepository outboxRepository;
 
   private NotificationPreferenceProjectionSyncService service;
 
   @BeforeEach
   void setUp() {
-    service = new NotificationPreferenceProjectionSyncService(properties, client);
+    service =
+        new NotificationPreferenceProjectionSyncService(
+            properties,
+            outboxRepository,
+            Clock.fixed(Instant.parse("2026-07-12T00:02:00Z"), ZoneOffset.UTC));
   }
 
   @Test
   void sync_shouldSkipWhenProjectionSyncIsDisabled() {
-    NotificationPreference preference = preference();
+    service.sync(preference());
 
-    service.sync(preference);
-
-    verify(client, never())
-        .syncPreference(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    verify(outboxRepository, never())
+        .save(org.mockito.ArgumentMatchers.any(NotificationPreferenceProjectionOutbox.class));
   }
 
   @Test
-  void sync_shouldSendCurrentPreferenceSnapshot() {
-    NotificationPreference preference = preference();
+  void sync_shouldPersistCurrentPreferenceSnapshotInOutbox() {
     when(properties.isPreferenceSyncEnabled()).thenReturn(true);
 
-    service.sync(preference);
+    service.sync(preference());
 
-    verify(client)
-        .syncPreference(org.mockito.ArgumentMatchers.eq(10L), org.mockito.ArgumentMatchers.any());
-  }
-
-  @Test
-  void sync_shouldFailOriginalUpdateWhenNotificationServiceIsUnavailable() {
-    NotificationPreference preference = preference();
-    when(properties.isPreferenceSyncEnabled()).thenReturn(true);
-    org.mockito.Mockito.doThrow(new RestClientException("down"))
-        .when(client)
-        .syncPreference(org.mockito.ArgumentMatchers.eq(10L), org.mockito.ArgumentMatchers.any());
-
-    assertThrows(BusinessException.class, () -> service.sync(preference));
+    ArgumentCaptor<NotificationPreferenceProjectionOutbox> captor =
+        ArgumentCaptor.forClass(NotificationPreferenceProjectionOutbox.class);
+    verify(outboxRepository).save(captor.capture());
+    assertEquals(10L, captor.getValue().getUserId());
+    org.junit.jupiter.api.Assertions.assertTrue(
+        captor.getValue().getPayloadJson().contains("010-1234-5678"));
   }
 
   private NotificationPreference preference() {

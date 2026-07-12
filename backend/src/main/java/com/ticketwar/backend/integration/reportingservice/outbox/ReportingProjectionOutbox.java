@@ -97,6 +97,10 @@ public class ReportingProjectionOutbox {
     nextRetryAt = now.plusSeconds(Math.max(1, retryDelaySeconds));
   }
 
+  public boolean isProcessing() {
+    return status == ReportingProjectionOutboxStatus.PROCESSING;
+  }
+
   public Long getId() {
     return id;
   }

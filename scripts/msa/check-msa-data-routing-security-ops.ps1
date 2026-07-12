@@ -204,13 +204,25 @@ Assert-TextContains "backend/src/main/java/com/ticketwar/backend/integration/rep
   "SEAT_SYNC_BATCH_SIZE"
 )
 Assert-TextContains "backend/src/main/java/com/ticketwar/backend/integration/reportingservice/outbox/ReportingProjectionOutboxItemProcessor.java" @(
+  "transactionService.claim",
+  "client.syncGame",
+  "transactionService.markProcessed",
+  "transactionService.markFailed"
+)
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/integration/reportingservice/outbox/ReportingProjectionOutboxTransactionService.java" @(
   "findByIdForUpdate",
+  "Propagation.REQUIRES_NEW",
   "markProcessed",
   "markFailed"
 )
 Assert-TextContains "backend/src/main/resources/db/migration/V47__create_reporting_projection_outbox.sql" @(
   "reporting_projection_outbox",
   "idx_reporting_projection_outbox_due"
+)
+Assert-TextContains "backend/src/main/resources/db/migration/V48__harden_projection_delivery_and_operational_metrics.sql" @(
+  "notification_preference_projection_outbox",
+  "FOR EACH ROW EXECUTE FUNCTION refresh_reporting_notification_failures",
+  "FOR EACH ROW EXECUTE FUNCTION refresh_reporting_support_inquiries"
 )
 Assert-TextContains "backend/src/main/java/com/ticketwar/backend/integration/notification/UserNotificationRequestAdapter.java" @(
   "withRecipientContact",
