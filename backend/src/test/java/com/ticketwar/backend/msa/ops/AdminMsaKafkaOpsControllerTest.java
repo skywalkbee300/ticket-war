@@ -1,6 +1,7 @@
 package com.ticketwar.backend.msa.ops;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -60,5 +61,15 @@ class AdminMsaKafkaOpsControllerTest {
 
     assertEquals(retryResponse, controller.retry(authentication, "ticket-service", 3L).getBody());
     verify(authorizationService).requireAny(authentication, Role.OPS_ADMIN, Role.SUPER_ADMIN);
+  }
+
+  @Test
+  void retry_shouldRejectNonPositiveFailedEventId() {
+    UsernamePasswordAuthenticationToken authentication =
+        new UsernamePasswordAuthenticationToken(1L, null, List.of());
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> controller.retry(authentication, "ticket-service", 0L));
   }
 }

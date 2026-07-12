@@ -42,4 +42,15 @@ class GatewayAuthenticationControllerTest {
         IllegalArgumentException.class,
         () -> controller.authenticate(7L, authentication, "UNKNOWN_ADMIN"));
   }
+
+  @Test
+  void authenticate_shouldSupportUserRouteWithoutRoleConstraint() {
+    UsernamePasswordAuthenticationToken authentication =
+        new UsernamePasswordAuthenticationToken(9L, null, List.of());
+
+    ResponseEntity<Void> response = controller.authenticate(9L, authentication, null);
+
+    assertEquals("9", response.getHeaders().getFirst("X-Authenticated-User-Id"));
+    assertEquals("USER", response.getHeaders().getFirst("X-Authenticated-User-Role"));
+  }
 }

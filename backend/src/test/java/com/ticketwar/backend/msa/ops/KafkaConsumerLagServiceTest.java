@@ -7,6 +7,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class KafkaConsumerLagServiceTest {
@@ -26,5 +27,16 @@ class KafkaConsumerLagServiceTest {
     assertFalse(snapshot.enabled());
     assertFalse(snapshot.available());
     assertTrue(snapshot.groups().isEmpty());
+  }
+
+  @Test
+  void lagRecords_shouldExposePartitionAndGroupTotals() {
+    KafkaConsumerLagService.PartitionLag partition =
+        new KafkaConsumerLagService.PartitionLag("payment.events.v1", 0, 10, 15, 5);
+    KafkaConsumerLagService.ConsumerGroupLag group =
+        new KafkaConsumerLagService.ConsumerGroupLag("ticket-service", 5, List.of(partition));
+
+    assertTrue(group.partitions().getFirst().lag() == 5);
+    assertTrue(group.totalLag() == 5);
   }
 }
