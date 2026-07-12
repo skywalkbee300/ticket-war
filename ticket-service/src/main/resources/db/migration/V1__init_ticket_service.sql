@@ -90,4 +90,3 @@ CREATE TABLE IF NOT EXISTS domain_event_failed_events (
 
 CREATE INDEX IF NOT EXISTS idx_domain_event_failed_events_consumer_status
   ON domain_event_failed_events(consumer_name, status, updated_at DESC);
-

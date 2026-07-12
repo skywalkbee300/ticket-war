@@ -67,4 +67,3 @@ CREATE TABLE IF NOT EXISTS payment_domain_event_outbox (
 
 CREATE INDEX IF NOT EXISTS idx_payment_domain_event_outbox_due
   ON payment_domain_event_outbox(status, next_retry_at, created_at, id);
-
