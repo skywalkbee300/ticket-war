@@ -15,6 +15,8 @@
 - 로컬 실행 환경과 시뮬레이션 seed 점검
 - CI 품질 게이트와 커버리지 회귀 방어 점검
 - MSA 분리 전 도메인 경계와 후속 리스크 점검
+- populated 데이터 기반 MSA DB 전환 리허설
+- 실제 브라우저 기반 사용자/관리자 핵심 흐름 검증
 - 릴리즈 후보 판정 기준 문서화
 - 자동 preflight 스크립트 추가
 
@@ -144,6 +146,12 @@ powershell -ExecutionPolicy Bypass -File scripts/ops-simulation/seed-local-simul
 powershell -ExecutionPolicy Bypass -File scripts/release-candidate/check-virtual-stadium-seat-seed.ps1
 ```
 
+실제 DB에 반영된 36,756개 가상 좌석의 수량과 키 정합성은 아래 명령으로 확인한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/release-candidate/check-virtual-stadium-operational-data.ps1
+```
+
 ### API smoke check
 
 ```powershell
@@ -163,6 +171,7 @@ PR 기준으로 아래 항목이 통과해야 한다.
 | Frontend typecheck | `npm run typecheck` |
 | Frontend coverage | `npm run test:coverage` |
 | Frontend build | `npm run build` |
+| Browser release E2E | `npm run test:browser-e2e` |
 | API contract | `scripts/spec/check-api-dto-sync.ps1` |
 | MSA readiness | `scripts/spec/check-msa-readiness.ps1` |
 | Secret scan | `gitleaks detect --no-git --redact` |
@@ -182,29 +191,25 @@ PR 기준으로 아래 항목이 통과해야 한다.
 - [ ] MSA readiness check가 통과한다.
 - [ ] `.env.example`과 compose env example에 필요한 런타임 키가 반영되어 있다.
 - [ ] 알려진 제한사항이 PR 또는 문서에 남아 있다.
+- [ ] populated MSA DB 전환 리허설과 실제 브라우저 E2E 증빙이 남아 있다.
 
 ## 알려진 제한사항
 
-- 실제 운영 PG 계약/키 기반 결제는 환경 의존적이므로 로컬에서는 provider adapter와 샌드박스 흐름 위주로 검증한다.
-- 실제 SMS/카카오/푸시 발송은 provider 설정 없이는 mock 또는 disabled 상태로 검증한다.
+- 실제 운영 PG 계약/키와 SMTP 계정은 저장소 밖에서 주입하고 provider 콘솔 증빙을 별도로 남긴다.
+- 실제 SMS/카카오/푸시는 provider 계약 전까지 선택 기능이며, 이메일을 기본 실발송 채널로 검증한다.
 - WAF/API Gateway/CloudFront 같은 인프라 계층 방어는 이 저장소의 코드 검증 범위 밖이다.
-- MSA 분리는 아직 실행하지 않고, 도메인 경계와 이벤트 계약만 유지한다.
+- MSA 서비스/Kafka/gateway/격리 DB 경계는 구현되어 있으며 운영 배포 전 populated backfill 리허설을 통과해야 한다.
 - 대규모 부하 검증은 `loadtest/k6` 시나리오로 별도 실행한다.
 
-## MSA 분리 전 점검
+## MSA 운영 전환 점검
 
 MSA로 넘어가기 전에 다음 항목을 다시 확인한다.
 
 - Reservation, Payment, Ticket, Notification, Pricing, Membership, Reporting 경계가 유지되는지 확인한다.
 - Payment에서 Ticket/Reservation/Notification으로 이어지는 직접 호출 지점을 우선적으로 줄인다.
-- Notification은 첫 분리 후보이므로 outbox와 dedupe key 정책이 흔들리지 않아야 한다.
-- Reporting은 read model 성격이 강하므로 원장 수정 없이 projection 기반으로 전환 가능한지 확인한다.
+- Notification outbox/inbox와 dedupe key 정책이 실제 재처리에서도 흔들리지 않아야 한다.
+- Reporting projection은 원장을 수정하지 않고 독립 DB에서 재구성 가능해야 한다.
 - 이벤트 계약은 `docs/msa-event-contracts-v1.json`과 `docs/msa-readiness-v1.md`를 함께 갱신한다.
 
-## 후속 이슈 후보
-
-- MSA 분리 착수 패키지 v1
-- Notification Outbox 실제 이벤트 소비자 전환
-- Payment 도메인 port/interface 분리
-- Reporting projection read model 도입
-- 운영 배포/롤백 자동화 패키지 v1
+최종 승인 항목과 사람의 확인이 필요한 외부 연동 증빙은
+`docs/release-candidate-final-signoff-v1.md`를 기준으로 관리한다.

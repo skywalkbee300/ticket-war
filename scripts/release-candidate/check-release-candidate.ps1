@@ -133,6 +133,7 @@ $requiredDocs = @(
   "docs/browser-release-e2e-v1.md",
   "docs/production-integration-readiness-v1.md",
   "docs/virtual-stadium-operational-validation-v1.md",
+  "docs/release-candidate-final-signoff-v1.md",
   "docs/msa-kafka-topics-v2.json",
   "docs/msa-event-contracts-v1.json",
   "docs/msa-domain-dependency-baseline.json",
@@ -175,10 +176,16 @@ $requiredScripts = @(
   "scripts/msa/check-shared-db-ownership.ps1",
   "scripts/msa-db/seed-populated-cutover-fixture.sql",
   "scripts/msa-db/seed-populated-cutover-fixture.ps1",
-  "scripts/msa-db/rehearse-populated-cutover.ps1",
-  "ops/production-integrations.env.example"
+  "scripts/msa-db/rehearse-populated-cutover.ps1"
 )
 foreach ($path in $requiredScripts) {
+  Assert-PathExists $path
+}
+
+$requiredOperationalAssets = @(
+  "ops/production-integrations.env.example"
+)
+foreach ($path in $requiredOperationalAssets) {
   Assert-PathExists $path
 }
 
@@ -341,7 +348,7 @@ Assert-TextContains "docs/release-candidate-integration-hardening-v1.md" @(
   "관리자 핵심 플로우",
   "로컬 실행 환경",
   "CI 품질 게이트",
-  "MSA 분리 전 점검",
+  "MSA 운영 전환 점검",
   "릴리즈 후보 판정"
 )
 
