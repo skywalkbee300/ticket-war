@@ -14,6 +14,7 @@ import com.ticketwar.backend.integration.paymentservice.ExternalPaymentOperation
 import com.ticketwar.backend.integration.paymentservice.ExternalPaymentOperationResponse;
 import com.ticketwar.backend.integration.paymentservice.ExternalPaymentProviderMetadataRequest;
 import com.ticketwar.backend.integration.paymentservice.ExternalPaymentServiceClient;
+import com.ticketwar.backend.integration.paymentservice.ExternalPaymentSnapshotUpsertRequest;
 import com.ticketwar.backend.integration.paymentservice.ExternalPaymentWebhookRequest;
 import com.ticketwar.backend.integration.paymentservice.ExternalPaymentWebhookResponse;
 import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
@@ -644,7 +645,8 @@ public class PaymentService {
     validateSuccessable(payment);
 
     ExternalPaymentOperationResponse response =
-        callExternalPaymentSuccess(paymentRequestId, providerMetadata);
+        callExternalPaymentSuccess(payment, providerMetadata);
+    mirrorExternalPaymentState(payment, response.status(), null, providerMetadata);
     Payment updatedPayment = reloadPayment(paymentRequestId);
     if (updatedPayment.getStatus() == PaymentStatus.SUCCESS) {
       updatedPayment = completeExternalPaymentSuccessDownstream(updatedPayment, response.applied());
@@ -664,7 +666,8 @@ public class PaymentService {
       return toResultResponse(payment);
     }
 
-    callExternalPaymentFailure(paymentRequestId, reason);
+    ExternalPaymentOperationResponse response = callExternalPaymentFailure(payment, reason);
+    mirrorExternalPaymentState(payment, response.status(), reason, null);
     Payment updatedPayment = reloadPayment(paymentRequestId);
     if (updatedPayment.getStatus() == PaymentStatus.FAILED) {
       PaymentReservationTransitionResult transition =
@@ -710,7 +713,9 @@ public class PaymentService {
 
     PaymentStatus previousStatus = payment.getStatus();
     String normalizedReason = normalizeCancelReason(reason, defaultReason);
-    callExternalPaymentCancellation(paymentRequestId, normalizedReason, previousStatus);
+    ExternalPaymentOperationResponse response =
+        callExternalPaymentCancellation(payment, normalizedReason, previousStatus);
+    mirrorExternalPaymentState(payment, response.status(), normalizedReason, null);
     Payment updatedPayment = reloadPayment(paymentRequestId);
     if (updatedPayment.getStatus() == PaymentStatus.CANCELLED) {
       PaymentReservationTransitionResult transition =
@@ -748,7 +753,8 @@ public class PaymentService {
     Payment beforePayment = findPayment(paymentRequestId);
     PaymentStatus previousStatus = beforePayment.getStatus();
     ExternalPaymentWebhookResponse response =
-        callExternalPaymentWebhook(paymentRequestId, eventType, reason, providerMetadata);
+        callExternalPaymentWebhook(beforePayment, eventType, reason, providerMetadata);
+    mirrorExternalPaymentState(beforePayment, response.paymentStatus(), reason, providerMetadata);
     Payment updatedPayment = reloadPayment(paymentRequestId);
 
     if (updatedPayment.getStatus() == PaymentStatus.SUCCESS
@@ -834,11 +840,12 @@ public class PaymentService {
   }
 
   private ExternalPaymentOperationResponse callExternalPaymentSuccess(
-      String paymentRequestId, PaymentProviderMetadata providerMetadata) {
+      Payment payment, PaymentProviderMetadata providerMetadata) {
     try {
+      syncExternalPaymentSnapshot(payment);
       ExternalPaymentOperationResponse response =
           externalPaymentServiceClient.succeed(
-              paymentRequestId,
+              payment.getPaymentRequestId(),
               new ExternalPaymentOperationRequest(
                   eventId("payment-succeeded"),
                   null,
@@ -849,22 +856,27 @@ public class PaymentService {
     }
   }
 
-  private void callExternalPaymentFailure(String paymentRequestId, String reason) {
+  private ExternalPaymentOperationResponse callExternalPaymentFailure(
+      Payment payment, String reason) {
     try {
-      externalPaymentServiceClient.fail(
-          paymentRequestId,
-          new ExternalPaymentOperationRequest(
-              eventId("payment-failed"),
-              reason == null || reason.isBlank() ? DEFAULT_FAIL_REASON : reason,
-              null));
+      syncExternalPaymentSnapshot(payment);
+      return requireExternalResponse(
+          externalPaymentServiceClient.fail(
+              payment.getPaymentRequestId(),
+              new ExternalPaymentOperationRequest(
+                  eventId("payment-failed"),
+                  reason == null || reason.isBlank() ? DEFAULT_FAIL_REASON : reason,
+                  null)),
+          "payment-service failure returned empty response");
     } catch (RestClientException exception) {
       throw upstreamUnavailable("payment-service failure transition failed", exception);
     }
   }
 
-  private void callExternalPaymentCancellation(
-      String paymentRequestId, String reason, PaymentStatus previousStatus) {
+  private ExternalPaymentOperationResponse callExternalPaymentCancellation(
+      Payment payment, String reason, PaymentStatus previousStatus) {
     try {
+      syncExternalPaymentSnapshot(payment);
       var request =
           new ExternalPaymentOperationRequest(
               eventId(
@@ -872,32 +884,84 @@ public class PaymentService {
               reason,
               null);
       if (previousStatus == PaymentStatus.SUCCESS) {
-        externalPaymentServiceClient.refund(paymentRequestId, request);
-      } else {
-        externalPaymentServiceClient.cancel(paymentRequestId, request);
+        return requireExternalResponse(
+            externalPaymentServiceClient.refund(payment.getPaymentRequestId(), request),
+            "payment-service refund returned empty response");
       }
+      return requireExternalResponse(
+          externalPaymentServiceClient.cancel(payment.getPaymentRequestId(), request),
+          "payment-service cancellation returned empty response");
     } catch (RestClientException exception) {
       throw upstreamUnavailable("payment-service cancellation transition failed", exception);
     }
   }
 
   private ExternalPaymentWebhookResponse callExternalPaymentWebhook(
-      String paymentRequestId,
+      Payment payment,
       PaymentWebhookEventType eventType,
       String reason,
       PaymentProviderMetadata providerMetadata) {
     try {
+      syncExternalPaymentSnapshot(payment);
       ExternalPaymentWebhookResponse response =
           externalPaymentServiceClient.handleWebhook(
               new ExternalPaymentWebhookRequest(
                   eventId("payment-webhook"),
-                  paymentRequestId,
+                  payment.getPaymentRequestId(),
                   eventType.name(),
                   reason,
                   toExternalProviderMetadata(providerMetadata)));
       return requireExternalResponse(response, "payment-service webhook returned empty response");
     } catch (RestClientException exception) {
       throw upstreamUnavailable("payment-service webhook transition failed", exception);
+    }
+  }
+
+  private void syncExternalPaymentSnapshot(Payment payment) {
+    requireExternalResponse(
+        externalPaymentServiceClient.syncSnapshot(
+            new ExternalPaymentSnapshotUpsertRequest(
+                payment.getId(),
+                payment.getPaymentRequestId(),
+                payment.getReservation().getId(),
+                payment.getGameId(),
+                payment.getSeatId(),
+                payment.getUserId(),
+                payment.getAmount(),
+                payment.getStatus().name(),
+                payment.getFailReason(),
+                payment.getProviderCode(),
+                payment.getProviderTransactionId(),
+                payment.getPaymentMethodType().name(),
+                payment.getPaymentMethodLabel(),
+                payment.getReceiptNumber(),
+                payment.getSupplyAmount(),
+                payment.getVatAmount(),
+                payment.isCashReceiptRequested(),
+                payment.isTaxInvoiceRequested(),
+                payment.getBookingChannel().name(),
+                payment.getBookingAudienceType().name(),
+                payment.getRequestedAt(),
+                payment.getRespondedAt())),
+        "payment-service snapshot sync returned empty response");
+  }
+
+  private void mirrorExternalPaymentState(
+      Payment payment, String status, String reason, PaymentProviderMetadata providerMetadata) {
+    if (status == null || status.isBlank()) {
+      return;
+    }
+    switch (PaymentStatus.valueOf(status.trim().toUpperCase())) {
+      case SUCCESS -> {
+        payment.applyProviderMetadata(providerMetadata);
+        payment.markSuccess();
+      }
+      case FAILED ->
+          payment.markFailed(reason == null || reason.isBlank() ? DEFAULT_FAIL_REASON : reason);
+      case CANCELLED, TIMEOUT -> payment.markCancelled(reason);
+      case READY -> {
+        // No local projection transition is needed.
+      }
     }
   }
 

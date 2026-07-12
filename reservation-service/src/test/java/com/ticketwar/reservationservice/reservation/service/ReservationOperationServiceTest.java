@@ -9,6 +9,7 @@ import com.ticketwar.reservationservice.reservation.domain.ReservationStatus;
 import com.ticketwar.reservationservice.reservation.dto.ReservationOperationRequestDto;
 import com.ticketwar.reservationservice.reservation.dto.ReservationPaymentEventRequestDto;
 import com.ticketwar.reservationservice.reservation.dto.ReservationPaymentEventResponseDto;
+import com.ticketwar.reservationservice.reservation.dto.ReservationSnapshotUpsertRequestDto;
 import com.ticketwar.reservationservice.reservation.repository.ReservationCommandStore;
 import com.ticketwar.reservationservice.reservation.repository.ReservationRecord;
 import com.ticketwar.reservationservice.reservation.repository.ReservationUpdateCommand;
@@ -44,6 +45,33 @@ class ReservationOperationServiceTest {
     assertThat(response.seatStatus()).isEqualTo("BOOKED");
     assertThat(store.reservation.confirmedAt()).isEqualTo(OffsetDateTime.now(clock));
     assertThat(store.events).singleElement().asString().contains("reservation.confirmed.v1");
+  }
+
+  @Test
+  void syncSnapshot_shouldCreateIndependentReservationProjection() {
+    ReservationSnapshotUpsertRequestDto request =
+        new ReservationSnapshotUpsertRequestDto(
+            10L,
+            100L,
+            200L,
+            300L,
+            "PAYMENT_PENDING",
+            "HELD",
+            OffsetDateTime.now(clock).plusMinutes(5),
+            null,
+            null,
+            null,
+            "ONLINE",
+            "GENERAL",
+            12000,
+            "ADULT",
+            "MOBILE_QR");
+
+    var response = service.syncSnapshot(request);
+
+    assertThat(response.reservationId()).isEqualTo(10L);
+    assertThat(response.status()).isEqualTo("PAYMENT_PENDING");
+    assertThat(response.seatStatus()).isEqualTo("HELD");
   }
 
   @Test
@@ -134,6 +162,29 @@ class ReservationOperationServiceTest {
     @Override
     public Optional<ReservationRecord> findByIdForUpdate(Long reservationId) {
       return Optional.ofNullable(reservation);
+    }
+
+    @Override
+    public ReservationRecord upsertSnapshot(
+        ReservationSnapshotUpsertRequestDto request, OffsetDateTime syncedAt) {
+      reservation =
+          new ReservationRecord(
+              request.reservationId(),
+              request.userId(),
+              request.gameId(),
+              request.seatId(),
+              ReservationStatus.from(request.status()),
+              request.seatStatus(),
+              request.holdExpiresAt(),
+              request.confirmedAt(),
+              request.cancelledAt(),
+              request.failureReason(),
+              request.bookingChannel(),
+              request.bookingAudienceType(),
+              request.priceSnapshot(),
+              request.ticketType(),
+              request.deliveryMethod());
+      return reservation;
     }
 
     @Override

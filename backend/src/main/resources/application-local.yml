@@ -52,6 +52,19 @@ app:
     http:
       connect-timeout: ${INTERNAL_SERVICE_CONNECT_TIMEOUT:2s}
       read-timeout: ${INTERNAL_SERVICE_READ_TIMEOUT:5s}
+  reporting:
+    operational-sync-ms: ${REPORTING_OPERATIONAL_SYNC_MS:30000}
+    projection-outbox:
+      scan-ms: ${REPORTING_PROJECTION_OUTBOX_SCAN_MS:15000}
+      batch-size: ${REPORTING_PROJECTION_OUTBOX_BATCH_SIZE:100}
+      max-retry-count: ${REPORTING_PROJECTION_OUTBOX_MAX_RETRY_COUNT:8}
+      retry-delay-seconds: ${REPORTING_PROJECTION_OUTBOX_RETRY_DELAY_SECONDS:30}
+      processing-timeout-seconds: ${REPORTING_PROJECTION_OUTBOX_PROCESSING_TIMEOUT_SECONDS:300}
+    service:
+      projection-sync-enabled: ${REPORTING_PROJECTION_SYNC_ENABLED:false}
+      base-url: ${REPORTING_SERVICE_BASE_URL:http://localhost:18082}
+      internal-api-token: ${REPORTING_INTERNAL_API_TOKEN:}
+      internal-api-token-header: ${REPORTING_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
   msa:
     payment-enabled: ${MSA_PAYMENT_ENABLED:false}
     reservation-enabled: ${MSA_RESERVATION_ENABLED:false}
@@ -79,6 +92,11 @@ app:
     offer-expire-batch-size: ${RESALE_OFFER_EXPIRE_BATCH_SIZE:100}
     accepted-offer-payment-retry-limit: ${RESALE_ACCEPTED_OFFER_PAYMENT_RETRY_LIMIT:1}
   notification:
+    service:
+      preference-sync-enabled: ${NOTIFICATION_PREFERENCE_SYNC_ENABLED:false}
+      base-url: ${NOTIFICATION_SERVICE_BASE_URL:http://localhost:18081}
+      internal-api-token: ${NOTIFICATION_INTERNAL_API_TOKEN:}
+      internal-api-token-header: ${NOTIFICATION_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
     delivery:
       local-processing-enabled: ${NOTIFICATION_BACKEND_LOCAL_DELIVERY_ENABLED:true}
     request-outbox:

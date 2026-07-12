@@ -20,6 +20,7 @@ import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.game.repository.StadiumSeatTemplateRepository;
 import com.ticketwar.backend.global.cache.OpsCacheNames;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.integration.reportingservice.ReportingProjectionSyncService;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import java.util.ArrayList;
@@ -46,16 +47,19 @@ public class StadiumSeatTemplateAdminService {
   private final GameRepository gameRepository;
   private final SeatRepository seatRepository;
   private final ReservationRepository reservationRepository;
+  private final ReportingProjectionSyncService reportingProjectionSyncService;
 
   public StadiumSeatTemplateAdminService(
       StadiumSeatTemplateRepository templateRepository,
       GameRepository gameRepository,
       SeatRepository seatRepository,
-      ReservationRepository reservationRepository) {
+      ReservationRepository reservationRepository,
+      ReportingProjectionSyncService reportingProjectionSyncService) {
     this.templateRepository = templateRepository;
     this.gameRepository = gameRepository;
     this.seatRepository = seatRepository;
     this.reservationRepository = reservationRepository;
+    this.reportingProjectionSyncService = reportingProjectionSyncService;
   }
 
   @Transactional(readOnly = true)
@@ -164,10 +168,11 @@ public class StadiumSeatTemplateAdminService {
       throw new BusinessException(
           GameErrorCode.GAME_SEATS_ALREADY_EXISTS, "이미 좌석이 생성 중이거나 존재하는 경기입니다.");
     }
-    List<AdminSeatResponseDto> seats =
-        seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(gameId).stream()
-            .map(this::toSeatResponse)
-            .toList();
+    List<Seat> persistedSeats =
+        seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(gameId);
+    reportingProjectionSyncService.syncGameAfterCommit(game);
+    reportingProjectionSyncService.syncSeatsAfterCommit(persistedSeats);
+    List<AdminSeatResponseDto> seats = persistedSeats.stream().map(this::toSeatResponse).toList();
 
     return new AdminSeatTemplateGenerateResponseDto(
         gameId, template.getId(), generatedSeats.size(), seats);

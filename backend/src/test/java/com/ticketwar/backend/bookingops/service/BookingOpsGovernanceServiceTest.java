@@ -3,6 +3,7 @@ package com.ticketwar.backend.bookingops.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -29,6 +30,7 @@ import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.integration.reportingservice.ReportingProjectionSyncService;
 import com.ticketwar.backend.pricing.repository.BookingAccessGrantRepository;
 import com.ticketwar.backend.pricing.repository.PricingPolicyRepository;
 import com.ticketwar.backend.reservation.service.ReservationPolicyService;
@@ -65,6 +67,7 @@ class BookingOpsGovernanceServiceTest {
   @Mock private BookingAccessGrantRepository bookingAccessGrantRepository;
   @Mock private UserRepository userRepository;
   @Mock private AdminAuditLogService adminAuditLogService;
+  @Mock private ReportingProjectionSyncService reportingProjectionSyncService;
 
   private BookingOpsGovernanceService service;
 
@@ -83,6 +86,7 @@ class BookingOpsGovernanceServiceTest {
             bookingAccessGrantRepository,
             userRepository,
             adminAuditLogService,
+            reportingProjectionSyncService,
             CLOCK);
   }
 
@@ -135,6 +139,7 @@ class BookingOpsGovernanceServiceTest {
             eq(null),
             eq("GAME"),
             eq("10"));
+    verify(reportingProjectionSyncService).syncGameAfterCommit(game);
   }
 
   @Test
@@ -378,6 +383,13 @@ class BookingOpsGovernanceServiceTest {
     when(gameRepository.findById(10L)).thenReturn(Optional.of(game));
     when(seatRepository.findByGameIdAndSectionAndRowLabelAndSeatNumber(10L, "1루", "A", 1))
         .thenReturn(Optional.empty());
+    when(seatRepository.save(any(Seat.class)))
+        .thenAnswer(
+            invocation -> {
+              Seat seat = invocation.getArgument(0);
+              ReflectionTestUtils.setField(seat, "id", 101L);
+              return seat;
+            });
 
     var response = service.applyCsv(1L, "SEAT_ADMIN", 71L);
     String report = service.downloadCsvJobReport(71L);
@@ -391,5 +403,6 @@ class BookingOpsGovernanceServiceTest {
         """,
         report);
     verify(seatRepository).save(any(Seat.class));
+    verify(reportingProjectionSyncService).syncSeatsAfterCommit(anyList());
   }
 }

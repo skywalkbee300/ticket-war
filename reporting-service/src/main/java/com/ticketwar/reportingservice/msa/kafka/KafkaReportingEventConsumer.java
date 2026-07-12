@@ -17,16 +17,19 @@ public class KafkaReportingEventConsumer {
   private final KafkaConsumerInboxStore inboxStore;
   private final KafkaFailedEventStore failedEventStore;
   private final KafkaEventMetrics metrics;
+  private final ReportingEventProjectionStore projectionStore;
 
   public KafkaReportingEventConsumer(
       ObjectMapper objectMapper,
       KafkaConsumerInboxStore inboxStore,
       KafkaFailedEventStore failedEventStore,
-      KafkaEventMetrics metrics) {
+      KafkaEventMetrics metrics,
+      ReportingEventProjectionStore projectionStore) {
     this.objectMapper = objectMapper;
     this.inboxStore = inboxStore;
     this.failedEventStore = failedEventStore;
     this.metrics = metrics;
+    this.projectionStore = projectionStore;
   }
 
   @KafkaListener(
@@ -51,6 +54,7 @@ public class KafkaReportingEventConsumer {
           event.eventType(),
           event.aggregateType(),
           event.aggregateId());
+      projectionStore.project(event);
       inboxStore.markProcessed(event, CONSUMER_NAME);
       failedEventStore.resolveByEventId(event.eventId());
       metrics.recordConsumerProcessed(CONSUMER_NAME, event.eventType());

@@ -15,6 +15,8 @@ public record PaymentDomainEventPayload(
     Long userId,
     Integer amount,
     String paymentStatus,
+    String providerTransactionId,
+    String paymentMethodType,
     String bookingChannel,
     String reason,
     String actorType,

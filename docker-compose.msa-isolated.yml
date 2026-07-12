@@ -1,0 +1,175 @@
+services:
+  backend:
+    environment:
+      MSA_PAYMENT_ENABLED: ${MSA_ISOLATED_PAYMENT_ENABLED:-false}
+      MSA_RESERVATION_ENABLED: ${MSA_ISOLATED_RESERVATION_ENABLED:-false}
+      MSA_TICKET_ENABLED: ${MSA_ISOLATED_TICKET_ENABLED:-false}
+      REPORTING_PROJECTION_SYNC_ENABLED: ${MSA_ISOLATED_REPORTING_PROJECTION_SYNC_ENABLED:-false}
+      NOTIFICATION_PREFERENCE_SYNC_ENABLED: ${MSA_ISOLATED_NOTIFICATION_PREFERENCE_SYNC_ENABLED:-true}
+
+  payment-service:
+    environment:
+      PAYMENT_DB_URL: jdbc:postgresql://payment-db:5432/${PAYMENT_ISOLATED_DB_NAME:-ticket_payment}
+      PAYMENT_DB_SCHEMA: public
+      PAYMENT_DB_USERNAME: ${PAYMENT_ISOLATED_DB_USERNAME:-ticket_payment_user}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_ISOLATED_DB_PASSWORD:-ticket_payment_pass}
+      PAYMENT_FLYWAY_ENABLED: "true"
+    depends_on:
+      payment-db:
+        condition: service_healthy
+
+  reservation-service:
+    environment:
+      RESERVATION_DB_URL: jdbc:postgresql://reservation-db:5432/${RESERVATION_ISOLATED_DB_NAME:-ticket_reservation}
+      RESERVATION_DB_SCHEMA: public
+      RESERVATION_DB_USERNAME: ${RESERVATION_ISOLATED_DB_USERNAME:-ticket_reservation_user}
+      RESERVATION_DB_PASSWORD: ${RESERVATION_ISOLATED_DB_PASSWORD:-ticket_reservation_pass}
+      RESERVATION_FLYWAY_ENABLED: "true"
+    depends_on:
+      reservation-db:
+        condition: service_healthy
+
+  ticket-service:
+    environment:
+      TICKET_DB_URL: jdbc:postgresql://ticket-db:5432/${TICKET_ISOLATED_DB_NAME:-ticket_ticket}
+      TICKET_DB_SCHEMA: public
+      TICKET_DB_USERNAME: ${TICKET_ISOLATED_DB_USERNAME:-ticket_ticket_user}
+      TICKET_DB_PASSWORD: ${TICKET_ISOLATED_DB_PASSWORD:-ticket_ticket_pass}
+      TICKET_FLYWAY_ENABLED: "true"
+    depends_on:
+      ticket-db:
+        condition: service_healthy
+
+  notification-service:
+    environment:
+      NOTIFICATION_DB_URL: jdbc:postgresql://notification-db:5432/${NOTIFICATION_ISOLATED_DB_NAME:-ticket_notification}
+      NOTIFICATION_DB_SCHEMA: public
+      NOTIFICATION_DB_USERNAME: ${NOTIFICATION_ISOLATED_DB_USERNAME:-ticket_notification_user}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_ISOLATED_DB_PASSWORD:-ticket_notification_pass}
+      NOTIFICATION_FLYWAY_ENABLED: "true"
+    depends_on:
+      notification-db:
+        condition: service_healthy
+
+  reporting-service:
+    environment:
+      REPORTING_DB_URL: jdbc:postgresql://reporting-db:5432/${REPORTING_ISOLATED_DB_NAME:-ticket_reporting}
+      REPORTING_DB_SCHEMA: public
+      REPORTING_DB_USERNAME: ${REPORTING_ISOLATED_DB_USERNAME:-ticket_reporting_user}
+      REPORTING_DB_PASSWORD: ${REPORTING_ISOLATED_DB_PASSWORD:-ticket_reporting_pass}
+      REPORTING_FLYWAY_ENABLED: "true"
+    depends_on:
+      reporting-db:
+        condition: service_healthy
+
+  payment-db:
+    image: postgres:16
+    container_name: ticket-war-payment-db
+    restart: unless-stopped
+    labels:
+      com.ticketwar.boundary: payment-data
+      com.ticketwar.owner: payment-service
+    environment:
+      POSTGRES_DB: ${PAYMENT_ISOLATED_DB_NAME:-ticket_payment}
+      POSTGRES_USER: ${PAYMENT_ISOLATED_DB_USERNAME:-ticket_payment_user}
+      POSTGRES_PASSWORD: ${PAYMENT_ISOLATED_DB_PASSWORD:-ticket_payment_pass}
+    volumes:
+      - payment-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PAYMENT_ISOLATED_DB_USERNAME:-ticket_payment_user} -d ${PAYMENT_ISOLATED_DB_NAME:-ticket_payment}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - ticket-war-local
+
+  reservation-db:
+    image: postgres:16
+    container_name: ticket-war-reservation-db
+    restart: unless-stopped
+    labels:
+      com.ticketwar.boundary: reservation-data
+      com.ticketwar.owner: reservation-service
+    environment:
+      POSTGRES_DB: ${RESERVATION_ISOLATED_DB_NAME:-ticket_reservation}
+      POSTGRES_USER: ${RESERVATION_ISOLATED_DB_USERNAME:-ticket_reservation_user}
+      POSTGRES_PASSWORD: ${RESERVATION_ISOLATED_DB_PASSWORD:-ticket_reservation_pass}
+    volumes:
+      - reservation-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${RESERVATION_ISOLATED_DB_USERNAME:-ticket_reservation_user} -d ${RESERVATION_ISOLATED_DB_NAME:-ticket_reservation}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - ticket-war-local
+
+  ticket-db:
+    image: postgres:16
+    container_name: ticket-war-ticket-db
+    restart: unless-stopped
+    labels:
+      com.ticketwar.boundary: ticket-data
+      com.ticketwar.owner: ticket-service
+    environment:
+      POSTGRES_DB: ${TICKET_ISOLATED_DB_NAME:-ticket_ticket}
+      POSTGRES_USER: ${TICKET_ISOLATED_DB_USERNAME:-ticket_ticket_user}
+      POSTGRES_PASSWORD: ${TICKET_ISOLATED_DB_PASSWORD:-ticket_ticket_pass}
+    volumes:
+      - ticket-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TICKET_ISOLATED_DB_USERNAME:-ticket_ticket_user} -d ${TICKET_ISOLATED_DB_NAME:-ticket_ticket}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - ticket-war-local
+
+  notification-db:
+    image: postgres:16
+    container_name: ticket-war-notification-db
+    restart: unless-stopped
+    labels:
+      com.ticketwar.boundary: notification-data
+      com.ticketwar.owner: notification-service
+    environment:
+      POSTGRES_DB: ${NOTIFICATION_ISOLATED_DB_NAME:-ticket_notification}
+      POSTGRES_USER: ${NOTIFICATION_ISOLATED_DB_USERNAME:-ticket_notification_user}
+      POSTGRES_PASSWORD: ${NOTIFICATION_ISOLATED_DB_PASSWORD:-ticket_notification_pass}
+    volumes:
+      - notification-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${NOTIFICATION_ISOLATED_DB_USERNAME:-ticket_notification_user} -d ${NOTIFICATION_ISOLATED_DB_NAME:-ticket_notification}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - ticket-war-local
+
+  reporting-db:
+    image: postgres:16
+    container_name: ticket-war-reporting-db
+    restart: unless-stopped
+    labels:
+      com.ticketwar.boundary: reporting-data
+      com.ticketwar.owner: reporting-service
+    environment:
+      POSTGRES_DB: ${REPORTING_ISOLATED_DB_NAME:-ticket_reporting}
+      POSTGRES_USER: ${REPORTING_ISOLATED_DB_USERNAME:-ticket_reporting_user}
+      POSTGRES_PASSWORD: ${REPORTING_ISOLATED_DB_PASSWORD:-ticket_reporting_pass}
+    volumes:
+      - reporting-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${REPORTING_ISOLATED_DB_USERNAME:-ticket_reporting_user} -d ${REPORTING_ISOLATED_DB_NAME:-ticket_reporting}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - ticket-war-local
+
+volumes:
+  payment-db-data:
+  reservation-db-data:
+  ticket-db-data:
+  notification-db-data:
+  reporting-db-data:

@@ -28,6 +28,7 @@
     "membership_plans",
     "membership_subscriptions",
     "notification_preferences",
+    "notification_user_contacts",
     "notification_request_outbox",
     "payment_domain_event_outbox",
     "payment_service_webhook_events",
@@ -35,6 +36,7 @@
     "pricing_policies",
     "promotion_codes",
     "reservation_domain_event_outbox",
+    "reservation_seat_inventory",
     "reservations",
     "resale_offers",
     "resale_waitlist_entries",
@@ -47,7 +49,13 @@
     "tickets",
     "user_agreement_consents",
     "user_notifications",
-    "users"
+    "users",
+    "reporting_games",
+    "reporting_operational_failures",
+    "reporting_payments",
+    "reporting_projection_outbox",
+    "reporting_seats",
+    "reporting_tickets"
   ],
   "services": {
     "notification-service": {
@@ -55,16 +63,17 @@
       "ownedTables": [
         "notification_preferences",
         "notification_request_outbox",
+        "notification_user_contacts",
         "user_notifications"
       ],
       "readTables": [
-        "users",
         "domain_event_consumer_inbox",
         "domain_event_failed_events"
       ],
       "writeTables": [
         "notification_preferences",
         "notification_request_outbox",
+        "notification_user_contacts",
         "user_notifications",
         "domain_event_consumer_inbox",
         "domain_event_failed_events"
@@ -79,22 +88,25 @@
       "schema": "reporting_schema",
       "ownedTables": [
         "admin_audit_logs",
-        "game_settlements"
+        "game_settlements",
+        "reporting_games",
+        "reporting_operational_failures",
+        "reporting_payments",
+        "reporting_seats",
+        "reporting_tickets"
       ],
       "readTables": [
-        "games",
-        "payments",
-        "reservations",
-        "seats",
-        "stadium_reservation_policies",
-        "support_inquiries",
-        "user_notifications",
         "domain_event_consumer_inbox",
         "domain_event_failed_events"
       ],
       "writeTables": [
         "admin_audit_logs",
         "game_settlements",
+        "reporting_games",
+        "reporting_operational_failures",
+        "reporting_payments",
+        "reporting_seats",
+        "reporting_tickets",
         "domain_event_consumer_inbox",
         "domain_event_failed_events"
       ],
@@ -124,10 +136,10 @@
       "schema": "reservation_schema",
       "ownedTables": [
         "reservation_domain_event_outbox",
+        "reservation_seat_inventory",
         "reservations"
       ],
       "readTables": [
-        "seats",
         "domain_event_consumer_inbox",
         "domain_event_failed_events"
       ],
@@ -135,17 +147,14 @@
         "domain_event_consumer_inbox",
         "domain_event_failed_events",
         "reservation_domain_event_outbox",
-        "reservations",
-        "seats"
+        "reservation_seat_inventory",
+        "reservations"
       ],
       "migrationOwner": true,
-      "directJoinRemovalTarget": [
-        "seats"
-      ],
+      "directJoinRemovalTarget": [],
       "transitionalWriteTables": [
         "domain_event_consumer_inbox",
-        "domain_event_failed_events",
-        "seats"
+        "domain_event_failed_events"
       ]
     },
     "ticket-service": {

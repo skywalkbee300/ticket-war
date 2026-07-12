@@ -4,6 +4,7 @@ import static com.ticketwar.backend.support.DomainFixtures.game;
 import static com.ticketwar.backend.support.DomainFixtures.payment;
 import static com.ticketwar.backend.support.DomainFixtures.reservation;
 import static com.ticketwar.backend.support.DomainFixtures.seat;
+import static com.ticketwar.backend.support.DomainFixtures.user;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
+import com.ticketwar.backend.global.security.Role;
 import com.ticketwar.backend.notification.entity.NotificationType;
 import com.ticketwar.backend.notification.outbox.dto.NotificationRequestPayload;
 import com.ticketwar.backend.notification.outbox.service.NotificationRequestOutboxService;
@@ -19,7 +21,11 @@ import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.entity.ReservationStatus;
+import com.ticketwar.backend.user.repository.UserRepository;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,17 +39,26 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class UserNotificationRequestAdapterTest {
 
   @Mock private NotificationRequestOutboxService outboxService;
+  @Mock private UserRepository userRepository;
 
   private UserNotificationRequestAdapter adapter;
 
   @BeforeEach
   void setUp() {
-    adapter = new UserNotificationRequestAdapter(outboxService);
+    adapter =
+        new UserNotificationRequestAdapter(
+            outboxService,
+            userRepository,
+            Clock.fixed(Instant.parse("2026-07-12T00:00:00Z"), ZoneOffset.UTC));
   }
 
   @Test
   void notifyPaymentSuccess_shouldEnqueueNotificationRequestPayload() {
     Payment payment = paymentFixture();
+    var recipient = user(10L, "fan@example.com", "encoded", Role.USER);
+    recipient.updateProfile("야구팬", "010-1234-5678");
+    org.mockito.Mockito.when(userRepository.findById(10L))
+        .thenReturn(java.util.Optional.of(recipient));
 
     adapter.notifyPaymentSuccess(payment);
 
@@ -56,6 +71,9 @@ class UserNotificationRequestAdapterTest {
     assertEquals("PAYMENT", payload.targetType());
     assertEquals("pay_1", payload.targetId());
     assertEquals("PAYMENT_SUCCESS:pay_1", payload.dedupeKey());
+    assertEquals("fan@example.com", payload.recipientEmail());
+    assertEquals("010-1234-5678", payload.recipientPhoneNumber());
+    assertEquals(OffsetDateTime.parse("2026-07-12T00:00:00Z"), payload.recipientContactUpdatedAt());
   }
 
   @Test

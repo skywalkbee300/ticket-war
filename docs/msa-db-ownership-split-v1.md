@@ -1,6 +1,6 @@
 # MSA DB Ownership Split v1
 
-이 문서는 shared DB에서 완전한 서비스별 DB로 바로 찢기 전에, 안전하게 `schema-separated mode`로 넘어가기 위한 기준을 정의한다. 이번 단계의 목표는 물리 DB 분리가 아니라 데이터 소유권, service별 Flyway, DB user 권한, direct JOIN 제거 대상을 명확히 만드는 것이다.
+이 문서는 shared DB 호환 모드, `schema-separated mode`, 서비스별 물리 DB rehearsal의 경계를 정의한다. 기본 실행은 호환성을 유지하고, `docker-compose.msa-isolated.yml`을 추가한 경우에만 서비스별 DB와 자체 Flyway를 사용한다.
 
 ## Current Mode
 
@@ -30,19 +30,14 @@
 - `RESERVATION_DB_SCHEMA`, `RESERVATION_DB_USERNAME`, `RESERVATION_DB_PASSWORD`
 - `TICKET_DB_SCHEMA`, `TICKET_DB_USERNAME`, `TICKET_DB_PASSWORD`
 
-현재는 `currentSchema`만 열어두고 Flyway는 여전히 service에서 disabled다. 실제 migration 이관은 다음 순서로 진행한다.
+기본 shared mode에서는 Flyway가 꺼져 있다. isolated overlay에서는 서비스별 `*_DB_URL`과 `*_FLYWAY_ENABLED=true`가 주입되어 각 서비스 migration이 실행된다.
 
 ## Service별 Flyway Migration Rule
 
-- backend migration은 당분간 canonical source로 유지한다.
-- 신규 service-owned table은 해당 service migration으로 추가한다.
+- shared compatibility mode의 canonical source는 backend migration이다.
+- isolated database mode의 canonical source는 각 service `db/migration`이다.
 - 기존 table 이동은 `CREATE TABLE AS`, `INSERT INTO ... SELECT`, 검증 query, rename 순서로 처리한다.
-- service별 migration prefix는 다음을 권장한다.
-  - `payment-service/src/main/resources/db/migration/P__*.sql`
-  - `reservation-service/src/main/resources/db/migration/R__*.sql`
-  - `ticket-service/src/main/resources/db/migration/T__*.sql`
-  - `notification-service/src/main/resources/db/migration/N__*.sql`
-  - `reporting-service/src/main/resources/db/migration/RP__*.sql`
+- 물리 DB가 분리되므로 각 서비스는 표준 Flyway `V{number}__*.sql` 명명 규칙을 독립적으로 사용한다.
 - schema-separated mode rehearsal 전에는 `scripts/msa-db/prepare-service-schemas.sql`로 schema를 만든다.
 
 ## DB User 권한 원칙
@@ -67,11 +62,11 @@
 
 1. service schema 생성
 2. owner table DDL 생성
-3. 기존 `public` table에서 service schema table로 backfill
+3. `scripts/msa-db/backfill-isolated-databases.ps1`로 shared DB에서 service DB로 backfill
 4. row count, 주요 aggregate id, checksum 검증
 5. read-only shadow query로 결과 비교
 6. service `*_DB_SCHEMA`를 service schema로 전환
-7. 문제 발생 시 `*_DB_SCHEMA=public`으로 rollback
+7. 문제 발생 시 isolated runtime flag를 끄고 shared compatibility compose로 rollback
 
 ## Rollback Rule
 

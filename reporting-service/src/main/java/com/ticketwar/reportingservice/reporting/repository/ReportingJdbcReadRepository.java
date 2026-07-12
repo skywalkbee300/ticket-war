@@ -29,8 +29,8 @@ public class ReportingJdbcReadRepository implements ReportingReadPort {
 
   private static final String GAME_SELECT =
       """
-      SELECT id, home_team, away_team, stadium_name, starts_at, status
-      FROM games
+      SELECT game_id AS id, home_team, away_team, stadium_name, starts_at, status
+      FROM reporting_games
       """;
 
   private final NamedParameterJdbcTemplate jdbcTemplate;
@@ -72,7 +72,7 @@ public class ReportingJdbcReadRepository implements ReportingReadPort {
     try {
       return Optional.of(
           jdbcTemplate.queryForObject(
-              GAME_SELECT + " WHERE id = :gameId", Map.of("gameId", gameId), this::mapGame));
+              GAME_SELECT + " WHERE game_id = :gameId", Map.of("gameId", gameId), this::mapGame));
     } catch (EmptyResultDataAccessException exception) {
       return Optional.empty();
     }
@@ -86,17 +86,16 @@ public class ReportingJdbcReadRepository implements ReportingReadPort {
     String sql =
         """
         SELECT
-          g.id,
+          g.game_id AS id,
           g.home_team,
           g.away_team,
           g.stadium_name,
           g.starts_at,
           g.status,
-          COALESCE(p.open_minutes_before_game, :defaultOpenMinutes) AS open_minutes_before_game,
-          COALESCE(p.close_minutes_before_game, :defaultCloseMinutes) AS close_minutes_before_game
-        FROM games g
-        LEFT JOIN stadium_reservation_policies p ON p.stadium_name = g.stadium_name
-        ORDER BY g.starts_at ASC, g.id ASC
+          COALESCE(g.open_minutes_before_game, :defaultOpenMinutes) AS open_minutes_before_game,
+          COALESCE(g.close_minutes_before_game, :defaultCloseMinutes) AS close_minutes_before_game
+        FROM reporting_games g
+        ORDER BY g.starts_at ASC, g.game_id ASC
         LIMIT :limit
         """;
     MapSqlParameterSource params =
@@ -113,7 +112,8 @@ public class ReportingJdbcReadRepository implements ReportingReadPort {
     if (gameIds == null || gameIds.isEmpty()) {
       return List.of();
     }
-    String sql = "SELECT game_id, grade FROM seats WHERE game_id IN (:gameIds)";
+    String sql =
+        "SELECT game_id, seat_grade AS grade FROM reporting_seats WHERE game_id IN (:gameIds)";
     return jdbcTemplate.query(sql, Map.of("gameIds", gameIds), this::mapSeat);
   }
 
@@ -125,9 +125,9 @@ public class ReportingJdbcReadRepository implements ReportingReadPort {
     String sql =
         paymentSelect()
             + """
-            WHERE r.game_id IN (:gameIds)
-              AND p.status IN ('SUCCESS', 'CANCELLED')
-            ORDER BY r.game_id ASC, p.id ASC
+            WHERE game_id IN (:gameIds)
+              AND status IN ('SUCCESS', 'CANCELLED')
+            ORDER BY game_id ASC, payment_request_id ASC
             """;
     return jdbcTemplate.query(sql, Map.of("gameIds", gameIds), this::mapPayment);
   }
@@ -135,11 +135,11 @@ public class ReportingJdbcReadRepository implements ReportingReadPort {
   @Override
   public List<ReportingPaymentSnapshot> findReconciliationPayments(
       Long gameId, OffsetDateTime from, OffsetDateTime to) {
-    String paymentTime = "COALESCE(p.responded_at, p.requested_at, p.created_at)";
+    String paymentTime = "occurred_at";
     StringBuilder sql = new StringBuilder(paymentSelect() + " WHERE 1 = 1");
     MapSqlParameterSource params = new MapSqlParameterSource();
     if (gameId != null) {
-      sql.append(" AND r.game_id = :gameId");
+      sql.append(" AND game_id = :gameId");
       params.addValue("gameId", gameId);
     }
     if (from != null) {
@@ -150,7 +150,7 @@ public class ReportingJdbcReadRepository implements ReportingReadPort {
       sql.append(" AND ").append(paymentTime).append(" <= :to");
       params.addValue("to", to);
     }
-    sql.append(" ORDER BY ").append(paymentTime).append(" ASC, p.id ASC");
+    sql.append(" ORDER BY ").append(paymentTime).append(" ASC, payment_request_id ASC");
     return jdbcTemplate.query(sql.toString(), params, this::mapPayment);
   }
 
@@ -170,44 +170,47 @@ public class ReportingJdbcReadRepository implements ReportingReadPort {
 
   @Override
   public ReportingDashboardFailureSnapshot findDashboardFailures() {
-    Long notificationFailures =
-        jdbcTemplate.queryForObject(
-            """
-            SELECT COUNT(*)
-            FROM user_notifications
-            WHERE email_status IN ('FAILED', 'PERMANENTLY_FAILED')
-               OR sms_status IN ('FAILED', 'PERMANENTLY_FAILED')
-            """,
-            Map.of(),
-            Long.class);
-    Long pendingInquiries =
-        jdbcTemplate.queryForObject(
-            """
-            SELECT COUNT(*)
-            FROM support_inquiries
-            WHERE status IN ('RECEIVED', 'IN_PROGRESS')
-            """,
-            Map.of(),
-            Long.class);
+    Long notificationFailures = failureCount("notification");
+    Long pendingInquiries = pendingCount("support-inquiry");
     return new ReportingDashboardFailureSnapshot(
         notificationFailures == null ? 0L : notificationFailures,
         pendingInquiries == null ? 0L : pendingInquiries);
   }
 
+  private Long failureCount(String source) {
+    return jdbcTemplate.queryForObject(
+        """
+        SELECT COALESCE(
+          (SELECT failure_count FROM reporting_operational_failures WHERE source = :source), 0
+        )
+        """,
+        Map.of("source", source),
+        Long.class);
+  }
+
+  private Long pendingCount(String source) {
+    return jdbcTemplate.queryForObject(
+        """
+        SELECT COALESCE(
+          (SELECT pending_count FROM reporting_operational_failures WHERE source = :source), 0
+        )
+        """,
+        Map.of("source", source),
+        Long.class);
+  }
+
   private String paymentSelect() {
     return """
         SELECT
-          p.payment_request_id,
-          p.provider_transaction_id,
-          p.status,
-          p.amount,
-          p.payment_method_type,
-          COALESCE(p.booking_channel, r.booking_channel, 'ONLINE') AS booking_channel,
-          r.game_id,
-          s.grade AS seat_grade
-        FROM payments p
-        JOIN reservations r ON r.id = p.reservation_id
-        JOIN seats s ON s.id = r.seat_id
+          payment_request_id,
+          provider_transaction_id,
+          status,
+          amount,
+          payment_method_type,
+          booking_channel,
+          game_id,
+          seat_grade
+        FROM reporting_payments
         """;
   }
 

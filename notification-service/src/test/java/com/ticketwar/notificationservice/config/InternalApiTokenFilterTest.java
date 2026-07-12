@@ -57,6 +57,18 @@ class InternalApiTokenFilterTest {
   }
 
   @Test
+  void internalRequest_shouldAcceptPreviousTokenDuringRotation() throws Exception {
+    properties.setToken("new-token");
+    properties.setPreviousToken("previous-token");
+    MockHttpServletRequest request = request("/internal/kafka/failed-events", "previous-token");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    filter.doFilter(request, response, filterChain);
+
+    verify(filterChain).doFilter(request, response);
+  }
+
+  @Test
   void publicRequest_shouldPassWithoutToken() throws Exception {
     MockHttpServletRequest request = request("/api/v1/health", null);
     MockHttpServletResponse response = new MockHttpServletResponse();

@@ -34,6 +34,8 @@ import com.ticketwar.backend.integration.payment.ReservationPaymentAdapter;
 import com.ticketwar.backend.integration.payment.ReservationPaymentPort;
 import com.ticketwar.backend.integration.paymentservice.ExternalPaymentOperationResponse;
 import com.ticketwar.backend.integration.paymentservice.ExternalPaymentServiceClient;
+import com.ticketwar.backend.integration.paymentservice.ExternalPaymentSnapshotResponse;
+import com.ticketwar.backend.integration.paymentservice.ExternalPaymentSnapshotUpsertRequest;
 import com.ticketwar.backend.integration.paymentservice.ExternalPaymentWebhookResponse;
 import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
 import com.ticketwar.backend.payment.dto.PaymentBatchEntryItemRequestDto;
@@ -122,6 +124,31 @@ class PaymentServiceTest {
             entityManager,
             FIXED_CLOCK);
     lenient().when(gameSettlementRepository.findByGameId(anyLong())).thenReturn(Optional.empty());
+    lenient()
+        .when(externalPaymentServiceClient.syncSnapshot(any()))
+        .thenAnswer(
+            invocation -> {
+              ExternalPaymentSnapshotUpsertRequest request = invocation.getArgument(0);
+              return new ExternalPaymentSnapshotResponse(
+                  request.paymentRequestId(),
+                  request.reservationId(),
+                  request.gameId(),
+                  request.seatId(),
+                  request.userId(),
+                  request.amount(),
+                  request.status(),
+                  request.providerCode(),
+                  request.providerTransactionId(),
+                  request.paymentMethodType(),
+                  request.paymentMethodLabel(),
+                  request.receiptNumber(),
+                  request.supplyAmount(),
+                  request.vatAmount(),
+                  request.cashReceiptRequested(),
+                  request.taxInvoiceRequested(),
+                  request.requestedAt(),
+                  request.respondedAt());
+            });
   }
 
   @Test

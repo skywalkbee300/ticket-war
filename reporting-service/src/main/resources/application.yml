@@ -5,11 +5,13 @@ spring:
   application:
     name: reporting-service
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ticket_war}?currentSchema=${REPORTING_DB_SCHEMA:${DB_SCHEMA:public}}
+    url: ${REPORTING_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${REPORTING_DB_NAME:${DB_NAME:ticket_war}}?currentSchema=${REPORTING_DB_SCHEMA:${DB_SCHEMA:public}}}
     username: ${REPORTING_DB_USERNAME:${DB_USERNAME:ticket_user}}
     password: ${REPORTING_DB_PASSWORD:${DB_PASSWORD:ticket_pass}}
   flyway:
-    enabled: false
+    enabled: ${REPORTING_FLYWAY_ENABLED:false}
+    default-schema: ${REPORTING_DB_SCHEMA:${DB_SCHEMA:public}}
+    schemas: ${REPORTING_DB_SCHEMA:${DB_SCHEMA:public}}
   jdbc:
     template:
       query-timeout: ${REPORTING_QUERY_TIMEOUT_SECONDS:5}
@@ -28,13 +30,14 @@ app:
       consumer:
         enabled: ${MSA_KAFKA_CONSUMER_ENABLED:false}
         group-id: ${REPORTING_KAFKA_GROUP_ID:reporting-service}
-        topics: ${REPORTING_KAFKA_TOPICS:payment.events.v1,reservation.events.v1,ticket.events.v1,reporting.events.v1}
+        topics: ${REPORTING_KAFKA_TOPICS:payment.events.v1,reservation.events.v1,ticket.events.v1}
         processing-timeout-seconds: ${MSA_KAFKA_CONSUMER_PROCESSING_TIMEOUT_SECONDS:300}
       failed-event:
         reprocessing-timeout-seconds: ${MSA_KAFKA_FAILED_EVENT_REPROCESSING_TIMEOUT_SECONDS:300}
   reporting:
     internal-api:
       token: ${REPORTING_INTERNAL_API_TOKEN:}
+      previous-token: ${REPORTING_INTERNAL_API_PREVIOUS_TOKEN:}
       token-header: ${REPORTING_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
     reservation-policy:
       open-minutes-before-game: ${REPORTING_DEFAULT_OPEN_MINUTES_BEFORE_GAME:10080}

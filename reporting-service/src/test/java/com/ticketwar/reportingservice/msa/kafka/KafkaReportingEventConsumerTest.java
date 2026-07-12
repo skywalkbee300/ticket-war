@@ -21,13 +21,15 @@ class KafkaReportingEventConsumerTest {
   @Mock private KafkaConsumerInboxStore inboxStore;
   @Mock private KafkaFailedEventStore failedEventStore;
   @Mock private KafkaEventMetrics metrics;
+  @Mock private ReportingEventProjectionStore projectionStore;
 
   private KafkaReportingEventConsumer consumer;
 
   @BeforeEach
   void setUp() {
     consumer =
-        new KafkaReportingEventConsumer(new ObjectMapper(), inboxStore, failedEventStore, metrics);
+        new KafkaReportingEventConsumer(
+            new ObjectMapper(), inboxStore, failedEventStore, metrics, projectionStore);
   }
 
   @Test
@@ -38,6 +40,7 @@ class KafkaReportingEventConsumerTest {
     boolean processed = consumer.consume(validMessage());
 
     assertThat(processed).isTrue();
+    verify(projectionStore).project(any(KafkaDomainEventEnvelope.class));
     verify(failedEventStore).resolveByEventId("pay-evt-1");
   }
 

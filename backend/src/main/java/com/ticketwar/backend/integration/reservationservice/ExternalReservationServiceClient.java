@@ -26,6 +26,17 @@ public class ExternalReservationServiceClient {
         .body(ExternalReservationSnapshotResponse.class);
   }
 
+  public ExternalReservationSnapshotResponse syncSnapshot(
+      ExternalReservationSnapshotUpsertRequest request) {
+    return restClient
+        .post()
+        .uri("/internal/reservations/snapshots")
+        .headers(this::addInternalHeaders)
+        .body(request)
+        .retrieve()
+        .body(ExternalReservationSnapshotResponse.class);
+  }
+
   public ExternalReservationOperationResponse confirm(
       Long reservationId, ExternalReservationOperationRequest request) {
     return operation(reservationId, "confirm", request);

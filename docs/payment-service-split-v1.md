@@ -22,7 +22,7 @@ Payment는 결제 상태 전이, PG 콜백/웹훅 정규화, 환불 상태 전�
 | 내부 토큰 헤더 | `PAYMENT_INTERNAL_API_TOKEN_HEADER`, 기본 `X-Internal-Service-Token` |
 | 내부 토큰 값 | `PAYMENT_INTERNAL_API_TOKEN` |
 
-`PAYMENT_INTERNAL_API_TOKEN`이 비어 있으면 로컬 개발 편의를 위해 `/internal/**` 요청을 허용한다.
+`PAYMENT_INTERNAL_API_TOKEN`이 비어 있으면 `/internal/**` 요청은 `503`으로 차단된다. 회전 중에는 `PAYMENT_INTERNAL_API_PREVIOUS_TOKEN`에 직전 토큰을 잠시 지정할 수 있다.
 로컬 외 환경에서는 반드시 토큰을 설정해야 한다.
 
 ## 제공 API

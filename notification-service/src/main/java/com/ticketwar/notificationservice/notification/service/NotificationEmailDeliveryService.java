@@ -114,7 +114,11 @@ public class NotificationEmailDeliveryService {
             .map(user -> user.getEmail())
             .filter(email -> email != null && !email.isBlank());
     if (recipientEmail.isEmpty()) {
-      notification.markEmailSkipped();
+      notification.markEmailFailed(
+          "Notification recipient contact is not synchronized.",
+          OffsetDateTime.now(clock),
+          Math.max(1, emailProperties.getMaxRetryCount()),
+          emailProperties.getRetryDelaySeconds());
       return;
     }
 

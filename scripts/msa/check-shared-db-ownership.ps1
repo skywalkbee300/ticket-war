@@ -74,7 +74,14 @@ function Test-TableReference {
     [Parameter(Mandatory = $true)][string]$TableName
   )
 
-  return $Content -match (Get-TableSqlPattern $TableName)
+  $tablePattern = Get-TableSqlPattern $TableName
+  $entityPattern = '(?is)@Table\s*\(\s*name\s*=\s*"' + [regex]::Escape($TableName) + '"'
+  return $Content -match "(?is)\bFROM\s+$tablePattern" `
+      -or $Content -match "(?is)\bJOIN\s+$tablePattern" `
+      -or $Content -match "(?is)\bINSERT\s+INTO\s+$tablePattern" `
+      -or $Content -match "(?is)\bUPDATE\s+$tablePattern" `
+      -or $Content -match "(?is)\bDELETE\s+FROM\s+$tablePattern" `
+      -or $Content -match $entityPattern
 }
 
 function Test-TableWriteReference {

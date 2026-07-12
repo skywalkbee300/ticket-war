@@ -79,7 +79,7 @@ class ReservationPaymentRuntimeAdapterTest {
                     "payment.succeeded.v1".equals(request.eventType())
                         && "pay_1".equals(request.paymentRequestId())
                         && Long.valueOf(1001L).equals(request.reservationId())));
-    verify(localAdapter, never()).confirmForPaymentSuccess(payment);
+    verify(localAdapter).confirmForPaymentSuccess(payment);
   }
 
   private Payment paymentFixture() {

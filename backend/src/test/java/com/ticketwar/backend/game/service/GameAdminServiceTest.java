@@ -25,6 +25,7 @@ import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.integration.notification.NotificationRequestPort;
+import com.ticketwar.backend.integration.reportingservice.ReportingProjectionSyncService;
 import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
@@ -53,6 +54,7 @@ class GameAdminServiceTest {
   @Mock private PaymentService paymentService;
   @Mock private ReservationRepository reservationRepository;
   @Mock private NotificationRequestPort notificationRequestPort;
+  @Mock private ReportingProjectionSyncService reportingProjectionSyncService;
 
   private GameAdminService service;
 
@@ -65,7 +67,8 @@ class GameAdminServiceTest {
             paymentRepository,
             paymentService,
             reservationRepository,
-            notificationRequestPort);
+            notificationRequestPort,
+            reportingProjectionSyncService);
   }
 
   @Test

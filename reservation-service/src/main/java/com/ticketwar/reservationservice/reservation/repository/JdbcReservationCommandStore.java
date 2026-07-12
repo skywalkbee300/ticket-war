@@ -1,6 +1,8 @@
 package com.ticketwar.reservationservice.reservation.repository;
 
 import com.ticketwar.reservationservice.reservation.domain.ReservationStatus;
+import com.ticketwar.reservationservice.reservation.domain.SeatStatus;
+import com.ticketwar.reservationservice.reservation.dto.ReservationSnapshotUpsertRequestDto;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
@@ -22,7 +24,7 @@ public class JdbcReservationCommandStore implements ReservationCommandStore {
         r.game_id,
         r.seat_id,
         r.status,
-        s.status AS seat_status,
+        inventory.status AS seat_status,
         r.hold_expires_at,
         r.confirmed_at,
         r.cancelled_at,
@@ -33,7 +35,7 @@ public class JdbcReservationCommandStore implements ReservationCommandStore {
         r.ticket_type,
         r.delivery_method
       FROM reservations r
-      JOIN seats s ON s.id = r.seat_id
+      JOIN reservation_seat_inventory inventory ON inventory.seat_id = r.seat_id
       WHERE r.id = :reservationId
       """;
 
@@ -68,6 +70,81 @@ public class JdbcReservationCommandStore implements ReservationCommandStore {
   }
 
   @Override
+  public ReservationRecord upsertSnapshot(
+      ReservationSnapshotUpsertRequestDto request, OffsetDateTime syncedAt) {
+    jdbcTemplate.update(
+        """
+        INSERT INTO reservation_seat_inventory (seat_id, status, updated_at)
+        VALUES (:seatId, :seatStatus, :syncedAt)
+        ON CONFLICT (seat_id) DO UPDATE SET
+          status = CASE
+            WHEN EXISTS (
+              SELECT 1 FROM reservations
+              WHERE id = :reservationId
+                AND status IN ('CONFIRMED', 'FAILED', 'CANCELLED', 'EXPIRED')
+            ) THEN reservation_seat_inventory.status
+            ELSE EXCLUDED.status
+          END,
+          updated_at = EXCLUDED.updated_at
+        """,
+        new MapSqlParameterSource()
+            .addValue("seatId", request.seatId())
+            .addValue("reservationId", request.reservationId())
+            .addValue("seatStatus", SeatStatus.from(request.seatStatus()).name())
+            .addValue("syncedAt", syncedAt));
+    jdbcTemplate.update(
+        """
+        INSERT INTO reservations (
+          id, user_id, game_id, seat_id, status, hold_expires_at, confirmed_at,
+          cancelled_at, failure_reason, booking_channel, booking_audience_type,
+          price_snapshot, ticket_type, delivery_method, created_at, updated_at
+        )
+        VALUES (
+          :reservationId, :userId, :gameId, :seatId, :status, :holdExpiresAt, :confirmedAt,
+          :cancelledAt, :failureReason, :bookingChannel, :bookingAudienceType,
+          :priceSnapshot, :ticketType, :deliveryMethod, :syncedAt, :syncedAt
+        )
+        ON CONFLICT (id) DO UPDATE SET
+          user_id = EXCLUDED.user_id,
+          game_id = EXCLUDED.game_id,
+          seat_id = EXCLUDED.seat_id,
+          status = CASE
+            WHEN reservations.status IN ('CONFIRMED', 'FAILED', 'CANCELLED', 'EXPIRED')
+              THEN reservations.status
+            ELSE EXCLUDED.status
+          END,
+          hold_expires_at = CASE
+            WHEN reservations.status IN ('CONFIRMED', 'FAILED', 'CANCELLED', 'EXPIRED')
+              THEN reservations.hold_expires_at
+            ELSE EXCLUDED.hold_expires_at
+          END,
+          booking_channel = EXCLUDED.booking_channel,
+          booking_audience_type = EXCLUDED.booking_audience_type,
+          price_snapshot = EXCLUDED.price_snapshot,
+          ticket_type = EXCLUDED.ticket_type,
+          delivery_method = EXCLUDED.delivery_method,
+          updated_at = EXCLUDED.updated_at
+        """,
+        new MapSqlParameterSource()
+            .addValue("reservationId", request.reservationId())
+            .addValue("userId", request.userId())
+            .addValue("gameId", request.gameId())
+            .addValue("seatId", request.seatId())
+            .addValue("status", ReservationStatus.from(request.status()).name())
+            .addValue("holdExpiresAt", request.holdExpiresAt())
+            .addValue("confirmedAt", request.confirmedAt())
+            .addValue("cancelledAt", request.cancelledAt())
+            .addValue("failureReason", request.failureReason())
+            .addValue("bookingChannel", defaultText(request.bookingChannel(), "ONLINE"))
+            .addValue("bookingAudienceType", defaultText(request.bookingAudienceType(), "GENERAL"))
+            .addValue("priceSnapshot", request.priceSnapshot())
+            .addValue("ticketType", defaultText(request.ticketType(), "ADULT"))
+            .addValue("deliveryMethod", defaultText(request.deliveryMethod(), "MOBILE_QR"))
+            .addValue("syncedAt", syncedAt));
+    return findById(request.reservationId()).orElseThrow();
+  }
+
+  @Override
   public ReservationRecord updateReservation(Long reservationId, ReservationUpdateCommand command) {
     jdbcTemplate.update(
         """
@@ -90,9 +167,9 @@ public class JdbcReservationCommandStore implements ReservationCommandStore {
             .addValue("updatedAt", command.updatedAt()));
     jdbcTemplate.update(
         """
-        UPDATE seats
+        UPDATE reservation_seat_inventory
         SET status = :seatStatus, updated_at = :updatedAt
-        WHERE id = (SELECT seat_id FROM reservations WHERE id = :reservationId)
+        WHERE seat_id = (SELECT seat_id FROM reservations WHERE id = :reservationId)
         """,
         new MapSqlParameterSource()
             .addValue("reservationId", reservationId)
@@ -154,5 +231,9 @@ public class JdbcReservationCommandStore implements ReservationCommandStore {
   private Integer nullableInteger(ResultSet rs, String column) throws SQLException {
     int value = rs.getInt(column);
     return rs.wasNull() ? null : value;
+  }
+
+  private String defaultText(String value, String fallback) {
+    return value == null || value.isBlank() ? fallback : value.trim();
   }
 }

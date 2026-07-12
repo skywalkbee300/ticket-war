@@ -71,4 +71,15 @@ public interface UserNotificationRepository extends JpaRepository<UserNotificati
           """)
   List<UserNotification> findBySmsStatuses(
       @Param("statuses") Collection<NotificationSmsStatus> statuses, Pageable pageable);
+
+  @Query(
+      """
+          select count(n)
+          from UserNotification n
+          where n.emailStatus in :emailStatuses
+             or n.smsStatus in :smsStatuses
+          """)
+  long countDeliveryFailures(
+      @Param("emailStatuses") Collection<NotificationEmailStatus> emailStatuses,
+      @Param("smsStatuses") Collection<NotificationSmsStatus> smsStatuses);
 }

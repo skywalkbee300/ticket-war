@@ -22,7 +22,7 @@ Reservation/Ticket은 예매 상태, 좌석 상태, 티켓 발급/검표 상태�
 | 내부 토큰 헤더 | `RESERVATION_INTERNAL_API_TOKEN_HEADER` | `TICKET_INTERNAL_API_TOKEN_HEADER` |
 | 내부 토큰 값 | `RESERVATION_INTERNAL_API_TOKEN` | `TICKET_INTERNAL_API_TOKEN` |
 
-내부 토큰 값이 비어 있으면 로컬 개발 편의를 위해 `/internal/**` 요청을 허용한다.
+내부 토큰 값이 비어 있으면 `/internal/**` 요청은 `503`으로 차단된다. 회전 중에는 서비스별 `*_INTERNAL_API_PREVIOUS_TOKEN`에 직전 토큰을 잠시 지정할 수 있다.
 로컬 외 환경에서는 반드시 토큰을 설정해야 한다.
 
 ## Reservation API

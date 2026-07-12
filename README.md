@@ -15,6 +15,7 @@
 - [k6 오픈 안정성 검증 가이드](loadtest/k6/README.md)
 - [Docker 실행 가이드](docs/docker-usage.md)
 - [MSA 로컬 실행 / Docker Compose 정리 v1](docs/msa-local-docker-compose-v1.md)
+- [MSA 데이터/라우팅/보안 운영 완성 v1](docs/msa-data-routing-security-ops-v1.md)
 - [프론트 런타임 최소 계약](docs/frontend-runtime-minimum.md)
 - [커버리지 상향 로드맵](docs/coverage-roadmap.md)
 - [릴리즈 후보 통합 검증 v1](docs/release-candidate-integration-hardening-v1.md)

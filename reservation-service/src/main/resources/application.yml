@@ -5,11 +5,13 @@ spring:
   application:
     name: reservation-service
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ticket_war}?currentSchema=${RESERVATION_DB_SCHEMA:${DB_SCHEMA:public}}
+    url: ${RESERVATION_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${RESERVATION_DB_NAME:${DB_NAME:ticket_war}}?currentSchema=${RESERVATION_DB_SCHEMA:${DB_SCHEMA:public}}}
     username: ${RESERVATION_DB_USERNAME:${DB_USERNAME:ticket_user}}
     password: ${RESERVATION_DB_PASSWORD:${DB_PASSWORD:ticket_pass}}
   flyway:
-    enabled: false
+    enabled: ${RESERVATION_FLYWAY_ENABLED:false}
+    default-schema: ${RESERVATION_DB_SCHEMA:${DB_SCHEMA:public}}
+    schemas: ${RESERVATION_DB_SCHEMA:${DB_SCHEMA:public}}
   jdbc:
     template:
       query-timeout: ${RESERVATION_QUERY_TIMEOUT_SECONDS:5}
@@ -43,4 +45,5 @@ app:
   reservation:
     internal-api:
       token: ${RESERVATION_INTERNAL_API_TOKEN:}
+      previous-token: ${RESERVATION_INTERNAL_API_PREVIOUS_TOKEN:}
       token-header: ${RESERVATION_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}

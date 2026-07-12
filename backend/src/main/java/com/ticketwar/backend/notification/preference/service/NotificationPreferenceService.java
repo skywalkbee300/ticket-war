@@ -2,6 +2,7 @@ package com.ticketwar.backend.notification.preference.service;
 
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.integration.notificationservice.NotificationPreferenceProjectionSyncService;
 import com.ticketwar.backend.notification.entity.NotificationType;
 import com.ticketwar.backend.notification.preference.dto.NotificationPreferenceResponseDto;
 import com.ticketwar.backend.notification.preference.dto.NotificationPreferenceUpdateRequestDto;
@@ -17,11 +18,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class NotificationPreferenceService {
 
   private final NotificationPreferenceRepository notificationPreferenceRepository;
+  private final NotificationPreferenceProjectionSyncService projectionSyncService;
   private final Clock clock;
 
   public NotificationPreferenceService(
-      NotificationPreferenceRepository notificationPreferenceRepository, Clock clock) {
+      NotificationPreferenceRepository notificationPreferenceRepository,
+      NotificationPreferenceProjectionSyncService projectionSyncService,
+      Clock clock) {
     this.notificationPreferenceRepository = notificationPreferenceRepository;
+    this.projectionSyncService = projectionSyncService;
     this.clock = clock;
   }
 
@@ -45,6 +50,7 @@ public class NotificationPreferenceService {
         request.gameChangeNotificationsEnabled(),
         request.inquiryNotificationsEnabled(),
         now());
+    projectionSyncService.sync(preference);
     return toResponse(preference);
   }
 

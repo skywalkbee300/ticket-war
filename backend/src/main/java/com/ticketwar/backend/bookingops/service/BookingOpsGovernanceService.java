@@ -48,6 +48,7 @@ import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.cache.OpsCacheNames;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.integration.reportingservice.ReportingProjectionSyncService;
 import com.ticketwar.backend.pricing.entity.BookingAccessGrant;
 import com.ticketwar.backend.pricing.entity.DiscountType;
 import com.ticketwar.backend.pricing.entity.PricingPolicy;
@@ -89,6 +90,7 @@ public class BookingOpsGovernanceService {
   private final BookingAccessGrantRepository bookingAccessGrantRepository;
   private final UserRepository userRepository;
   private final AdminAuditLogService adminAuditLogService;
+  private final ReportingProjectionSyncService reportingProjectionSyncService;
   private final ObjectMapper objectMapper = new ObjectMapper();
   private final Clock clock;
 
@@ -104,6 +106,7 @@ public class BookingOpsGovernanceService {
       BookingAccessGrantRepository bookingAccessGrantRepository,
       UserRepository userRepository,
       AdminAuditLogService adminAuditLogService,
+      ReportingProjectionSyncService reportingProjectionSyncService,
       Clock clock) {
     this.gameRepository = gameRepository;
     this.seatRepository = seatRepository;
@@ -116,6 +119,7 @@ public class BookingOpsGovernanceService {
     this.bookingAccessGrantRepository = bookingAccessGrantRepository;
     this.userRepository = userRepository;
     this.adminAuditLogService = adminAuditLogService;
+    this.reportingProjectionSyncService = reportingProjectionSyncService;
     this.clock = clock;
   }
 
@@ -133,6 +137,7 @@ public class BookingOpsGovernanceService {
     game.updateBasicInfo(
         game.getHomeTeam(), game.getAwayTeam(), request.startsAt(), game.getStadiumName());
     game.markScheduled(normalizeOptional(request.reason()));
+    reportingProjectionSyncService.syncGameAfterCommit(game);
     adminAuditLogService.record(
         adminId,
         actorRole,
@@ -451,6 +456,8 @@ public class BookingOpsGovernanceService {
     CsvPreviewPayload payload = readPreviewPayload(job.getPreviewJson());
     int appliedRows = 0;
     int failedRows = 0;
+    List<Game> projectionGames = new ArrayList<>();
+    List<Seat> projectionSeats = new ArrayList<>();
     StringBuilder applyReport = new StringBuilder();
     for (AdminCsvRowPreviewDto row : payload.applyRows()) {
       if (!row.valid()) {
@@ -459,7 +466,14 @@ public class BookingOpsGovernanceService {
         continue;
       }
       try {
-        applyCsvRow(job.getJobType(), payload.headers(), row.values());
+        CsvProjectionChange projectionChange =
+            applyCsvRow(job.getJobType(), payload.headers(), row.values());
+        if (projectionChange.game() != null) {
+          projectionGames.add(projectionChange.game());
+        }
+        if (projectionChange.seat() != null) {
+          projectionSeats.add(projectionChange.seat());
+        }
         appliedRows++;
         appendApplyReport(applyReport, row.rowNumber(), "APPLIED");
       } catch (RuntimeException exception) {
@@ -474,6 +488,8 @@ public class BookingOpsGovernanceService {
       status = BookingOpsCsvJobStatus.FAILED;
     }
     job.markApplied(status, appliedRows, applyReport.toString(), adminId, now());
+    projectionGames.forEach(reportingProjectionSyncService::syncGameAfterCommit);
+    reportingProjectionSyncService.syncSeatsAfterCommit(projectionSeats);
     adminAuditLogService.record(
         adminId,
         actorRole,
@@ -728,28 +744,34 @@ public class BookingOpsGovernanceService {
         job.getCreatedAt());
   }
 
-  private void applyCsvRow(
+  private CsvProjectionChange applyCsvRow(
       BookingOpsCsvJobType jobType, List<String> headers, List<String> values) {
     Map<String, String> row = toRowMap(headers, values);
-    switch (jobType) {
-      case GAMES -> applyGameRow(row);
-      case SEATS -> applySeatRow(row);
-      case PRICING -> applyPricingRow(row);
-      case MEMBERSHIP_TARGETS -> applyMembershipTargetRow(row);
-    }
+    return switch (jobType) {
+      case GAMES -> new CsvProjectionChange(applyGameRow(row), null);
+      case SEATS -> new CsvProjectionChange(null, applySeatRow(row));
+      case PRICING -> {
+        applyPricingRow(row);
+        yield CsvProjectionChange.NONE;
+      }
+      case MEMBERSHIP_TARGETS -> {
+        applyMembershipTargetRow(row);
+        yield CsvProjectionChange.NONE;
+      }
+    };
   }
 
-  private void applyGameRow(Map<String, String> row) {
+  private Game applyGameRow(Map<String, String> row) {
     Game game =
         Game.create(
             required(row, "hometeam"),
             required(row, "awayteam"),
             parseOffsetDateTime(required(row, "startsat")),
             required(row, "stadiumname"));
-    gameRepository.save(game);
+    return gameRepository.save(game);
   }
 
-  private void applySeatRow(Map<String, String> row) {
+  private Seat applySeatRow(Map<String, String> row) {
     Long gameId = parseLong(required(row, "gameid"));
     Game game = getGame(gameId);
     String section = required(row, "section");
@@ -762,11 +784,11 @@ public class BookingOpsGovernanceService {
             .findByGameIdAndSectionAndRowLabelAndSeatNumber(gameId, section, rowLabel, seatNumber)
             .orElse(null);
     if (seat == null) {
-      seatRepository.save(
+      return seatRepository.save(
           Seat.create(game, section, rowLabel, seatNumber, grade, price, SeatStatus.AVAILABLE));
-      return;
     }
     seat.updateInventoryInfo(section, rowLabel, seatNumber, grade, price);
+    return seat;
   }
 
   private void applyPricingRow(Map<String, String> row) {
@@ -812,6 +834,10 @@ public class BookingOpsGovernanceService {
       row.put(normalizeHeader(headers.get(index)), values.get(index));
     }
     return row;
+  }
+
+  private record CsvProjectionChange(Game game, Seat seat) {
+    private static final CsvProjectionChange NONE = new CsvProjectionChange(null, null);
   }
 
   private String normalizeHeader(String header) {

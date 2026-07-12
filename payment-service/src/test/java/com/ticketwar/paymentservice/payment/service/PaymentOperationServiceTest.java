@@ -1,6 +1,7 @@
 package com.ticketwar.paymentservice.payment.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -11,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketwar.paymentservice.payment.domain.PaymentStatus;
 import com.ticketwar.paymentservice.payment.dto.PaymentOperationRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentProviderMetadataDto;
+import com.ticketwar.paymentservice.payment.dto.PaymentSnapshotUpsertRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentWebhookRequestDto;
 import com.ticketwar.paymentservice.payment.repository.PaymentCommandStore;
 import com.ticketwar.paymentservice.payment.repository.PaymentRecord;
@@ -47,7 +49,7 @@ class PaymentOperationServiceTest {
   @Test
   void succeed_shouldMarkReadyPaymentSuccessAndPublishEvent() {
     PaymentRecord ready = payment(PaymentStatus.READY, null);
-    PaymentRecord success = payment(PaymentStatus.SUCCESS, now());
+    PaymentRecord success = payment(PaymentStatus.SUCCESS, now(), "pg-1", "CARD");
     when(paymentCommandStore.findByPaymentRequestIdForUpdate("pay_1"))
         .thenReturn(Optional.of(ready));
     when(paymentCommandStore.updatePayment(eq("pay_1"), any(PaymentUpdateCommand.class)))
@@ -86,7 +88,77 @@ class PaymentOperationServiceTest {
             eq("payment:pay_1:succeeded:v1"),
             payloadCaptor.capture(),
             eq(now()));
-    assertThat(payloadCaptor.getValue()).contains("trace-1", "payment.succeeded.v1");
+    assertThat(payloadCaptor.getValue())
+        .contains("trace-1", "payment.succeeded.v1", "pg-1", "CARD");
+  }
+
+  @Test
+  void syncSnapshot_shouldCreateIndependentPaymentProjection() {
+    PaymentRecord ready = payment(PaymentStatus.READY, null);
+    PaymentSnapshotUpsertRequestDto request =
+        new PaymentSnapshotUpsertRequestDto(
+            10L,
+            "pay_1",
+            20L,
+            30L,
+            40L,
+            50L,
+            12000,
+            "READY",
+            null,
+            "TICKET_WAR_SANDBOX",
+            null,
+            "UNKNOWN",
+            null,
+            null,
+            null,
+            null,
+            false,
+            false,
+            "ONLINE",
+            "GENERAL",
+            now().minusMinutes(1),
+            null);
+    when(paymentCommandStore.upsertSnapshot(request, now())).thenReturn(ready);
+
+    var response = service.syncSnapshot(request);
+
+    assertThat(response.paymentRequestId()).isEqualTo("pay_1");
+    assertThat(response.status()).isEqualTo("READY");
+    verify(paymentCommandStore).upsertSnapshot(request, now());
+  }
+
+  @Test
+  void syncSnapshot_shouldRejectUnknownStatusBeforePersisting() {
+    PaymentSnapshotUpsertRequestDto request =
+        new PaymentSnapshotUpsertRequestDto(
+            10L,
+            "pay_1",
+            20L,
+            30L,
+            40L,
+            50L,
+            12000,
+            "NOT_A_STATUS",
+            null,
+            "TICKET_WAR_SANDBOX",
+            null,
+            "UNKNOWN",
+            null,
+            null,
+            null,
+            null,
+            false,
+            false,
+            "ONLINE",
+            "GENERAL",
+            now().minusMinutes(1),
+            null);
+
+    assertThatThrownBy(() -> service.syncSnapshot(request))
+        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+        .hasMessageContaining("Unsupported payment status");
+    verify(paymentCommandStore, never()).upsertSnapshot(any(), any());
   }
 
   @Test
@@ -180,6 +252,14 @@ class PaymentOperationServiceTest {
   }
 
   private PaymentRecord payment(PaymentStatus status, OffsetDateTime respondedAt) {
+    return payment(status, respondedAt, null, "UNKNOWN");
+  }
+
+  private PaymentRecord payment(
+      PaymentStatus status,
+      OffsetDateTime respondedAt,
+      String providerTransactionId,
+      String paymentMethodType) {
     return new PaymentRecord(
         10L,
         "pay_1",
@@ -190,8 +270,8 @@ class PaymentOperationServiceTest {
         12000,
         status,
         "TICKET_WAR_SANDBOX",
-        null,
-        "UNKNOWN",
+        providerTransactionId,
+        paymentMethodType,
         null,
         null,
         null,

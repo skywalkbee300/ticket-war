@@ -52,12 +52,6 @@
       "producer": "backend-or-domain-service",
       "consumers": ["notification-service"],
       "eventTypes": ["notification.send.requested.v1"]
-    },
-    {
-      "name": "reporting.events.v1",
-      "producer": "backend-or-domain-service",
-      "consumers": ["reporting-service"],
-      "eventTypes": ["reporting.projection.refresh.requested.v1"]
     }
   ],
   "deadLetterTopicPattern": "{topic}.dead-letter.v1",

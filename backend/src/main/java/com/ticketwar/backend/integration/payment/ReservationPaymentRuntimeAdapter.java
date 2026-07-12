@@ -7,6 +7,7 @@ import com.ticketwar.backend.integration.reservationservice.ExternalReservationO
 import com.ticketwar.backend.integration.reservationservice.ExternalReservationPaymentEventRequest;
 import com.ticketwar.backend.integration.reservationservice.ExternalReservationServiceClient;
 import com.ticketwar.backend.integration.reservationservice.ExternalReservationSnapshotResponse;
+import com.ticketwar.backend.integration.reservationservice.ExternalReservationSnapshotUpsertRequest;
 import com.ticketwar.backend.payment.entity.Payment;
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -37,7 +38,9 @@ public class ReservationPaymentRuntimeAdapter implements ReservationPaymentPort 
       return localAdapter.confirmForPaymentSuccess(payment);
     }
     handlePaymentEvent(payment, "payment.succeeded.v1", null);
-    return snapshot(payment);
+    PaymentReservationTransitionResult result = snapshot(payment);
+    localAdapter.confirmForPaymentSuccess(payment);
+    return result;
   }
 
   @Override
@@ -46,11 +49,14 @@ public class ReservationPaymentRuntimeAdapter implements ReservationPaymentPort 
       return localAdapter.expireForPaymentHoldExpired(payment);
     }
     try {
+      syncExternalSnapshot(payment);
       externalReservationServiceClient.expire(
           payment.getReservation().getId(),
           new ExternalReservationOperationRequest(
               eventId("reservation-expired"), "Payment hold expired", "PAYMENT"));
-      return snapshot(payment);
+      PaymentReservationTransitionResult result = snapshot(payment);
+      localAdapter.expireForPaymentHoldExpired(payment);
+      return result;
     } catch (RestClientException exception) {
       throw upstreamUnavailable("reservation-service expire failed", exception);
     }
@@ -62,7 +68,9 @@ public class ReservationPaymentRuntimeAdapter implements ReservationPaymentPort 
       return localAdapter.failForPaymentFailure(payment);
     }
     handlePaymentEvent(payment, "payment.failed.v1", payment.getFailReason());
-    return snapshot(payment);
+    PaymentReservationTransitionResult result = snapshot(payment);
+    localAdapter.failForPaymentFailure(payment);
+    return result;
   }
 
   @Override
@@ -71,7 +79,9 @@ public class ReservationPaymentRuntimeAdapter implements ReservationPaymentPort 
       return localAdapter.cancelForPaymentCancellation(payment);
     }
     handlePaymentEvent(payment, "payment.refund.completed.v1", payment.getFailReason());
-    return snapshot(payment);
+    PaymentReservationTransitionResult result = snapshot(payment);
+    localAdapter.cancelForPaymentCancellation(payment);
+    return result;
   }
 
   @Override
@@ -102,6 +112,7 @@ public class ReservationPaymentRuntimeAdapter implements ReservationPaymentPort 
 
   private void handlePaymentEvent(Payment payment, String eventType, String reason) {
     try {
+      syncExternalSnapshot(payment);
       externalReservationServiceClient.handlePaymentEvent(
           new ExternalReservationPaymentEventRequest(
               eventId("payment-event"),
@@ -116,10 +127,33 @@ public class ReservationPaymentRuntimeAdapter implements ReservationPaymentPort 
 
   private ExternalReservationSnapshotResponse externalSnapshot(Payment payment) {
     try {
+      syncExternalSnapshot(payment);
       return externalReservationServiceClient.getReservation(payment.getReservation().getId());
     } catch (RestClientException exception) {
       throw upstreamUnavailable("reservation-service snapshot failed", exception);
     }
+  }
+
+  private void syncExternalSnapshot(Payment payment) {
+    var reservation = payment.getReservation();
+    var seat = reservation.getSeat();
+    externalReservationServiceClient.syncSnapshot(
+        new ExternalReservationSnapshotUpsertRequest(
+            reservation.getId(),
+            reservation.getUserId(),
+            reservation.getGame().getId(),
+            seat.getId(),
+            reservation.getStatus().name(),
+            seat.getStatus().name(),
+            reservation.getHoldExpiresAt(),
+            reservation.getConfirmedAt(),
+            reservation.getCancelledAt(),
+            reservation.getFailureReason(),
+            reservation.getBookingChannel().name(),
+            reservation.getBookingAudienceType().name(),
+            reservation.getPriceSnapshot(),
+            reservation.getTicketType().name(),
+            reservation.getDeliveryMethod().name()));
   }
 
   private PaymentReservationTransitionResult toTransitionResult(

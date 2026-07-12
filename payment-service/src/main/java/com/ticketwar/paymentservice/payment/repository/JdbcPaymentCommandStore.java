@@ -1,6 +1,7 @@
 package com.ticketwar.paymentservice.payment.repository;
 
 import com.ticketwar.paymentservice.payment.domain.PaymentStatus;
+import com.ticketwar.paymentservice.payment.dto.PaymentSnapshotUpsertRequestDto;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
@@ -69,6 +70,78 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
     } catch (EmptyResultDataAccessException exception) {
       return Optional.empty();
     }
+  }
+
+  @Override
+  public PaymentRecord upsertSnapshot(
+      PaymentSnapshotUpsertRequestDto request, OffsetDateTime syncedAt) {
+    jdbcTemplate.update(
+        """
+        INSERT INTO payments (
+          id, payment_request_id, reservation_id, game_id, seat_id, user_id, amount, status,
+          fail_reason, provider_code, provider_transaction_id, payment_method_type,
+          payment_method_label, receipt_number, supply_amount, vat_amount,
+          cash_receipt_requested, tax_invoice_requested, booking_channel, booking_audience_type,
+          requested_at, responded_at, created_at, updated_at
+        )
+        VALUES (
+          :paymentId, :paymentRequestId, :reservationId, :gameId, :seatId, :userId, :amount,
+          :status, :failReason, :providerCode, :providerTransactionId, :paymentMethodType,
+          :paymentMethodLabel, :receiptNumber, :supplyAmount, :vatAmount,
+          :cashReceiptRequested, :taxInvoiceRequested, :bookingChannel, :bookingAudienceType,
+          :requestedAt, :respondedAt, :requestedAt, :syncedAt
+        )
+        ON CONFLICT (payment_request_id) DO UPDATE SET
+          reservation_id = EXCLUDED.reservation_id,
+          game_id = EXCLUDED.game_id,
+          seat_id = EXCLUDED.seat_id,
+          user_id = EXCLUDED.user_id,
+          amount = EXCLUDED.amount,
+          status = CASE
+            WHEN payments.status IN ('SUCCESS', 'FAILED', 'CANCELLED', 'TIMEOUT')
+              THEN payments.status
+            ELSE EXCLUDED.status
+          END,
+          fail_reason = COALESCE(payments.fail_reason, EXCLUDED.fail_reason),
+          provider_code = COALESCE(payments.provider_code, EXCLUDED.provider_code),
+          provider_transaction_id = COALESCE(payments.provider_transaction_id,
+            EXCLUDED.provider_transaction_id),
+          payment_method_type = COALESCE(payments.payment_method_type,
+            EXCLUDED.payment_method_type),
+          payment_method_label = COALESCE(payments.payment_method_label,
+            EXCLUDED.payment_method_label),
+          receipt_number = COALESCE(payments.receipt_number, EXCLUDED.receipt_number),
+          supply_amount = COALESCE(payments.supply_amount, EXCLUDED.supply_amount),
+          vat_amount = COALESCE(payments.vat_amount, EXCLUDED.vat_amount),
+          booking_channel = EXCLUDED.booking_channel,
+          booking_audience_type = EXCLUDED.booking_audience_type,
+          updated_at = :syncedAt
+        """,
+        new MapSqlParameterSource()
+            .addValue("paymentId", request.paymentId())
+            .addValue("paymentRequestId", request.paymentRequestId())
+            .addValue("reservationId", request.reservationId())
+            .addValue("gameId", request.gameId())
+            .addValue("seatId", request.seatId())
+            .addValue("userId", request.userId())
+            .addValue("amount", request.amount())
+            .addValue("status", PaymentStatus.from(request.status()).name())
+            .addValue("failReason", request.failReason())
+            .addValue("providerCode", defaultText(request.providerCode(), "TICKET_WAR_SANDBOX"))
+            .addValue("providerTransactionId", request.providerTransactionId())
+            .addValue("paymentMethodType", defaultText(request.paymentMethodType(), "UNKNOWN"))
+            .addValue("paymentMethodLabel", request.paymentMethodLabel())
+            .addValue("receiptNumber", request.receiptNumber())
+            .addValue("supplyAmount", request.supplyAmount())
+            .addValue("vatAmount", request.vatAmount())
+            .addValue("cashReceiptRequested", Boolean.TRUE.equals(request.cashReceiptRequested()))
+            .addValue("taxInvoiceRequested", Boolean.TRUE.equals(request.taxInvoiceRequested()))
+            .addValue("bookingChannel", defaultText(request.bookingChannel(), "ONLINE"))
+            .addValue("bookingAudienceType", defaultText(request.bookingAudienceType(), "GENERAL"))
+            .addValue("requestedAt", request.requestedAt())
+            .addValue("respondedAt", request.respondedAt())
+            .addValue("syncedAt", syncedAt));
+    return findByPaymentRequestId(request.paymentRequestId()).orElseThrow();
   }
 
   @Override
@@ -230,5 +303,9 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
       return null;
     }
     return value.length() <= maxLength ? value : value.substring(0, maxLength);
+  }
+
+  private String defaultText(String value, String fallback) {
+    return value == null || value.isBlank() ? fallback : value.trim();
   }
 }

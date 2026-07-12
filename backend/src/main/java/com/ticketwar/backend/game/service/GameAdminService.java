@@ -24,6 +24,7 @@ import com.ticketwar.backend.global.cache.OpsCacheNames;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.integration.notification.NotificationRequestPort;
+import com.ticketwar.backend.integration.reportingservice.ReportingProjectionSyncService;
 import com.ticketwar.backend.payment.dto.PaymentBatchResultResponseDto;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
@@ -47,6 +48,7 @@ public class GameAdminService {
   private final PaymentService paymentService;
   private final ReservationRepository reservationRepository;
   private final NotificationRequestPort notificationRequestPort;
+  private final ReportingProjectionSyncService reportingProjectionSyncService;
 
   public GameAdminService(
       GameRepository gameRepository,
@@ -54,13 +56,15 @@ public class GameAdminService {
       PaymentRepository paymentRepository,
       PaymentService paymentService,
       ReservationRepository reservationRepository,
-      NotificationRequestPort notificationRequestPort) {
+      NotificationRequestPort notificationRequestPort,
+      ReportingProjectionSyncService reportingProjectionSyncService) {
     this.gameRepository = gameRepository;
     this.seatRepository = seatRepository;
     this.paymentRepository = paymentRepository;
     this.paymentService = paymentService;
     this.reservationRepository = reservationRepository;
     this.notificationRequestPort = notificationRequestPort;
+    this.reportingProjectionSyncService = reportingProjectionSyncService;
   }
 
   @Transactional(readOnly = true)
@@ -79,7 +83,9 @@ public class GameAdminService {
             request.startsAt(),
             request.stadiumName().trim());
     applyOptionalStatus(game, request.status(), request.statusReason(), request.startsAt());
-    return toGameResponse(gameRepository.save(game));
+    Game savedGame = gameRepository.save(game);
+    reportingProjectionSyncService.syncGameAfterCommit(savedGame);
+    return toGameResponse(savedGame);
   }
 
   @CacheEvict(cacheNames = OpsCacheNames.GAME_LIST, allEntries = true)
@@ -91,6 +97,7 @@ public class GameAdminService {
         request.startsAt(),
         request.stadiumName().trim());
     applyOptionalStatus(game, request.status(), request.statusReason(), request.startsAt());
+    reportingProjectionSyncService.syncGameAfterCommit(game);
     return toGameResponse(game);
   }
 
@@ -131,6 +138,7 @@ public class GameAdminService {
             : paymentService.cancelBatchByAdmin(adminId, paymentRequestIds, reason);
 
     game.cancel(reason);
+    reportingProjectionSyncService.syncGameAfterCommit(game);
     notificationRequestPort.notifyGameCanceled(game, affectedUserIds, reason);
     return new AdminGameOperationResponseDto(
         toGameResponse(game),
@@ -157,6 +165,7 @@ public class GameAdminService {
         reservationRepository.findDistinctUserIdsByGameIdAndStatuses(
             gameId, List.of(ReservationStatus.PAYMENT_PENDING, ReservationStatus.CONFIRMED));
     game.postpone(request.startsAt(), reason);
+    reportingProjectionSyncService.syncGameAfterCommit(game);
     notificationRequestPort.notifyGamePostponed(game, affectedUserIds, reason);
     return new AdminGameOperationResponseDto(toGameResponse(game), "POSTPONE", 0, 0, 0, 0, 0);
   }
@@ -214,10 +223,10 @@ public class GameAdminService {
       }
     }
 
-    List<AdminSeatResponseDto> seats =
-        seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(gameId).stream()
-            .map(this::toSeatResponse)
-            .toList();
+    List<Seat> persistedSeats =
+        seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(gameId);
+    reportingProjectionSyncService.syncSeatsAfterCommit(persistedSeats);
+    List<AdminSeatResponseDto> seats = persistedSeats.stream().map(this::toSeatResponse).toList();
 
     return new AdminSeatBatchUpsertResponseDto(gameId, createdCount, updatedCount, seats);
   }
