@@ -20,6 +20,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class KafkaReservationEventConsumerTest {
 
   @Mock private KafkaConsumerInboxStore inboxStore;
+  @Mock private KafkaFailedEventStore failedEventStore;
+  @Mock private KafkaEventMetrics metrics;
   @Mock private ReservationOperationService reservationOperationService;
 
   private KafkaReservationEventConsumer consumer;
@@ -28,7 +30,7 @@ class KafkaReservationEventConsumerTest {
   void setUp() {
     consumer =
         new KafkaReservationEventConsumer(
-            new ObjectMapper(), inboxStore, reservationOperationService);
+            new ObjectMapper(), inboxStore, failedEventStore, metrics, reservationOperationService);
   }
 
   @Test
@@ -99,6 +101,12 @@ class KafkaReservationEventConsumerTest {
         .markFailed(
             org.mockito.ArgumentMatchers.any(KafkaDomainEventEnvelope.class),
             eq("reservation-service"),
+            eq("boom"));
+    verify(failedEventStore)
+        .recordFailure(
+            org.mockito.ArgumentMatchers.any(KafkaDomainEventEnvelope.class),
+            eq("reservation-service"),
+            org.mockito.ArgumentMatchers.anyString(),
             eq("boom"));
   }
 
