@@ -17,14 +17,14 @@ docker compose --env-file compose.local.env -f docker-compose.yml -f docker-comp
 ## Run
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/msa-db/rehearse-populated-cutover.ps1 -SkipGatewaySmoke
+powershell -ExecutionPolicy Bypass -File scripts/msa-db/rehearse-populated-cutover.ps1 -AllowDataMutation -SkipGatewaySmoke
 ```
 
 Remove `-SkipGatewaySmoke` when the gateway cutover profile is running on `http://127.0.0.1:18080`.
 
 The rehearsal performs these steps:
 
-1. Create one deterministic connected reservation/payment/ticket fixture in the shared DB.
+1. Create one deterministic connected reservation/payment/ticket fixture in the shared DB after explicit mutation approval.
 2. Backfill every isolated service DB.
 3. Repeat the same backfill to prove idempotency.
 4. Require non-empty payment, reservation, and ticket data.
@@ -42,4 +42,7 @@ The rehearsal performs these steps:
 
 ## Rollback
 
-The recommended rollback is to discard the local Docker volumes and recreate the stack. The fixture deliberately uses IDs and business keys prefixed with `900000001` or `msa-cutover-fixture` so it can be identified in a disposable environment.
+The recommended rollback is to discard the local Docker volumes and recreate the stack. The fixture
+uses checked `msa-cutover-fixture` business keys and generated primary keys. Existing records are only
+reused when every fixture ownership marker matches; otherwise the rehearsal fails without overwriting
+the conflicting record.

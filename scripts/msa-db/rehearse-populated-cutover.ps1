@@ -1,6 +1,7 @@
 param(
   [switch]$SkipSeed,
   [switch]$SkipGatewaySmoke,
+  [switch]$AllowDataMutation,
   [string]$GatewayBaseUrl = "http://127.0.0.1:18080"
 )
 
@@ -23,8 +24,11 @@ function Invoke-Step {
 Push-Location $RepoRoot
 try {
   if (-not $SkipSeed) {
+    if (-not $AllowDataMutation) {
+      throw "Populated rehearsal requires -AllowDataMutation unless -SkipSeed is used."
+    }
     Invoke-Step "Seed populated source data" {
-      & "$PSScriptRoot\seed-populated-cutover-fixture.ps1"
+      & "$PSScriptRoot\seed-populated-cutover-fixture.ps1" -AllowDataMutation
     }
   }
 

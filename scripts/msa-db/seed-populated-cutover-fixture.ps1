@@ -1,7 +1,8 @@
 param(
   [string]$SourceContainer = "ticket-war-postgres",
   [string]$SourceDatabase = $(if ($env:DB_NAME) { $env:DB_NAME } else { "ticket_war" }),
-  [string]$SourceUsername = $(if ($env:DB_USERNAME) { $env:DB_USERNAME } else { "ticket_user" })
+  [string]$SourceUsername = $(if ($env:DB_USERNAME) { $env:DB_USERNAME } else { "ticket_user" }),
+  [switch]$AllowDataMutation
 )
 
 $ErrorActionPreference = "Stop"
@@ -10,6 +11,10 @@ $FixturePath = Join-Path $PSScriptRoot "seed-populated-cutover-fixture.sql"
 
 if (-not (Test-Path $FixturePath)) {
   throw "Missing populated cutover fixture: $FixturePath"
+}
+
+if (-not $AllowDataMutation) {
+  throw "This rehearsal inserts fixture data. Re-run with -AllowDataMutation against a disposable or approved snapshot."
 }
 
 $running = & docker inspect --format "{{.State.Running}}" $SourceContainer 2>$null
