@@ -110,3 +110,82 @@ jobs:
 
       - name: Run accessibility smoke tests
         run: npm run test:a11y
+
+  browser-release-candidate:
+    name: Browser Release Candidate Smoke
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Prepare local compose environment
+        run: cp compose.local.env.example compose.local.env
+
+      - name: Start release candidate stack
+        run: >
+          docker compose --env-file compose.local.env
+          -f docker-compose.yml
+          -f docker-compose.local.yml
+          -f docker-compose.msa-isolated.yml
+          -f docker-compose.gateway-public.yml
+          up -d --build
+
+      - name: Wait for gateway health
+        shell: bash
+        run: |
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:18080/api/v1/health >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose --env-file compose.local.env -f docker-compose.yml ps
+          exit 1
+
+      - name: Seed browser simulation data
+        shell: pwsh
+        run: ./scripts/ops-simulation/seed-local-simulation.ps1 -PreferDocker
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run real browser release smoke
+        working-directory: frontend
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:18080
+          PLAYWRIGHT_RUN_BOOKING: "true"
+        run: npm run test:browser-e2e
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: browser-release-playwright-report
+          path: frontend/playwright-report
+          if-no-files-found: ignore
+
+      - name: Show container logs on failure
+        if: failure()
+        run: docker compose --env-file compose.local.env -f docker-compose.yml logs --tail=200
+
+      - name: Stop release candidate stack
+        if: always()
+        run: >
+          docker compose --env-file compose.local.env
+          -f docker-compose.yml
+          -f docker-compose.local.yml
+          -f docker-compose.msa-isolated.yml
+          -f docker-compose.gateway-public.yml
+          down -v

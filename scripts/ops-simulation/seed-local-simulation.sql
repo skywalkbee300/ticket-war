@@ -131,18 +131,18 @@ WHERE email LIKE 'sim-%@example.com';
 -- BCrypt hash is intentionally local-only and must not be reused in production.
 INSERT INTO users (email, password, role, created_at, updated_at)
 VALUES
-  ('sim-user@example.com', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'USER', NOW(), NOW()),
-  ('sim-gift-recipient@example.com', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'USER', NOW(), NOW()),
-  ('sim-resale-user@example.com', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'USER', NOW(), NOW()),
-  ('sim-ops@example.com', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'OPS_ADMIN', NOW(), NOW()),
-  ('sim-policy@example.com', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'POLICY_ADMIN', NOW(), NOW()),
-  ('sim-game@example.com', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'GAME_ADMIN', NOW(), NOW()),
-  ('sim-seat@example.com', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'SEAT_ADMIN', NOW(), NOW()),
-  ('sim-payment@example.com', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'PAYMENT_ADMIN', NOW(), NOW()),
-  ('sim-box@example.com', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'BOX_OFFICE_ADMIN', NOW(), NOW()),
-  ('sim-gate@example.com', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'GATE_ADMIN', NOW(), NOW()),
-  ('sim-auditor@example.com', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'AUDITOR', NOW(), NOW()),
-  ('sim-super@example.com', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'SUPER_ADMIN', NOW(), NOW());
+  ('sim-user@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'USER', NOW(), NOW()),
+  ('sim-gift-recipient@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'USER', NOW(), NOW()),
+  ('sim-resale-user@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'USER', NOW(), NOW()),
+  ('sim-ops@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'OPS_ADMIN', NOW(), NOW()),
+  ('sim-policy@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'POLICY_ADMIN', NOW(), NOW()),
+  ('sim-game@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'GAME_ADMIN', NOW(), NOW()),
+  ('sim-seat@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'SEAT_ADMIN', NOW(), NOW()),
+  ('sim-payment@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'PAYMENT_ADMIN', NOW(), NOW()),
+  ('sim-box@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'BOX_OFFICE_ADMIN', NOW(), NOW()),
+  ('sim-gate@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'GATE_ADMIN', NOW(), NOW()),
+  ('sim-auditor@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'AUDITOR', NOW(), NOW()),
+  ('sim-super@example.com', '$2a$10$BbeImCquq2ykX1JNhTgV5OpR7CwqvZDGlwka31dgOiaQnclWYb4Lm', 'SUPER_ADMIN', NOW(), NOW());
 
 WITH game_row AS (
   INSERT INTO games (home_team, away_team, starts_at, stadium_name, status, status_reason, created_at, updated_at)
@@ -166,19 +166,19 @@ WITH u AS (SELECT id FROM users WHERE email = 'sim-user@example.com'),
      g AS (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park'),
      s AS (SELECT id, price FROM seats WHERE game_id = (SELECT id FROM g) AND section = 'SIM-R' AND row_label = 'A' AND seat_number = 1),
      r AS (
-       INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, booking_channel, booking_audience_type, price_snapshot, created_at, updated_at)
-       SELECT u.id, g.id, s.id, 'CONFIRMED', NOW() - INTERVAL '1 day', 'ONLINE', 'GENERAL', s.price, NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day'
+       INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, booking_channel, booking_audience_type, price_snapshot, base_price_snapshot, discount_amount_snapshot, promotion_discount_amount_snapshot, ticket_type, delivery_method, created_at, updated_at)
+       SELECT u.id, g.id, s.id, 'CONFIRMED', NOW() - INTERVAL '1 day', 'ONLINE', 'GENERAL', s.price, s.price, 0, 0, 'ADULT', 'MOBILE_QR', NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day'
        FROM u, g, s
-       RETURNING id, user_id, seat_id, price_snapshot, booking_channel, booking_audience_type
+       RETURNING id, user_id, game_id, seat_id, price_snapshot, booking_channel, booking_audience_type
      ),
      p AS (
-       INSERT INTO payments (reservation_id, payment_request_id, idempotency_key, amount, status, requested_at, responded_at, booking_channel, booking_audience_type, created_at, updated_at)
-       SELECT r.id, 'sim_pay_online_1', 'sim_idem_online_1', r.price_snapshot, 'SUCCESS', NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day', r.booking_channel, r.booking_audience_type, NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day'
+       INSERT INTO payments (reservation_id, payment_request_id, idempotency_key, amount, status, requested_at, responded_at, booking_channel, booking_audience_type, provider_code, payment_method_type, cash_receipt_requested, tax_invoice_requested, game_id, seat_id, user_id, created_at, updated_at)
+       SELECT r.id, 'sim_pay_online_1', 'sim_idem_online_1', r.price_snapshot, 'SUCCESS', NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day', r.booking_channel, r.booking_audience_type, 'TICKET_WAR_SANDBOX', 'CARD', FALSE, FALSE, r.game_id, r.seat_id, r.user_id, NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day'
        FROM r
-       RETURNING id, reservation_id, booking_channel, booking_audience_type
+       RETURNING id, reservation_id, payment_request_id, booking_channel, booking_audience_type
      )
-INSERT INTO tickets (reservation_id, payment_id, ticket_number, qr_nonce, status, issued_at, owner_user_id, gift_status, booking_channel, booking_audience_type, created_at, updated_at)
-SELECT p.reservation_id, p.id, 'sim_tk_online_1', 'sim_nonce_online_1', 'ISSUED', NOW() - INTERVAL '1 day', r.user_id, 'NONE', p.booking_channel, p.booking_audience_type, NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day'
+INSERT INTO tickets (reservation_id, payment_id, ticket_number, qr_nonce, status, issued_at, owner_user_id, gift_status, booking_channel, booking_audience_type, delivery_method, payment_request_id, user_id, game_id, seat_id, created_at, updated_at)
+SELECT p.reservation_id, p.id, 'sim_tk_online_1', 'sim_nonce_online_1', 'ISSUED', NOW() - INTERVAL '1 day', r.user_id, 'NONE', p.booking_channel, p.booking_audience_type, 'MOBILE_QR', p.payment_request_id, r.user_id, r.game_id, r.seat_id, NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day'
 FROM p JOIN r ON r.id = p.reservation_id;
 
 -- Multi-seat online booking.
@@ -190,19 +190,19 @@ WITH u AS (SELECT id FROM users WHERE email = 'sim-user@example.com'),
        WHERE game_id = (SELECT id FROM g) AND section = 'SIM-R' AND row_label = 'A' AND seat_number IN (2, 3)
      ),
      r AS (
-       INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, booking_channel, booking_audience_type, price_snapshot, created_at, updated_at)
-       SELECT u.id, g.id, s.id, 'CONFIRMED', NOW() - INTERVAL '12 hours', 'ONLINE', 'GENERAL', s.price, NOW() - INTERVAL '12 hours', NOW() - INTERVAL '12 hours'
+       INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, booking_channel, booking_audience_type, price_snapshot, base_price_snapshot, discount_amount_snapshot, promotion_discount_amount_snapshot, ticket_type, delivery_method, created_at, updated_at)
+       SELECT u.id, g.id, s.id, 'CONFIRMED', NOW() - INTERVAL '12 hours', 'ONLINE', 'GENERAL', s.price, s.price, 0, 0, 'ADULT', 'MOBILE_QR', NOW() - INTERVAL '12 hours', NOW() - INTERVAL '12 hours'
        FROM u, g, selected_seats s
-       RETURNING id, user_id, seat_id, price_snapshot, booking_channel, booking_audience_type
+       RETURNING id, user_id, game_id, seat_id, price_snapshot, booking_channel, booking_audience_type
      ),
      p AS (
-       INSERT INTO payments (reservation_id, payment_request_id, idempotency_key, amount, status, requested_at, responded_at, booking_channel, booking_audience_type, created_at, updated_at)
-       SELECT r.id, 'sim_pay_multi_' || ROW_NUMBER() OVER (ORDER BY r.id), 'sim_idem_multi_' || ROW_NUMBER() OVER (ORDER BY r.id), r.price_snapshot, 'SUCCESS', NOW() - INTERVAL '12 hours', NOW() - INTERVAL '12 hours', r.booking_channel, r.booking_audience_type, NOW() - INTERVAL '12 hours', NOW() - INTERVAL '12 hours'
+       INSERT INTO payments (reservation_id, payment_request_id, idempotency_key, amount, status, requested_at, responded_at, booking_channel, booking_audience_type, provider_code, payment_method_type, cash_receipt_requested, tax_invoice_requested, game_id, seat_id, user_id, created_at, updated_at)
+       SELECT r.id, 'sim_pay_multi_' || ROW_NUMBER() OVER (ORDER BY r.id), 'sim_idem_multi_' || ROW_NUMBER() OVER (ORDER BY r.id), r.price_snapshot, 'SUCCESS', NOW() - INTERVAL '12 hours', NOW() - INTERVAL '12 hours', r.booking_channel, r.booking_audience_type, 'TICKET_WAR_SANDBOX', 'CARD', FALSE, FALSE, r.game_id, r.seat_id, r.user_id, NOW() - INTERVAL '12 hours', NOW() - INTERVAL '12 hours'
        FROM r
-       RETURNING id, reservation_id, booking_channel, booking_audience_type
+       RETURNING id, reservation_id, payment_request_id, booking_channel, booking_audience_type
      )
-INSERT INTO tickets (reservation_id, payment_id, ticket_number, qr_nonce, status, issued_at, owner_user_id, gift_status, booking_channel, booking_audience_type, created_at, updated_at)
-SELECT p.reservation_id, p.id, 'sim_tk_multi_' || ROW_NUMBER() OVER (ORDER BY p.id), 'sim_nonce_multi_' || ROW_NUMBER() OVER (ORDER BY p.id), 'ISSUED', NOW() - INTERVAL '12 hours', r.user_id, 'NONE', p.booking_channel, p.booking_audience_type, NOW() - INTERVAL '12 hours', NOW() - INTERVAL '12 hours'
+INSERT INTO tickets (reservation_id, payment_id, ticket_number, qr_nonce, status, issued_at, owner_user_id, gift_status, booking_channel, booking_audience_type, delivery_method, payment_request_id, user_id, game_id, seat_id, created_at, updated_at)
+SELECT p.reservation_id, p.id, 'sim_tk_multi_' || ROW_NUMBER() OVER (ORDER BY p.id), 'sim_nonce_multi_' || ROW_NUMBER() OVER (ORDER BY p.id), 'ISSUED', NOW() - INTERVAL '12 hours', r.user_id, 'NONE', p.booking_channel, p.booking_audience_type, 'MOBILE_QR', p.payment_request_id, r.user_id, r.game_id, r.seat_id, NOW() - INTERVAL '12 hours', NOW() - INTERVAL '12 hours'
 FROM p JOIN r ON r.id = p.reservation_id;
 
 -- Cancelled/refunded booking.
@@ -210,19 +210,19 @@ WITH u AS (SELECT id FROM users WHERE email = 'sim-user@example.com'),
      g AS (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park'),
      s AS (SELECT id, price FROM seats WHERE game_id = (SELECT id FROM g) AND section = 'SIM-R' AND row_label = 'A' AND seat_number = 4),
      r AS (
-       INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, cancelled_at, booking_channel, booking_audience_type, price_snapshot, created_at, updated_at)
-       SELECT u.id, g.id, s.id, 'CANCELLED', NOW() - INTERVAL '2 days', NOW() - INTERVAL '3 hours', 'ONLINE', 'GENERAL', s.price, NOW() - INTERVAL '2 days', NOW() - INTERVAL '3 hours'
+       INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, cancelled_at, booking_channel, booking_audience_type, price_snapshot, base_price_snapshot, discount_amount_snapshot, promotion_discount_amount_snapshot, ticket_type, delivery_method, created_at, updated_at)
+       SELECT u.id, g.id, s.id, 'CANCELLED', NOW() - INTERVAL '2 days', NOW() - INTERVAL '3 hours', 'ONLINE', 'GENERAL', s.price, s.price, 0, 0, 'ADULT', 'MOBILE_QR', NOW() - INTERVAL '2 days', NOW() - INTERVAL '3 hours'
        FROM u, g, s
-       RETURNING id, user_id, seat_id, price_snapshot, booking_channel, booking_audience_type
+       RETURNING id, user_id, game_id, seat_id, price_snapshot, booking_channel, booking_audience_type
      ),
      p AS (
-       INSERT INTO payments (reservation_id, payment_request_id, idempotency_key, amount, status, requested_at, responded_at, fail_reason, booking_channel, booking_audience_type, created_at, updated_at)
-       SELECT r.id, 'sim_pay_refund_1', 'sim_idem_refund_1', r.price_snapshot, 'CANCELLED', NOW() - INTERVAL '2 days', NOW() - INTERVAL '3 hours', 'Simulation refund complete', r.booking_channel, r.booking_audience_type, NOW() - INTERVAL '2 days', NOW() - INTERVAL '3 hours'
+       INSERT INTO payments (reservation_id, payment_request_id, idempotency_key, amount, status, requested_at, responded_at, fail_reason, booking_channel, booking_audience_type, provider_code, payment_method_type, cash_receipt_requested, tax_invoice_requested, game_id, seat_id, user_id, created_at, updated_at)
+       SELECT r.id, 'sim_pay_refund_1', 'sim_idem_refund_1', r.price_snapshot, 'CANCELLED', NOW() - INTERVAL '2 days', NOW() - INTERVAL '3 hours', 'Simulation refund complete', r.booking_channel, r.booking_audience_type, 'TICKET_WAR_SANDBOX', 'CARD', FALSE, FALSE, r.game_id, r.seat_id, r.user_id, NOW() - INTERVAL '2 days', NOW() - INTERVAL '3 hours'
        FROM r
-       RETURNING id, reservation_id, booking_channel, booking_audience_type
+       RETURNING id, reservation_id, payment_request_id, booking_channel, booking_audience_type
      )
-INSERT INTO tickets (reservation_id, payment_id, ticket_number, qr_nonce, status, issued_at, cancelled_at, owner_user_id, gift_status, booking_channel, booking_audience_type, created_at, updated_at)
-SELECT p.reservation_id, p.id, 'sim_tk_refund_1', 'sim_nonce_refund_1', 'CANCELLED', NOW() - INTERVAL '2 days', NOW() - INTERVAL '3 hours', r.user_id, 'NONE', p.booking_channel, p.booking_audience_type, NOW() - INTERVAL '2 days', NOW() - INTERVAL '3 hours'
+INSERT INTO tickets (reservation_id, payment_id, ticket_number, qr_nonce, status, issued_at, cancelled_at, owner_user_id, gift_status, booking_channel, booking_audience_type, delivery_method, payment_request_id, user_id, game_id, seat_id, created_at, updated_at)
+SELECT p.reservation_id, p.id, 'sim_tk_refund_1', 'sim_nonce_refund_1', 'CANCELLED', NOW() - INTERVAL '2 days', NOW() - INTERVAL '3 hours', r.user_id, 'NONE', p.booking_channel, p.booking_audience_type, 'MOBILE_QR', p.payment_request_id, r.user_id, r.game_id, r.seat_id, NOW() - INTERVAL '2 days', NOW() - INTERVAL '3 hours'
 FROM p JOIN r ON r.id = p.reservation_id;
 
 -- Special booking channels: season ticket, invitation, box office, group booking.
@@ -236,23 +236,23 @@ WITH scenario AS (
 ), g AS (
   SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park'
 ), reservation_rows AS (
-  INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, booking_channel, booking_audience_type, price_snapshot, created_at, updated_at)
-  SELECT u.id, g.id, s.id, 'CONFIRMED', NOW() - INTERVAL '6 hours', scenario.channel, scenario.audience_type, s.price, NOW() - INTERVAL '6 hours', NOW() - INTERVAL '6 hours'
+  INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, booking_channel, booking_audience_type, price_snapshot, base_price_snapshot, discount_amount_snapshot, promotion_discount_amount_snapshot, ticket_type, delivery_method, created_at, updated_at)
+  SELECT u.id, g.id, s.id, 'CONFIRMED', NOW() - INTERVAL '6 hours', scenario.channel, scenario.audience_type, s.price, s.price, 0, 0, 'ADULT', CASE WHEN scenario.channel = 'BOX_OFFICE' THEN 'PAPER' ELSE 'MOBILE_QR' END, NOW() - INTERVAL '6 hours', NOW() - INTERVAL '6 hours'
   FROM scenario
   JOIN users u ON u.email = scenario.email
   CROSS JOIN g
   JOIN seats s ON s.game_id = g.id AND s.section = scenario.section AND s.row_label = scenario.row_label AND s.seat_number = scenario.seat_number
-  RETURNING id, user_id, seat_id, booking_channel, booking_audience_type, price_snapshot
+  RETURNING id, user_id, game_id, seat_id, booking_channel, booking_audience_type, price_snapshot, delivery_method
 ), payment_rows AS (
-  INSERT INTO payments (reservation_id, payment_request_id, idempotency_key, amount, status, requested_at, responded_at, booking_channel, booking_audience_type, created_at, updated_at)
-  SELECT r.id, scenario.payment_request_id, scenario.idempotency_key, COALESCE(scenario.amount_override, r.price_snapshot), 'SUCCESS', NOW() - INTERVAL '6 hours', NOW() - INTERVAL '6 hours', r.booking_channel, r.booking_audience_type, NOW() - INTERVAL '6 hours', NOW() - INTERVAL '6 hours'
+  INSERT INTO payments (reservation_id, payment_request_id, idempotency_key, amount, status, requested_at, responded_at, booking_channel, booking_audience_type, provider_code, payment_method_type, cash_receipt_requested, tax_invoice_requested, game_id, seat_id, user_id, created_at, updated_at)
+  SELECT r.id, scenario.payment_request_id, scenario.idempotency_key, COALESCE(scenario.amount_override, r.price_snapshot), 'SUCCESS', NOW() - INTERVAL '6 hours', NOW() - INTERVAL '6 hours', r.booking_channel, r.booking_audience_type, 'TICKET_WAR_SANDBOX', 'CARD', FALSE, FALSE, r.game_id, r.seat_id, r.user_id, NOW() - INTERVAL '6 hours', NOW() - INTERVAL '6 hours'
   FROM reservation_rows r
   JOIN seats s ON s.id = r.seat_id
   JOIN scenario ON scenario.section = s.section AND scenario.row_label = s.row_label AND scenario.seat_number = s.seat_number
-  RETURNING id, reservation_id, booking_channel, booking_audience_type
+  RETURNING id, reservation_id, payment_request_id, booking_channel, booking_audience_type
 )
-INSERT INTO tickets (reservation_id, payment_id, ticket_number, qr_nonce, status, issued_at, owner_user_id, gift_status, booking_channel, booking_audience_type, created_at, updated_at)
-SELECT p.reservation_id, p.id, scenario.ticket_number, scenario.qr_nonce, 'ISSUED', NOW() - INTERVAL '6 hours', r.user_id, 'NONE', p.booking_channel, p.booking_audience_type, NOW() - INTERVAL '6 hours', NOW() - INTERVAL '6 hours'
+INSERT INTO tickets (reservation_id, payment_id, ticket_number, qr_nonce, status, issued_at, owner_user_id, gift_status, booking_channel, booking_audience_type, delivery_method, payment_request_id, user_id, game_id, seat_id, created_at, updated_at)
+SELECT p.reservation_id, p.id, scenario.ticket_number, scenario.qr_nonce, 'ISSUED', NOW() - INTERVAL '6 hours', r.user_id, 'NONE', p.booking_channel, p.booking_audience_type, r.delivery_method, p.payment_request_id, r.user_id, r.game_id, r.seat_id, NOW() - INTERVAL '6 hours', NOW() - INTERVAL '6 hours'
 FROM payment_rows p
 JOIN reservation_rows r ON r.id = p.reservation_id
 JOIN seats s ON s.id = r.seat_id
@@ -269,23 +269,23 @@ WITH scenario AS (
 ), sender AS (SELECT id FROM users WHERE email = 'sim-user@example.com'),
    recipient AS (SELECT id FROM users WHERE email = 'sim-gift-recipient@example.com'),
    reservation_rows AS (
-     INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, booking_channel, booking_audience_type, price_snapshot, created_at, updated_at)
-     SELECT sender.id, g.id, s.id, 'CONFIRMED', NOW() - INTERVAL '5 hours', 'ONLINE', 'GENERAL', s.price, NOW() - INTERVAL '5 hours', NOW() - INTERVAL '5 hours'
+     INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, booking_channel, booking_audience_type, price_snapshot, base_price_snapshot, discount_amount_snapshot, promotion_discount_amount_snapshot, ticket_type, delivery_method, created_at, updated_at)
+     SELECT sender.id, g.id, s.id, 'CONFIRMED', NOW() - INTERVAL '5 hours', 'ONLINE', 'GENERAL', s.price, s.price, 0, 0, 'ADULT', 'MOBILE_QR', NOW() - INTERVAL '5 hours', NOW() - INTERVAL '5 hours'
      FROM scenario
      CROSS JOIN sender
      CROSS JOIN g
      JOIN seats s ON s.game_id = g.id AND s.section = 'SIM-S' AND s.row_label = 'B' AND s.seat_number = scenario.seat_number
-     RETURNING id, user_id, seat_id, price_snapshot, booking_channel, booking_audience_type
+     RETURNING id, user_id, game_id, seat_id, price_snapshot, booking_channel, booking_audience_type
    ), payment_rows AS (
-     INSERT INTO payments (reservation_id, payment_request_id, idempotency_key, amount, status, requested_at, responded_at, booking_channel, booking_audience_type, created_at, updated_at)
-     SELECT r.id, scenario.payment_request_id, scenario.idempotency_key, r.price_snapshot, 'SUCCESS', NOW() - INTERVAL '5 hours', NOW() - INTERVAL '5 hours', r.booking_channel, r.booking_audience_type, NOW() - INTERVAL '5 hours', NOW() - INTERVAL '5 hours'
+     INSERT INTO payments (reservation_id, payment_request_id, idempotency_key, amount, status, requested_at, responded_at, booking_channel, booking_audience_type, provider_code, payment_method_type, cash_receipt_requested, tax_invoice_requested, game_id, seat_id, user_id, created_at, updated_at)
+     SELECT r.id, scenario.payment_request_id, scenario.idempotency_key, r.price_snapshot, 'SUCCESS', NOW() - INTERVAL '5 hours', NOW() - INTERVAL '5 hours', r.booking_channel, r.booking_audience_type, 'TICKET_WAR_SANDBOX', 'CARD', FALSE, FALSE, r.game_id, r.seat_id, r.user_id, NOW() - INTERVAL '5 hours', NOW() - INTERVAL '5 hours'
      FROM reservation_rows r
      JOIN seats s ON s.id = r.seat_id
      JOIN scenario ON scenario.seat_number = s.seat_number
-     RETURNING id, reservation_id, booking_channel, booking_audience_type
+     RETURNING id, reservation_id, payment_request_id, booking_channel, booking_audience_type
    )
-INSERT INTO tickets (reservation_id, payment_id, ticket_number, qr_nonce, status, issued_at, owner_user_id, gifted_from_user_id, gifted_to_user_id, gift_status, gift_requested_at, gift_responded_at, gift_expires_at, gifted_at, gift_message, booking_channel, booking_audience_type, created_at, updated_at)
-SELECT p.reservation_id, p.id, scenario.ticket_number, scenario.qr_nonce, 'ISSUED', NOW() - INTERVAL '5 hours', CASE WHEN scenario.gift_status = 'ACCEPTED' THEN recipient.id ELSE r.user_id END, sender.id, recipient.id, scenario.gift_status, NOW() - INTERVAL '4 hours', scenario.gift_responded_at, scenario.gift_expires_at, scenario.gift_responded_at, 'Simulation gift flow', p.booking_channel, p.booking_audience_type, NOW() - INTERVAL '5 hours', NOW() - INTERVAL '2 hours'
+INSERT INTO tickets (reservation_id, payment_id, ticket_number, qr_nonce, status, issued_at, owner_user_id, gifted_from_user_id, gifted_to_user_id, gift_status, gift_requested_at, gift_responded_at, gift_expires_at, gifted_at, gift_message, booking_channel, booking_audience_type, delivery_method, payment_request_id, user_id, game_id, seat_id, created_at, updated_at)
+SELECT p.reservation_id, p.id, scenario.ticket_number, scenario.qr_nonce, 'ISSUED', NOW() - INTERVAL '5 hours', CASE WHEN scenario.gift_status = 'ACCEPTED' THEN recipient.id ELSE r.user_id END, sender.id, recipient.id, scenario.gift_status, NOW() - INTERVAL '4 hours', scenario.gift_responded_at, scenario.gift_expires_at, scenario.gift_responded_at, 'Simulation gift flow', p.booking_channel, p.booking_audience_type, 'MOBILE_QR', p.payment_request_id, r.user_id, r.game_id, r.seat_id, NOW() - INTERVAL '5 hours', NOW() - INTERVAL '2 hours'
 FROM payment_rows p
 JOIN reservation_rows r ON r.id = p.reservation_id
 JOIN seats s ON s.id = r.seat_id
@@ -299,27 +299,27 @@ WITH u AS (SELECT id FROM users WHERE email = 'sim-user@example.com'),
      g AS (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park'),
      s AS (SELECT id, price FROM seats WHERE game_id = (SELECT id FROM g) AND section = 'SIM-S' AND row_label = 'B' AND seat_number = 7),
      r AS (
-       INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, booking_channel, booking_audience_type, price_snapshot, created_at, updated_at)
-       SELECT u.id, g.id, s.id, 'CONFIRMED', NOW() - INTERVAL '8 hours', 'ONLINE', 'GENERAL', s.price, NOW() - INTERVAL '8 hours', NOW() - INTERVAL '1 hour'
+       INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, booking_channel, booking_audience_type, price_snapshot, base_price_snapshot, discount_amount_snapshot, promotion_discount_amount_snapshot, ticket_type, delivery_method, created_at, updated_at)
+       SELECT u.id, g.id, s.id, 'CONFIRMED', NOW() - INTERVAL '8 hours', 'ONLINE', 'GENERAL', s.price, s.price, 0, 0, 'ADULT', 'MOBILE_QR', NOW() - INTERVAL '8 hours', NOW() - INTERVAL '1 hour'
        FROM u, g, s
-       RETURNING id, user_id, seat_id, price_snapshot, booking_channel, booking_audience_type
+       RETURNING id, user_id, game_id, seat_id, price_snapshot, booking_channel, booking_audience_type
      ),
      p AS (
-       INSERT INTO payments (reservation_id, payment_request_id, idempotency_key, amount, status, requested_at, responded_at, booking_channel, booking_audience_type, created_at, updated_at)
-       SELECT r.id, 'sim_pay_checkin_1', 'sim_idem_checkin_1', r.price_snapshot, 'SUCCESS', NOW() - INTERVAL '8 hours', NOW() - INTERVAL '8 hours', r.booking_channel, r.booking_audience_type, NOW() - INTERVAL '8 hours', NOW() - INTERVAL '8 hours'
+       INSERT INTO payments (reservation_id, payment_request_id, idempotency_key, amount, status, requested_at, responded_at, booking_channel, booking_audience_type, provider_code, payment_method_type, cash_receipt_requested, tax_invoice_requested, game_id, seat_id, user_id, created_at, updated_at)
+       SELECT r.id, 'sim_pay_checkin_1', 'sim_idem_checkin_1', r.price_snapshot, 'SUCCESS', NOW() - INTERVAL '8 hours', NOW() - INTERVAL '8 hours', r.booking_channel, r.booking_audience_type, 'TICKET_WAR_SANDBOX', 'CARD', FALSE, FALSE, r.game_id, r.seat_id, r.user_id, NOW() - INTERVAL '8 hours', NOW() - INTERVAL '8 hours'
        FROM r
-       RETURNING id, reservation_id, booking_channel, booking_audience_type
+       RETURNING id, reservation_id, payment_request_id, booking_channel, booking_audience_type
      )
-INSERT INTO tickets (reservation_id, payment_id, ticket_number, qr_nonce, status, issued_at, checked_in_at, checked_in_gate, checked_in_by_admin_id, owner_user_id, gift_status, booking_channel, booking_audience_type, created_at, updated_at)
-SELECT p.reservation_id, p.id, 'sim_tk_checkin_1', 'sim_nonce_checkin_1', 'CHECKED_IN', NOW() - INTERVAL '8 hours', NOW() - INTERVAL '1 hour', 'GATE-A', gate.id, r.user_id, 'NONE', p.booking_channel, p.booking_audience_type, NOW() - INTERVAL '8 hours', NOW() - INTERVAL '1 hour'
+INSERT INTO tickets (reservation_id, payment_id, ticket_number, qr_nonce, status, issued_at, checked_in_at, checked_in_gate, checked_in_by_admin_id, owner_user_id, gift_status, booking_channel, booking_audience_type, delivery_method, payment_request_id, user_id, game_id, seat_id, created_at, updated_at)
+SELECT p.reservation_id, p.id, 'sim_tk_checkin_1', 'sim_nonce_checkin_1', 'CHECKED_IN', NOW() - INTERVAL '8 hours', NOW() - INTERVAL '1 hour', 'GATE-A', gate.id, r.user_id, 'NONE', p.booking_channel, p.booking_audience_type, 'MOBILE_QR', p.payment_request_id, r.user_id, r.game_id, r.seat_id, NOW() - INTERVAL '8 hours', NOW() - INTERVAL '1 hour'
 FROM p JOIN r ON r.id = p.reservation_id CROSS JOIN gate;
 
 -- Active admin hold without payment/ticket.
 WITH u AS (SELECT id FROM users WHERE email = 'sim-ops@example.com'),
      g AS (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park'),
      s AS (SELECT id, price FROM seats WHERE game_id = (SELECT id FROM g) AND section = 'SIM-A' AND row_label = 'C' AND seat_number = 1)
-INSERT INTO reservations (user_id, game_id, seat_id, status, hold_expires_at, booking_channel, booking_audience_type, price_snapshot, created_at, updated_at)
-SELECT u.id, g.id, s.id, 'HOLDING', NOW() + INTERVAL '30 minutes', 'ADMIN_HOLD', 'GENERAL', s.price, NOW(), NOW()
+INSERT INTO reservations (user_id, game_id, seat_id, status, hold_expires_at, booking_channel, booking_audience_type, price_snapshot, base_price_snapshot, discount_amount_snapshot, promotion_discount_amount_snapshot, ticket_type, delivery_method, created_at, updated_at)
+SELECT u.id, g.id, s.id, 'HOLDING', NOW() + INTERVAL '30 minutes', 'ADMIN_HOLD', 'GENERAL', s.price, s.price, 0, 0, 'ADULT', 'MOBILE_QR', NOW(), NOW()
 FROM u, g, s;
 
 -- Resale waitlist and offer.

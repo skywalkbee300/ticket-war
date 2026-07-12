@@ -130,6 +130,7 @@ $requiredDocs = @(
   "docs/msa-kafka-ops-recovery-v1.md",
   "docs/msa-data-routing-security-ops-v1.md",
   "docs/msa-populated-cutover-rehearsal-v1.md",
+  "docs/browser-release-e2e-v1.md",
   "docs/msa-kafka-topics-v2.json",
   "docs/msa-event-contracts-v1.json",
   "docs/msa-domain-dependency-baseline.json",
@@ -305,7 +306,8 @@ Assert-PackageScript "frontend/package.json" @(
   "test:coverage",
   "build",
   "test:e2e",
-  "test:a11y"
+  "test:a11y",
+  "test:browser-e2e"
 )
 
 Assert-TextContains ".github/workflows/ci.yml" @(
@@ -323,7 +325,9 @@ Assert-TextContains ".github/workflows/ci.yml" @(
 
 Assert-TextContains ".github/workflows/quality-stability.yml" @(
   "Backend Time & Concurrency Smoke",
-  "Frontend E2E & Accessibility Smoke"
+  "Frontend E2E & Accessibility Smoke",
+  "Browser Release Candidate Smoke",
+  "playwright install --with-deps chromium"
 )
 
 Assert-TextContains "docs/release-candidate-integration-hardening-v1.md" @(
