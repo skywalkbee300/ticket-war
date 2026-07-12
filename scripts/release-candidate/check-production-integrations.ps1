@@ -52,20 +52,36 @@ function Require-TruePair {
   }
 }
 
+function Require-HttpsUrl {
+  param(
+    [Parameter(Mandatory = $true)][hashtable]$Values,
+    [Parameter(Mandatory = $true)][string]$Key
+  )
+
+  Require-Value $Values $Key
+  $uri = $null
+  if (-not [Uri]::TryCreate($Values[$Key], [UriKind]::Absolute, [ref]$uri) `
+      -or $uri.Scheme -ne "https" -or [string]::IsNullOrWhiteSpace($uri.Host)) {
+    $Failures.Add("$Key must be a valid https URL")
+  }
+}
+
 $values = Read-EnvFile -Path $EnvFile
 
 Require-Value $values "PAYMENT_CHECKOUT_PROVIDER"
-if ($values["PAYMENT_CHECKOUT_PROVIDER"] -eq "TICKET_WAR_SANDBOX") {
-  $Failures.Add("PAYMENT_CHECKOUT_PROVIDER cannot use TICKET_WAR_SANDBOX")
+if ($values["PAYMENT_CHECKOUT_PROVIDER"] -ne "TICKET_WAR_LIVE") {
+  $Failures.Add("PAYMENT_CHECKOUT_PROVIDER must be TICKET_WAR_LIVE")
 }
 Require-Value $values "PAYMENT_CHECKOUT_TOKEN_SECRET"
 Require-Value $values "PAYMENT_WEBHOOK_SECRET"
-Require-Value $values "PAYMENT_CHECKOUT_LIVE_CHECKOUT_BASE_URL"
-if ($values["PAYMENT_CHECKOUT_LIVE_CHECKOUT_BASE_URL"] -notmatch '^https://') {
-  $Failures.Add("PAYMENT_CHECKOUT_LIVE_CHECKOUT_BASE_URL must use https")
+Require-HttpsUrl $values "PAYMENT_CHECKOUT_LIVE_CHECKOUT_BASE_URL"
+if ($values["PAYMENT_WEBHOOK_ENABLED"] -ne "true") {
+  $Failures.Add("PAYMENT_WEBHOOK_ENABLED must be true")
 }
 
-if ($values["NOTIFICATION_EMAIL_ENABLED"] -eq "true") {
+if ($values["NOTIFICATION_EMAIL_ENABLED"] -ne "true") {
+  $Failures.Add("NOTIFICATION_EMAIL_ENABLED must be true")
+} else {
   Require-Value $values "MAIL_HOST"
   Require-Value $values "MAIL_USERNAME"
   Require-Value $values "MAIL_PASSWORD"

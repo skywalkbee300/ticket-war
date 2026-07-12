@@ -6,6 +6,8 @@ import com.ticketwar.backend.payment.config.PaymentWebhookProperties;
 import com.ticketwar.backend.ticket.config.TicketQrProperties;
 import com.ticketwar.backend.traffic.config.TrafficGuardProperties;
 import jakarta.annotation.PostConstruct;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -100,8 +102,8 @@ public class ProductionGuardrailsValidator {
     String provider = paymentCheckoutProperties.getProvider();
     if (provider == null || provider.isBlank()) {
       violations.add("app.payment.checkout.provider is blank");
-    } else if ("TICKET_WAR_SANDBOX".equalsIgnoreCase(provider.trim())) {
-      violations.add("app.payment.checkout.provider cannot use sandbox in strict profile");
+    } else if (!"TICKET_WAR_LIVE".equalsIgnoreCase(provider.trim())) {
+      violations.add("app.payment.checkout.provider must use TICKET_WAR_LIVE in strict profile");
     }
 
     validateHttpsUrl(
@@ -115,8 +117,17 @@ public class ProductionGuardrailsValidator {
   }
 
   private void validateHttpsUrl(String name, String value, List<String> violations) {
-    if (value == null || value.isBlank() || !value.trim().startsWith("https://")) {
+    if (value == null || value.isBlank()) {
       violations.add(name + " must use https in strict profile");
+      return;
+    }
+    try {
+      URI uri = new URI(value.trim());
+      if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) {
+        violations.add(name + " must use https in strict profile");
+      }
+    } catch (URISyntaxException exception) {
+      violations.add(name + " must be a valid https URL");
     }
   }
 

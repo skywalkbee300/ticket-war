@@ -117,7 +117,33 @@ class ProductionGuardrailsValidatorTest {
 
     assertThatThrownBy(validator::validate)
         .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("app.payment.checkout.provider cannot use sandbox");
+        .hasMessageContaining("app.payment.checkout.provider must use TICKET_WAR_LIVE");
+  }
+
+  @Test
+  @DisplayName("strict profile에서는 host가 없는 checkout URL을 허용하지 않는다")
+  void validate_shouldFailWhenCheckoutUrlHasNoHostOnStrictProfile() {
+    MockEnvironment environment = new MockEnvironment();
+    environment.setActiveProfiles("prod");
+    PaymentCheckoutProperties checkoutProperties =
+        createCheckoutProperties("checkout-secret-0123456789");
+    checkoutProperties.setLiveCheckoutBaseUrl("https://");
+
+    ProductionGuardrailsValidator validator =
+        new ProductionGuardrailsValidator(
+            environment,
+            createJwtProperties("jwt-secret-0123456789012345678901234567"),
+            createTrafficProperties(
+                true, false, "queue-secret-0123456789", "captcha-secret-0123456789"),
+            createWebhookProperties(true, "webhook-secret-0123456789"),
+            checkoutProperties,
+            createTicketQrProperties("ticket-secret-0123456789"),
+            createCorsProperties("https://ticket-war.example.com"));
+
+    assertThatThrownBy(validator::validate)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining(
+            "app.payment.checkout.live-checkout-base-url must be a valid https URL");
   }
 
   private JwtProperties createJwtProperties(String secret) {
