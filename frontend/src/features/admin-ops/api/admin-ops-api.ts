@@ -8,6 +8,8 @@ import type {
   AdminPaymentBatchCancelResponse,
   AdminPaymentCancelRequest,
   AdminPaymentCancelResponse,
+  AdminMsaKafkaOpsOverview,
+  KafkaFailedEventRetryResponse,
 } from "@/features/admin-ops/model/types";
 
 function toAuditLogQuery(params: AdminAuditLogSearchParams = {}): string {
@@ -60,4 +62,20 @@ export function getAdminAuditLogsApi(
   return request<AdminAuditLogListResponse>(`/api/v1/admin/audit-logs${toAuditLogQuery(params)}`, {
     auth: true,
   });
+}
+
+export function getAdminMsaKafkaOpsApi(limit = 50): Promise<AdminMsaKafkaOpsOverview> {
+  return request<AdminMsaKafkaOpsOverview>(`/api/v1/admin/msa/kafka?limit=${limit}`, {
+    auth: true,
+  });
+}
+
+export function retryAdminMsaKafkaFailedEventApi(
+  serviceName: string,
+  failedEventId: number
+): Promise<KafkaFailedEventRetryResponse> {
+  return request<KafkaFailedEventRetryResponse>(
+    `/api/v1/admin/msa/kafka/failed-events/${encodeURIComponent(serviceName)}/${failedEventId}/retry`,
+    { method: "POST", auth: true }
+  );
 }

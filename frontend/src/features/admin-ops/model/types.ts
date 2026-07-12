@@ -56,3 +56,65 @@ export interface AdminAuditLogSearchParams {
   page?: number;
   size?: number;
 }
+
+export interface KafkaFailedEventItem {
+  serviceName: string;
+  id: number;
+  eventId: string;
+  eventType: string;
+  aggregateType: string | null;
+  aggregateId: string | null;
+  consumerName: string;
+  status: string;
+  traceId: string | null;
+  errorMessage: string | null;
+  failureCount: number;
+  retryCount: number;
+  lastFailedAt: string | null;
+  lastRetriedAt: string | null;
+  resolvedAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface KafkaServiceFailure {
+  serviceName: string;
+  reason: string;
+}
+
+export interface KafkaPartitionLag {
+  topic: string;
+  partition: number;
+  committedOffset: number;
+  latestOffset: number;
+  lag: number;
+}
+
+export interface KafkaConsumerGroupLag {
+  groupId: string;
+  totalLag: number;
+  partitions: KafkaPartitionLag[];
+}
+
+export interface KafkaConsumerLagSnapshot {
+  enabled: boolean;
+  available: boolean;
+  groups: KafkaConsumerGroupLag[];
+  error: string | null;
+  observedAt: string;
+}
+
+export interface AdminMsaKafkaOpsOverview {
+  failedEvents: KafkaFailedEventItem[];
+  unavailableServices: KafkaServiceFailure[];
+  consumerLag: KafkaConsumerLagSnapshot;
+  observedAt: string;
+}
+
+export interface KafkaFailedEventRetryResponse {
+  failedEventId: number;
+  eventId: string;
+  consumerName: string;
+  status: string;
+  processed: boolean;
+  message: string;
+}

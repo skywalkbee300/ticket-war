@@ -5,6 +5,8 @@ import {
   adminCancelPaymentBatchApi,
   adminForceReleaseReservationApi,
   getAdminAuditLogsApi,
+  getAdminMsaKafkaOpsApi,
+  retryAdminMsaKafkaFailedEventApi,
 } from "./admin-ops-api";
 
 vi.mock("@/shared/api/http-client", () => ({
@@ -108,6 +110,35 @@ describe("admin ops api", () => {
       {
         auth: true,
       }
+    );
+  });
+
+  it("calls Kafka operations overview and failed-event retry endpoints", async () => {
+    requestMock.mockResolvedValueOnce({
+      failedEvents: [],
+      unavailableServices: [],
+      consumerLag: { enabled: true, available: true, groups: [], error: null },
+      observedAt: "2026-07-13T10:00:00+09:00",
+    });
+    requestMock.mockResolvedValueOnce({
+      failedEventId: 3,
+      eventId: "evt-3",
+      consumerName: "ticket-service",
+      status: "RESOLVED",
+      processed: true,
+      message: "Retry processed.",
+    });
+
+    await getAdminMsaKafkaOpsApi(25);
+    await retryAdminMsaKafkaFailedEventApi("ticket/service", 3);
+
+    expect(requestMock).toHaveBeenNthCalledWith(1, "/api/v1/admin/msa/kafka?limit=25", {
+      auth: true,
+    });
+    expect(requestMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/v1/admin/msa/kafka/failed-events/ticket%2Fservice/3/retry",
+      { method: "POST", auth: true }
     );
   });
 });
