@@ -1,4 +1,4 @@
-﻿# Kafka 운영 안정성/장애복구 v1
+# Kafka 운영 안정성/장애복구 v1
 
 ## 목표
 
@@ -13,6 +13,8 @@ consumer side effect 처리 실패는 `domain_event_consumer_inbox`의 `FAILED` 
 `domain_event_consumer_inbox`는 멱등 ledger다. 동일 `event_id`와 `consumer_name` 조합이 이미 성공 처리됐는지 판단한다.
 
 `domain_event_failed_events`는 운영 복구 큐다. 실패한 이벤트의 원문, payload, traceId, 실패 사유, 실패 횟수, 수동 재처리 횟수를 보관한다.
+
+각 서비스는 자신의 고정 `consumer_name`으로만 실패 이벤트를 조회하고 상태를 변경한다. shared DB mode에서도 다른 서비스의 실패 이벤트를 조회하거나 재처리할 수 없다.
 
 저장 필드 기준은 다음과 같다.
 
@@ -29,6 +31,8 @@ consumer side effect 처리 실패는 `domain_event_consumer_inbox`의 `FAILED` 
 - `retry_count`: 수동 재처리 시도 횟수
 
 중복 이벤트는 DLQ에 쌓지 않는다. 이미 `PROCESSED` 된 이벤트 또는 아직 유효한 `PROCESSING` 이벤트는 inbox 멱등 처리 기준으로 skip하고 `ticketwar.msa.kafka.consumer.duplicate` metric만 증가시킨다.
+
+역직렬화할 수 없는 원문이나 필수 envelope 필드가 없는 poison message는 원문 해시로 만든 synthetic event ID와 `invalid.kafka.message.v1` 타입으로 저장한다. 동일 원문은 하나의 failed event로 합쳐지고 `failure_count`만 증가한다.
 
 ## 수동 재처리 API
 
@@ -50,7 +54,9 @@ consumer side effect 처리 실패는 `domain_event_consumer_inbox`의 `FAILED` 
 4. 서비스는 상태를 `REPROCESSING`으로 바꾸고 저장된 `raw_message`를 같은 consumer로 다시 전달한다.
 5. 성공하면 `RESOLVED`, 실패하면 다시 `FAILED`로 돌아간다.
 
-Kafka listener의 자동 retry가 진행 중일 때 수동 재처리를 겹쳐 실행하지 않는다. failed event 상태 전이는 하나의 요청만 `FAILED`에서 `REPROCESSING`으로 바꿀 수 있도록 조건부 갱신하며, 재처리 도중 발생한 실패 기록은 작업이 끝날 때까지 `REPROCESSING` 상태를 유지한다.
+Kafka listener의 자동 retry가 진행 중일 때 수동 재처리를 겹쳐 실행하지 않는다. failed event 상태 전이는 하나의 요청만 `FAILED`에서 `REPROCESSING`으로 바꿀 수 있도록 조건부 갱신하며, 재처리 도중 발생한 실패 기록은 작업이 끝날 때까지 `REPROCESSING` 상태를 유지한다. 프로세스 종료로 고착된 `REPROCESSING` lease는 `app.msa.kafka.failed-event.reprocessing-timeout-seconds` 이후 다시 획득할 수 있다.
+
+자동 Kafka 재시도 또는 중복 전달에서 inbox가 이미 `PROCESSED`로 확인되면 해당 failed event도 `RESOLVED`로 보정한다.
 
 재처리 금지/주의 케이스는 다음과 같다.
 
@@ -68,7 +74,7 @@ Consumer metric:
 - `ticketwar.msa.kafka.consumer.processed`
 - `ticketwar.msa.kafka.consumer.failed`
 - `ticketwar.msa.kafka.consumer.duplicate`
-- `ticketwar.msa.kafka.consumer.dlq`
+- `ticketwar.msa.kafka.consumer.failed_event.recorded`
 - `ticketwar.msa.kafka.consumer.retry`
 
 Producer relay metric:
@@ -83,6 +89,7 @@ Producer relay metric:
 권장 경보 기준 초안:
 
 - consumer failed 증가가 5분 이상 지속되면 장애 확인
+- failed event recorded는 동일 이벤트의 최초 복구 큐 등록 건수로 해석
 - consumer duplicate가 급증하면 producer 재전송 또는 consumer offset 이상 여부 확인
 - outbox lag가 계속 증가하면 Kafka publish 또는 broker 상태 확인
 - Kafka consumer lag가 줄지 않으면 해당 consumer DB/API 병목 또는 poison message 확인

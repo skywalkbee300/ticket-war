@@ -58,6 +58,7 @@ class KafkaTicketEventConsumerTest {
     verify(inboxStore)
         .markProcessed(
             org.mockito.ArgumentMatchers.any(KafkaDomainEventEnvelope.class), eq("ticket-service"));
+    verify(failedEventStore).resolveByEventId("res-evt-0");
   }
 
   @Test
@@ -107,6 +108,19 @@ class KafkaTicketEventConsumerTest {
   }
 
   @Test
+  void consume_shouldResolveFailedEventWhenInboxWasAlreadyProcessed() throws Exception {
+    when(inboxStore.start(
+            org.mockito.ArgumentMatchers.any(KafkaDomainEventEnvelope.class), eq("ticket-service")))
+        .thenReturn(false);
+    when(inboxStore.isProcessed("res-evt-0", "ticket-service")).thenReturn(true);
+
+    boolean processed = consumer.consume(reservationConfirmedMessage());
+
+    org.assertj.core.api.Assertions.assertThat(processed).isTrue();
+    verify(failedEventStore).resolveByEventId("res-evt-0");
+  }
+
+  @Test
   void consume_shouldMarkFailedWhenOperationFails() {
     when(inboxStore.start(
             org.mockito.ArgumentMatchers.any(KafkaDomainEventEnvelope.class), eq("ticket-service")))
@@ -114,6 +128,11 @@ class KafkaTicketEventConsumerTest {
     org.mockito.Mockito.doThrow(new IllegalStateException("boom"))
         .when(ticketOperationService)
         .issue(org.mockito.ArgumentMatchers.any(TicketIssueRequestDto.class), eq("trace-1"));
+    when(failedEventStore.recordFailure(
+            org.mockito.ArgumentMatchers.any(KafkaDomainEventEnvelope.class),
+            org.mockito.ArgumentMatchers.anyString(),
+            eq("boom")))
+        .thenReturn(true);
 
     assertThatThrownBy(() -> consumer.consume(reservationConfirmedMessage()))
         .isInstanceOf(IllegalStateException.class);
@@ -126,9 +145,25 @@ class KafkaTicketEventConsumerTest {
     verify(failedEventStore)
         .recordFailure(
             org.mockito.ArgumentMatchers.any(KafkaDomainEventEnvelope.class),
-            eq("ticket-service"),
             org.mockito.ArgumentMatchers.anyString(),
             eq("boom"));
+    verify(metrics).recordConsumerFailedEvent("ticket-service", "reservation.confirmed.v1");
+  }
+
+  @Test
+  void consume_shouldRecordMalformedMessageForOperations() {
+    when(failedEventStore.recordUnparseableFailure(
+            eq("not-json"), org.mockito.ArgumentMatchers.contains("Unrecognized token")))
+        .thenReturn(true);
+
+    assertThatThrownBy(() -> consumer.consume("not-json"))
+        .isInstanceOf(com.fasterxml.jackson.core.JsonProcessingException.class);
+
+    verify(failedEventStore)
+        .recordUnparseableFailure(
+            eq("not-json"), org.mockito.ArgumentMatchers.contains("Unrecognized token"));
+    verify(metrics).recordConsumerFailed("ticket-service", "invalid.kafka.message.v1");
+    verify(metrics).recordConsumerFailedEvent("ticket-service", "invalid.kafka.message.v1");
   }
 
   private String reservationConfirmedMessage() {

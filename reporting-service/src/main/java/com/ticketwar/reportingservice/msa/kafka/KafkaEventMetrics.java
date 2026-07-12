@@ -32,8 +32,9 @@ public class KafkaEventMetrics {
     consumerCounter("ticketwar.msa.kafka.consumer.duplicate", consumerName, eventType).increment();
   }
 
-  public void recordConsumerDlq(String consumerName, String eventType) {
-    consumerCounter("ticketwar.msa.kafka.consumer.dlq", consumerName, eventType).increment();
+  public void recordConsumerFailedEvent(String consumerName, String eventType) {
+    consumerCounter("ticketwar.msa.kafka.consumer.failed_event.recorded", consumerName, eventType)
+        .increment();
   }
 
   public void recordConsumerRetry(String consumerName, String eventType, boolean processed) {

@@ -115,14 +115,21 @@ foreach ($service in $consumerServices) {
     "recordConsumerProcessed",
     "recordConsumerDuplicate",
     "recordConsumerFailed",
-    "recordConsumerDlq"
+    "recordConsumerFailedEvent",
+    "recordUnparseableFailure",
+    "resolveByEventId",
+    "isProcessed"
   )
   Assert-TextContains "$base/KafkaFailedEventStore.java" @(
     "domain_event_failed_events",
     "ON CONFLICT (event_id, consumer_name)",
+    "consumer_name = :consumerName",
+    "INVALID_EVENT_TYPE",
     "normalizeRawMessage",
     "status = CASE",
     "status = 'REPROCESSING'",
+    "expiredAt",
+    "resolveByEventId",
     "markReprocessing",
     "markResolved",
     "markRetryFailed"
@@ -142,7 +149,7 @@ foreach ($service in $consumerServices) {
     "ticketwar.msa.kafka.consumer.processed",
     "ticketwar.msa.kafka.consumer.failed",
     "ticketwar.msa.kafka.consumer.duplicate",
-    "ticketwar.msa.kafka.consumer.dlq",
+    "ticketwar.msa.kafka.consumer.failed_event.recorded",
     "ticketwar.msa.kafka.consumer.retry"
   )
 }

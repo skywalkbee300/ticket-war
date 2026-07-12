@@ -107,6 +107,25 @@ public class KafkaConsumerInboxStore {
             .addValue("now", now));
   }
 
+  public boolean isProcessed(String eventId, String consumerName) {
+    Boolean processed =
+        jdbcTemplate.queryForObject(
+            """
+            SELECT EXISTS (
+              SELECT 1
+              FROM domain_event_consumer_inbox
+              WHERE event_id = :eventId
+                AND consumer_name = :consumerName
+                AND status = 'PROCESSED'
+            )
+            """,
+            new MapSqlParameterSource()
+                .addValue("eventId", eventId)
+                .addValue("consumerName", consumerName),
+            Boolean.class);
+    return Boolean.TRUE.equals(processed);
+  }
+
   private boolean isProcessingExpired(OffsetDateTime updatedAt, OffsetDateTime now) {
     return updatedAt != null && !updatedAt.plusSeconds(processingTimeoutSeconds).isAfter(now);
   }

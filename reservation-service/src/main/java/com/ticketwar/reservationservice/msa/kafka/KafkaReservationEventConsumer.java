@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 public class KafkaReservationEventConsumer {
 
   private static final String CONSUMER_NAME = "reservation-service";
+  private static final String INVALID_EVENT_TYPE = "invalid.kafka.message.v1";
   private static final Logger log = LoggerFactory.getLogger(KafkaReservationEventConsumer.class);
 
   private final ObjectMapper objectMapper;
@@ -38,9 +39,7 @@ public class KafkaReservationEventConsumer {
       groupId = "${app.msa.kafka.consumer.group-id:reservation-service}",
       autoStartup = "${app.msa.kafka.consumer.enabled:false}")
   public boolean consume(String message) throws Exception {
-    KafkaDomainEventEnvelope event =
-        objectMapper.readValue(message, KafkaDomainEventEnvelope.class);
-    validate(event);
+    KafkaDomainEventEnvelope event = parse(message);
     if (!isPaymentEvent(event.eventType())) {
       log.debug(
           "Skip Kafka reservation consumer event: eventId={}, eventType={}",
@@ -50,19 +49,43 @@ public class KafkaReservationEventConsumer {
     }
     if (!inboxStore.start(event, CONSUMER_NAME)) {
       metrics.recordConsumerDuplicate(CONSUMER_NAME, event.eventType());
-      return false;
+      boolean processed = inboxStore.isProcessed(event.eventId(), CONSUMER_NAME);
+      if (processed) {
+        failedEventStore.resolveByEventId(event.eventId());
+      }
+      return processed;
     }
 
     try {
       reservationOperationService.handlePaymentEvent(toPaymentEventRequest(event), event.traceId());
       inboxStore.markProcessed(event, CONSUMER_NAME);
+      failedEventStore.resolveByEventId(event.eventId());
       metrics.recordConsumerProcessed(CONSUMER_NAME, event.eventType());
       return true;
     } catch (Exception exception) {
       inboxStore.markFailed(event, CONSUMER_NAME, exception.getMessage());
-      failedEventStore.recordFailure(event, CONSUMER_NAME, message, exception.getMessage());
+      boolean firstFailure = failedEventStore.recordFailure(event, message, exception.getMessage());
       metrics.recordConsumerFailed(CONSUMER_NAME, event.eventType());
-      metrics.recordConsumerDlq(CONSUMER_NAME, event.eventType());
+      if (firstFailure) {
+        metrics.recordConsumerFailedEvent(CONSUMER_NAME, event.eventType());
+      }
+      throw exception;
+    }
+  }
+
+  private KafkaDomainEventEnvelope parse(String message) throws Exception {
+    try {
+      KafkaDomainEventEnvelope event =
+          objectMapper.readValue(message, KafkaDomainEventEnvelope.class);
+      validate(event);
+      return event;
+    } catch (Exception exception) {
+      boolean firstFailure =
+          failedEventStore.recordUnparseableFailure(message, exception.getMessage());
+      metrics.recordConsumerFailed(CONSUMER_NAME, INVALID_EVENT_TYPE);
+      if (firstFailure) {
+        metrics.recordConsumerFailedEvent(CONSUMER_NAME, INVALID_EVENT_TYPE);
+      }
       throw exception;
     }
   }

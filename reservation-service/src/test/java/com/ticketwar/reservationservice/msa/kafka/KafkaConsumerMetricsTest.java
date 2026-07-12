@@ -16,14 +16,15 @@ class KafkaConsumerMetricsTest {
     metrics.recordConsumerProcessed("reservation-service", "payment.succeeded.v1");
     metrics.recordConsumerFailed("reservation-service", "payment.succeeded.v1");
     metrics.recordConsumerDuplicate("reservation-service", "payment.succeeded.v1");
-    metrics.recordConsumerDlq("reservation-service", "payment.succeeded.v1");
+    metrics.recordConsumerFailedEvent("reservation-service", "payment.succeeded.v1");
     metrics.recordConsumerRetry("reservation-service", "payment.succeeded.v1", true);
     metrics.recordConsumerRetry("reservation-service", "payment.succeeded.v1", false);
 
     assertThat(counter(registry, "ticketwar.msa.kafka.consumer.processed", null)).isEqualTo(1.0);
     assertThat(counter(registry, "ticketwar.msa.kafka.consumer.failed", null)).isEqualTo(1.0);
     assertThat(counter(registry, "ticketwar.msa.kafka.consumer.duplicate", null)).isEqualTo(1.0);
-    assertThat(counter(registry, "ticketwar.msa.kafka.consumer.dlq", null)).isEqualTo(1.0);
+    assertThat(counter(registry, "ticketwar.msa.kafka.consumer.failed_event.recorded", null))
+        .isEqualTo(1.0);
     assertThat(counter(registry, "ticketwar.msa.kafka.consumer.retry", "success")).isEqualTo(1.0);
     assertThat(counter(registry, "ticketwar.msa.kafka.consumer.retry", "failed")).isEqualTo(1.0);
   }
