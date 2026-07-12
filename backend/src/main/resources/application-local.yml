@@ -69,6 +69,34 @@ app:
     payment-enabled: ${MSA_PAYMENT_ENABLED:false}
     reservation-enabled: ${MSA_RESERVATION_ENABLED:false}
     ticket-enabled: ${MSA_TICKET_ENABLED:false}
+    kafka:
+      ops:
+        enabled: ${MSA_KAFKA_OPS_ENABLED:false}
+        bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+        timeout: ${MSA_KAFKA_OPS_TIMEOUT:3s}
+        lag-scan-ms: ${MSA_KAFKA_LAG_SCAN_MS:30000}
+        group-ids:
+          - ${RESERVATION_KAFKA_GROUP_ID:reservation-service}
+          - ${TICKET_KAFKA_GROUP_ID:ticket-service}
+          - ${NOTIFICATION_KAFKA_GROUP_ID:notification-service}
+          - ${REPORTING_KAFKA_GROUP_ID:reporting-service}
+        services:
+          - name: reservation-service
+            base-url: ${RESERVATION_SERVICE_BASE_URL:http://localhost:18084}
+            token: ${RESERVATION_INTERNAL_API_TOKEN:}
+            token-header: ${RESERVATION_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
+          - name: ticket-service
+            base-url: ${TICKET_SERVICE_BASE_URL:http://localhost:18085}
+            token: ${TICKET_INTERNAL_API_TOKEN:}
+            token-header: ${TICKET_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
+          - name: notification-service
+            base-url: ${NOTIFICATION_SERVICE_BASE_URL:http://localhost:18081}
+            token: ${NOTIFICATION_INTERNAL_API_TOKEN:}
+            token-header: ${NOTIFICATION_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
+          - name: reporting-service
+            base-url: ${REPORTING_SERVICE_BASE_URL:http://localhost:18082}
+            token: ${REPORTING_INTERNAL_API_TOKEN:}
+            token-header: ${REPORTING_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   reservation:

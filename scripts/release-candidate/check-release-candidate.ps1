@@ -129,6 +129,7 @@ $requiredDocs = @(
   "docs/msa-kafka-v2-cutover.md",
   "docs/msa-kafka-ops-recovery-v1.md",
   "docs/msa-data-routing-security-ops-v1.md",
+  "docs/msa-routing-kafka-ops-v1.md",
   "docs/msa-populated-cutover-rehearsal-v1.md",
   "docs/browser-release-e2e-v1.md",
   "docs/production-integration-readiness-v1.md",
@@ -172,6 +173,7 @@ $requiredScripts = @(
   "scripts/msa/check-kafka-msa-v2-cutover.ps1",
   "scripts/msa/check-kafka-ops-recovery.ps1",
   "scripts/msa/check-msa-data-routing-security-ops.ps1",
+  "scripts/msa/check-msa-routing-kafka-ops.ps1",
   "scripts/msa/check-service-schema-boundary.ps1",
   "scripts/msa/check-shared-db-ownership.ps1",
   "scripts/msa-db/seed-populated-cutover-fixture.sql",
@@ -479,6 +481,12 @@ Invoke-CheckedStep "Kafka ops recovery contract" {
 Invoke-CheckedStep "MSA data/routing/security operations contract" {
   Invoke-RepoRootStep {
     & (Resolve-RepoPath "scripts/msa/check-msa-data-routing-security-ops.ps1")
+  }
+}
+
+Invoke-CheckedStep "MSA routing/Kafka operations contract" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/msa/check-msa-routing-kafka-ops.ps1")
   }
 }
 
