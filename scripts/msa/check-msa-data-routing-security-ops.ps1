@@ -65,7 +65,7 @@ Write-Host "Repository: $RepoRoot"
 $requiredPaths = @(
   "docker-compose.msa-isolated.yml",
   "docker-compose.gateway-cutover.yml",
-  "gateway/nginx.cutover.conf",
+  "gateway/nginx.cutover.conf.template",
   "docs/msa-data-routing-security-ops-v1.md",
   "scripts/msa-db/backfill-isolated-databases.ps1",
   "scripts/msa-db/verify-isolated-databases.ps1",
@@ -255,14 +255,17 @@ Assert-TextContains "backend/src/main/java/com/ticketwar/backend/integration/res
   "syncSnapshot"
 )
 
-Assert-TextContains "gateway/nginx.cutover.conf" @(
+Assert-TextContains "gateway/nginx.cutover.conf.template" @(
   "location = /internal",
   "location /internal/",
   "return 404",
+  "auth_request /_gateway/auth/reporting",
+  "proxy_pass http://reporting_upstream",
+  "REPORTING_INTERNAL_API_TOKEN",
   "location ^~ /api/v1/payments/",
   "location ^~ /api/v1/tickets/",
   "location ^~ /api/v1/reservations/",
-  "location ^~ /api/v1/admin/reports/",
+  "location ^~ /api/v1/admin/reports/ops",
   "X-MSA-Route-Owner"
 )
 Assert-TextContains "docker-compose.gateway-public.yml" @(
@@ -274,7 +277,9 @@ Assert-TextContains "docker-compose.gateway-public.yml" @(
   "ports: !reset []"
 )
 Assert-TextContains "docker-compose.gateway-cutover.yml" @(
-  "nginx.cutover.conf",
+  "nginx.cutover.conf.template",
+  "REPORTING_INTERNAL_API_TOKEN",
+  "envsubst",
   "MSA_PAYMENT_ENABLED",
   "MSA_RESERVATION_ENABLED",
   "MSA_TICKET_ENABLED"

@@ -8,6 +8,14 @@ services:
   gateway:
     labels:
       com.ticketwar.boundary: msa-cutover-gateway
-      com.ticketwar.route-profile: bff-service-ownership
+      com.ticketwar.route-profile: direct-reporting-with-bff-fallback
+    environment:
+      REPORTING_INTERNAL_API_TOKEN: ${REPORTING_INTERNAL_API_TOKEN:?REPORTING_INTERNAL_API_TOKEN is required for gateway cutover}
+    command:
+      - /bin/sh
+      - -c
+      - >-
+        envsubst '$$REPORTING_INTERNAL_API_TOKEN' < /etc/nginx/templates/nginx.cutover.conf.template
+        > /etc/nginx/nginx.conf && exec nginx -g 'daemon off;'
     volumes:
-      - ./gateway/nginx.cutover.conf:/etc/nginx/nginx.conf:ro
+      - ./gateway/nginx.cutover.conf.template:/etc/nginx/templates/nginx.cutover.conf.template:ro
