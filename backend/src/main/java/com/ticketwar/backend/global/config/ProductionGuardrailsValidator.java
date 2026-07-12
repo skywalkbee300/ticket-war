@@ -6,6 +6,8 @@ import com.ticketwar.backend.payment.config.PaymentWebhookProperties;
 import com.ticketwar.backend.ticket.config.TicketQrProperties;
 import com.ticketwar.backend.traffic.config.TrafficGuardProperties;
 import jakarta.annotation.PostConstruct;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -86,6 +88,8 @@ public class ProductionGuardrailsValidator {
           violations);
     }
 
+    validatePaymentCheckout(violations);
+
     validateCorsOrigins(violations);
 
     if (!violations.isEmpty()) {
@@ -94,7 +98,43 @@ public class ProductionGuardrailsValidator {
     }
   }
 
+  private void validatePaymentCheckout(List<String> violations) {
+    String provider = paymentCheckoutProperties.getProvider();
+    if (provider == null || provider.isBlank()) {
+      violations.add("app.payment.checkout.provider is blank");
+    } else if (!"TICKET_WAR_LIVE".equalsIgnoreCase(provider.trim())) {
+      violations.add("app.payment.checkout.provider must use TICKET_WAR_LIVE in strict profile");
+    }
+
+    validateHttpsUrl(
+        "app.payment.checkout.frontend-base-url",
+        paymentCheckoutProperties.getFrontendBaseUrl(),
+        violations);
+    validateHttpsUrl(
+        "app.payment.checkout.live-checkout-base-url",
+        paymentCheckoutProperties.getLiveCheckoutBaseUrl(),
+        violations);
+  }
+
+  private void validateHttpsUrl(String name, String value, List<String> violations) {
+    if (value == null || value.isBlank()) {
+      violations.add(name + " must use https in strict profile");
+      return;
+    }
+    try {
+      URI uri = new URI(value.trim());
+      if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) {
+        violations.add(name + " must use https in strict profile");
+      }
+    } catch (URISyntaxException exception) {
+      violations.add(name + " must be a valid https URL");
+    }
+  }
+
   private boolean isRelaxedProfile() {
+    if (environment.acceptsProfiles(Profiles.of("prod"))) {
+      return false;
+    }
     return environment.acceptsProfiles(Profiles.of("local", "test"));
   }
 

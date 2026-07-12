@@ -24,6 +24,11 @@ public class TicketWarSandboxPaymentProviderAdapter implements PaymentProviderAd
   }
 
   @Override
+  public boolean acceptsClientResult() {
+    return true;
+  }
+
+  @Override
   public String buildCheckoutUrl(
       PaymentCheckoutProperties properties,
       String checkoutToken,

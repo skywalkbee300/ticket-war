@@ -1,7 +1,7 @@
 package com.ticketwar.backend.payment.event.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ticketwar.backend.payment.event.config.PaymentDomainEventOutboxProperties;
 import com.ticketwar.backend.payment.event.dto.PaymentDomainEventPayload;
 import com.ticketwar.backend.payment.event.entity.PaymentDomainEventOutbox;
 import com.ticketwar.backend.payment.event.entity.PaymentDomainEventStatus;
@@ -34,19 +33,13 @@ class PaymentDomainEventOutboxItemProcessorTest {
   @Mock private PaymentDomainEventHandler eventHandler;
 
   private PaymentDomainEventOutboxItemProcessor processor;
-  private PaymentDomainEventOutboxProperties properties;
   private ObjectMapper objectMapper;
 
   @BeforeEach
   void setUp() {
-    properties = new PaymentDomainEventOutboxProperties();
-    properties.setMaxRetryCount(2);
-    properties.setRetryDelaySeconds(30);
     objectMapper = new ObjectMapper().findAndRegisterModules();
     Clock clock = Clock.fixed(Instant.parse("2026-07-06T00:00:00Z"), ZoneOffset.UTC);
-    processor =
-        new PaymentDomainEventOutboxItemProcessor(
-            outboxRepository, eventHandler, properties, clock);
+    processor = new PaymentDomainEventOutboxItemProcessor(outboxRepository, eventHandler, clock);
   }
 
   @Test
@@ -67,36 +60,18 @@ class PaymentDomainEventOutboxItemProcessorTest {
   }
 
   @Test
-  void processOne_shouldMarkFailedAndScheduleRetryWhenHandlerFails() throws Exception {
+  void processOne_shouldPropagateFailureSoTransactionCanRollBack() throws Exception {
     PaymentDomainEventOutbox outbox = outbox(payload(PaymentDomainEventType.PAYMENT_SUCCEEDED));
     when(outboxRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(outbox));
     doThrow(new IllegalStateException("ticket service down"))
         .when(eventHandler)
         .handle(any(PaymentDomainEventPayload.class));
 
-    boolean processed = processor.processOne(100L);
+    IllegalStateException exception =
+        assertThrows(IllegalStateException.class, () -> processor.processOne(100L));
 
-    assertFalse(processed);
-    assertEquals(PaymentDomainEventStatus.FAILED, outbox.getStatus());
-    assertEquals(1, outbox.getAttemptCount());
-    assertEquals("ticket service down", outbox.getLastError());
-    assertEquals(OffsetDateTime.parse("2026-07-06T00:00:30Z"), outbox.getNextRetryAt());
-  }
-
-  @Test
-  void processOne_shouldMoveToDeadLetterWhenMaxRetryExceeded() throws Exception {
-    properties.setMaxRetryCount(1);
-    PaymentDomainEventOutbox outbox = outbox(payload(PaymentDomainEventType.PAYMENT_SUCCEEDED));
-    when(outboxRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(outbox));
-    doThrow(new IllegalStateException("permanent failure"))
-        .when(eventHandler)
-        .handle(any(PaymentDomainEventPayload.class));
-
-    processor.processOne(100L);
-
-    assertEquals(PaymentDomainEventStatus.DEAD_LETTER, outbox.getStatus());
-    assertEquals(1, outbox.getAttemptCount());
-    assertEquals(null, outbox.getNextRetryAt());
+    assertEquals("ticket service down", exception.getMessage());
+    assertEquals(PaymentDomainEventStatus.PROCESSING, outbox.getStatus());
   }
 
   private PaymentDomainEventOutbox outbox(PaymentDomainEventPayload payload) throws Exception {

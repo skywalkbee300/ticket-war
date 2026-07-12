@@ -19,18 +19,18 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class NotificationRequestOutboxService {
 
   private final NotificationRequestOutboxRepository outboxRepository;
-  private final NotificationRequestOutboxItemProcessor itemProcessor;
+  private final NotificationRequestOutboxDispatcher dispatcher;
   private final NotificationRequestOutboxProperties properties;
-  private final ObjectMapper objectMapper = new ObjectMapper();
+  private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
   private final Clock clock;
 
   public NotificationRequestOutboxService(
       NotificationRequestOutboxRepository outboxRepository,
-      NotificationRequestOutboxItemProcessor itemProcessor,
+      NotificationRequestOutboxDispatcher dispatcher,
       NotificationRequestOutboxProperties properties,
       Clock clock) {
     this.outboxRepository = outboxRepository;
-    this.itemProcessor = itemProcessor;
+    this.dispatcher = dispatcher;
     this.properties = properties;
     this.clock = clock;
   }
@@ -73,14 +73,14 @@ public class NotificationRequestOutboxService {
       return;
     }
     if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-      itemProcessor.processOne(outboxId);
+      dispatcher.dispatch(outboxId);
       return;
     }
     TransactionSynchronizationManager.registerSynchronization(
         new TransactionSynchronization() {
           @Override
           public void afterCommit() {
-            itemProcessor.processOne(outboxId);
+            dispatcher.dispatch(outboxId);
           }
         });
   }

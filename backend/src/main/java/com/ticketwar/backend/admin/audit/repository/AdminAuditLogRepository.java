@@ -14,12 +14,26 @@ public interface AdminAuditLogRepository extends JpaRepository<AdminAuditLog, Lo
       """
           select log
           from AdminAuditLog log
-          where (:from is null or log.createdAt >= :from)
-            and (:to is null or log.createdAt <= :to)
-            and (:action is null or log.action = :action)
+          where log.createdAt >= :from
+            and log.createdAt <= :to
+            and (:action = '' or log.action = :action)
+          order by log.createdAt desc, log.id desc
+          """)
+  Page<AdminAuditLog> searchWithoutKeyword(
+      @Param("from") OffsetDateTime from,
+      @Param("to") OffsetDateTime to,
+      @Param("action") String action,
+      Pageable pageable);
+
+  @Query(
+      """
+          select log
+          from AdminAuditLog log
+          where log.createdAt >= :from
+            and log.createdAt <= :to
+            and (:action = '' or log.action = :action)
             and (
-              :keyword is null
-              or lower(log.actorRole) like lower(concat('%', :keyword, '%'))
+              lower(log.actorRole) like lower(concat('%', :keyword, '%'))
               or lower(log.action) like lower(concat('%', :keyword, '%'))
               or lower(log.targetType) like lower(concat('%', :keyword, '%'))
               or lower(log.targetId) like lower(concat('%', :keyword, '%'))
@@ -28,7 +42,7 @@ public interface AdminAuditLogRepository extends JpaRepository<AdminAuditLog, Lo
             )
           order by log.createdAt desc, log.id desc
           """)
-  Page<AdminAuditLog> search(
+  Page<AdminAuditLog> searchWithKeyword(
       @Param("from") OffsetDateTime from,
       @Param("to") OffsetDateTime to,
       @Param("action") String action,

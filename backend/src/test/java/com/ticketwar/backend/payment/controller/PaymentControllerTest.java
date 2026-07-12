@@ -20,6 +20,7 @@ import com.ticketwar.backend.payment.dto.PaymentWebhookResponseDto;
 import com.ticketwar.backend.payment.dto.RefundablePaymentItemResponseDto;
 import com.ticketwar.backend.payment.dto.RefundablePaymentListResponseDto;
 import com.ticketwar.backend.payment.service.PaymentCheckoutService;
+import com.ticketwar.backend.payment.service.PaymentClientResultGuard;
 import com.ticketwar.backend.payment.service.PaymentService;
 import com.ticketwar.backend.payment.service.PaymentWebhookService;
 import java.time.OffsetDateTime;
@@ -37,13 +38,15 @@ class PaymentControllerTest {
   @Mock private PaymentService paymentService;
   @Mock private PaymentCheckoutService paymentCheckoutService;
   @Mock private PaymentWebhookService paymentWebhookService;
+  @Mock private PaymentClientResultGuard clientResultGuard;
 
   private PaymentController controller;
 
   @BeforeEach
   void setUp() {
     controller =
-        new PaymentController(paymentService, paymentCheckoutService, paymentWebhookService);
+        new PaymentController(
+            paymentService, paymentCheckoutService, paymentWebhookService, clientResultGuard);
   }
 
   @Test

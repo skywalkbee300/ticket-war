@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdminAuditLogService {
 
   private static final int MAX_PAGE_SIZE = 100;
+  private static final OffsetDateTime SEARCH_BEGIN = OffsetDateTime.parse("1970-01-01T00:00:00Z");
 
   private final AdminAuditLogRepository adminAuditLogRepository;
   private final Clock clock;
@@ -69,9 +70,16 @@ public class AdminAuditLogService {
     int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
     var pageable =
         PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+    OffsetDateTime safeFrom = from == null ? SEARCH_BEGIN : from;
+    OffsetDateTime safeTo = to == null ? OffsetDateTime.now(clock).plusYears(100) : to;
+    String normalizedAction = normalizeFilter(action);
+    String safeAction = normalizedAction == null ? "" : normalizedAction;
+    String normalizedKeyword = normalizeFilter(keyword);
     var result =
-        adminAuditLogRepository.search(
-            from, to, normalizeFilter(action), normalizeFilter(keyword), pageable);
+        normalizedKeyword == null
+            ? adminAuditLogRepository.searchWithoutKeyword(safeFrom, safeTo, safeAction, pageable)
+            : adminAuditLogRepository.searchWithKeyword(
+                safeFrom, safeTo, safeAction, normalizedKeyword, pageable);
     return new AdminAuditLogListResponseDto(
         result.getContent().stream().map(this::toItem).toList(),
         result.getNumber(),

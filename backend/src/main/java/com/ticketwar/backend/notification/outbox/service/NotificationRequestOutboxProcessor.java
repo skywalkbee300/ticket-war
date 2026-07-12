@@ -17,17 +17,17 @@ public class NotificationRequestOutboxProcessor {
       List.of(NotificationRequestStatus.PENDING, NotificationRequestStatus.FAILED);
 
   private final NotificationRequestOutboxRepository outboxRepository;
-  private final NotificationRequestOutboxItemProcessor itemProcessor;
+  private final NotificationRequestOutboxDispatcher dispatcher;
   private final NotificationRequestOutboxProperties properties;
   private final Clock clock;
 
   public NotificationRequestOutboxProcessor(
       NotificationRequestOutboxRepository outboxRepository,
-      NotificationRequestOutboxItemProcessor itemProcessor,
+      NotificationRequestOutboxDispatcher dispatcher,
       NotificationRequestOutboxProperties properties,
       Clock clock) {
     this.outboxRepository = outboxRepository;
-    this.itemProcessor = itemProcessor;
+    this.dispatcher = dispatcher;
     this.properties = properties;
     this.clock = clock;
   }
@@ -40,7 +40,7 @@ public class NotificationRequestOutboxProcessor {
             DUE_STATUSES, now, PageRequest.of(0, Math.max(1, properties.getBatchSize())));
     int processedCount = 0;
     for (Long outboxId : outboxIds) {
-      if (itemProcessor.processOne(outboxId)) {
+      if (dispatcher.dispatch(outboxId)) {
         processedCount++;
       }
     }

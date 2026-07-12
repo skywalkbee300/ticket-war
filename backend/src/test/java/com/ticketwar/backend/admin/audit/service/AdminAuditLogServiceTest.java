@@ -87,7 +87,7 @@ class AdminAuditLogServiceTest {
             OffsetDateTime.parse("2026-06-01T12:00:00+09:00"));
     ReflectionTestUtils.setField(log, "id", 7L);
 
-    when(adminAuditLogRepository.search(
+    when(adminAuditLogRepository.searchWithKeyword(
             any(),
             any(),
             eq("ADMIN_RESERVATION_FORCE_RELEASE"),
@@ -111,5 +111,25 @@ class AdminAuditLogServiceTest {
     assertEquals("GAME", response.logs().get(0).scopeType());
     assertEquals("10", response.logs().get(0).scopeId());
     assertEquals("trace-2", response.logs().get(0).traceId());
+  }
+
+  @Test
+  void search_shouldUseQueryWithoutKeywordWhenKeywordBlank() {
+    AdminAuditLogService service = new AdminAuditLogService(adminAuditLogRepository, FIXED_CLOCK);
+    when(adminAuditLogRepository.searchWithoutKeyword(
+            eq(OffsetDateTime.parse("1970-01-01T00:00:00Z")),
+            eq(OffsetDateTime.now(FIXED_CLOCK).plusYears(100)),
+            eq("ADMIN_PAYMENT_CANCELLED"),
+            any(Pageable.class)))
+        .thenReturn(new PageImpl<>(List.of()));
+
+    service.search(null, null, "ADMIN_PAYMENT_CANCELLED", "  ", 0, 20);
+
+    verify(adminAuditLogRepository)
+        .searchWithoutKeyword(
+            eq(OffsetDateTime.parse("1970-01-01T00:00:00Z")),
+            eq(OffsetDateTime.now(FIXED_CLOCK).plusYears(100)),
+            eq("ADMIN_PAYMENT_CANCELLED"),
+            any(Pageable.class));
   }
 }

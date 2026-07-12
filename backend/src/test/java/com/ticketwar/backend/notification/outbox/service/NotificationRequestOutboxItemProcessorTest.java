@@ -1,6 +1,7 @@
 package com.ticketwar.backend.notification.outbox.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -8,7 +9,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ticketwar.backend.notification.config.NotificationRequestOutboxProperties;
 import com.ticketwar.backend.notification.entity.NotificationType;
 import com.ticketwar.backend.notification.outbox.dto.NotificationRequestPayload;
 import com.ticketwar.backend.notification.outbox.entity.NotificationRequestOutbox;
@@ -34,20 +34,16 @@ class NotificationRequestOutboxItemProcessorTest {
   @Mock private UserNotificationService userNotificationService;
 
   private NotificationRequestOutboxItemProcessor processor;
-  private NotificationRequestOutboxProperties properties;
   private ObjectMapper objectMapper;
   private Clock clock;
 
   @BeforeEach
   void setUp() {
-    properties = new NotificationRequestOutboxProperties();
-    properties.setMaxRetryCount(2);
-    properties.setRetryDelaySeconds(30);
     objectMapper = new ObjectMapper();
     clock = Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC);
     processor =
         new NotificationRequestOutboxItemProcessor(
-            outboxRepository, userNotificationService, properties, clock);
+            outboxRepository, userNotificationService, clock);
   }
 
   @Test
@@ -68,36 +64,18 @@ class NotificationRequestOutboxItemProcessorTest {
   }
 
   @Test
-  void processOne_shouldMarkFailedAndScheduleRetryWhenDeliveryFails() throws Exception {
+  void processOne_shouldPropagateFailureSoTransactionCanRollBack() throws Exception {
     NotificationRequestOutbox outbox = outbox(payload("PAYMENT_SUCCESS:pay_1"));
     when(outboxRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(outbox));
     doThrow(new IllegalStateException("mail provider down"))
         .when(userNotificationService)
         .createRequestedNotification(any(NotificationRequestPayload.class));
 
-    boolean processed = processor.processOne(100L);
+    IllegalStateException exception =
+        assertThrows(IllegalStateException.class, () -> processor.processOne(100L));
 
-    assertEquals(false, processed);
-    assertEquals(NotificationRequestStatus.FAILED, outbox.getStatus());
-    assertEquals(1, outbox.getAttemptCount());
-    assertEquals("mail provider down", outbox.getLastError());
-    assertEquals(OffsetDateTime.parse("2026-07-01T00:00:30Z"), outbox.getNextRetryAt());
-  }
-
-  @Test
-  void processOne_shouldMoveToDeadLetterWhenMaxRetryExceeded() throws Exception {
-    properties.setMaxRetryCount(1);
-    NotificationRequestOutbox outbox = outbox(payload("PAYMENT_SUCCESS:pay_1"));
-    when(outboxRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(outbox));
-    doThrow(new IllegalStateException("permanent failure"))
-        .when(userNotificationService)
-        .createRequestedNotification(any(NotificationRequestPayload.class));
-
-    processor.processOne(100L);
-
-    assertEquals(NotificationRequestStatus.DEAD_LETTER, outbox.getStatus());
-    assertEquals(1, outbox.getAttemptCount());
-    assertEquals(null, outbox.getNextRetryAt());
+    assertEquals("mail provider down", exception.getMessage());
+    assertEquals(NotificationRequestStatus.PROCESSING, outbox.getStatus());
   }
 
   private NotificationRequestOutbox outbox(NotificationRequestPayload payload) throws Exception {

@@ -17,6 +17,7 @@ import com.ticketwar.backend.payment.dto.PaymentResultResponseDto;
 import com.ticketwar.backend.payment.dto.PaymentWebhookResponseDto;
 import com.ticketwar.backend.payment.dto.RefundablePaymentListResponseDto;
 import com.ticketwar.backend.payment.service.PaymentCheckoutService;
+import com.ticketwar.backend.payment.service.PaymentClientResultGuard;
 import com.ticketwar.backend.payment.service.PaymentService;
 import com.ticketwar.backend.payment.service.PaymentWebhookService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,14 +40,17 @@ public class PaymentController implements PaymentApiDocs {
   private final PaymentService paymentService;
   private final PaymentCheckoutService paymentCheckoutService;
   private final PaymentWebhookService paymentWebhookService;
+  private final PaymentClientResultGuard clientResultGuard;
 
   public PaymentController(
       PaymentService paymentService,
       PaymentCheckoutService paymentCheckoutService,
-      PaymentWebhookService paymentWebhookService) {
+      PaymentWebhookService paymentWebhookService,
+      PaymentClientResultGuard clientResultGuard) {
     this.paymentService = paymentService;
     this.paymentCheckoutService = paymentCheckoutService;
     this.paymentWebhookService = paymentWebhookService;
+    this.clientResultGuard = clientResultGuard;
   }
 
   @PostMapping("/entry")
@@ -96,6 +100,7 @@ public class PaymentController implements PaymentApiDocs {
   @Override
   public ResponseEntity<PaymentResultResponseDto> success(
       @AuthenticationPrincipal Long userId, @PathVariable String paymentRequestId) {
+    clientResultGuard.requireSandboxProvider();
     return ResponseEntity.ok(paymentService.success(userId, paymentRequestId));
   }
 
@@ -104,6 +109,7 @@ public class PaymentController implements PaymentApiDocs {
   public ResponseEntity<PaymentBatchResultResponseDto> successBatch(
       @AuthenticationPrincipal Long userId,
       @Valid @RequestBody PaymentBatchActionRequestDto request) {
+    clientResultGuard.requireSandboxProvider();
     return ResponseEntity.ok(paymentService.successBatch(userId, request.paymentRequestIds()));
   }
 
@@ -113,6 +119,7 @@ public class PaymentController implements PaymentApiDocs {
       @AuthenticationPrincipal Long userId,
       @PathVariable String paymentRequestId,
       @RequestBody(required = false) PaymentFailRequestDto request) {
+    clientResultGuard.requireSandboxProvider();
     String reason = request == null ? null : request.reason();
     return ResponseEntity.ok(paymentService.fail(userId, paymentRequestId, reason));
   }
@@ -122,6 +129,7 @@ public class PaymentController implements PaymentApiDocs {
   public ResponseEntity<PaymentBatchResultResponseDto> failBatch(
       @AuthenticationPrincipal Long userId,
       @Valid @RequestBody PaymentBatchActionRequestDto request) {
+    clientResultGuard.requireSandboxProvider();
     return ResponseEntity.ok(
         paymentService.failBatch(userId, request.paymentRequestIds(), request.reason()));
   }
@@ -132,6 +140,7 @@ public class PaymentController implements PaymentApiDocs {
       @AuthenticationPrincipal Long userId,
       @PathVariable String paymentRequestId,
       @RequestBody(required = false) PaymentFailRequestDto request) {
+    clientResultGuard.requireSandboxProvider();
     String reason = request == null ? null : request.reason();
     return ResponseEntity.ok(paymentService.cancel(userId, paymentRequestId, reason));
   }
@@ -141,6 +150,7 @@ public class PaymentController implements PaymentApiDocs {
   public ResponseEntity<PaymentBatchResultResponseDto> cancelBatch(
       @AuthenticationPrincipal Long userId,
       @Valid @RequestBody PaymentBatchActionRequestDto request) {
+    clientResultGuard.requireSandboxProvider();
     return ResponseEntity.ok(
         paymentService.cancelBatch(userId, request.paymentRequestIds(), request.reason()));
   }

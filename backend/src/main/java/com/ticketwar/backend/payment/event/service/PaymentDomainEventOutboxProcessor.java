@@ -17,17 +17,17 @@ public class PaymentDomainEventOutboxProcessor {
       List.of(PaymentDomainEventStatus.PENDING, PaymentDomainEventStatus.FAILED);
 
   private final PaymentDomainEventOutboxRepository outboxRepository;
-  private final PaymentDomainEventOutboxItemProcessor itemProcessor;
+  private final PaymentDomainEventOutboxDispatcher dispatcher;
   private final PaymentDomainEventOutboxProperties properties;
   private final Clock clock;
 
   public PaymentDomainEventOutboxProcessor(
       PaymentDomainEventOutboxRepository outboxRepository,
-      PaymentDomainEventOutboxItemProcessor itemProcessor,
+      PaymentDomainEventOutboxDispatcher dispatcher,
       PaymentDomainEventOutboxProperties properties,
       Clock clock) {
     this.outboxRepository = outboxRepository;
-    this.itemProcessor = itemProcessor;
+    this.dispatcher = dispatcher;
     this.properties = properties;
     this.clock = clock;
   }
@@ -40,7 +40,7 @@ public class PaymentDomainEventOutboxProcessor {
             DUE_STATUSES, now, PageRequest.of(0, Math.max(1, properties.getBatchSize())));
     int processedCount = 0;
     for (Long outboxId : outboxIds) {
-      if (itemProcessor.processOne(outboxId)) {
+      if (dispatcher.dispatch(outboxId)) {
         processedCount++;
       }
     }

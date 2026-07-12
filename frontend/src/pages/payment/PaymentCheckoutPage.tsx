@@ -19,6 +19,8 @@ function getCheckoutErrorMessage(error: unknown): string {
         return "이미 처리된 결제 세션입니다. 좌석 화면에서 상태를 확인해 주세요.";
       case "PAYMENT_NOT_FOUND":
         return "결제 요청을 찾을 수 없습니다. 좌석 화면에서 다시 시도해 주세요.";
+      case "PAYMENT_PROVIDER_CONFIRMATION_REQUIRED":
+        return "PG 승인 결과를 확인하고 있습니다. 잠시 후 마이 예매에서 최신 상태를 확인해 주세요.";
       case "PAYMENT_INVALID_STATE":
       case "PAYMENT_ALREADY_FINALIZED":
         return "현재 결제 상태에서는 해당 요청을 처리할 수 없습니다.";

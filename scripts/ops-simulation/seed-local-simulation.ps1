@@ -73,6 +73,7 @@ Write-Host ""
 Write-Host "Simulation seed is ready." -ForegroundColor Green
 Write-Host "Common password: password"
 Write-Host "User account: sim-user@example.com"
+Write-Host "Browser E2E account: sim-browser@example.com"
 Write-Host "Gift recipient: sim-gift-recipient@example.com"
 Write-Host "Resale user: sim-resale-user@example.com"
 Write-Host "Admin accounts: sim-ops@example.com, sim-policy@example.com, sim-game@example.com, sim-seat@example.com, sim-payment@example.com, sim-box@example.com, sim-gate@example.com, sim-auditor@example.com, sim-super@example.com"

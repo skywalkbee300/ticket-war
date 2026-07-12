@@ -28,7 +28,9 @@ public enum PaymentErrorCode implements ErrorCode {
   PAYMENT_CHECKOUT_TOKEN_REUSED(
       "PAYMENT_CHECKOUT_TOKEN_REUSED", HttpStatus.CONFLICT, "이미 사용된 결제창 세션입니다."),
   PAYMENT_PROVIDER_NOT_SUPPORTED(
-      "PAYMENT_PROVIDER_NOT_SUPPORTED", HttpStatus.BAD_REQUEST, "지원하지 않는 결제 제공자입니다.");
+      "PAYMENT_PROVIDER_NOT_SUPPORTED", HttpStatus.BAD_REQUEST, "지원하지 않는 결제 제공자입니다."),
+  PAYMENT_PROVIDER_CONFIRMATION_REQUIRED(
+      "PAYMENT_PROVIDER_CONFIRMATION_REQUIRED", HttpStatus.CONFLICT, "운영 결제 결과는 PG 웹훅 확인 후 반영됩니다.");
 
   private final String code;
   private final HttpStatus httpStatus;

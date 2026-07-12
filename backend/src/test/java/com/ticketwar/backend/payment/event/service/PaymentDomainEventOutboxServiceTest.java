@@ -36,14 +36,13 @@ class PaymentDomainEventOutboxServiceTest {
       Clock.fixed(Instant.parse("2026-07-06T03:00:00Z"), ZoneId.of("Asia/Seoul"));
 
   @Mock private PaymentDomainEventOutboxRepository outboxRepository;
-  @Mock private PaymentDomainEventOutboxItemProcessor itemProcessor;
+  @Mock private PaymentDomainEventOutboxDispatcher dispatcher;
 
   private PaymentDomainEventOutboxService outboxService;
 
   @BeforeEach
   void setUp() {
-    outboxService =
-        new PaymentDomainEventOutboxService(outboxRepository, itemProcessor, FIXED_CLOCK);
+    outboxService = new PaymentDomainEventOutboxService(outboxRepository, dispatcher, FIXED_CLOCK);
   }
 
   @Test
@@ -65,7 +64,7 @@ class PaymentDomainEventOutboxServiceTest {
     verify(outboxRepository).save(outboxCaptor.capture());
     assertEquals("payment.succeeded.v1", outboxCaptor.getValue().getEventType());
     assertEquals("payment:pay-success:succeeded:v1", outboxCaptor.getValue().getDedupeKey());
-    verify(itemProcessor).processOne(99L);
+    verify(dispatcher).dispatch(99L);
   }
 
   @Test
@@ -76,7 +75,7 @@ class PaymentDomainEventOutboxServiceTest {
     outboxService.publishPaymentSucceeded(payment, "trace-1");
 
     verify(outboxRepository, never()).save(any(PaymentDomainEventOutbox.class));
-    verify(itemProcessor, never()).processOne(any());
+    verify(dispatcher, never()).dispatch(any());
   }
 
   private Payment successPayment() {

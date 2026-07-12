@@ -35,6 +35,27 @@ class ProductionGuardrailsValidatorTest {
   }
 
   @Test
+  @DisplayName("prod와 local profile이 함께 활성화되어도 strict 검증을 적용한다")
+  void validate_shouldNotSkipWhenProdAndLocalProfilesAreMixed() {
+    MockEnvironment environment = new MockEnvironment();
+    environment.setActiveProfiles("prod", "local");
+    ProductionGuardrailsValidator validator =
+        new ProductionGuardrailsValidator(
+            environment,
+            createJwtProperties("change-this-to-at-least-32-bytes-secret-key"),
+            createTrafficProperties(
+                false, false, "change-this-queue-secret", "change-this-captcha-secret"),
+            createWebhookProperties(true, "change-this-payment-webhook-secret"),
+            createCheckoutProperties("change-this-payment-checkout-token-secret"),
+            createTicketQrProperties("change-this-ticket-qr-secret"),
+            createCorsProperties("https://ticket-war.example.com"));
+
+    assertThatThrownBy(validator::validate)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("jwt.secret uses placeholder value");
+  }
+
+  @Test
   @DisplayName("strict profile에서는 placeholder 시크릿으로 부팅할 수 없다")
   void validate_shouldFailWhenSecretUsesPlaceholderOnStrictProfile() {
     MockEnvironment environment = new MockEnvironment();
@@ -95,6 +116,57 @@ class ProductionGuardrailsValidatorTest {
     assertThatNoException().isThrownBy(validator::validate);
   }
 
+  @Test
+  @DisplayName("strict profile에서는 sandbox 결제 provider를 허용하지 않는다")
+  void validate_shouldFailWhenSandboxProviderIsUsedOnStrictProfile() {
+    MockEnvironment environment = new MockEnvironment();
+    environment.setActiveProfiles("prod");
+    PaymentCheckoutProperties checkoutProperties =
+        createCheckoutProperties("checkout-secret-0123456789");
+    checkoutProperties.setProvider("TICKET_WAR_SANDBOX");
+
+    ProductionGuardrailsValidator validator =
+        new ProductionGuardrailsValidator(
+            environment,
+            createJwtProperties("jwt-secret-0123456789012345678901234567"),
+            createTrafficProperties(
+                true, false, "queue-secret-0123456789", "captcha-secret-0123456789"),
+            createWebhookProperties(true, "webhook-secret-0123456789"),
+            checkoutProperties,
+            createTicketQrProperties("ticket-secret-0123456789"),
+            createCorsProperties("https://ticket-war.example.com"));
+
+    assertThatThrownBy(validator::validate)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("app.payment.checkout.provider must use TICKET_WAR_LIVE");
+  }
+
+  @Test
+  @DisplayName("strict profile에서는 host가 없는 checkout URL을 허용하지 않는다")
+  void validate_shouldFailWhenCheckoutUrlHasNoHostOnStrictProfile() {
+    MockEnvironment environment = new MockEnvironment();
+    environment.setActiveProfiles("prod");
+    PaymentCheckoutProperties checkoutProperties =
+        createCheckoutProperties("checkout-secret-0123456789");
+    checkoutProperties.setLiveCheckoutBaseUrl("https://");
+
+    ProductionGuardrailsValidator validator =
+        new ProductionGuardrailsValidator(
+            environment,
+            createJwtProperties("jwt-secret-0123456789012345678901234567"),
+            createTrafficProperties(
+                true, false, "queue-secret-0123456789", "captcha-secret-0123456789"),
+            createWebhookProperties(true, "webhook-secret-0123456789"),
+            checkoutProperties,
+            createTicketQrProperties("ticket-secret-0123456789"),
+            createCorsProperties("https://ticket-war.example.com"));
+
+    assertThatThrownBy(validator::validate)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining(
+            "app.payment.checkout.live-checkout-base-url must be a valid https URL");
+  }
+
   private JwtProperties createJwtProperties(String secret) {
     JwtProperties properties = new JwtProperties();
     properties.setSecret(secret);
@@ -123,6 +195,9 @@ class ProductionGuardrailsValidatorTest {
   private PaymentCheckoutProperties createCheckoutProperties(String tokenSecret) {
     PaymentCheckoutProperties properties = new PaymentCheckoutProperties();
     properties.setTokenSecret(tokenSecret);
+    properties.setProvider("TICKET_WAR_LIVE");
+    properties.setFrontendBaseUrl("https://ticket-war.example.com");
+    properties.setLiveCheckoutBaseUrl("https://payments.example.com/checkout");
     return properties;
   }
 
