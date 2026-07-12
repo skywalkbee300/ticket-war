@@ -87,7 +87,6 @@ Assert-TextContains "docs/msa-kafka-topics-v2.json" @(
   "reservation.events.v1",
   "ticket.events.v1",
   "notification.commands.v1",
-  "reporting.events.v1",
   "domain_event_consumer_inbox"
 )
 

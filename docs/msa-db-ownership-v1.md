@@ -18,17 +18,19 @@
 
 | 서비스 | 소유 테이블 | 허용 참조 | 쓰기 허용 |
 | --- | --- | --- | --- |
-| `notification-service` | `notification_request_outbox`, `user_notifications`, `notification_preferences` | `users` | 소유 테이블만 |
-| `reporting-service` | `game_settlements`, `admin_audit_logs` | `games`, `seats`, `reservations`, `payments`, `user_notifications`, `support_inquiries`, `stadium_reservation_policies` | `game_settlements`, `admin_audit_logs` |
-| `payment-service` | `payments`, `payment_service_webhook_events`, `payment_domain_event_outbox` | `reservations` | 소유 테이블만 |
-| `reservation-service` | `reservations`, `reservation_domain_event_outbox` | `seats` | `reservations`, `reservation_domain_event_outbox`, `seats` |
-| `ticket-service` | `tickets`, `ticket_domain_event_outbox` | `reservations`, `payments` | 소유 테이블만 |
+| `notification-service` | `notification_request_outbox`, `notification_user_contacts`, `notification_preferences`, `user_notifications` | consumer inbox/failed event ledger | 소유 테이블과 전환 공통 ledger |
+| `reporting-service` | `reporting_games`, `reporting_seats`, `reporting_payments`, `reporting_tickets`, `reporting_operational_failures`, `game_settlements`, `admin_audit_logs` | consumer inbox/failed event ledger | 소유 테이블과 전환 공통 ledger |
+| `payment-service` | `payments`, `payment_service_webhook_events`, `payment_domain_event_outbox` | 없음 | 소유 테이블만 |
+| `reservation-service` | `reservations`, `reservation_seat_inventory`, `reservation_domain_event_outbox` | consumer inbox/failed event ledger | 소유 테이블과 전환 공통 ledger |
+| `ticket-service` | `tickets`, `ticket_domain_event_outbox` | consumer inbox/failed event ledger | 소유 테이블과 전환 공통 ledger |
 
 ## 전환 공통 테이블
 
 | 테이블 | 목적 | 소유 기준 |
 | --- | --- | --- |
 | `domain_event_consumer_inbox` | outbox 이벤트를 소비하는 consumer별 멱등 처리 ledger | MSA 전환 공통 테이블. broker 도입 전까지 backend relay/consumer가 사용하고, 후속 단계에서 서비스별 inbox 또는 broker consumer store로 분리한다. |
+| `domain_event_failed_events` | consumer 실패와 수동 재처리 상태 보관 | 서비스별 독립 DB에 같은 구조로 두며 각 consumer가 자기 실패만 관리한다. |
+| `reporting_projection_outbox` | backend 원본 변경과 reporting projection 전달을 원자적으로 연결 | backend 소유. reporting-service는 이 테이블에 직접 접근하지 않는다. |
 
 ## 차단 기준
 

@@ -21,7 +21,6 @@
 | `reservation.events.v1` | reservation-service | ticket-service, notification-service, reporting-service | 예약 확정/취소/실패/만료 이벤트 |
 | `ticket.events.v1` | ticket-service | notification-service, reporting-service | 티켓 발급/취소 이벤트 |
 | `notification.commands.v1` | backend 또는 도메인 서비스 | notification-service | 명시적 알림 요청 이벤트 |
-| `reporting.events.v1` | backend 또는 도메인 서비스 | reporting-service | 리포팅 projection 갱신 요청 이벤트 |
 
 상세 topic 정의는 `docs/msa-kafka-topics-v2.json`에 둔다.
 
