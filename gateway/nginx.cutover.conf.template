@@ -75,6 +75,7 @@ http {
       proxy_set_header X-Admin-Id $authenticated_user_id;
       proxy_set_header X-Authenticated-User-Role $authenticated_user_role;
       proxy_set_header X-MSA-Route-Owner reporting-service;
+      proxy_set_header Authorization "";
       rewrite ^/api/v1/admin/reports/ops(.*)$ /internal/reports/ops$1 break;
       proxy_pass http://reporting_upstream;
     }

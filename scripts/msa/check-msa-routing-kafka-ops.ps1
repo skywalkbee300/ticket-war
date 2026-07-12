@@ -27,6 +27,10 @@ Assert-Contains "gateway/nginx.cutover.conf.template" @(
   "X-Authenticated-User-Role",
   "REPORTING_INTERNAL_API_TOKEN"
 )
+Assert-Contains "docker-compose.gateway-cutover.yml" @(
+  "/opt/ticket-war/nginx.cutover.conf.template",
+  "envsubst"
+)
 Assert-Contains "backend/src/main/java/com/ticketwar/backend/msa/ops/AdminMsaKafkaOpsController.java" @(
   "/api/v1/admin/msa/kafka",
   "Role.OPS_ADMIN",
@@ -50,7 +54,8 @@ foreach ($service in $consumerServices) {
     "DeadLetterPublishingRecoverer",
     "DefaultErrorHandler",
     "TopicPartition",
-    "getTopicSuffix"
+    "getTopicSuffix",
+    "setFailIfSendResultIsError"
   )
   Assert-Contains "$($service.Name)/src/main/resources/application.yml" @(
     "dead-letter:",

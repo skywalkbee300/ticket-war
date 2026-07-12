@@ -17,7 +17,7 @@ services:
       - /bin/sh
       - -c
       - >-
-        envsubst '$$REPORTING_INTERNAL_API_TOKEN' < /etc/nginx/templates/nginx.cutover.conf.template
+        envsubst '$$REPORTING_INTERNAL_API_TOKEN' < /opt/ticket-war/nginx.cutover.conf.template
         > /etc/nginx/nginx.conf && exec nginx -g 'daemon off;'
     volumes:
-      - ./gateway/nginx.cutover.conf.template:/etc/nginx/templates/nginx.cutover.conf.template:ro
+      - ./gateway/nginx.cutover.conf.template:/opt/ticket-war/nginx.cutover.conf.template:ro

@@ -5,6 +5,10 @@ import com.ticketwar.backend.global.exception.CommonErrorCode;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
@@ -31,30 +35,52 @@ public class MsaKafkaFailedEventClient {
       return new FailedEventAggregation(items, unavailableServices);
     }
 
-    for (MsaKafkaOpsProperties.ServiceTarget target : properties.getServices()) {
-      if (!target.isUsable()) {
-        unavailableServices.add(
-            new ServiceFailure(target.getName(), "Service target is incomplete."));
-        continue;
-      }
-      try {
-        FailedEventListResponse response =
-            client(target)
-                .get()
-                .uri("/internal/kafka/failed-events?status=FAILED&limit={limit}", limit)
-                .headers(headers -> addHeaders(headers, target))
-                .retrieve()
-                .body(FailedEventListResponse.class);
-        if (response != null && response.items() != null) {
-          response.items().stream()
-              .map(item -> item.withService(target.getName()))
-              .forEach(items::add);
+    ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+    try {
+      List<CompletableFuture<ServiceResult>> requests =
+          properties.getServices().stream()
+              .map(
+                  target ->
+                      CompletableFuture.supplyAsync(() -> fetchTarget(target, limit), executor)
+                          .completeOnTimeout(
+                              ServiceResult.failure(target.getName(), "Service request timed out."),
+                              properties.getTimeout().toMillis(),
+                              TimeUnit.MILLISECONDS))
+              .toList();
+      CompletableFuture.allOf(requests.toArray(CompletableFuture[]::new)).join();
+      for (CompletableFuture<ServiceResult> request : requests) {
+        ServiceResult result = request.join();
+        items.addAll(result.items());
+        if (result.failure() != null) {
+          unavailableServices.add(result.failure());
         }
-      } catch (RuntimeException exception) {
-        unavailableServices.add(new ServiceFailure(target.getName(), safeMessage(exception)));
       }
+    } finally {
+      executor.shutdownNow();
     }
     return new FailedEventAggregation(items, unavailableServices);
+  }
+
+  private ServiceResult fetchTarget(MsaKafkaOpsProperties.ServiceTarget target, int limit) {
+    if (!target.isUsable()) {
+      return ServiceResult.failure(target.getName(), "Service target is incomplete.");
+    }
+    try {
+      FailedEventListResponse response =
+          client(target)
+              .get()
+              .uri("/internal/kafka/failed-events?status=FAILED&limit={limit}", limit)
+              .headers(headers -> addHeaders(headers, target))
+              .retrieve()
+              .body(FailedEventListResponse.class);
+      List<FailedEventItem> items =
+          response == null || response.items() == null
+              ? List.of()
+              : response.items().stream().map(item -> item.withService(target.getName())).toList();
+      return new ServiceResult(items, null);
+    } catch (RuntimeException exception) {
+      return ServiceResult.failure(target.getName(), safeMessage(exception));
+    }
   }
 
   public RetryResponse retry(String serviceName, long failedEventId) {
@@ -151,6 +177,12 @@ public class MsaKafkaFailedEventClient {
   }
 
   public record ServiceFailure(String serviceName, String reason) {}
+
+  private record ServiceResult(List<FailedEventItem> items, ServiceFailure failure) {
+    static ServiceResult failure(String serviceName, String reason) {
+      return new ServiceResult(List.of(), new ServiceFailure(serviceName, reason));
+    }
+  }
 
   public record RetryResponse(
       Long failedEventId,

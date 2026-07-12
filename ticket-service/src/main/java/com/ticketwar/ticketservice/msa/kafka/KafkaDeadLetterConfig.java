@@ -23,6 +23,7 @@ public class KafkaDeadLetterConfig {
             template,
             (record, exception) ->
                 new TopicPartition(record.topic() + properties.getTopicSuffix(), -1));
+    recoverer.setFailIfSendResultIsError(true);
     return new DefaultErrorHandler(
         recoverer, new FixedBackOff(properties.getRetryBackoffMs(), properties.getMaxRetries()));
   }
