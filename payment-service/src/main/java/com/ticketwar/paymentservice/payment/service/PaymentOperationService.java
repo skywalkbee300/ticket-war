@@ -11,6 +11,7 @@ import com.ticketwar.paymentservice.payment.dto.PaymentOperationRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentOperationResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentProviderMetadataDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentSnapshotResponseDto;
+import com.ticketwar.paymentservice.payment.dto.PaymentSnapshotUpsertRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentWebhookRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentWebhookResponseDto;
 import com.ticketwar.paymentservice.payment.repository.PaymentCommandStore;
@@ -48,6 +49,12 @@ public class PaymentOperationService {
         .findByPaymentRequestId(paymentRequestId)
         .map(this::toSnapshot)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found."));
+  }
+
+  @Transactional
+  public PaymentSnapshotResponseDto syncSnapshot(PaymentSnapshotUpsertRequestDto request) {
+    PaymentStatus.from(request.status());
+    return toSnapshot(paymentCommandStore.upsertSnapshot(request, now()));
   }
 
   @Transactional

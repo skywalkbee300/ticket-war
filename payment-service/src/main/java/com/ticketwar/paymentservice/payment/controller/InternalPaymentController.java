@@ -3,6 +3,7 @@ package com.ticketwar.paymentservice.payment.controller;
 import com.ticketwar.paymentservice.payment.dto.PaymentOperationRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentOperationResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentSnapshotResponseDto;
+import com.ticketwar.paymentservice.payment.dto.PaymentSnapshotUpsertRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentWebhookRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentWebhookResponseDto;
 import com.ticketwar.paymentservice.payment.service.PaymentOperationService;
@@ -30,6 +31,12 @@ public class InternalPaymentController {
   public ResponseEntity<PaymentSnapshotResponseDto> getPayment(
       @PathVariable String paymentRequestId) {
     return ResponseEntity.ok(paymentOperationService.getPayment(paymentRequestId));
+  }
+
+  @PostMapping("/snapshots")
+  public ResponseEntity<PaymentSnapshotResponseDto> syncSnapshot(
+      @Valid @RequestBody PaymentSnapshotUpsertRequestDto request) {
+    return ResponseEntity.ok(paymentOperationService.syncSnapshot(request));
   }
 
   @PostMapping("/{paymentRequestId}/succeed")

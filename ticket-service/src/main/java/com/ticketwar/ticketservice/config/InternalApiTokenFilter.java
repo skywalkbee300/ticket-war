@@ -34,7 +34,7 @@ public class InternalApiTokenFilter extends OncePerRequestFilter {
       return;
     }
     String token = request.getHeader(properties.getTokenHeader());
-    if (!properties.getToken().equals(token)) {
+    if (!properties.matches(token)) {
       response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid internal service token.");
       return;
     }

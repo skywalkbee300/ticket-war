@@ -11,6 +11,7 @@ import com.ticketwar.reservationservice.reservation.dto.ReservationOperationResp
 import com.ticketwar.reservationservice.reservation.dto.ReservationPaymentEventRequestDto;
 import com.ticketwar.reservationservice.reservation.dto.ReservationPaymentEventResponseDto;
 import com.ticketwar.reservationservice.reservation.dto.ReservationSnapshotResponseDto;
+import com.ticketwar.reservationservice.reservation.dto.ReservationSnapshotUpsertRequestDto;
 import com.ticketwar.reservationservice.reservation.repository.ReservationCommandStore;
 import com.ticketwar.reservationservice.reservation.repository.ReservationRecord;
 import com.ticketwar.reservationservice.reservation.repository.ReservationUpdateCommand;
@@ -46,6 +47,13 @@ public class ReservationOperationService {
         .map(this::toSnapshot)
         .orElseThrow(
             () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Reservation not found."));
+  }
+
+  @Transactional
+  public ReservationSnapshotResponseDto syncSnapshot(ReservationSnapshotUpsertRequestDto request) {
+    ReservationStatus.from(request.status());
+    SeatStatus.from(request.seatStatus());
+    return toSnapshot(reservationCommandStore.upsertSnapshot(request, now()));
   }
 
   @Transactional

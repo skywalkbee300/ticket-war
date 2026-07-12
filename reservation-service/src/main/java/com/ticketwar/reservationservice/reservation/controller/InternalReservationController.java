@@ -5,7 +5,9 @@ import com.ticketwar.reservationservice.reservation.dto.ReservationOperationResp
 import com.ticketwar.reservationservice.reservation.dto.ReservationPaymentEventRequestDto;
 import com.ticketwar.reservationservice.reservation.dto.ReservationPaymentEventResponseDto;
 import com.ticketwar.reservationservice.reservation.dto.ReservationSnapshotResponseDto;
+import com.ticketwar.reservationservice.reservation.dto.ReservationSnapshotUpsertRequestDto;
 import com.ticketwar.reservationservice.reservation.service.ReservationOperationService;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,6 +29,12 @@ public class InternalReservationController {
   @GetMapping("/{reservationId}")
   public ReservationSnapshotResponseDto getReservation(@PathVariable Long reservationId) {
     return reservationOperationService.getReservation(reservationId);
+  }
+
+  @PostMapping("/snapshots")
+  public ReservationSnapshotResponseDto syncSnapshot(
+      @Valid @RequestBody ReservationSnapshotUpsertRequestDto request) {
+    return reservationOperationService.syncSnapshot(request);
   }
 
   @PostMapping("/{reservationId}/confirm")

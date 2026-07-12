@@ -26,6 +26,17 @@ public class ExternalPaymentServiceClient {
         .body(ExternalPaymentSnapshotResponse.class);
   }
 
+  public ExternalPaymentSnapshotResponse syncSnapshot(
+      ExternalPaymentSnapshotUpsertRequest request) {
+    return restClient
+        .post()
+        .uri("/internal/payments/snapshots")
+        .headers(this::addInternalHeaders)
+        .body(request)
+        .retrieve()
+        .body(ExternalPaymentSnapshotResponse.class);
+  }
+
   public ExternalPaymentOperationResponse succeed(
       String paymentRequestId, ExternalPaymentOperationRequest request) {
     return operation(paymentRequestId, "succeed", request);

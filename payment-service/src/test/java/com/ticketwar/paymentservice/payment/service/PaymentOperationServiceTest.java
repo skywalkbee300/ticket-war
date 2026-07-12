@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketwar.paymentservice.payment.domain.PaymentStatus;
 import com.ticketwar.paymentservice.payment.dto.PaymentOperationRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentProviderMetadataDto;
+import com.ticketwar.paymentservice.payment.dto.PaymentSnapshotUpsertRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentWebhookRequestDto;
 import com.ticketwar.paymentservice.payment.repository.PaymentCommandStore;
 import com.ticketwar.paymentservice.payment.repository.PaymentRecord;
@@ -87,6 +88,42 @@ class PaymentOperationServiceTest {
             payloadCaptor.capture(),
             eq(now()));
     assertThat(payloadCaptor.getValue()).contains("trace-1", "payment.succeeded.v1");
+  }
+
+  @Test
+  void syncSnapshot_shouldCreateIndependentPaymentProjection() {
+    PaymentRecord ready = payment(PaymentStatus.READY, null);
+    PaymentSnapshotUpsertRequestDto request =
+        new PaymentSnapshotUpsertRequestDto(
+            10L,
+            "pay_1",
+            20L,
+            30L,
+            40L,
+            50L,
+            12000,
+            "READY",
+            null,
+            "TICKET_WAR_SANDBOX",
+            null,
+            "UNKNOWN",
+            null,
+            null,
+            null,
+            null,
+            false,
+            false,
+            "ONLINE",
+            "GENERAL",
+            now().minusMinutes(1),
+            null);
+    when(paymentCommandStore.upsertSnapshot(request, now())).thenReturn(ready);
+
+    var response = service.syncSnapshot(request);
+
+    assertThat(response.paymentRequestId()).isEqualTo("pay_1");
+    assertThat(response.status()).isEqualTo("READY");
+    verify(paymentCommandStore).upsertSnapshot(request, now());
   }
 
   @Test
