@@ -63,7 +63,8 @@ public class KafkaConsumerLagService {
     Map<String, Object> config = new HashMap<>();
     config.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, properties.getBootstrapServers());
     config.put(
-        AdminClientConfig.REQUEST_TIMEOUT_MS_CONFIG, (int) properties.getTimeout().toMillis());
+        AdminClientConfig.REQUEST_TIMEOUT_MS_CONFIG,
+        (int) Math.min(Integer.MAX_VALUE, properties.getTimeout().toMillis()));
 
     try (AdminClient adminClient = AdminClient.create(config)) {
       List<ConsumerGroupLag> groups = new ArrayList<>();

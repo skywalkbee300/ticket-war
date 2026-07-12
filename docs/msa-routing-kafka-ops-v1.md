@@ -22,7 +22,8 @@ Kafka error handler when `MSA_KAFKA_DLT_ENABLED=true`.
 
 1. The listener retries with `MSA_KAFKA_DLT_RETRY_BACKOFF_MS` and
    `MSA_KAFKA_DLT_MAX_RETRIES`.
-2. An event that still fails is published to `<source-topic><MSA_KAFKA_DLT_TOPIC_SUFFIX>`.
+2. An event that still fails is published to `<source-topic><MSA_KAFKA_DLT_TOPIC_SUFFIX>`; the
+   default suffix is `.dead-letter.v1`, matching `docs/msa-kafka-topics-v2.json`.
 3. The database failed-event remains the canonical manual-recovery record and preserves the raw
    event, trace ID, error and retry history.
 4. Replaying a DLT message must use the failed-event retry API or an audited broker replay process;

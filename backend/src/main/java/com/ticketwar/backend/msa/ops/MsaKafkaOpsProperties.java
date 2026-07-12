@@ -46,7 +46,8 @@ public class MsaKafkaOpsProperties {
 
   public void setTimeout(Duration timeout) {
     if (timeout != null && !timeout.isNegative() && !timeout.isZero()) {
-      this.timeout = timeout;
+      this.timeout =
+          timeout.compareTo(Duration.ofSeconds(30)) > 0 ? Duration.ofSeconds(30) : timeout;
     }
   }
 
@@ -63,7 +64,10 @@ public class MsaKafkaOpsProperties {
   }
 
   public void setServices(List<ServiceTarget> services) {
-    this.services = services == null ? new ArrayList<>() : services;
+    this.services =
+        services == null
+            ? new ArrayList<>()
+            : services.stream().filter(java.util.Objects::nonNull).toList();
   }
 
   public static class ServiceTarget {

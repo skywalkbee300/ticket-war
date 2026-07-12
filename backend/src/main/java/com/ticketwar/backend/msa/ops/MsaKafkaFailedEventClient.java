@@ -1,5 +1,7 @@
 package com.ticketwar.backend.msa.ops;
 
+import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.global.exception.CommonErrorCode;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -7,6 +9,8 @@ import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 @Component
 public class MsaKafkaFailedEventClient {
@@ -59,19 +63,28 @@ public class MsaKafkaFailedEventClient {
             .filter(candidate -> serviceName.equals(candidate.getName()))
             .filter(MsaKafkaOpsProperties.ServiceTarget::isUsable)
             .findFirst()
-            .orElseThrow(() -> new IllegalArgumentException("Unknown Kafka consumer service."));
+            .orElseThrow(() -> new BusinessException(CommonErrorCode.INVALID_REQUEST));
 
-    RetryResponse response =
-        client(target)
-            .post()
-            .uri("/internal/kafka/failed-events/{failedEventId}/retry", failedEventId)
-            .headers(headers -> addHeaders(headers, target))
-            .retrieve()
-            .body(RetryResponse.class);
-    if (response == null) {
-      throw new IllegalStateException("Kafka failed-event retry returned no response.");
+    try {
+      RetryResponse response =
+          client(target)
+              .post()
+              .uri("/internal/kafka/failed-events/{failedEventId}/retry", failedEventId)
+              .headers(headers -> addHeaders(headers, target))
+              .retrieve()
+              .body(RetryResponse.class);
+      if (response == null) {
+        throw new BusinessException(CommonErrorCode.UPSTREAM_SERVICE_UNAVAILABLE);
+      }
+      return response;
+    } catch (RestClientResponseException exception) {
+      if (exception.getStatusCode().value() == 404) {
+        throw new BusinessException(CommonErrorCode.NOT_FOUND);
+      }
+      throw new BusinessException(CommonErrorCode.UPSTREAM_SERVICE_UNAVAILABLE);
+    } catch (RestClientException exception) {
+      throw new BusinessException(CommonErrorCode.UPSTREAM_SERVICE_UNAVAILABLE);
     }
-    return response;
   }
 
   private RestClient client(MsaKafkaOpsProperties.ServiceTarget target) {
@@ -87,9 +100,10 @@ public class MsaKafkaFailedEventClient {
   }
 
   private String safeMessage(RuntimeException exception) {
-    return exception.getMessage() == null
-        ? exception.getClass().getSimpleName()
-        : exception.getMessage();
+    if (exception instanceof RestClientResponseException responseException) {
+      return "Upstream returned HTTP " + responseException.getStatusCode().value() + ".";
+    }
+    return "Service is unavailable.";
   }
 
   public record FailedEventAggregation(

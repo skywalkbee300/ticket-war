@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "app.msa.kafka.dead-letter")
 public class KafkaDeadLetterProperties {
   private boolean enabled;
-  private String topicSuffix = ".DLT";
+  private String topicSuffix = ".dead-letter.v1";
   private long retryBackoffMs = 1000;
   private long maxRetries = 2;
 

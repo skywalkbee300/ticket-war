@@ -65,6 +65,12 @@ Assert-Contains "docs/msa-routing-kafka-ops-v1.md" @(
   "Operations API",
   "Rollback"
 )
+Assert-Contains "docs/msa-kafka-topics-v2.json" @(
+  '"deadLetterTopicPattern": "{topic}.dead-letter.v1"'
+)
+Assert-Contains "compose.local.env.example" @(
+  "MSA_KAFKA_DLT_TOPIC_SUFFIX=.dead-letter.v1"
+)
 
 if ($Failures.Count -gt 0) {
   Write-Host "MSA routing/Kafka operations check failed:" -ForegroundColor Red

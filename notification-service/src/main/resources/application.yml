@@ -48,7 +48,7 @@ app:
         reprocessing-timeout-seconds: ${MSA_KAFKA_FAILED_EVENT_REPROCESSING_TIMEOUT_SECONDS:300}
       dead-letter:
         enabled: ${MSA_KAFKA_DLT_ENABLED:false}
-        topic-suffix: ${MSA_KAFKA_DLT_TOPIC_SUFFIX:.DLT}
+        topic-suffix: ${MSA_KAFKA_DLT_TOPIC_SUFFIX:.dead-letter.v1}
         retry-backoff-ms: ${MSA_KAFKA_DLT_RETRY_BACKOFF_MS:1000}
         max-retries: ${MSA_KAFKA_DLT_MAX_RETRIES:2}
   notification:

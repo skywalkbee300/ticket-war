@@ -1,10 +1,13 @@
 package com.ticketwar.backend.msa.ops;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.global.exception.CommonErrorCode;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -47,6 +50,19 @@ class MsaKafkaFailedEventClientTest {
     assertEquals("evt-9", result.items().getFirst().eventId());
     assertTrue(result.unavailableServices().isEmpty());
     server.verify();
+  }
+
+  @Test
+  void retry_shouldReturnInvalidRequestForUnknownService() {
+    MsaKafkaOpsProperties properties = new MsaKafkaOpsProperties();
+    properties.setServices(List.of());
+    MsaKafkaFailedEventClient client =
+        new MsaKafkaFailedEventClient(properties, RestClient.builder());
+
+    BusinessException exception =
+        assertThrows(BusinessException.class, () -> client.retry("unknown-service", 1L));
+
+    assertEquals(CommonErrorCode.INVALID_REQUEST, exception.getErrorCode());
   }
 
   private static void assertTrue(boolean value) {
