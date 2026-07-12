@@ -30,6 +30,8 @@ app:
         group-id: ${RESERVATION_KAFKA_GROUP_ID:reservation-service}
         topics: ${RESERVATION_KAFKA_TOPICS:payment.events.v1}
         processing-timeout-seconds: ${MSA_KAFKA_CONSUMER_PROCESSING_TIMEOUT_SECONDS:300}
+      failed-event:
+        reprocessing-timeout-seconds: ${MSA_KAFKA_FAILED_EVENT_REPROCESSING_TIMEOUT_SECONDS:300}
       relay:
         enabled: ${MSA_KAFKA_RELAY_ENABLED:false}
         topic: ${RESERVATION_EVENTS_TOPIC:reservation.events.v1}

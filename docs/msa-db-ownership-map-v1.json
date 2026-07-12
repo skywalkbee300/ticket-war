@@ -19,6 +19,7 @@
     "booking_ops_csv_jobs",
     "booking_ops_notices",
     "domain_event_consumer_inbox",
+    "domain_event_failed_events",
     "game_settlements",
     "games",
     "group_booking_requests",
@@ -58,17 +59,20 @@
       ],
       "readTables": [
         "users",
-        "domain_event_consumer_inbox"
+        "domain_event_consumer_inbox",
+        "domain_event_failed_events"
       ],
       "writeTables": [
         "notification_preferences",
         "notification_request_outbox",
         "user_notifications",
-        "domain_event_consumer_inbox"
+        "domain_event_consumer_inbox",
+        "domain_event_failed_events"
       ],
       "migrationOwner": true,
       "transitionalWriteTables": [
-        "domain_event_consumer_inbox"
+        "domain_event_consumer_inbox",
+        "domain_event_failed_events"
       ]
     },
     "reporting-service": {
@@ -85,16 +89,19 @@
         "stadium_reservation_policies",
         "support_inquiries",
         "user_notifications",
-        "domain_event_consumer_inbox"
+        "domain_event_consumer_inbox",
+        "domain_event_failed_events"
       ],
       "writeTables": [
         "admin_audit_logs",
         "game_settlements",
-        "domain_event_consumer_inbox"
+        "domain_event_consumer_inbox",
+        "domain_event_failed_events"
       ],
       "migrationOwner": true,
       "transitionalWriteTables": [
-        "domain_event_consumer_inbox"
+        "domain_event_consumer_inbox",
+        "domain_event_failed_events"
       ]
     },
     "payment-service": {
@@ -121,10 +128,12 @@
       ],
       "readTables": [
         "seats",
-        "domain_event_consumer_inbox"
+        "domain_event_consumer_inbox",
+        "domain_event_failed_events"
       ],
       "writeTables": [
         "domain_event_consumer_inbox",
+        "domain_event_failed_events",
         "reservation_domain_event_outbox",
         "reservations",
         "seats"
@@ -135,6 +144,7 @@
       ],
       "transitionalWriteTables": [
         "domain_event_consumer_inbox",
+        "domain_event_failed_events",
         "seats"
       ]
     },
@@ -145,17 +155,20 @@
         "tickets"
       ],
       "readTables": [
-        "domain_event_consumer_inbox"
+        "domain_event_consumer_inbox",
+        "domain_event_failed_events"
       ],
       "writeTables": [
         "domain_event_consumer_inbox",
+        "domain_event_failed_events",
         "ticket_domain_event_outbox",
         "tickets"
       ],
       "migrationOwner": true,
       "directJoinRemovalTarget": [],
       "transitionalWriteTables": [
-        "domain_event_consumer_inbox"
+        "domain_event_consumer_inbox",
+        "domain_event_failed_events"
       ]
     }
   },

@@ -116,6 +116,14 @@ function Assert-ServiceContracts {
   }
 }
 
+$internalTokenFilters = @(
+  "notification-service/src/main/java/com/ticketwar/notificationservice/config/InternalApiTokenFilter.java",
+  "reporting-service/src/main/java/com/ticketwar/reportingservice/config/InternalApiTokenFilter.java",
+  "payment-service/src/main/java/com/ticketwar/paymentservice/config/InternalApiTokenFilter.java",
+  "reservation-service/src/main/java/com/ticketwar/reservationservice/config/InternalApiTokenFilter.java",
+  "ticket-service/src/main/java/com/ticketwar/ticketservice/config/InternalApiTokenFilter.java"
+)
+
 $services = @(
   @{
     Name = "notification-service"
@@ -170,16 +178,17 @@ Assert-PathExists "scripts/msa/check-gateway-operational-independence.ps1"
 Assert-TextContains "docs/msa-ops-security-ci-finalization-v1.md" @(
   "Gateway/Internal Route Policy",
   "Internal API Token Policy",
-  "token이 설정된 모든 internal service",
+  "모든 internal service",
   "Docker Compose Contract",
   "CI/Preflight Contract",
   "Rollback and Failure Policy",
   "MSA v2 Follow-up",
   "/internal/**",
   "X-Internal-Service-Token",
-  "token을 비워둘 수 있다",
-  "msa-dev mode와 production-like mode에서는 token 누락",
+  "모든 실행 모드에서 token 누락과 빈 값을 허용하지 않는다",
+  "token 미설정은 503",
   "GATEWAY_BIND_ADDRESS=127.0.0.1",
+  "MSA_SERVICE_BIND_ADDRESS=127.0.0.1",
   "service_healthy",
   "Release Candidate Readiness Check",
   "gateway/nginx.public.conf",
@@ -287,6 +296,13 @@ Assert-TextContains "scripts/release-candidate/check-release-candidate.ps1" @(
 )
 
 Assert-ServiceContracts $services
+
+foreach ($filter in $internalTokenFilters) {
+  Assert-TextContains $filter @(
+    "SERVICE_UNAVAILABLE",
+    "Internal service token is not configured."
+  )
+}
 
 if ($Failures.Count -gt 0) {
   Write-Host ""

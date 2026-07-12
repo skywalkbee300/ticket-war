@@ -42,6 +42,8 @@ app:
         group-id: ${NOTIFICATION_KAFKA_GROUP_ID:notification-service}
         topics: ${NOTIFICATION_KAFKA_TOPICS:payment.events.v1,reservation.events.v1,ticket.events.v1,notification.commands.v1}
         processing-timeout-seconds: ${MSA_KAFKA_CONSUMER_PROCESSING_TIMEOUT_SECONDS:300}
+      failed-event:
+        reprocessing-timeout-seconds: ${MSA_KAFKA_FAILED_EVENT_REPROCESSING_TIMEOUT_SECONDS:300}
   notification:
     internal-api:
       token: ${NOTIFICATION_INTERNAL_API_TOKEN:}

@@ -127,6 +127,7 @@ $requiredDocs = @(
   "docs/msa-ops-security-ci-finalization-v1.md",
   "docs/msa-gateway-operational-independence-v1.md",
   "docs/msa-kafka-v2-cutover.md",
+  "docs/msa-kafka-ops-recovery-v1.md",
   "docs/msa-kafka-topics-v2.json",
   "docs/msa-event-contracts-v1.json",
   "docs/msa-domain-dependency-baseline.json",
@@ -160,6 +161,7 @@ $requiredScripts = @(
   "scripts/msa/check-msa-ops-security-ci-finalization.ps1",
   "scripts/msa/check-gateway-operational-independence.ps1",
   "scripts/msa/check-kafka-msa-v2-cutover.ps1",
+  "scripts/msa/check-kafka-ops-recovery.ps1",
   "scripts/msa/check-service-schema-boundary.ps1",
   "scripts/msa/check-shared-db-ownership.ps1"
 )
@@ -308,8 +310,9 @@ Assert-TextContains ".github/workflows/ci.yml" @(
   "Release Candidate Readiness Check",
   "MSA Service Quality",
   "MSA Docker Build",
-  "Check shared DB ownership contract"
-  "Check Kafka MSA v2 cutover contract"
+  "Check shared DB ownership contract",
+  "Check Kafka MSA v2 cutover contract",
+  "Check Kafka ops recovery contract"
 )
 
 Assert-TextContains ".github/workflows/quality-stability.yml" @(
@@ -441,6 +444,12 @@ Invoke-CheckedStep "MSA gateway operational independence contract" {
 Invoke-CheckedStep "Kafka MSA v2 cutover contract" {
   Invoke-RepoRootStep {
     & (Resolve-RepoPath "scripts/msa/check-kafka-msa-v2-cutover.ps1")
+  }
+}
+
+Invoke-CheckedStep "Kafka ops recovery contract" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/msa/check-kafka-ops-recovery.ps1")
   }
 }
 
