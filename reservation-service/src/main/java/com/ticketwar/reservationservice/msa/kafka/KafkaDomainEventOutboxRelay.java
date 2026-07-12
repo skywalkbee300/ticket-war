@@ -2,6 +2,7 @@ package com.ticketwar.reservationservice.msa.kafka;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.Timer;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.concurrent.TimeUnit;
@@ -27,6 +28,7 @@ public class KafkaDomainEventOutboxRelay {
   private final ObjectMapper objectMapper;
   private final Clock clock;
   private final TransactionTemplate transactionTemplate;
+  private final KafkaEventMetrics metrics;
 
   public KafkaDomainEventOutboxRelay(
       KafkaDomainEventOutboxRepository outboxRepository,
@@ -34,7 +36,8 @@ public class KafkaDomainEventOutboxRelay {
       KafkaTemplate<String, String> kafkaTemplate,
       ObjectMapper objectMapper,
       Clock clock,
-      PlatformTransactionManager transactionManager) {
+      PlatformTransactionManager transactionManager,
+      KafkaEventMetrics metrics) {
     this.outboxRepository = outboxRepository;
     this.properties = properties;
     this.kafkaTemplate = kafkaTemplate;
@@ -42,6 +45,7 @@ public class KafkaDomainEventOutboxRelay {
     this.clock = clock;
     this.transactionTemplate = new TransactionTemplate(transactionManager);
     this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    this.metrics = metrics;
   }
 
   @Scheduled(fixedDelayString = "${app.msa.kafka.relay.poll-ms:5000}")
@@ -65,6 +69,7 @@ public class KafkaDomainEventOutboxRelay {
       return false;
     }
     OffsetDateTime now = now();
+    Timer.Sample relayTimer = metrics.startOutboxRelayTimer();
     outboxRepository.markProcessing(record.id(), now);
     try {
       JsonNode payload = objectMapper.readTree(record.payloadJson());
@@ -90,23 +95,41 @@ public class KafkaDomainEventOutboxRelay {
           properties.getTopic(),
           record.eventId(),
           record.eventType());
+      metrics.recordOutboxPublished(
+          properties.getTopic(), record.eventType(), record.createdAt(), relayTimer);
       return true;
     } catch (InterruptedException exception) {
       Thread.currentThread().interrupt();
+      log.warn(
+          "Kafka domain event relay interrupted: topic={}, eventId={}, eventType={}",
+          properties.getTopic(),
+          record.eventId(),
+          record.eventType(),
+          exception);
       outboxRepository.markFailed(
           record,
           now(),
           properties.getMaxRetryCount(),
           properties.getRetryDelaySeconds(),
           exception.getMessage());
+      metrics.recordOutboxFailed(
+          properties.getTopic(), record.eventType(), record.createdAt(), relayTimer);
       return false;
     } catch (Exception exception) {
+      log.warn(
+          "Kafka domain event relay failed: topic={}, eventId={}, eventType={}",
+          properties.getTopic(),
+          record.eventId(),
+          record.eventType(),
+          exception);
       outboxRepository.markFailed(
           record,
           now(),
           properties.getMaxRetryCount(),
           properties.getRetryDelaySeconds(),
           exception.getMessage());
+      metrics.recordOutboxFailed(
+          properties.getTopic(), record.eventType(), record.createdAt(), relayTimer);
       return false;
     }
   }
