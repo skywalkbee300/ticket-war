@@ -35,6 +35,27 @@ class ProductionGuardrailsValidatorTest {
   }
 
   @Test
+  @DisplayName("prod와 local profile이 함께 활성화되어도 strict 검증을 적용한다")
+  void validate_shouldNotSkipWhenProdAndLocalProfilesAreMixed() {
+    MockEnvironment environment = new MockEnvironment();
+    environment.setActiveProfiles("prod", "local");
+    ProductionGuardrailsValidator validator =
+        new ProductionGuardrailsValidator(
+            environment,
+            createJwtProperties("change-this-to-at-least-32-bytes-secret-key"),
+            createTrafficProperties(
+                false, false, "change-this-queue-secret", "change-this-captcha-secret"),
+            createWebhookProperties(true, "change-this-payment-webhook-secret"),
+            createCheckoutProperties("change-this-payment-checkout-token-secret"),
+            createTicketQrProperties("change-this-ticket-qr-secret"),
+            createCorsProperties("https://ticket-war.example.com"));
+
+    assertThatThrownBy(validator::validate)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("jwt.secret uses placeholder value");
+  }
+
+  @Test
   @DisplayName("strict profile에서는 placeholder 시크릿으로 부팅할 수 없다")
   void validate_shouldFailWhenSecretUsesPlaceholderOnStrictProfile() {
     MockEnvironment environment = new MockEnvironment();

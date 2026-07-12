@@ -12,9 +12,10 @@ and run:
 powershell -ExecutionPolicy Bypass -File scripts/release-candidate/check-production-integrations.ps1 -EnvFile C:\secure\ticket-war-production.env
 ```
 
-The check rejects sandbox payment, non-HTTPS checkout URLs, incomplete SMTP/TLS settings, and a
-frontend/backend CAPTCHA flag mismatch. The backend also rejects unsafe checkout configuration at
-startup outside the `local` and `test` profiles.
+The check rejects sandbox payment, non-HTTPS checkout URLs, incomplete SMTP authentication/TLS
+settings, a frontend/backend CAPTCHA flag mismatch, and a CAPTCHA provider/verification URL mismatch.
+The backend also rejects unsafe checkout configuration whenever the `prod` profile is active, even
+if `local` or `test` is accidentally enabled at the same time.
 
 ## Manual evidence still required
 

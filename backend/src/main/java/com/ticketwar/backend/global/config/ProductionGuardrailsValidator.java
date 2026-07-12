@@ -132,6 +132,9 @@ public class ProductionGuardrailsValidator {
   }
 
   private boolean isRelaxedProfile() {
+    if (environment.acceptsProfiles(Profiles.of("prod"))) {
+      return false;
+    }
     return environment.acceptsProfiles(Profiles.of("local", "test"));
   }
 
