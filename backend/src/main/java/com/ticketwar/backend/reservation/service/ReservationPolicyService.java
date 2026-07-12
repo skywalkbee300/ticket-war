@@ -4,6 +4,7 @@ import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.integration.reportingservice.ReportingProjectionSyncService;
 import com.ticketwar.backend.reservation.config.ReservationProperties;
 import com.ticketwar.backend.reservation.dto.AdminStadiumPolicyResponseDto;
 import com.ticketwar.backend.reservation.dto.AdminUpsertStadiumPolicyRequestDto;
@@ -21,14 +22,17 @@ public class ReservationPolicyService {
   private final ReservationProperties reservationProperties;
   private final StadiumReservationPolicyRepository stadiumReservationPolicyRepository;
   private final GameRepository gameRepository;
+  private final ReportingProjectionSyncService reportingProjectionSyncService;
 
   public ReservationPolicyService(
       ReservationProperties reservationProperties,
       StadiumReservationPolicyRepository stadiumReservationPolicyRepository,
-      GameRepository gameRepository) {
+      GameRepository gameRepository,
+      ReportingProjectionSyncService reportingProjectionSyncService) {
     this.reservationProperties = reservationProperties;
     this.stadiumReservationPolicyRepository = stadiumReservationPolicyRepository;
     this.gameRepository = gameRepository;
+    this.reportingProjectionSyncService = reportingProjectionSyncService;
   }
 
   @Transactional(readOnly = true)
@@ -87,6 +91,8 @@ public class ReservationPolicyService {
                         adminId));
 
     StadiumReservationPolicy saved = stadiumReservationPolicyRepository.save(policy);
+    gameRepository.findAllByStadiumNameIgnoreCase(saved.getStadiumName()).stream()
+        .forEach(reportingProjectionSyncService::syncGameAfterCommit);
     return toResponse(saved, POLICY_SOURCE_STADIUM_OVERRIDE);
   }
 

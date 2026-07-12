@@ -23,6 +23,7 @@ import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.game.repository.StadiumSeatTemplateRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.integration.reportingservice.ReportingProjectionSyncService;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import com.ticketwar.backend.support.DomainFixtures;
 import java.util.ArrayList;
@@ -44,6 +45,7 @@ class StadiumSeatTemplateAdminServiceTest {
   @Mock private GameRepository gameRepository;
   @Mock private SeatRepository seatRepository;
   @Mock private ReservationRepository reservationRepository;
+  @Mock private ReportingProjectionSyncService reportingProjectionSyncService;
 
   private StadiumSeatTemplateAdminService service;
 
@@ -51,7 +53,11 @@ class StadiumSeatTemplateAdminServiceTest {
   void setUp() {
     service =
         new StadiumSeatTemplateAdminService(
-            templateRepository, gameRepository, seatRepository, reservationRepository);
+            templateRepository,
+            gameRepository,
+            seatRepository,
+            reservationRepository,
+            reportingProjectionSyncService);
   }
 
   @Test

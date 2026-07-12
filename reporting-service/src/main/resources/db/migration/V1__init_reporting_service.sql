@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS reporting_seats (
   game_id BIGINT NOT NULL,
   seat_grade VARCHAR(30) NOT NULL,
   status VARCHAR(30) NOT NULL,
+  metadata_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -36,6 +37,19 @@ CREATE TABLE IF NOT EXISTS reporting_payments (
 
 CREATE INDEX IF NOT EXISTS idx_reporting_payments_game_status
   ON reporting_payments(game_id, status);
+
+CREATE TABLE IF NOT EXISTS reporting_tickets (
+  ticket_number VARCHAR(120) PRIMARY KEY,
+  status VARCHAR(30) NOT NULL,
+  game_id BIGINT NOT NULL,
+  seat_id BIGINT NOT NULL,
+  owner_user_id BIGINT NULL,
+  delivery_method VARCHAR(30) NOT NULL DEFAULT 'UNKNOWN',
+  updated_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_reporting_tickets_game_status
+  ON reporting_tickets(game_id, status);
 
 CREATE TABLE IF NOT EXISTS reporting_operational_failures (
   source VARCHAR(80) PRIMARY KEY,

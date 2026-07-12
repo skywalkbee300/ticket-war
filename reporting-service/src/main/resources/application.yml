@@ -30,7 +30,7 @@ app:
       consumer:
         enabled: ${MSA_KAFKA_CONSUMER_ENABLED:false}
         group-id: ${REPORTING_KAFKA_GROUP_ID:reporting-service}
-        topics: ${REPORTING_KAFKA_TOPICS:payment.events.v1,reservation.events.v1,ticket.events.v1,reporting.events.v1}
+        topics: ${REPORTING_KAFKA_TOPICS:payment.events.v1,reservation.events.v1,ticket.events.v1}
         processing-timeout-seconds: ${MSA_KAFKA_CONSUMER_PROCESSING_TIMEOUT_SECONDS:300}
       failed-event:
         reprocessing-timeout-seconds: ${MSA_KAFKA_FAILED_EVENT_REPROCESSING_TIMEOUT_SECONDS:300}

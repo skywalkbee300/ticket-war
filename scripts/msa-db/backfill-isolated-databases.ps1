@@ -190,7 +190,7 @@ Invoke-ServiceBackfill `
   -Container "ticket-war-reporting-db" `
   -Database $(if ($env:REPORTING_ISOLATED_DB_NAME) { $env:REPORTING_ISOLATED_DB_NAME } else { "ticket_reporting" }) `
   -Username $(if ($env:REPORTING_ISOLATED_DB_USERNAME) { $env:REPORTING_ISOLATED_DB_USERNAME } else { "ticket_reporting_user" }) `
-  -SourceTables @("games", "stadium_reservation_policies", "seats", "payments", "reservations", "game_settlements", "admin_audit_logs", "user_notifications", "support_inquiries") `
+  -SourceTables @("games", "stadium_reservation_policies", "seats", "payments", "reservations", "tickets", "game_settlements", "admin_audit_logs", "user_notifications", "support_inquiries") `
   -Body @"
 INSERT INTO reporting_games (
   game_id, home_team, away_team, stadium_name, starts_at, status,
@@ -203,11 +203,14 @@ LEFT JOIN backfill_source.stadium_reservation_policies p ON p.stadium_name = g.s
 ON CONFLICT (game_id) DO UPDATE SET
   starts_at = EXCLUDED.starts_at, status = EXCLUDED.status, updated_at = EXCLUDED.updated_at;
 
-INSERT INTO reporting_seats (seat_id, game_id, seat_grade, status, updated_at)
-SELECT id, game_id, grade, status, updated_at FROM backfill_source.seats
+INSERT INTO reporting_seats (
+  seat_id, game_id, seat_grade, status, metadata_updated_at, updated_at
+)
+SELECT id, game_id, grade, status, updated_at, updated_at FROM backfill_source.seats
 ON CONFLICT (seat_id) DO UPDATE SET
   game_id = EXCLUDED.game_id, seat_grade = EXCLUDED.seat_grade,
-  status = EXCLUDED.status, updated_at = EXCLUDED.updated_at;
+  status = EXCLUDED.status, metadata_updated_at = EXCLUDED.metadata_updated_at,
+  updated_at = EXCLUDED.updated_at;
 
 INSERT INTO reporting_payments (
   payment_request_id, provider_transaction_id, status, amount, payment_method_type,
@@ -226,6 +229,20 @@ ON CONFLICT (payment_request_id) DO UPDATE SET
   payment_method_type = EXCLUDED.payment_method_type,
   booking_channel = EXCLUDED.booking_channel,
   occurred_at = EXCLUDED.occurred_at, updated_at = EXCLUDED.updated_at;
+
+INSERT INTO reporting_tickets (
+  ticket_number, status, game_id, seat_id, owner_user_id, delivery_method, updated_at
+)
+SELECT ticket_number, status, game_id, seat_id, COALESCE(owner_user_id, user_id),
+  delivery_method, updated_at
+FROM backfill_source.tickets
+ON CONFLICT (ticket_number) DO UPDATE SET
+  status = EXCLUDED.status,
+  game_id = EXCLUDED.game_id,
+  seat_id = EXCLUDED.seat_id,
+  owner_user_id = EXCLUDED.owner_user_id,
+  delivery_method = EXCLUDED.delivery_method,
+  updated_at = EXCLUDED.updated_at;
 
 INSERT INTO reporting_operational_failures (source, failure_count, pending_count, updated_at)
 VALUES

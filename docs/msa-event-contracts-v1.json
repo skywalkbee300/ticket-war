@@ -30,6 +30,10 @@
         "amount",
         "paymentStatus",
         "bookingChannel"
+      ],
+      "optionalPayloadFields": [
+        "providerTransactionId",
+        "paymentMethodType"
       ]
     },
     {
@@ -50,6 +54,10 @@
         "paymentStatus",
         "bookingChannel",
         "reason"
+      ],
+      "optionalPayloadFields": [
+        "providerTransactionId",
+        "paymentMethodType"
       ]
     },
     {
@@ -191,6 +199,10 @@
         "bookingChannel",
         "reason",
         "actorType"
+      ],
+      "optionalPayloadFields": [
+        "providerTransactionId",
+        "paymentMethodType"
       ]
     },
     {
@@ -243,6 +255,11 @@
         "targetType",
         "targetId",
         "dedupeKey"
+      ],
+      "optionalPayloadFields": [
+        "recipientEmail",
+        "recipientPhoneNumber",
+        "recipientContactUpdatedAt"
       ]
     }
   ]

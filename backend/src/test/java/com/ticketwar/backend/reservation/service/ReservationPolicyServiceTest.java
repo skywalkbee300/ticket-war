@@ -9,12 +9,14 @@ import com.ticketwar.backend.game.entity.Game;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.integration.reportingservice.ReportingProjectionSyncService;
 import com.ticketwar.backend.reservation.config.ReservationProperties;
 import com.ticketwar.backend.reservation.dto.AdminStadiumPolicyResponseDto;
 import com.ticketwar.backend.reservation.dto.AdminUpsertStadiumPolicyRequestDto;
 import com.ticketwar.backend.reservation.entity.StadiumReservationPolicy;
 import com.ticketwar.backend.reservation.repository.StadiumReservationPolicyRepository;
 import com.ticketwar.backend.support.DomainFixtures;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +29,7 @@ class ReservationPolicyServiceTest {
 
   @Mock private StadiumReservationPolicyRepository stadiumReservationPolicyRepository;
   @Mock private GameRepository gameRepository;
+  @Mock private ReportingProjectionSyncService reportingProjectionSyncService;
 
   private ReservationPolicyService reservationPolicyService;
 
@@ -40,7 +43,10 @@ class ReservationPolicyServiceTest {
 
     reservationPolicyService =
         new ReservationPolicyService(
-            reservationProperties, stadiumReservationPolicyRepository, gameRepository);
+            reservationProperties,
+            stadiumReservationPolicyRepository,
+            gameRepository,
+            reportingProjectionSyncService);
   }
 
   @Test
@@ -98,6 +104,10 @@ class ReservationPolicyServiceTest {
         .thenReturn(Optional.empty());
     when(stadiumReservationPolicyRepository.save(org.mockito.ArgumentMatchers.any()))
         .thenAnswer(invocation -> invocation.getArgument(0));
+    Game game =
+        Game.create(
+            "두산", "LG", java.time.OffsetDateTime.parse("2026-07-20T18:30:00+09:00"), "잠실 야구장");
+    when(gameRepository.findAllByStadiumNameIgnoreCase("잠실 야구장")).thenReturn(List.of(game));
 
     AdminStadiumPolicyResponseDto response =
         reservationPolicyService.upsertPolicyByStadium(adminId, request);
@@ -108,6 +118,7 @@ class ReservationPolicyServiceTest {
     assertEquals(20, response.closeMinutesBeforeGame());
     assertEquals(40, response.cancellationDeadlineMinutesBeforeGame());
     assertEquals(adminId, response.updatedBy());
+    verify(reportingProjectionSyncService).syncGameAfterCommit(game);
   }
 
   @Test

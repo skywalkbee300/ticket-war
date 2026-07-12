@@ -53,7 +53,10 @@ public class PaymentOperationService {
 
   @Transactional
   public PaymentSnapshotResponseDto syncSnapshot(PaymentSnapshotUpsertRequestDto request) {
-    PaymentStatus.from(request.status());
+    PaymentStatus snapshotStatus = PaymentStatus.from(request.status());
+    if (snapshotStatus == PaymentStatus.UNKNOWN) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported payment status.");
+    }
     return toSnapshot(paymentCommandStore.upsertSnapshot(request, now()));
   }
 
@@ -272,6 +275,8 @@ public class PaymentOperationService {
             payment.userId(),
             payment.amount(),
             payment.status().name(),
+            payment.providerTransactionId(),
+            payment.paymentMethodType(),
             payment.bookingChannel(),
             reason,
             actorType,

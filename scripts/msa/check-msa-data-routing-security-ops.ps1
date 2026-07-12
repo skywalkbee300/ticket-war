@@ -69,7 +69,10 @@ $requiredPaths = @(
   "docs/msa-data-routing-security-ops-v1.md",
   "scripts/msa-db/backfill-isolated-databases.ps1",
   "scripts/msa-db/verify-isolated-databases.ps1",
-  "scripts/msa/smoke-gateway-cutover.ps1"
+  "scripts/msa/smoke-gateway-cutover.ps1",
+  "backend/src/main/resources/db/migration/V46__create_shared_msa_projection_compatibility.sql",
+  "backend/src/main/resources/db/migration/V47__create_reporting_projection_outbox.sql",
+  "reporting-service/src/main/resources/db/migration/V2__add_ticket_and_metadata_projections.sql"
 )
 foreach ($path in $requiredPaths) {
   Assert-PathExists $path
@@ -137,6 +140,8 @@ Assert-TextContains "scripts/msa-db/backfill-isolated-databases.ps1" @(
   "ticket-war-reporting-db",
   "ON CONFLICT",
   "reporting_payments",
+  "reporting_tickets",
+  "notification_preferences",
   "reservation_seat_inventory"
 )
 Assert-TextContains "scripts/msa-db/verify-isolated-databases.ps1" @(
@@ -145,7 +150,15 @@ Assert-TextContains "scripts/msa-db/verify-isolated-databases.ps1" @(
   "ticket-war-ticket-db",
   "notification_user_contacts",
   "reporting_games",
-  "count mismatch"
+  "count mismatch",
+  "payments digest",
+  "reservations digest",
+  "tickets digest",
+  "notification preferences digest",
+  "reporting games digest",
+  "reporting seats digest",
+  "reporting payments digest",
+  "reporting tickets digest"
 )
 Assert-TextContains "scripts/msa/smoke-gateway-cutover.ps1" @(
   "/api/v1/health",
@@ -177,6 +190,48 @@ Assert-TextNotContains "reporting-service/src/main/java/com/ticketwar/reportings
 Assert-TextContains "reporting-service/src/main/java/com/ticketwar/reportingservice/msa/kafka/KafkaReportingEventConsumer.java" @(
   "ReportingEventProjectionStore",
   "projectionStore.project(event)"
+)
+Assert-TextContains "reporting-service/src/main/java/com/ticketwar/reportingservice/reporting/controller/ReportingProjectionController.java" @(
+  "/internal/reporting/projections",
+  "syncGameSnapshot",
+  "syncSeatSnapshots",
+  "syncOperationalSnapshot"
+)
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/integration/reportingservice/ReportingProjectionSyncService.java" @(
+  "syncGameAfterCommit",
+  "syncSeatsAfterCommit",
+  "ReportingProjectionOutbox",
+  "SEAT_SYNC_BATCH_SIZE"
+)
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/integration/reportingservice/outbox/ReportingProjectionOutboxItemProcessor.java" @(
+  "findByIdForUpdate",
+  "markProcessed",
+  "markFailed"
+)
+Assert-TextContains "backend/src/main/resources/db/migration/V47__create_reporting_projection_outbox.sql" @(
+  "reporting_projection_outbox",
+  "idx_reporting_projection_outbox_due"
+)
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/integration/notification/UserNotificationRequestAdapter.java" @(
+  "withRecipientContact",
+  ".findById(payload.userId())"
+)
+Assert-TextContains "backend/src/main/resources/db/migration/V46__create_shared_msa_projection_compatibility.sql" @(
+  "notification_user_contacts",
+  "reservation_seat_inventory",
+  "reporting_games",
+  "reporting_tickets",
+  "trg_refresh_reporting_notification_failures",
+  "trg_refresh_reporting_support_inquiries",
+  "trg_sync_reporting_payment_projection"
+)
+
+Assert-TextContains "docker-compose.yml" @(
+  "PAYMENT_INTERNAL_API_TOKEN",
+  "NOTIFICATION_INTERNAL_API_TOKEN",
+  "REPORTING_INTERNAL_API_TOKEN",
+  "REPORTING_PROJECTION_SYNC_ENABLED",
+  "REPORTING_PROJECTION_OUTBOX_SCAN_MS"
 )
 
 Assert-TextContains "backend/src/main/java/com/ticketwar/backend/integration/paymentservice/ExternalPaymentServiceClient.java" @(

@@ -98,7 +98,8 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
           user_id = EXCLUDED.user_id,
           amount = EXCLUDED.amount,
           status = CASE
-            WHEN payments.status IN ('SUCCESS', 'FAILED', 'CANCELLED') THEN payments.status
+            WHEN payments.status IN ('SUCCESS', 'FAILED', 'CANCELLED', 'TIMEOUT')
+              THEN payments.status
             ELSE EXCLUDED.status
           END,
           fail_reason = COALESCE(payments.fail_reason, EXCLUDED.fail_reason),
@@ -124,7 +125,7 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
             .addValue("seatId", request.seatId())
             .addValue("userId", request.userId())
             .addValue("amount", request.amount())
-            .addValue("status", request.status())
+            .addValue("status", PaymentStatus.from(request.status()).name())
             .addValue("failReason", request.failReason())
             .addValue("providerCode", defaultText(request.providerCode(), "TICKET_WAR_SANDBOX"))
             .addValue("providerTransactionId", request.providerTransactionId())

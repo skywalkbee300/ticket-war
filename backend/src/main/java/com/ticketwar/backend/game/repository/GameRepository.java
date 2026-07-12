@@ -16,6 +16,8 @@ public interface GameRepository extends JpaRepository<Game, Long> {
 
   boolean existsByStadiumNameIgnoreCase(String stadiumName);
 
+  List<Game> findAllByStadiumNameIgnoreCase(String stadiumName);
+
   @Query(
       """
             select g

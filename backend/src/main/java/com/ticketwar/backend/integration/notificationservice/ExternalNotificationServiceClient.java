@@ -27,6 +27,15 @@ public class ExternalNotificationServiceClient {
         .toBodilessEntity();
   }
 
+  public ExternalNotificationOperationalSummary getOperationalSummary() {
+    return restClient
+        .get()
+        .uri("/internal/notifications/summary")
+        .headers(this::addInternalHeaders)
+        .retrieve()
+        .body(ExternalNotificationOperationalSummary.class);
+  }
+
   private void addInternalHeaders(HttpHeaders headers) {
     if (properties.hasInternalApiToken()) {
       headers.set(properties.getInternalApiTokenHeader(), properties.getInternalApiToken());

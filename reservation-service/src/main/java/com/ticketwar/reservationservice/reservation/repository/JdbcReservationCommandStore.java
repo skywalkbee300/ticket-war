@@ -1,6 +1,7 @@
 package com.ticketwar.reservationservice.reservation.repository;
 
 import com.ticketwar.reservationservice.reservation.domain.ReservationStatus;
+import com.ticketwar.reservationservice.reservation.domain.SeatStatus;
 import com.ticketwar.reservationservice.reservation.dto.ReservationSnapshotUpsertRequestDto;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -89,7 +90,7 @@ public class JdbcReservationCommandStore implements ReservationCommandStore {
         new MapSqlParameterSource()
             .addValue("seatId", request.seatId())
             .addValue("reservationId", request.reservationId())
-            .addValue("seatStatus", request.seatStatus())
+            .addValue("seatStatus", SeatStatus.from(request.seatStatus()).name())
             .addValue("syncedAt", syncedAt));
     jdbcTemplate.update(
         """
@@ -129,7 +130,7 @@ public class JdbcReservationCommandStore implements ReservationCommandStore {
             .addValue("userId", request.userId())
             .addValue("gameId", request.gameId())
             .addValue("seatId", request.seatId())
-            .addValue("status", request.status())
+            .addValue("status", ReservationStatus.from(request.status()).name())
             .addValue("holdExpiresAt", request.holdExpiresAt())
             .addValue("confirmedAt", request.confirmedAt())
             .addValue("cancelledAt", request.cancelledAt())

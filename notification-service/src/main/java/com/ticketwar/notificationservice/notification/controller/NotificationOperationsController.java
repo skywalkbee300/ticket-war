@@ -68,6 +68,13 @@ public class NotificationOperationsController {
             .toList());
   }
 
+  @GetMapping("/summary")
+  public NotificationOperationalSummaryResponse operationalSummary() {
+    return new NotificationOperationalSummaryResponse(
+        userNotificationRepository.countDeliveryFailures(
+            EMAIL_FAILURE_STATUSES, SMS_FAILURE_STATUSES));
+  }
+
   @PostMapping("/sms/failures/{notificationId}/retry")
   public NotificationRetryResponse retrySms(@PathVariable Long notificationId) {
     return new NotificationRetryResponse(
@@ -131,4 +138,6 @@ public class NotificationOperationsController {
   }
 
   public record NotificationRetryResponse(Long notificationId, String channel, boolean accepted) {}
+
+  public record NotificationOperationalSummaryResponse(long failureCount) {}
 }

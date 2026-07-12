@@ -53,7 +53,9 @@
     "reporting_games",
     "reporting_operational_failures",
     "reporting_payments",
-    "reporting_seats"
+    "reporting_projection_outbox",
+    "reporting_seats",
+    "reporting_tickets"
   ],
   "services": {
     "notification-service": {
@@ -90,7 +92,8 @@
         "reporting_games",
         "reporting_operational_failures",
         "reporting_payments",
-        "reporting_seats"
+        "reporting_seats",
+        "reporting_tickets"
       ],
       "readTables": [
         "domain_event_consumer_inbox",
@@ -103,6 +106,7 @@
         "reporting_operational_failures",
         "reporting_payments",
         "reporting_seats",
+        "reporting_tickets",
         "domain_event_consumer_inbox",
         "domain_event_failed_events"
       ],

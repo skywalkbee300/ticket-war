@@ -72,7 +72,7 @@ public class ReportingJdbcReadRepository implements ReportingReadPort {
     try {
       return Optional.of(
           jdbcTemplate.queryForObject(
-              GAME_SELECT + " WHERE id = :gameId", Map.of("gameId", gameId), this::mapGame));
+              GAME_SELECT + " WHERE game_id = :gameId", Map.of("gameId", gameId), this::mapGame));
     } catch (EmptyResultDataAccessException exception) {
       return Optional.empty();
     }
@@ -86,7 +86,7 @@ public class ReportingJdbcReadRepository implements ReportingReadPort {
     String sql =
         """
         SELECT
-          g.id,
+          g.game_id AS id,
           g.home_team,
           g.away_team,
           g.stadium_name,
@@ -95,7 +95,7 @@ public class ReportingJdbcReadRepository implements ReportingReadPort {
           COALESCE(g.open_minutes_before_game, :defaultOpenMinutes) AS open_minutes_before_game,
           COALESCE(g.close_minutes_before_game, :defaultCloseMinutes) AS close_minutes_before_game
         FROM reporting_games g
-        ORDER BY g.starts_at ASC, g.id ASC
+        ORDER BY g.starts_at ASC, g.game_id ASC
         LIMIT :limit
         """;
     MapSqlParameterSource params =

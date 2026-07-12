@@ -63,7 +63,7 @@ powershell -ExecutionPolicy Bypass `
   -File scripts/msa-db/backfill-isolated-databases.ps1
 ```
 
-5. row count와 대표 aggregate를 비교한다.
+5. row count와 핵심 필드 digest를 비교한다.
 
 ```powershell
 powershell -ExecutionPolicy Bypass `
@@ -74,13 +74,19 @@ powershell -ExecutionPolicy Bypass `
 
 snapshot endpoint는 backend가 이미 생성한 payment/reservation row를 독립 DB에 먼저 upsert한다. 최종 상태를 stale snapshot이 되돌리지 않도록 terminal state는 덮어쓰지 않는다.
 
+경기/좌석 관리자 변경은 `MSA_ISOLATED_REPORTING_PROJECTION_SYNC_ENABLED=true`일 때 원본 변경과 같은 트랜잭션에서 `reporting_projection_outbox`에 적재한다. 별도 worker가 reporting-service 내부 projection API로 전달하며, 실패 시 설정된 횟수와 간격으로 재시도하고 최종 실패는 `DEAD_LETTER`로 보존한다. 많은 좌석은 500석 단위로 나눈다. 좌석 projection API는 구역/등급 metadata만 바꾸며 예약 이벤트가 소유하는 좌석 상태를 덮어쓰지 않는다. worker 중단 또는 digest 불일치가 확인되면 outbox 상태를 확인한 뒤 backfill을 멱등 재실행한다.
+
+reporting-service는 payment/reservation/ticket 이벤트만 구독한다. 티켓 발급·취소는 `reporting_tickets`에 반영하고, 지원 문의와 알림 실패 집계는 backend의 주기적 snapshot outbox로 갱신한다. 지원하지 않는 이벤트는 성공 처리하지 않고 consumer 실패/DLQ 흐름으로 보낸다.
+
+notification 요청에는 현재 수신자의 이메일/전화번호와 snapshot 시각을 포함한다. notification-service는 dedupe 확인 후 `updated_at`이 더 최신인 연락처만 `notification_user_contacts`에 반영하므로 지연·재처리 이벤트가 최신 연락처를 되돌리지 않는다. 사용자 알림 수신 설정 변경은 독립 DB 모드에서 내부 preference projection API에도 같은 버전으로 반영되며, 동기화 실패 시 원본 변경을 롤백해 수신 거부가 유실되지 않도록 한다.
+
 ## Backfill Verification
 
-- payment: `payment_request_id`, 상태별 count, amount 합계
-- reservation: reservation id, seat id, active status count
-- ticket: ticket number, payment request id, status count
-- notification: user contact 수, dedupe key 수
-- reporting: game 수, payment 성공/취소 합계, settlement 상태
+- payment: row count와 request/reservation/금액/상태/provider/결제수단 digest
+- reservation: row count와 user/game/seat/상태/채널 digest
+- ticket: row count와 ticket/reservation/payment/소유자/상태 digest
+- notification: contact row count와 연락처 digest, 알림 수신 설정 digest
+- reporting: game/seat/payment/ticket row count와 각 projection 핵심 필드 digest
 - 실패하면 source shared table을 수정하지 않는다. target volume을 폐기하고 다시 수행한다.
 
 backfill은 destructive migration이 아니며 source table을 drop/update하지 않는다. 재실행 시 primary/unique key 기준으로 upsert한다.
