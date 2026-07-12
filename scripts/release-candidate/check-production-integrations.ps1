@@ -1,0 +1,95 @@
+param(
+  [Parameter(Mandatory = $true)]
+  [string]$EnvFile
+)
+
+$ErrorActionPreference = "Stop"
+$Failures = New-Object System.Collections.Generic.List[string]
+
+function Read-EnvFile {
+  param([Parameter(Mandatory = $true)][string]$Path)
+
+  if (-not (Test-Path $Path)) {
+    throw "Production integration env file not found: $Path"
+  }
+
+  $values = @{}
+  foreach ($line in Get-Content -Path $Path) {
+    $trimmed = $line.Trim()
+    if ($trimmed.Length -eq 0 -or $trimmed.StartsWith("#")) {
+      continue
+    }
+    $separator = $trimmed.IndexOf("=")
+    if ($separator -lt 1) {
+      continue
+    }
+    $values[$trimmed.Substring(0, $separator).Trim()] = $trimmed.Substring($separator + 1).Trim()
+  }
+  return $values
+}
+
+function Require-Value {
+  param(
+    [Parameter(Mandatory = $true)][hashtable]$Values,
+    [Parameter(Mandatory = $true)][string]$Key
+  )
+
+  $value = $Values[$Key]
+  if ([string]::IsNullOrWhiteSpace($value) -or $value -match '^(change-this|replace-with|example)') {
+    $Failures.Add("$Key must contain a non-placeholder value")
+  }
+}
+
+function Require-TruePair {
+  param(
+    [Parameter(Mandatory = $true)][hashtable]$Values,
+    [Parameter(Mandatory = $true)][string]$First,
+    [Parameter(Mandatory = $true)][string]$Second
+  )
+
+  if (($Values[$First] -eq "true") -ne ($Values[$Second] -eq "true")) {
+    $Failures.Add("$First and $Second must be enabled or disabled together")
+  }
+}
+
+$values = Read-EnvFile -Path $EnvFile
+
+Require-Value $values "PAYMENT_CHECKOUT_PROVIDER"
+if ($values["PAYMENT_CHECKOUT_PROVIDER"] -eq "TICKET_WAR_SANDBOX") {
+  $Failures.Add("PAYMENT_CHECKOUT_PROVIDER cannot use TICKET_WAR_SANDBOX")
+}
+Require-Value $values "PAYMENT_CHECKOUT_TOKEN_SECRET"
+Require-Value $values "PAYMENT_WEBHOOK_SECRET"
+Require-Value $values "PAYMENT_CHECKOUT_LIVE_CHECKOUT_BASE_URL"
+if ($values["PAYMENT_CHECKOUT_LIVE_CHECKOUT_BASE_URL"] -notmatch '^https://') {
+  $Failures.Add("PAYMENT_CHECKOUT_LIVE_CHECKOUT_BASE_URL must use https")
+}
+
+if ($values["NOTIFICATION_EMAIL_ENABLED"] -eq "true") {
+  Require-Value $values "MAIL_HOST"
+  Require-Value $values "MAIL_USERNAME"
+  Require-Value $values "MAIL_PASSWORD"
+  Require-Value $values "NOTIFICATION_EMAIL_FROM"
+  if ($values["MAIL_SMTP_STARTTLS_ENABLE"] -ne "true") {
+    $Failures.Add("MAIL_SMTP_STARTTLS_ENABLE must be true when production email is enabled")
+  }
+}
+
+Require-TruePair $values "TRAFFIC_CAPTCHA_ENABLED" "VITE_CAPTCHA_ENABLED"
+if ($values["TRAFFIC_CAPTCHA_ENABLED"] -eq "true") {
+  Require-Value $values "TRAFFIC_CAPTCHA_SECRET"
+  Require-Value $values "VITE_CAPTCHA_SITE_KEY"
+  if ($values["VITE_CAPTCHA_PROVIDER"] -notin @("hcaptcha", "recaptcha")) {
+    $Failures.Add("VITE_CAPTCHA_PROVIDER must be hcaptcha or recaptcha")
+  }
+}
+
+if ($Failures.Count -gt 0) {
+  Write-Host "Production integration readiness failed:" -ForegroundColor Red
+  foreach ($failure in $Failures) {
+    Write-Host " - $failure" -ForegroundColor Red
+  }
+  exit 1
+}
+
+Write-Host "Production integration readiness passed." -ForegroundColor Green

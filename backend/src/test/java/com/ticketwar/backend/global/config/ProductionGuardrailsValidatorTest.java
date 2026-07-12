@@ -95,6 +95,31 @@ class ProductionGuardrailsValidatorTest {
     assertThatNoException().isThrownBy(validator::validate);
   }
 
+  @Test
+  @DisplayName("strict profile에서는 sandbox 결제 provider를 허용하지 않는다")
+  void validate_shouldFailWhenSandboxProviderIsUsedOnStrictProfile() {
+    MockEnvironment environment = new MockEnvironment();
+    environment.setActiveProfiles("prod");
+    PaymentCheckoutProperties checkoutProperties =
+        createCheckoutProperties("checkout-secret-0123456789");
+    checkoutProperties.setProvider("TICKET_WAR_SANDBOX");
+
+    ProductionGuardrailsValidator validator =
+        new ProductionGuardrailsValidator(
+            environment,
+            createJwtProperties("jwt-secret-0123456789012345678901234567"),
+            createTrafficProperties(
+                true, false, "queue-secret-0123456789", "captcha-secret-0123456789"),
+            createWebhookProperties(true, "webhook-secret-0123456789"),
+            checkoutProperties,
+            createTicketQrProperties("ticket-secret-0123456789"),
+            createCorsProperties("https://ticket-war.example.com"));
+
+    assertThatThrownBy(validator::validate)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("app.payment.checkout.provider cannot use sandbox");
+  }
+
   private JwtProperties createJwtProperties(String secret) {
     JwtProperties properties = new JwtProperties();
     properties.setSecret(secret);
@@ -123,6 +148,9 @@ class ProductionGuardrailsValidatorTest {
   private PaymentCheckoutProperties createCheckoutProperties(String tokenSecret) {
     PaymentCheckoutProperties properties = new PaymentCheckoutProperties();
     properties.setTokenSecret(tokenSecret);
+    properties.setProvider("TICKET_WAR_LIVE");
+    properties.setFrontendBaseUrl("https://ticket-war.example.com");
+    properties.setLiveCheckoutBaseUrl("https://payments.example.com/checkout");
     return properties;
   }
 

@@ -86,11 +86,37 @@ public class ProductionGuardrailsValidator {
           violations);
     }
 
+    validatePaymentCheckout(violations);
+
     validateCorsOrigins(violations);
 
     if (!violations.isEmpty()) {
       throw new IllegalStateException(
           "Startup guardrails check failed: " + String.join("; ", violations));
+    }
+  }
+
+  private void validatePaymentCheckout(List<String> violations) {
+    String provider = paymentCheckoutProperties.getProvider();
+    if (provider == null || provider.isBlank()) {
+      violations.add("app.payment.checkout.provider is blank");
+    } else if ("TICKET_WAR_SANDBOX".equalsIgnoreCase(provider.trim())) {
+      violations.add("app.payment.checkout.provider cannot use sandbox in strict profile");
+    }
+
+    validateHttpsUrl(
+        "app.payment.checkout.frontend-base-url",
+        paymentCheckoutProperties.getFrontendBaseUrl(),
+        violations);
+    validateHttpsUrl(
+        "app.payment.checkout.live-checkout-base-url",
+        paymentCheckoutProperties.getLiveCheckoutBaseUrl(),
+        violations);
+  }
+
+  private void validateHttpsUrl(String name, String value, List<String> violations) {
+    if (value == null || value.isBlank() || !value.trim().startsWith("https://")) {
+      violations.add(name + " must use https in strict profile");
     }
   }
 

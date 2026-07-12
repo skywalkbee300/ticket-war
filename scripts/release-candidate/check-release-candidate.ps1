@@ -131,6 +131,7 @@ $requiredDocs = @(
   "docs/msa-data-routing-security-ops-v1.md",
   "docs/msa-populated-cutover-rehearsal-v1.md",
   "docs/browser-release-e2e-v1.md",
+  "docs/production-integration-readiness-v1.md",
   "docs/msa-kafka-topics-v2.json",
   "docs/msa-event-contracts-v1.json",
   "docs/msa-domain-dependency-baseline.json",
@@ -149,6 +150,7 @@ $requiredScripts = @(
   "scripts/ops-simulation/seed-local-simulation.sql",
   "scripts/ops-simulation/smoke-check.ps1",
   "scripts/release-candidate/check-virtual-stadium-seat-seed.ps1",
+  "scripts/release-candidate/check-production-integrations.ps1",
   "scripts/release-candidate/seat-query-performance-review.sql",
   "scripts/spec/check-api-dto-sync.ps1",
   "scripts/spec/check-domain-dependency-baseline.ps1",
@@ -170,7 +172,8 @@ $requiredScripts = @(
   "scripts/msa/check-shared-db-ownership.ps1",
   "scripts/msa-db/seed-populated-cutover-fixture.sql",
   "scripts/msa-db/seed-populated-cutover-fixture.ps1",
-  "scripts/msa-db/rehearse-populated-cutover.ps1"
+  "scripts/msa-db/rehearse-populated-cutover.ps1",
+  "ops/production-integrations.env.example"
 )
 foreach ($path in $requiredScripts) {
   Assert-PathExists $path
