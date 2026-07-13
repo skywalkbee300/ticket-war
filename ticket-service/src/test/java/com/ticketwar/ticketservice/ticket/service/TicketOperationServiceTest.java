@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.ticketwar.ticketservice.ticket.config.TicketQrProperties;
 import com.ticketwar.ticketservice.ticket.domain.TicketStatus;
+import com.ticketwar.ticketservice.ticket.dto.PublicTicketVerifyResponseDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketIssueRequestDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketOperationRequestDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketOperationResponseDto;
@@ -27,9 +29,10 @@ class TicketOperationServiceTest {
 
   private final Clock clock = Clock.fixed(Instant.parse("2026-07-06T10:00:00Z"), ZoneOffset.UTC);
   private final InMemoryTicketCommandStore store = new InMemoryTicketCommandStore();
+  private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+  private final TicketQrEncoder ticketQrEncoder = new TicketQrEncoder(qrProperties(), objectMapper);
   private final TicketOperationService service =
-      new TicketOperationService(
-          store, new ObjectMapper().registerModule(new JavaTimeModule()), clock);
+      new TicketOperationService(store, objectMapper, clock, ticketQrEncoder);
 
   @Test
   void issue_shouldCreateTicketAndPublishEvent() {
@@ -143,6 +146,52 @@ class TicketOperationServiceTest {
   }
 
   @Test
+  void verifyAndCheckIn_shouldValidateSignedQrAndMarkTicketCheckedIn() {
+    store.ticket = ticket("TW-1", TicketStatus.ISSUED);
+    String qrToken = ticketQrEncoder.encode("TW-1", "nonce");
+
+    PublicTicketVerifyResponseDto response =
+        service.verifyAndCheckIn(qrToken, 99L, " GATE-A ", "trace-1");
+
+    assertThat(response.verified()).isTrue();
+    assertThat(response.status()).isEqualTo("CHECKED_IN");
+    assertThat(response.gate()).isEqualTo("GATE-A");
+    assertThat(response.gameId()).isEqualTo(40L);
+    assertThat(response.seatId()).isEqualTo(50L);
+    assertThat(store.events).singleElement().asString().contains("ticket.checked-in.v1");
+  }
+
+  @Test
+  void verifyAndCheckIn_shouldRejectRotatedQrNonce() {
+    store.ticket = ticket("TW-1", TicketStatus.ISSUED);
+    String staleQrToken = ticketQrEncoder.encode("TW-1", "previous-nonce");
+
+    assertThatThrownBy(() -> service.verifyAndCheckIn(staleQrToken, 99L, "GATE-A", "trace-1"))
+        .isInstanceOf(ResponseStatusException.class)
+        .satisfies(
+            throwable ->
+                assertThat(((ResponseStatusException) throwable).getStatusCode().value())
+                    .isEqualTo(400));
+
+    assertThat(store.ticket.status()).isEqualTo(TicketStatus.ISSUED);
+  }
+
+  @Test
+  void verifyAndCheckIn_shouldRejectAlreadyCheckedInTicket() {
+    store.ticket = ticket("TW-1", TicketStatus.CHECKED_IN);
+    String qrToken = ticketQrEncoder.encode("TW-1", "nonce");
+
+    assertThatThrownBy(() -> service.verifyAndCheckIn(qrToken, 99L, "GATE-A", "trace-1"))
+        .isInstanceOf(ResponseStatusException.class)
+        .satisfies(
+            throwable ->
+                assertThat(((ResponseStatusException) throwable).getStatusCode().value())
+                    .isEqualTo(409));
+
+    assertThat(store.events).isEmpty();
+  }
+
+  @Test
   void cancel_shouldIgnoreCheckedInTicket() {
     store.ticket = ticket("TW-1", TicketStatus.CHECKED_IN);
 
@@ -250,6 +299,12 @@ class TicketOperationServiceTest {
         0,
         24000,
         null);
+  }
+
+  private static TicketQrProperties qrProperties() {
+    TicketQrProperties properties = new TicketQrProperties();
+    properties.setSecret("test-ticket-qr-secret");
+    return properties;
   }
 
   private TicketRecord ticket(String ticketNumber, TicketStatus status) {
