@@ -255,8 +255,11 @@ http {
     }
 
     location = /api/v1/payments/webhook {
-      proxy_set_header X-MSA-Route-Owner payment-service-via-bff;
-      proxy_pass http://backend_upstream;
+      proxy_set_header X-Gateway-Service-Token "";
+      proxy_set_header X-Authenticated-User-Id "";
+      proxy_set_header X-Authenticated-User-Role "";
+      proxy_set_header X-MSA-Route-Owner payment-service;
+      proxy_pass http://payment_upstream;
     }
 
     location /api/ {

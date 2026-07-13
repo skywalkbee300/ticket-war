@@ -3,6 +3,8 @@ package com.ticketwar.paymentservice.payment.controller;
 import com.ticketwar.paymentservice.config.GatewayIdentityFilter;
 import com.ticketwar.paymentservice.payment.checkout.PaymentCheckoutService;
 import com.ticketwar.paymentservice.payment.config.PaymentPublicApiProperties;
+import com.ticketwar.paymentservice.payment.config.PaymentWebhookProperties;
+import com.ticketwar.paymentservice.payment.dto.PaymentWebhookResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicCheckoutCompleteRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PublicCheckoutCompleteResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicCheckoutPrepareRequestDto;
@@ -19,8 +21,10 @@ import com.ticketwar.paymentservice.payment.dto.PublicPaymentResultResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicRefundablePaymentListResponseDto;
 import com.ticketwar.paymentservice.payment.entry.PaymentEntryService;
 import com.ticketwar.paymentservice.payment.service.PaymentOperationService;
+import com.ticketwar.paymentservice.payment.webhook.PaymentWebhookService;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,16 +44,22 @@ public class PublicPaymentController {
   private final PaymentPublicApiProperties publicApiProperties;
   private final PaymentCheckoutService paymentCheckoutService;
   private final PaymentEntryService paymentEntryService;
+  private final PaymentWebhookService paymentWebhookService;
+  private final PaymentWebhookProperties paymentWebhookProperties;
 
   public PublicPaymentController(
       PaymentOperationService paymentOperationService,
       PaymentPublicApiProperties publicApiProperties,
       PaymentCheckoutService paymentCheckoutService,
-      PaymentEntryService paymentEntryService) {
+      PaymentEntryService paymentEntryService,
+      PaymentWebhookService paymentWebhookService,
+      PaymentWebhookProperties paymentWebhookProperties) {
     this.paymentOperationService = paymentOperationService;
     this.publicApiProperties = publicApiProperties;
     this.paymentCheckoutService = paymentCheckoutService;
     this.paymentEntryService = paymentEntryService;
+    this.paymentWebhookService = paymentWebhookService;
+    this.paymentWebhookProperties = paymentWebhookProperties;
   }
 
   @PostMapping("/entry")
@@ -64,6 +74,17 @@ public class PublicPaymentController {
       @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
       @Valid @RequestBody PublicPaymentBatchEntryRequestDto request) {
     return ResponseEntity.ok(paymentEntryService.entryBatch(userId, request));
+  }
+
+  @PostMapping("/webhook")
+  public ResponseEntity<PaymentWebhookResponseDto> webhook(
+      @RequestBody String rawBody, @RequestHeader HttpHeaders headers) {
+    return ResponseEntity.ok(
+        paymentWebhookService.handle(
+            rawBody,
+            headers.getFirst(paymentWebhookProperties.getTimestampHeader()),
+            headers.getFirst(paymentWebhookProperties.getSignatureHeader()),
+            headers.getFirst("X-Trace-Id")));
   }
 
   @PostMapping("/checkout/prepare")

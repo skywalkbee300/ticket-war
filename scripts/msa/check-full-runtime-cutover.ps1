@@ -67,7 +67,9 @@ Assert-TextContains "gateway/nginx.cutover.conf.template" @(
   "/api/v1/payments/(success|fail|cancel)/batch",
   "/api/v1/payments/checkout/",
   "/api/v1/payments/refundable",
-  "payment-service-via-bff"
+  "location = /api/v1/payments/webhook",
+  "X-MSA-Route-Owner payment-service",
+  "proxy_pass http://payment_upstream"
 )
 Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/payment/entry/PaymentEntryService.java" @(
   "lockIdempotencyKey",

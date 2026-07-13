@@ -51,6 +51,12 @@ app:
         stale-after-seconds: ${PAYMENT_SAGA_WATCHDOG_STALE_AFTER_SECONDS:300}
         batch-size: ${PAYMENT_SAGA_WATCHDOG_BATCH_SIZE:100}
   payment:
+    webhook:
+      enabled: ${PAYMENT_WEBHOOK_ENABLED:true}
+      signature-header: ${PAYMENT_WEBHOOK_SIGNATURE_HEADER:X-Payment-Webhook-Signature}
+      timestamp-header: ${PAYMENT_WEBHOOK_TIMESTAMP_HEADER:X-Payment-Webhook-Timestamp}
+      timestamp-tolerance-seconds: ${PAYMENT_WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS:300}
+      secret: ${PAYMENT_WEBHOOK_SECRET:change-this-payment-webhook-secret}
     entry:
       reservation-client:
         base-url: ${PAYMENT_ENTRY_RESERVATION_BASE_URL:http://localhost:8080}

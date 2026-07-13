@@ -20,9 +20,9 @@
 - Payment entry와 batch entry는 payment-service가 멱등 키 잠금, 결제 ID 생성과 결제 projection
   저장을 소유한다. Reservation Hold가 완전히 이전되기 전에는 토큰으로 보호된 backend
   compatibility contract로 Hold를 준비하며, 결제 저장 실패 시 준비한 Hold를 보상 해제한다.
-- checkout prepare/complete, 결제 결과 단건·배치, 영수증, 환불 가능 목록과 entry API는
-  payment-service로 직접 라우팅한다. 검증된 provider adapter 이전이 남은 `/webhook`만 BFF에
-  유지한다.
+- checkout prepare/complete, 결제 결과 단건·배치, 영수증, 환불 가능 목록, entry API와
+  `/webhook`은 payment-service로 직접 라우팅한다. webhook은 사용자 인증 대신 HMAC 서명과
+  timestamp를 payment-service에서 검증하고, 클라이언트 신뢰 헤더는 Gateway에서 제거한다.
 
 ## Rollback
 
