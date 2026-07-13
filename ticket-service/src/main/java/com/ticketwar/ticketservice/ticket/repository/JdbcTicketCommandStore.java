@@ -81,6 +81,10 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
     return jdbcTemplate.query(
         TICKET_SELECT
             + " WHERE COALESCE(t.owner_user_id, t.user_id) = :userId"
+            + " OR EXISTS (SELECT 1 FROM ticket_gifts tg"
+            + " WHERE tg.ticket_number = t.ticket_number"
+            + " AND tg.to_user_id = :userId AND tg.status = 'PENDING'"
+            + " AND (tg.expires_at IS NULL OR tg.expires_at > CURRENT_TIMESTAMP))"
             + " ORDER BY t.issued_at DESC, t.id DESC",
         Map.of("userId", userId),
         this::mapTicket);
@@ -199,6 +203,25 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
         """,
         projectionParameters(paymentRequestId, candidate, updatedAt));
     return findByPaymentRequestId(paymentRequestId).orElseThrow();
+  }
+
+  @Override
+  public TicketRecord transferOwnership(
+      String ticketNumber, Long ownerUserId, String qrNonce, OffsetDateTime updatedAt) {
+    jdbcTemplate.update(
+        """
+        UPDATE tickets
+        SET owner_user_id = :ownerUserId,
+            qr_nonce = :qrNonce,
+            updated_at = :updatedAt
+        WHERE ticket_number = :ticketNumber
+        """,
+        new MapSqlParameterSource()
+            .addValue("ticketNumber", ticketNumber)
+            .addValue("ownerUserId", ownerUserId)
+            .addValue("qrNonce", qrNonce)
+            .addValue("updatedAt", updatedAt));
+    return findByTicketNumber(ticketNumber).orElseThrow();
   }
 
   @Override

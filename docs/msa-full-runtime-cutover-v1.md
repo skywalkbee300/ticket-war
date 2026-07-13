@@ -73,3 +73,15 @@ live provider의 complete는 브라우저 결과를 신뢰하지 않고 거부�
   전환하면 선물 상태와 QR nonce가 서로 달라질 수 있으므로 금지한다.
 - MSA 모드에서도 backend의 선물/검표 호환 projection은 당분간 함께 갱신한다. Ticket Public
   명령 이관이 완료된 뒤에만 이 dual-write를 제거한다.
+- 선물 요청·수락·거절·회수·만료 상태는 ticket-service의 `ticket_gifts` 테이블이 소유한다.
+  수신자 이메일 해석은 계정 DB를 직접 조회하지 않고 전용 토큰으로 보호된 backend 사용자
+  디렉터리 계약을 호출한다.
+- 선물 수락은 `owner_user_id` 변경과 QR nonce 교체를 한 트랜잭션에서 처리한다. 선물 상태
+  변경은 ticket outbox 이벤트로 발행되고 notification-service가 대상 사용자 알림으로
+  변환한다.
+- 만료된 선물은 사용자 액션 트랜잭션에서 예외와 함께 롤백하지 않도록 별도 스케줄러가 잠금 후
+  만료 처리한다.
+- 현재 `SeasonPassPortalService`, `BookingHistoryService`, `SpecialBookingService`가 backend
+  티켓 compatibility projection을 읽는다. 이 세 조회 경로를 ticket-service projection으로
+  전환하거나 이벤트 동기화를 적용하기 전까지 Gateway ticket direct route는 BFF 상태를
+  유지한다.

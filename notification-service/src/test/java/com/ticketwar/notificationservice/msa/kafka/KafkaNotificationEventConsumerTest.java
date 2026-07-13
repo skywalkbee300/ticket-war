@@ -60,6 +60,24 @@ class KafkaNotificationEventConsumerTest {
   }
 
   @Test
+  void consume_shouldCreateGiftRequestedNotificationForRecipient() throws Exception {
+    when(inboxStore.start(any(KafkaDomainEventEnvelope.class), eq("notification-service")))
+        .thenReturn(true);
+
+    boolean processed = consumer.consume(ticketGiftRequestedMessage());
+
+    assertThat(processed).isTrue();
+    verify(userNotificationService)
+        .createRequestedNotification(
+            org.mockito.ArgumentMatchers.argThat(
+                payload ->
+                    payload.userId().equals(31L)
+                        && payload.type()
+                            == com.ticketwar.notificationservice.notification.entity
+                                .NotificationType.TICKET_GIFT_REQUESTED));
+  }
+
+  @Test
   void consume_shouldRecordMalformedMessageForOperations() {
     when(failedEventStore.recordUnparseableFailure(eq("not-json"), contains("Unrecognized token")))
         .thenReturn(true);
@@ -81,6 +99,23 @@ class KafkaNotificationEventConsumerTest {
           "aggregateId": "pay_1",
           "payload": {
             "userId": 10
+          }
+        }
+        """;
+  }
+
+  private String ticketGiftRequestedMessage() {
+    return """
+        {
+          "eventId": "gift-evt-1",
+          "eventType": "ticket.gift.requested.v1",
+          "eventVersion": 1,
+          "aggregateType": "TICKET",
+          "aggregateId": "TW-1",
+          "payload": {
+            "userId": 31,
+            "senderUserId": 30,
+            "recipientUserId": 31
           }
         }
         """;

@@ -90,6 +90,10 @@ Assert-TextContains "backend/src/main/java/com/ticketwar/backend/payment/service
 Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/controller/PublicTicketController.java" @(
   "getMyTickets",
   "getMyTicket",
+  "giftTicket",
+  "acceptGift",
+  "declineGift",
+  "revokeGift",
   "GatewayIdentityFilter.USER_ID_ATTRIBUTE"
 )
 Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/repository/JdbcTicketCommandStore.java" @(
@@ -102,6 +106,21 @@ Assert-TextContains "gateway/nginx.cutover.conf.template" @(
 )
 Assert-TextContains "ticket-service/src/main/resources/application.yml" @(
   "TICKET_QR_SECRET:change-this-ticket-qr-secret"
+)
+Assert-TextContains "ticket-service/src/main/resources/db/migration/V3__add_ticket_gift_ownership.sql" @(
+  "CREATE TABLE IF NOT EXISTS ticket_gifts",
+  "idx_ticket_gifts_pending_expiry"
+)
+Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/service/PublicTicketGiftService.java" @(
+  "transferOwnership",
+  "ticket.gift.requested.v1",
+  "ticket.gift.accepted.v1",
+  "expireGiftRequests"
+)
+Assert-TextContains "notification-service/src/main/java/com/ticketwar/notificationservice/msa/kafka/KafkaNotificationEventConsumer.java" @(
+  "ticket.gift.requested.v1",
+  "ticket.gift.accepted.v1",
+  "ticket.gift.expired.v1"
 )
 Assert-TextContains "docker-compose.gateway-cutover.yml" @(
   "PAYMENT_CHECKOUT_TOKEN_SECRET is required for gateway cutover"

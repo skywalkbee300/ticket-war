@@ -24,6 +24,9 @@ public interface TicketCommandStore {
   TicketRecord enrichTicketProjection(
       String paymentRequestId, TicketIssueCandidate candidate, OffsetDateTime updatedAt);
 
+  TicketRecord transferOwnership(
+      String ticketNumber, Long ownerUserId, String qrNonce, OffsetDateTime updatedAt);
+
   TicketRecord updateTicket(String ticketNumber, TicketUpdateCommand command);
 
   void insertDomainEvent(

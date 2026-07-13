@@ -353,6 +353,49 @@ class TicketOperationServiceTest {
     }
 
     @Override
+    public TicketRecord transferOwnership(
+        String ticketNumber, Long ownerUserId, String qrNonce, OffsetDateTime updatedAt) {
+      ticket =
+          new TicketRecord(
+              ticket.ticketId(),
+              ticket.reservationId(),
+              ticket.paymentId(),
+              ticket.paymentRequestId(),
+              ticket.ticketNumber(),
+              qrNonce,
+              ticket.status(),
+              ticket.userId(),
+              ownerUserId,
+              ticket.gameId(),
+              ticket.seatId(),
+              ticket.deliveryMethod(),
+              ticket.bookingChannel(),
+              ticket.bookingAudienceType(),
+              ticket.stadiumName(),
+              ticket.homeTeam(),
+              ticket.awayTeam(),
+              ticket.startsAt(),
+              ticket.gameStatus(),
+              ticket.gameStatusReason(),
+              ticket.section(),
+              ticket.rowLabel(),
+              ticket.seatNumber(),
+              ticket.ticketType(),
+              ticket.priceSnapshot(),
+              ticket.basePriceSnapshot(),
+              ticket.discountAmountSnapshot(),
+              ticket.promotionCode(),
+              ticket.promotionDiscountAmount(),
+              ticket.paymentAmount(),
+              ticket.issuedAt(),
+              ticket.checkedInAt(),
+              ticket.checkedInGate(),
+              ticket.checkedInByAdminId(),
+              ticket.cancelledAt());
+      return ticket;
+    }
+
+    @Override
     public TicketRecord updateTicket(String ticketNumber, TicketUpdateCommand command) {
       ticket =
           new TicketRecord(

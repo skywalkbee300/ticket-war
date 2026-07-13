@@ -1,10 +1,17 @@
 package com.ticketwar.ticketservice.ticket.service;
 
+import com.ticketwar.ticketservice.ticket.domain.TicketGiftStatus;
 import com.ticketwar.ticketservice.ticket.domain.TicketStatus;
 import com.ticketwar.ticketservice.ticket.dto.PublicTicketListResponseDto;
 import com.ticketwar.ticketservice.ticket.dto.PublicTicketResponseDto;
 import com.ticketwar.ticketservice.ticket.repository.TicketCommandStore;
+import com.ticketwar.ticketservice.ticket.repository.TicketGiftRecord;
+import com.ticketwar.ticketservice.ticket.repository.TicketGiftStore;
 import com.ticketwar.ticketservice.ticket.repository.TicketRecord;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,20 +21,32 @@ import org.springframework.web.server.ResponseStatusException;
 public class PublicTicketQueryService {
 
   private final TicketCommandStore ticketCommandStore;
+  private final TicketGiftStore ticketGiftStore;
   private final TicketQrEncoder ticketQrEncoder;
+  private final Clock clock;
 
   public PublicTicketQueryService(
-      TicketCommandStore ticketCommandStore, TicketQrEncoder ticketQrEncoder) {
+      TicketCommandStore ticketCommandStore,
+      TicketGiftStore ticketGiftStore,
+      TicketQrEncoder ticketQrEncoder,
+      Clock clock) {
     this.ticketCommandStore = ticketCommandStore;
+    this.ticketGiftStore = ticketGiftStore;
     this.ticketQrEncoder = ticketQrEncoder;
+    this.clock = clock;
   }
 
   @Transactional(readOnly = true)
   public PublicTicketListResponseDto getMyTickets(Long userId) {
     requireUser(userId);
+    List<TicketRecord> tickets = ticketCommandStore.findByOwnerUserId(userId);
+    Map<String, TicketGiftRecord> gifts =
+        ticketGiftStore.findByTicketNumbers(
+            tickets.stream().map(TicketRecord::ticketNumber).toList());
     return new PublicTicketListResponseDto(
-        ticketCommandStore.findByOwnerUserId(userId).stream()
-            .map(ticket -> toResponse(ticket, userId))
+        tickets.stream()
+            .filter(ticket -> canView(ticket, gifts.get(ticket.ticketNumber()), userId))
+            .map(ticket -> toResponse(ticket, gifts.get(ticket.ticketNumber()), userId))
             .toList());
   }
 
@@ -39,15 +58,34 @@ public class PublicTicketQueryService {
     }
     TicketRecord ticket =
         ticketCommandStore.findByTicketNumber(ticketNumber.trim()).orElseThrow(this::notFound);
-    if (!userId.equals(ownerId(ticket))) {
+    TicketGiftRecord gift = ticketGiftStore.findByTicketNumber(ticket.ticketNumber()).orElse(null);
+    if (!canView(ticket, gift, userId)) {
       throw notFound();
     }
-    return toResponse(ticket, userId);
+    return toResponse(ticket, gift, userId);
   }
 
-  private PublicTicketResponseDto toResponse(TicketRecord ticket, Long viewerUserId) {
+  @Transactional(readOnly = true)
+  public PublicTicketResponseDto getTicketForGiftParticipant(Long userId, String ticketNumber) {
+    requireUser(userId);
+    TicketRecord ticket =
+        ticketCommandStore.findByTicketNumber(ticketNumber).orElseThrow(this::notFound);
+    TicketGiftRecord gift = ticketGiftStore.findByTicketNumber(ticketNumber).orElse(null);
+    if (!userId.equals(ownerId(ticket)) && !isGiftParticipant(gift, userId)) {
+      throw notFound();
+    }
+    return toResponse(ticket, gift, userId);
+  }
+
+  private PublicTicketResponseDto toResponse(
+      TicketRecord ticket, TicketGiftRecord gift, Long viewerUserId) {
+    OffsetDateTime now = OffsetDateTime.now(clock);
     String deliveryMethod = defaultText(ticket.deliveryMethod(), "MOBILE_QR");
     String bookingChannel = defaultText(ticket.bookingChannel(), "ONLINE");
+    TicketGiftStatus giftStatus = effectiveGiftStatus(gift, now);
+    boolean pending = gift != null && giftStatus == TicketGiftStatus.PENDING;
+    boolean recipientViewer = pending && viewerUserId.equals(gift.toUserId());
+    boolean senderViewer = pending && viewerUserId.equals(gift.fromUserId());
     String qrToken =
         ticket.status() == TicketStatus.ISSUED
                 && "MOBILE_QR".equals(deliveryMethod)
@@ -84,19 +122,36 @@ public class PublicTicketQueryService {
         ticket.status().name(),
         ticket.issuedAt(),
         ticket.checkedInAt(),
-        false,
-        null,
-        null,
-        "NONE",
-        null,
-        null,
-        null,
-        null,
-        null,
-        false,
-        false,
-        false,
+        giftStatus == TicketGiftStatus.ACCEPTED,
+        gift == null ? null : gift.fromUserId(),
+        gift == null ? null : gift.toUserId(),
+        giftStatus == null ? "NONE" : giftStatus.name(),
+        gift == null ? null : gift.requestedAt(),
+        gift == null ? null : gift.respondedAt(),
+        gift == null ? null : gift.expiresAt(),
+        gift == null ? null : gift.giftedAt(),
+        gift == null ? null : gift.message(),
+        recipientViewer,
+        recipientViewer,
+        senderViewer,
         qrToken);
+  }
+
+  private boolean canView(TicketRecord ticket, TicketGiftRecord gift, Long userId) {
+    return userId.equals(ownerId(ticket))
+        || (gift != null
+            && gift.isPendingAt(OffsetDateTime.now(clock))
+            && userId.equals(gift.toUserId()));
+  }
+
+  private boolean isGiftParticipant(TicketGiftRecord gift, Long userId) {
+    return gift != null && (userId.equals(gift.fromUserId()) || userId.equals(gift.toUserId()));
+  }
+
+  private TicketGiftStatus effectiveGiftStatus(TicketGiftRecord gift, OffsetDateTime now) {
+    return gift != null && gift.isExpiredAt(now)
+        ? TicketGiftStatus.EXPIRED
+        : gift == null ? null : gift.status();
   }
 
   private Long ownerId(TicketRecord ticket) {

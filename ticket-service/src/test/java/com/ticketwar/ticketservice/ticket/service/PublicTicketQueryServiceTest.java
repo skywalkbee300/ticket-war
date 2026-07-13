@@ -6,13 +6,20 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.ticketwar.ticketservice.ticket.domain.TicketGiftStatus;
 import com.ticketwar.ticketservice.ticket.domain.TicketStatus;
 import com.ticketwar.ticketservice.ticket.dto.PublicTicketListResponseDto;
 import com.ticketwar.ticketservice.ticket.dto.PublicTicketResponseDto;
 import com.ticketwar.ticketservice.ticket.repository.TicketCommandStore;
+import com.ticketwar.ticketservice.ticket.repository.TicketGiftRecord;
+import com.ticketwar.ticketservice.ticket.repository.TicketGiftStore;
 import com.ticketwar.ticketservice.ticket.repository.TicketRecord;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,14 +28,23 @@ import org.springframework.web.server.ResponseStatusException;
 class PublicTicketQueryServiceTest {
 
   private TicketCommandStore ticketCommandStore;
+  private TicketGiftStore ticketGiftStore;
   private TicketQrEncoder ticketQrEncoder;
   private PublicTicketQueryService service;
 
   @BeforeEach
   void setUp() {
     ticketCommandStore = mock(TicketCommandStore.class);
+    ticketGiftStore = mock(TicketGiftStore.class);
     ticketQrEncoder = mock(TicketQrEncoder.class);
-    service = new PublicTicketQueryService(ticketCommandStore, ticketQrEncoder);
+    service =
+        new PublicTicketQueryService(
+            ticketCommandStore,
+            ticketGiftStore,
+            ticketQrEncoder,
+            Clock.fixed(Instant.parse("2026-07-13T01:00:00Z"), ZoneOffset.UTC));
+    when(ticketGiftStore.findByTicketNumbers(org.mockito.ArgumentMatchers.any()))
+        .thenReturn(java.util.Map.of());
   }
 
   @Test
@@ -73,6 +89,55 @@ class PublicTicketQueryServiceTest {
             throwable ->
                 assertThat(((ResponseStatusException) throwable).getStatusCode().value())
                     .isEqualTo(404));
+  }
+
+  @Test
+  void getMyTicket_shouldExposePendingGiftToRecipientWithoutQr() {
+    TicketRecord ticket = ticket(30L, TicketStatus.ISSUED, "MOBILE_QR");
+    OffsetDateTime now = OffsetDateTime.parse("2026-07-13T10:00:00+09:00");
+    TicketGiftRecord gift =
+        new TicketGiftRecord(
+            "TW-1",
+            30L,
+            31L,
+            TicketGiftStatus.PENDING,
+            now.minusMinutes(1),
+            null,
+            now.plusHours(24),
+            null,
+            "즐겁게 보고 와!");
+    when(ticketCommandStore.findByTicketNumber("TW-1")).thenReturn(Optional.of(ticket));
+    when(ticketGiftStore.findByTicketNumber("TW-1")).thenReturn(Optional.of(gift));
+
+    PublicTicketResponseDto response = service.getMyTicket(31L, "TW-1");
+
+    assertThat(response.giftStatus()).isEqualTo("PENDING");
+    assertThat(response.canAcceptGift()).isTrue();
+    assertThat(response.canDeclineGift()).isTrue();
+    assertThat(response.qrToken()).isNull();
+  }
+
+  @Test
+  void getMyTickets_shouldHideExpiredPendingGiftFromRecipient() {
+    TicketRecord ticket = ticket(30L, TicketStatus.ISSUED, "MOBILE_QR");
+    OffsetDateTime now = OffsetDateTime.parse("2026-07-13T10:00:00+09:00");
+    TicketGiftRecord gift =
+        new TicketGiftRecord(
+            "TW-1",
+            30L,
+            31L,
+            TicketGiftStatus.PENDING,
+            now.minusHours(25),
+            null,
+            now.minusHours(1),
+            null,
+            "만료된 선물");
+    when(ticketCommandStore.findByOwnerUserId(31L)).thenReturn(List.of(ticket));
+    when(ticketGiftStore.findByTicketNumbers(List.of("TW-1"))).thenReturn(Map.of("TW-1", gift));
+
+    PublicTicketListResponseDto response = service.getMyTickets(31L);
+
+    assertThat(response.tickets()).isEmpty();
   }
 
   private TicketRecord ticket(Long ownerUserId, TicketStatus status, String deliveryMethod) {
