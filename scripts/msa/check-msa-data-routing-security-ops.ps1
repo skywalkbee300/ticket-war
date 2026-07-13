@@ -143,7 +143,8 @@ Assert-TextContains "scripts/msa-db/backfill-isolated-databases.ps1" @(
   "reporting_payments",
   "reporting_tickets",
   "notification_preferences",
-  "reservation_seat_inventory"
+  "reservation_seat_inventory",
+  "reservation_id_seq"
 )
 Assert-TextContains "scripts/msa-db/reset-isolated-databases.ps1" @(
   "AllowDataDestruction",

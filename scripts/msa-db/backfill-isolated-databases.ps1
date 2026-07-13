@@ -284,6 +284,7 @@ ON CONFLICT (id) DO UPDATE SET
   cancelled_at = EXCLUDED.cancelled_at,
   failure_reason = EXCLUDED.failure_reason,
   updated_at = EXCLUDED.updated_at;
+SELECT setval('reservation_id_seq', COALESCE(MAX(id), 0) + 1, FALSE) FROM reservations;
 "@
 
 Invoke-ServiceBackfill `

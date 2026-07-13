@@ -17,7 +17,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class JdbcReservationCommandStore implements ReservationCommandStore {
 
-  private static final String RESERVATION_SELECT =
+  private static final String RESERVATION_SELECT_BASE =
       """
       SELECT
         r.id AS reservation_id,
@@ -42,8 +42,10 @@ public class JdbcReservationCommandStore implements ReservationCommandStore {
         r.delivery_method
       FROM reservations r
       JOIN reservation_seat_inventory inventory ON inventory.seat_id = r.seat_id
-      WHERE r.id = :reservationId
       """;
+
+  private static final String RESERVATION_SELECT =
+      RESERVATION_SELECT_BASE + " WHERE r.id = :reservationId";
 
   private static final String SEAT_CATALOG_SELECT =
       """
@@ -111,8 +113,8 @@ public class JdbcReservationCommandStore implements ReservationCommandStore {
     try {
       return Optional.of(
           jdbcTemplate.queryForObject(
-              RESERVATION_SELECT
-                  + " AND r.seat_id = :seatId"
+              RESERVATION_SELECT_BASE
+                  + " WHERE r.seat_id = :seatId"
                   + " AND r.status IN ('HOLDING', 'PAYMENT_PENDING')"
                   + " AND (r.hold_expires_at IS NULL OR r.hold_expires_at > :now)"
                   + " ORDER BY r.id DESC LIMIT 1 FOR UPDATE",

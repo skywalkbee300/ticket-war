@@ -94,6 +94,12 @@ Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/
   "/internal/reservations/payment-entry",
   "/prepare/batch"
 )
+Assert-TextContains "scripts/msa/smoke-payment-entry-cutover.ps1" @(
+  "Payment entry cutover smoke passed",
+  "reservation_seat_catalog",
+  "X-Gateway-Service-Token",
+  "reservation:hold:seat"
+)
 Assert-TextNotContains "gateway/nginx.cutover.conf.template" @(
   "location ^~ /api/v1/reservations/ {"
 )
