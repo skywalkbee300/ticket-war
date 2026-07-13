@@ -16,6 +16,7 @@ public class MsaKafkaOpsProperties {
   private List<String> groupIds =
       new ArrayList<>(
           List.of(
+              "payment-saga-service",
               "reservation-service",
               "ticket-service",
               "notification-service",

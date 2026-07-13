@@ -76,6 +76,7 @@ app:
         timeout: ${MSA_KAFKA_OPS_TIMEOUT:3s}
         lag-scan-ms: ${MSA_KAFKA_LAG_SCAN_MS:30000}
         group-ids:
+          - ${PAYMENT_SAGA_CONSUMER_GROUP_ID:payment-saga-service}
           - ${RESERVATION_KAFKA_GROUP_ID:reservation-service}
           - ${TICKET_KAFKA_GROUP_ID:ticket-service}
           - ${NOTIFICATION_KAFKA_GROUP_ID:notification-service}

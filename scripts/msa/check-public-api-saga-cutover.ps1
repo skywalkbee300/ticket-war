@@ -41,6 +41,15 @@ Assert-TextContains "payment-service/src/main/resources/application.yml" @(
   "MSA_KAFKA_DLT_ENABLED:false",
   ".dead-letter.v1"
 )
+Assert-TextContains "backend/src/main/resources/application-local.yml" @(
+  "PAYMENT_SAGA_CONSUMER_GROUP_ID:payment-saga-service"
+)
+Assert-TextContains "backend/src/main/resources/application-prod.yml" @(
+  "PAYMENT_SAGA_CONSUMER_GROUP_ID:payment-saga-service"
+)
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/msa/ops/MsaKafkaOpsProperties.java" @(
+  "payment-saga-service"
+)
 Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/msa/kafka/KafkaDeadLetterConfig.java" @(
   "DeadLetterPublishingRecoverer",
   "DefaultErrorHandler",
