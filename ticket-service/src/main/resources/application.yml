@@ -54,3 +54,8 @@ app:
       token: ${TICKET_INTERNAL_API_TOKEN:}
       previous-token: ${TICKET_INTERNAL_API_PREVIOUS_TOKEN:}
       token-header: ${TICKET_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
+    user-directory:
+      base-url: ${USER_DIRECTORY_BASE_URL:http://backend:8080}
+      token: ${USER_DIRECTORY_INTERNAL_API_TOKEN:}
+      token-header: ${USER_DIRECTORY_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
+      timeout: ${USER_DIRECTORY_TIMEOUT:3s}

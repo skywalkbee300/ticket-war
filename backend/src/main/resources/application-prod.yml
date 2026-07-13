@@ -59,6 +59,11 @@ app:
     payment-enabled: ${MSA_PAYMENT_ENABLED:false}
     reservation-enabled: ${MSA_RESERVATION_ENABLED:false}
     ticket-enabled: ${MSA_TICKET_ENABLED:false}
+    user-directory:
+      internal-api:
+        token: ${USER_DIRECTORY_INTERNAL_API_TOKEN:}
+        previous-token: ${USER_DIRECTORY_INTERNAL_API_PREVIOUS_TOKEN:}
+        token-header: ${USER_DIRECTORY_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
     kafka:
       ops:
         enabled: ${MSA_KAFKA_OPS_ENABLED:false}
