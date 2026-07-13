@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.ticketwar.paymentservice.payment.checkout.PaymentCheckoutService;
 import com.ticketwar.paymentservice.payment.config.PaymentPublicApiProperties;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentResultResponseDto;
 import com.ticketwar.paymentservice.payment.service.PaymentOperationService;
@@ -19,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class PublicPaymentControllerTest {
 
   @Mock private PaymentOperationService paymentOperationService;
+  @Mock private PaymentCheckoutService paymentCheckoutService;
 
   private PaymentPublicApiProperties properties;
   private PublicPaymentController controller;
@@ -26,7 +28,8 @@ class PublicPaymentControllerTest {
   @BeforeEach
   void setUp() {
     properties = new PaymentPublicApiProperties();
-    controller = new PublicPaymentController(paymentOperationService, properties);
+    controller =
+        new PublicPaymentController(paymentOperationService, properties, paymentCheckoutService);
   }
 
   @Test

@@ -51,6 +51,14 @@ app:
         stale-after-seconds: ${PAYMENT_SAGA_WATCHDOG_STALE_AFTER_SECONDS:300}
         batch-size: ${PAYMENT_SAGA_WATCHDOG_BATCH_SIZE:100}
   payment:
+    checkout:
+      ttl-seconds: ${PAYMENT_CHECKOUT_TTL_SECONDS:480}
+      token-secret: ${PAYMENT_CHECKOUT_TOKEN_SECRET:change-this-payment-checkout-token-secret}
+      provider: ${PAYMENT_PROVIDER:TICKET_WAR_SANDBOX}
+      frontend-base-url: ${PAYMENT_FRONTEND_BASE_URL:http://localhost:5173}
+      sandbox-path: ${PAYMENT_SANDBOX_PATH:/payments/checkout/sandbox}
+      callback-path: ${PAYMENT_CALLBACK_PATH:/payments/checkout}
+      live-checkout-base-url: ${PAYMENT_LIVE_CHECKOUT_BASE_URL:http://localhost:5173/payments/checkout}
     public-api:
       sandbox-actions-enabled: ${PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED:false}
     internal-api:

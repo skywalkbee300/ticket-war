@@ -40,11 +40,14 @@ Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/
   "succeedForUser",
   "failForUser",
   "cancelForUser",
-  "requireSandboxActions"
+  "requireSandboxActions",
+  "prepareCheckout",
+  "completeCheckout"
 )
 Assert-TextContains "gateway/nginx.cutover.conf.template" @(
   "/api/v1/payments/[^/]+/(success|fail)",
   "/api/v1/payments/(success|fail)/batch",
+  "/api/v1/payments/checkout/",
   "payment-service-via-bff"
 )
 Assert-TextNotContains "gateway/nginx.cutover.conf.template" @(
@@ -72,6 +75,9 @@ Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/
   "findStaleActive",
   "markManualRequired",
   "saga-watchdog"
+)
+Assert-TextContains "docker-compose.gateway-cutover.yml" @(
+  "PAYMENT_CHECKOUT_TOKEN_SECRET is required for gateway cutover"
 )
 Assert-TextContains "docs/msa-full-runtime-cutover-v1.md" @(
   "Payment 단계",

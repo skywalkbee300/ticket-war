@@ -1,7 +1,12 @@
 package com.ticketwar.paymentservice.payment.controller;
 
 import com.ticketwar.paymentservice.config.GatewayIdentityFilter;
+import com.ticketwar.paymentservice.payment.checkout.PaymentCheckoutService;
 import com.ticketwar.paymentservice.payment.config.PaymentPublicApiProperties;
+import com.ticketwar.paymentservice.payment.dto.PublicCheckoutCompleteRequestDto;
+import com.ticketwar.paymentservice.payment.dto.PublicCheckoutCompleteResponseDto;
+import com.ticketwar.paymentservice.payment.dto.PublicCheckoutPrepareRequestDto;
+import com.ticketwar.paymentservice.payment.dto.PublicCheckoutPrepareResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentActionRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentBatchActionRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentBatchResultResponseDto;
@@ -26,12 +31,30 @@ import org.springframework.web.bind.annotation.RestController;
 public class PublicPaymentController {
   private final PaymentOperationService paymentOperationService;
   private final PaymentPublicApiProperties publicApiProperties;
+  private final PaymentCheckoutService paymentCheckoutService;
 
   public PublicPaymentController(
       PaymentOperationService paymentOperationService,
-      PaymentPublicApiProperties publicApiProperties) {
+      PaymentPublicApiProperties publicApiProperties,
+      PaymentCheckoutService paymentCheckoutService) {
     this.paymentOperationService = paymentOperationService;
     this.publicApiProperties = publicApiProperties;
+    this.paymentCheckoutService = paymentCheckoutService;
+  }
+
+  @PostMapping("/checkout/prepare")
+  public ResponseEntity<PublicCheckoutPrepareResponseDto> prepareCheckout(
+      @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
+      @Valid @RequestBody PublicCheckoutPrepareRequestDto request) {
+    return ResponseEntity.ok(paymentCheckoutService.prepare(userId, request));
+  }
+
+  @PostMapping("/checkout/complete")
+  public ResponseEntity<PublicCheckoutCompleteResponseDto> completeCheckout(
+      @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
+      @RequestBody PublicCheckoutCompleteRequestDto request,
+      @RequestHeader(name = "X-Trace-Id", required = false) String traceId) {
+    return ResponseEntity.ok(paymentCheckoutService.complete(userId, request, traceId));
   }
 
   @GetMapping("/{paymentRequestId}/receipt")

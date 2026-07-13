@@ -2,6 +2,7 @@ package com.ticketwar.paymentservice.payment.repository;
 
 import com.ticketwar.paymentservice.payment.dto.PaymentSnapshotUpsertRequestDto;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 
 public interface PaymentCommandStore {
@@ -9,6 +10,8 @@ public interface PaymentCommandStore {
   Optional<PaymentRecord> findByPaymentRequestId(String paymentRequestId);
 
   Optional<PaymentRecord> findByPaymentRequestIdForUpdate(String paymentRequestId);
+
+  List<PaymentRecord> findByPaymentRequestIds(java.util.Collection<String> paymentRequestIds);
 
   PaymentRecord upsertSnapshot(PaymentSnapshotUpsertRequestDto request, OffsetDateTime syncedAt);
 

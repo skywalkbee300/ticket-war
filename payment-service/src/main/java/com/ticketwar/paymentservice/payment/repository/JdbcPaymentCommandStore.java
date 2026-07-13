@@ -5,6 +5,8 @@ import com.ticketwar.paymentservice.payment.dto.PaymentSnapshotUpsertRequestDto;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -70,6 +72,19 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
     } catch (EmptyResultDataAccessException exception) {
       return Optional.empty();
     }
+  }
+
+  @Override
+  public List<PaymentRecord> findByPaymentRequestIds(Collection<String> paymentRequestIds) {
+    if (paymentRequestIds == null || paymentRequestIds.isEmpty()) {
+      return List.of();
+    }
+    return jdbcTemplate.query(
+        PAYMENT_SELECT.replace(
+            "WHERE p.payment_request_id = :paymentRequestId",
+            "WHERE p.payment_request_id IN (:paymentRequestIds)"),
+        Map.of("paymentRequestIds", paymentRequestIds),
+        this::mapPayment);
   }
 
   @Override

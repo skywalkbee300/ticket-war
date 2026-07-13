@@ -35,6 +35,13 @@ Payment의 `success/fail` client action은 sandbox 전용 direct route다. 실�
 `cancel`은 경기별 환불 마감 정책을 payment-service가 소유하기 전까지 backend BFF에서
 처리한다. 이를 우회해 direct route로 확장하면 안 된다.
 
+Payment checkout의 `prepare/complete`는 payment-service가 서명 토큰과
+`payment_checkout_sessions` 1회성 세션을 함께 검증한다. Gateway cutover에서는 두 API를
+payment-service로 직접 라우팅하며, 중복 complete 요청은 거부한다. 결제 완료 응답의 예약과
+좌석 상태는 Kafka Saga가 확정하기 전까지 `PAYMENT_PENDING/HELD`로 표시한다.
+live provider의 complete는 브라우저 결과를 신뢰하지 않고 거부하며, 검증된 webhook만
+최종 결제 상태를 변경할 수 있다. cutover profile에서는 checkout token secret 설정이 필수다.
+
 ## Saga timeout 감시
 
 - `PAYMENT_SAGA_WATCHDOG_ENABLED=true`이면 payment-service가 장시간 진행되지 않은
