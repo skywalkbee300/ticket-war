@@ -46,6 +46,8 @@ app:
         group-id: ${PAYMENT_SAGA_CONSUMER_GROUP_ID:payment-saga-service}
         topics: ${PAYMENT_SAGA_CONSUMER_TOPICS:reservation.events.v1,ticket.events.v1}
   payment:
+    public-api:
+      sandbox-actions-enabled: ${PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED:false}
     internal-api:
       token: ${PAYMENT_INTERNAL_API_TOKEN:}
       previous-token: ${PAYMENT_INTERNAL_API_PREVIOUS_TOKEN:}

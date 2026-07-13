@@ -1,0 +1,48 @@
+param()
+
+$ErrorActionPreference = "Stop"
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RepoRoot = Resolve-Path (Join-Path $ScriptDir "..\..")
+$Failures = New-Object System.Collections.Generic.List[string]
+
+function Assert-TextContains {
+  param([string]$Path, [string[]]$Terms)
+  $resolved = Join-Path $RepoRoot $Path
+  if (-not (Test-Path $resolved)) {
+    $Failures.Add("Missing required file: $Path")
+    return
+  }
+  $content = Get-Content -Raw $resolved
+  foreach ($term in $Terms) {
+    if ($content -notmatch [regex]::Escape($term)) {
+      $Failures.Add("$Path must contain '$term'")
+    }
+  }
+}
+
+Write-Host "MSA full runtime cutover contract check" -ForegroundColor Cyan
+Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/payment/controller/PublicPaymentController.java" @(
+  "succeedForUser",
+  "failForUser",
+  "cancelForUser",
+  "requireSandboxActions"
+)
+Assert-TextContains "gateway/nginx.cutover.conf.template" @(
+  "/api/v1/payments/[^/]+/(success|fail|cancel)",
+  "/api/v1/payments/(success|fail|cancel)/batch",
+  "payment-service-via-bff"
+)
+Assert-TextContains "payment-service/src/main/resources/application.yml" @(
+  "PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED:false"
+)
+Assert-TextContains "docs/msa-full-runtime-cutover-v1.md" @(
+  "Payment 단계",
+  "Rollback"
+)
+
+if ($Failures.Count -gt 0) {
+  Write-Host "MSA full runtime cutover contract failed:" -ForegroundColor Red
+  foreach ($failure in $Failures) { Write-Host " - $failure" -ForegroundColor Red }
+  exit 1
+}
+Write-Host "MSA full runtime cutover contract passed" -ForegroundColor Green

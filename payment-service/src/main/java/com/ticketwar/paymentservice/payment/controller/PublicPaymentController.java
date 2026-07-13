@@ -1,12 +1,23 @@
 package com.ticketwar.paymentservice.payment.controller;
 
 import com.ticketwar.paymentservice.config.GatewayIdentityFilter;
+import com.ticketwar.paymentservice.payment.config.PaymentPublicApiProperties;
+import com.ticketwar.paymentservice.payment.dto.PublicPaymentActionRequestDto;
+import com.ticketwar.paymentservice.payment.dto.PublicPaymentBatchActionRequestDto;
+import com.ticketwar.paymentservice.payment.dto.PublicPaymentBatchResultResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentReceiptResponseDto;
+import com.ticketwar.paymentservice.payment.dto.PublicPaymentResultResponseDto;
 import com.ticketwar.paymentservice.payment.service.PaymentOperationService;
+import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -14,9 +25,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/payments")
 public class PublicPaymentController {
   private final PaymentOperationService paymentOperationService;
+  private final PaymentPublicApiProperties publicApiProperties;
 
-  public PublicPaymentController(PaymentOperationService paymentOperationService) {
+  public PublicPaymentController(
+      PaymentOperationService paymentOperationService,
+      PaymentPublicApiProperties publicApiProperties) {
     this.paymentOperationService = paymentOperationService;
+    this.publicApiProperties = publicApiProperties;
   }
 
   @GetMapping("/{paymentRequestId}/receipt")
@@ -24,5 +39,93 @@ public class PublicPaymentController {
       @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
       @PathVariable String paymentRequestId) {
     return ResponseEntity.ok(paymentOperationService.getReceipt(userId, paymentRequestId));
+  }
+
+  @PostMapping("/{paymentRequestId}/success")
+  public ResponseEntity<PublicPaymentResultResponseDto> succeed(
+      @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
+      @PathVariable String paymentRequestId,
+      @RequestHeader(name = "X-Trace-Id", required = false) String traceId) {
+    requireSandboxActions();
+    return ResponseEntity.ok(
+        paymentOperationService.succeedForUser(userId, paymentRequestId, traceId));
+  }
+
+  @PostMapping("/{paymentRequestId}/fail")
+  public ResponseEntity<PublicPaymentResultResponseDto> fail(
+      @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
+      @PathVariable String paymentRequestId,
+      @RequestBody(required = false) PublicPaymentActionRequestDto request,
+      @RequestHeader(name = "X-Trace-Id", required = false) String traceId) {
+    requireSandboxActions();
+    return ResponseEntity.ok(
+        paymentOperationService.failForUser(
+            userId, paymentRequestId, request == null ? null : request.reason(), traceId));
+  }
+
+  @PostMapping("/{paymentRequestId}/cancel")
+  public ResponseEntity<PublicPaymentResultResponseDto> cancel(
+      @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
+      @PathVariable String paymentRequestId,
+      @RequestBody(required = false) PublicPaymentActionRequestDto request,
+      @RequestHeader(name = "X-Trace-Id", required = false) String traceId) {
+    requireSandboxActions();
+    return ResponseEntity.ok(
+        paymentOperationService.cancelForUser(
+            userId, paymentRequestId, request == null ? null : request.reason(), traceId));
+  }
+
+  @PostMapping("/success/batch")
+  public ResponseEntity<PublicPaymentBatchResultResponseDto> succeedBatch(
+      @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
+      @Valid @RequestBody PublicPaymentBatchActionRequestDto request,
+      @RequestHeader(name = "X-Trace-Id", required = false) String traceId) {
+    requireSandboxActions();
+    List<PublicPaymentResultResponseDto> results =
+        request.paymentRequestIds().stream()
+            .map(
+                paymentRequestId ->
+                    paymentOperationService.succeedForUser(userId, paymentRequestId, traceId))
+            .toList();
+    return ResponseEntity.ok(new PublicPaymentBatchResultResponseDto(results));
+  }
+
+  @PostMapping("/fail/batch")
+  public ResponseEntity<PublicPaymentBatchResultResponseDto> failBatch(
+      @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
+      @Valid @RequestBody PublicPaymentBatchActionRequestDto request,
+      @RequestHeader(name = "X-Trace-Id", required = false) String traceId) {
+    requireSandboxActions();
+    List<PublicPaymentResultResponseDto> results =
+        request.paymentRequestIds().stream()
+            .map(
+                paymentRequestId ->
+                    paymentOperationService.failForUser(
+                        userId, paymentRequestId, request.reason(), traceId))
+            .toList();
+    return ResponseEntity.ok(new PublicPaymentBatchResultResponseDto(results));
+  }
+
+  @PostMapping("/cancel/batch")
+  public ResponseEntity<PublicPaymentBatchResultResponseDto> cancelBatch(
+      @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
+      @Valid @RequestBody PublicPaymentBatchActionRequestDto request,
+      @RequestHeader(name = "X-Trace-Id", required = false) String traceId) {
+    requireSandboxActions();
+    List<PublicPaymentResultResponseDto> results =
+        request.paymentRequestIds().stream()
+            .map(
+                paymentRequestId ->
+                    paymentOperationService.cancelForUser(
+                        userId, paymentRequestId, request.reason(), traceId))
+            .toList();
+    return ResponseEntity.ok(new PublicPaymentBatchResultResponseDto(results));
+  }
+
+  private void requireSandboxActions() {
+    if (!publicApiProperties.isSandboxActionsEnabled()) {
+      throw new org.springframework.web.server.ResponseStatusException(
+          HttpStatus.FORBIDDEN, "Client payment result actions are disabled.");
+    }
   }
 }

@@ -99,6 +99,35 @@ class PaymentOperationServiceTest {
   }
 
   @Test
+  void succeedForUser_shouldRequireOwnerAndReturnPublicContract() {
+    PaymentRecord ready = payment(PaymentStatus.READY, null);
+    PaymentRecord success = payment(PaymentStatus.SUCCESS, now());
+    when(paymentCommandStore.findByPaymentRequestId("pay_1")).thenReturn(Optional.of(ready));
+    when(paymentCommandStore.findByPaymentRequestIdForUpdate("pay_1"))
+        .thenReturn(Optional.of(ready));
+    when(paymentCommandStore.updatePayment(eq("pay_1"), any(PaymentUpdateCommand.class)))
+        .thenReturn(success);
+
+    var response = service.succeedForUser(50L, "pay_1", "trace-public");
+
+    assertThat(response.paymentStatus()).isEqualTo("SUCCESS");
+    assertThat(response.reservationStatus()).isEqualTo("CONFIRMED");
+    assertThat(response.seatStatus()).isEqualTo("BOOKED");
+  }
+
+  @Test
+  void succeedForUser_shouldHidePaymentOwnedByAnotherUser() {
+    when(paymentCommandStore.findByPaymentRequestId("pay_1"))
+        .thenReturn(Optional.of(payment(PaymentStatus.READY, null)));
+
+    assertThatThrownBy(() -> service.succeedForUser(999L, "pay_1", "trace-public"))
+        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+        .hasMessageContaining("Payment not found");
+
+    verify(paymentCommandStore, never()).findByPaymentRequestIdForUpdate(any());
+  }
+
+  @Test
   void syncSnapshot_shouldCreateIndependentPaymentProjection() {
     PaymentRecord ready = payment(PaymentStatus.READY, null);
     PaymentSnapshotUpsertRequestDto request =

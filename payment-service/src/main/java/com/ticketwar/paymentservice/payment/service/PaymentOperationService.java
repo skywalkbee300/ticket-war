@@ -15,6 +15,7 @@ import com.ticketwar.paymentservice.payment.dto.PaymentSnapshotUpsertRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentWebhookRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentWebhookResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentReceiptResponseDto;
+import com.ticketwar.paymentservice.payment.dto.PublicPaymentResultResponseDto;
 import com.ticketwar.paymentservice.payment.repository.PaymentCommandStore;
 import com.ticketwar.paymentservice.payment.repository.PaymentRecord;
 import com.ticketwar.paymentservice.payment.repository.PaymentUpdateCommand;
@@ -82,6 +83,29 @@ public class PaymentOperationService {
         payment.seatId(),
         payment.requestedAt(),
         payment.respondedAt());
+  }
+
+  @Transactional
+  public PublicPaymentResultResponseDto succeedForUser(
+      Long userId, String paymentRequestId, String traceId) {
+    requireOwner(userId, paymentRequestId);
+    return toPublicResult(succeed(paymentRequestId, null, traceId));
+  }
+
+  @Transactional
+  public PublicPaymentResultResponseDto failForUser(
+      Long userId, String paymentRequestId, String reason, String traceId) {
+    requireOwner(userId, paymentRequestId);
+    return toPublicResult(
+        fail(paymentRequestId, new PaymentOperationRequestDto(null, reason, null), traceId));
+  }
+
+  @Transactional
+  public PublicPaymentResultResponseDto cancelForUser(
+      Long userId, String paymentRequestId, String reason, String traceId) {
+    requireOwner(userId, paymentRequestId);
+    return toPublicResult(
+        cancel(paymentRequestId, new PaymentOperationRequestDto(null, reason, null), traceId));
   }
 
   @Transactional
@@ -241,6 +265,23 @@ public class PaymentOperationService {
             ? paymentCommandStore.findByPaymentRequestIdForUpdate(paymentRequestId.trim())
             : paymentCommandStore.findByPaymentRequestId(paymentRequestId.trim()))
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found."));
+  }
+
+  private void requireOwner(Long userId, String paymentRequestId) {
+    PaymentRecord payment = findPayment(paymentRequestId, false);
+    if (userId == null || !userId.equals(payment.userId())) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found.");
+    }
+  }
+
+  private PublicPaymentResultResponseDto toPublicResult(PaymentOperationResponseDto response) {
+    boolean succeeded = "SUCCESS".equals(response.status());
+    return new PublicPaymentResultResponseDto(
+        response.paymentRequestId(),
+        response.status(),
+        succeeded ? "CONFIRMED" : "FAILED",
+        succeeded ? "BOOKED" : "AVAILABLE",
+        response.respondedAt());
   }
 
   private PaymentStatus resolveNextStatus(

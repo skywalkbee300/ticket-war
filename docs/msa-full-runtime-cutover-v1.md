@@ -1,0 +1,21 @@
+# MSA Full Runtime Cutover v1
+
+## 전환 원칙
+
+- 독립 서비스가 사용자 권한, Public DTO, 상태 전이와 데이터를 모두 소유한 경로만 직접 전환한다.
+- 미완성 경로는 backend BFF에 남기며 Nginx 설정만으로 선행 전환하지 않는다.
+- Payment → Reservation → Ticket 순서로 전환하고 각 단계마다 rollback 가능한 커밋을 유지한다.
+- Gateway가 검증한 사용자 ID와 역할 외의 클라이언트 신뢰 헤더는 사용하지 않는다.
+
+## Payment 단계
+
+- 영수증과 sandbox 성공·실패·취소 및 batch action은 payment-service가 소유한다.
+- action API는 결제 projection의 userId를 확인하고 타인의 결제는 404로 숨긴다.
+- `PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED=true`인 환경에서만 클라이언트 action을 허용한다.
+- Payment entry와 checkout prepare/complete는 Reservation 및 PG 계약 이전 전까지 BFF에 남긴다.
+
+## Rollback
+
+- `docker-compose.gateway-cutover.yml`을 제거하면 모든 선택적 direct route가 backend로 복구된다.
+- Payment action만 중단하려면 `PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED=false`로 변경한다.
+- 데이터 검증이 끝나기 전에는 backend 원본 테이블과 compatibility 경로를 삭제하지 않는다.

@@ -484,6 +484,12 @@ Invoke-CheckedStep "MSA Public API/Saga cutover contract" {
   }
 }
 
+Invoke-CheckedStep "MSA full runtime cutover contract" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/msa/check-full-runtime-cutover.ps1")
+  }
+}
+
 Invoke-CheckedStep "MSA data/routing/security operations contract" {
   Invoke-RepoRootStep {
     & (Resolve-RepoPath "scripts/msa/check-msa-data-routing-security-ops.ps1")
