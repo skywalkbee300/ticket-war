@@ -296,6 +296,28 @@
 - [ ] 서비스별 소유 DB 테이블과 read-only projection 테이블 확정
 - [ ] 배포 순서와 rollback 전략 확정
 
+## 런타임 책임 이관 호환 경계
+
+`payment.internal.PaymentEntryReservationCompatibilityService`는 Payment public API를
+payment-service로 전환하는 동안에만 사용하는 backend 내부 호환 어댑터다. 이 어댑터는
+기존 Reservation Hold/조회/해제 유스케이스를 호출해 payment-service의 요청/응답 계약으로
+변환하며, Payment aggregate나 저장소가 Reservation 테이블을 직접 JOIN하는 구조를 추가하지
+않는다.
+
+현재 이 호환 경계가 만드는 직접 import는 다음과 같이 제한한다.
+
+- `payment -> reservation`: Hold 준비, 소유자 조회, Hold 해제와 환불 가능 시각 snapshot을 위한 기존 Reservation 유스케이스 호출
+- `payment -> pricing`: 기존 API 호환을 위한 `TicketType` 문자열 변환
+- `payment -> ticket`: 기존 API 호환을 위한 `TicketDeliveryMethod` 문자열 변환
+- `payment -> reporting`: 정산 마감 여부를 응답 snapshot으로 제공하기 위한 read-only 조회
+
+제거 기준은 Reservation의 payment-entry command/read projection을 reservation-service가 직접
+제공하는 시점이다. 그 이후에는 이 호환 어댑터와 위 직접 import를 제거하고,
+`check-domain-dependency-baseline.ps1 -UpdateBaseline`으로 기준선을 다시 축소한다.
+
+이 직접 import는 서비스 간 DB 소유권을 허용하는 예외가 아니다. 서비스 런타임 코드의
+cross-service JOIN과 schema 직접 접근은 별도 ownership 검사에서 계속 금지한다.
+
 ## 자동 점검
 
 MSA 준비 문서와 이벤트 계약 JSON이 최소 필수 항목을 유지하는지 아래 명령으로 확인한다.
