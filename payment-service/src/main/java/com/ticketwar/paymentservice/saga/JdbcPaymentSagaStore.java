@@ -68,6 +68,16 @@ public class JdbcPaymentSagaStore implements PaymentSagaStore {
   }
 
   @Override
+  public List<PaymentSagaRecord> findStaleActive(OffsetDateTime staleBefore, int limit) {
+    return jdbcTemplate.query(
+        SELECT
+            + " WHERE status IN ('WAITING_RESERVATION', 'WAITING_TICKET', 'COMPENSATING')"
+            + " AND updated_at < :staleBefore ORDER BY updated_at, id LIMIT :limit FOR UPDATE SKIP LOCKED",
+        new MapSqlParameterSource().addValue("staleBefore", staleBefore).addValue("limit", limit),
+        this::map);
+  }
+
+  @Override
   public boolean claimEvent(
       String eventId, String eventType, String payloadJson, OffsetDateTime now) {
     return jdbcTemplate.update(

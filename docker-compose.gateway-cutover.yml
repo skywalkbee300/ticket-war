@@ -10,6 +10,7 @@ services:
   payment-service:
     environment:
       PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED: ${PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED:-true}
+      PAYMENT_SAGA_WATCHDOG_ENABLED: ${PAYMENT_SAGA_WATCHDOG_ENABLED:-true}
 
   gateway:
     labels:

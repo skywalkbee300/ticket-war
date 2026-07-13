@@ -29,5 +29,14 @@
   `X-Authenticated-User-Id`, `X-Authenticated-Game-Id`로 전달해야 한다. reservation-service는
   요청 body의 `gameId`가 이 값과 다르면 거부해야 한다.
 - 다른 사용자의 예약 ID로 해제를 요청하면 존재 여부를 노출하지 않고 `404`를 반환한다.
+
+## Saga timeout 감시
+
+- `PAYMENT_SAGA_WATCHDOG_ENABLED=true`이면 payment-service가 장시간 진행되지 않은
+  `WAITING_RESERVATION`, `WAITING_TICKET`, `COMPENSATING` Saga를 찾는다.
+- 기본 임계값은 300초이며, 감지된 Saga는 `MANUAL_REQUIRED`로 이동해 기존 관리자
+  재시도/보상 API에서 복구할 수 있다.
+- 기본 프로필에서는 비활성화하고 cutover 프로필에서만 활성화해 monolith fallback과
+  중복 감시하지 않는다.
 - Payment action만 중단하려면 `PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED=false`로 변경한다.
 - 데이터 검증이 끝나기 전에는 backend 원본 테이블과 compatibility 경로를 삭제하지 않는다.

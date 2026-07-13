@@ -46,7 +46,13 @@ Assert-TextContains "backend/src/main/java/com/ticketwar/backend/global/security
   "X-Authenticated-Game-Id"
 )
 Assert-TextContains "payment-service/src/main/resources/application.yml" @(
-  "PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED:false"
+  "PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED:false",
+  "PAYMENT_SAGA_WATCHDOG_ENABLED:false"
+)
+Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/saga/PaymentSagaWatchdog.java" @(
+  "findStaleActive",
+  "markManualRequired",
+  "saga-watchdog"
 )
 Assert-TextContains "docs/msa-full-runtime-cutover-v1.md" @(
   "Payment 단계",

@@ -45,6 +45,11 @@ app:
         enabled: ${PAYMENT_SAGA_CONSUMER_ENABLED:false}
         group-id: ${PAYMENT_SAGA_CONSUMER_GROUP_ID:payment-saga-service}
         topics: ${PAYMENT_SAGA_CONSUMER_TOPICS:reservation.events.v1,ticket.events.v1}
+      watchdog:
+        enabled: ${PAYMENT_SAGA_WATCHDOG_ENABLED:false}
+        poll-ms: ${PAYMENT_SAGA_WATCHDOG_POLL_MS:30000}
+        stale-after-seconds: ${PAYMENT_SAGA_WATCHDOG_STALE_AFTER_SECONDS:300}
+        batch-size: ${PAYMENT_SAGA_WATCHDOG_BATCH_SIZE:100}
   payment:
     public-api:
       sandbox-actions-enabled: ${PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED:false}
