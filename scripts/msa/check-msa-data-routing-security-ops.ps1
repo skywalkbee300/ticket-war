@@ -265,7 +265,8 @@ Assert-TextContains "gateway/nginx.cutover.conf.template" @(
   "location ~ ^/api/v1/payments/[^/]+/receipt$",
   "location /api/v1/payments/",
   "location ^~ /api/v1/tickets/",
-  "location ^~ /api/v1/reservations/",
+  "location ~ ^/api/v1/reservations/[^/]+/hold$",
+  "location ~ ^/api/v1/reservations/hold(?:/batch)?$",
   "location ^~ /api/v1/admin/reports/ops",
   "X-MSA-Route-Owner"
 )
