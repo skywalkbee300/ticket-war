@@ -34,6 +34,13 @@ app:
       enabled: ${RESERVATION_EXPIRY_ENABLED:true}
       fixed-delay-ms: ${RESERVATION_EXPIRY_FIXED_DELAY_MS:5000}
       batch-size: ${RESERVATION_EXPIRY_BATCH_SIZE:100}
+    hold:
+      seconds: ${RESERVATION_HOLD_SECONDS:480}
+      max-per-user: ${RESERVATION_MAX_HOLD_PER_USER:2}
+    internal-api:
+      token: ${RESERVATION_INTERNAL_API_TOKEN:}
+      previous-token: ${RESERVATION_INTERNAL_API_PREVIOUS_TOKEN:}
+      token-header: ${RESERVATION_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
   msa:
     kafka:
       consumer:
@@ -56,11 +63,3 @@ app:
         max-retry-count: ${MSA_KAFKA_RELAY_MAX_RETRY_COUNT:5}
         retry-delay-seconds: ${MSA_KAFKA_RELAY_RETRY_DELAY_SECONDS:60}
         processing-timeout-seconds: ${MSA_KAFKA_RELAY_PROCESSING_TIMEOUT_SECONDS:300}
-  reservation:
-    hold:
-      seconds: ${RESERVATION_HOLD_SECONDS:480}
-      max-per-user: ${RESERVATION_MAX_HOLD_PER_USER:2}
-    internal-api:
-      token: ${RESERVATION_INTERNAL_API_TOKEN:}
-      previous-token: ${RESERVATION_INTERNAL_API_PREVIOUS_TOKEN:}
-      token-header: ${RESERVATION_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}

@@ -3,6 +3,7 @@ package com.ticketwar.ticketservice.user;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -14,6 +15,7 @@ public class UserDirectoryClient {
   private final UserDirectoryClientProperties properties;
   private final RestClient restClient;
 
+  @Autowired
   public UserDirectoryClient(
       UserDirectoryClientProperties properties, RestClient.Builder restClientBuilder) {
     this(properties, buildRestClient(properties, restClientBuilder));

@@ -8,6 +8,7 @@ import com.ticketwar.reservationservice.reservation.dto.ReservationHoldResponseD
 import com.ticketwar.reservationservice.reservation.service.ReservationHoldService;
 import com.ticketwar.reservationservice.reservation.service.ReservationOperationService;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,6 +26,7 @@ public class PublicReservationController {
   private final ReservationOperationService reservationOperationService;
   private final ReservationHoldService reservationHoldService;
 
+  @Autowired
   public PublicReservationController(
       ReservationOperationService reservationOperationService,
       ReservationHoldService reservationHoldService) {
