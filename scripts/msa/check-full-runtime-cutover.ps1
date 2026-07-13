@@ -38,7 +38,12 @@ Assert-TextContains "reservation-service/src/main/java/com/ticketwar/reservation
 )
 Assert-TextContains "gateway/nginx.cutover.conf.template" @(
   "/api/v1/reservations/[^/]+/hold",
-  "reservation-service-via-bff"
+  "reservation-service-via-bff",
+  "/_gateway/auth/reservation-access"
+)
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/global/security/GatewayReservationAccessController.java" @(
+  "verifyActiveSession",
+  "X-Authenticated-Game-Id"
 )
 Assert-TextContains "payment-service/src/main/resources/application.yml" @(
   "PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED:false"
