@@ -75,7 +75,9 @@ public class JdbcPaymentSagaStore implements PaymentSagaStore {
             INSERT INTO payment_saga_events (
               event_id, event_type, status, payload_json, received_at, updated_at
             ) VALUES (:eventId, :eventType, 'PROCESSING', :payload, :now, :now)
-            ON CONFLICT (event_id) DO NOTHING
+            ON CONFLICT (event_id) DO UPDATE
+            SET status = 'PROCESSING', error_message = NULL, updated_at = EXCLUDED.updated_at
+            WHERE payment_saga_events.status = 'FAILED'
             """,
             new MapSqlParameterSource()
                 .addValue("eventId", eventId)

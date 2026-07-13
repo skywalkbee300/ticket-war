@@ -51,6 +51,10 @@ Assert-TextContains "payment-service/src/main/resources/db/migration/V2__create_
   "payment_saga_events",
   "MANUAL_REQUIRED"
 )
+Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/saga/JdbcPaymentSagaStore.java" @(
+  "ON CONFLICT (event_id) DO UPDATE",
+  "payment_saga_events.status = 'FAILED'"
+)
 Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/saga/KafkaPaymentSagaEventConsumer.java" @(
   "reservation.confirmed.v1",
   "ticket.issued.v1",
