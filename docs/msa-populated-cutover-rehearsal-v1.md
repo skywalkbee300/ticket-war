@@ -20,6 +20,14 @@ writing to any service DB and intentionally refuses to delete target-only record
 them could discard valid service-owned data. If a disposable local rehearsal has stale target data,
 recreate only the isolated DB volumes before rerunning it.
 
+For disposable local data, use the guarded reset helper. It removes only the five isolated service
+database volumes; it does not remove the shared PostgreSQL, Redis, Kafka, backend, frontend, or
+gateway data.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/msa-db/reset-isolated-databases.ps1 -AllowDataDestruction
+```
+
 ## Run
 
 ```powershell

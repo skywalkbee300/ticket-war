@@ -68,6 +68,7 @@ $requiredPaths = @(
   "gateway/nginx.cutover.conf.template",
   "docs/msa-data-routing-security-ops-v1.md",
   "scripts/msa-db/backfill-isolated-databases.ps1",
+  "scripts/msa-db/reset-isolated-databases.ps1",
   "scripts/msa-db/verify-isolated-databases.ps1",
   "scripts/msa/smoke-gateway-cutover.ps1",
   "backend/src/main/resources/db/migration/V46__create_shared_msa_projection_compatibility.sql",
@@ -143,6 +144,15 @@ Assert-TextContains "scripts/msa-db/backfill-isolated-databases.ps1" @(
   "reporting_tickets",
   "notification_preferences",
   "reservation_seat_inventory"
+)
+Assert-TextContains "scripts/msa-db/reset-isolated-databases.ps1" @(
+  "AllowDataDestruction",
+  "ticket-war_payment-db-data",
+  "ticket-war_reservation-db-data",
+  "ticket-war_ticket-db-data",
+  "ticket-war_notification-db-data",
+  "ticket-war_reporting-db-data",
+  "Shared postgres, redis, kafka, backend, frontend, and gateway data were not removed"
 )
 Assert-TextContains "scripts/msa-db/verify-isolated-databases.ps1" @(
   "ticket-war-payment-db",
