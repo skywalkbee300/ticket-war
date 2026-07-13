@@ -18,6 +18,7 @@ import com.ticketwar.paymentservice.payment.dto.PublicPaymentReceiptResponseDto;
 import com.ticketwar.paymentservice.payment.repository.PaymentCommandStore;
 import com.ticketwar.paymentservice.payment.repository.PaymentRecord;
 import com.ticketwar.paymentservice.payment.repository.PaymentUpdateCommand;
+import com.ticketwar.paymentservice.saga.PaymentSagaStore;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -34,12 +35,17 @@ public class PaymentOperationService {
   private static final String DEFAULT_CANCEL_REASON = "Payment cancelled";
 
   private final PaymentCommandStore paymentCommandStore;
+  private final PaymentSagaStore paymentSagaStore;
   private final ObjectMapper objectMapper;
   private final Clock clock;
 
   public PaymentOperationService(
-      PaymentCommandStore paymentCommandStore, ObjectMapper objectMapper, Clock clock) {
+      PaymentCommandStore paymentCommandStore,
+      PaymentSagaStore paymentSagaStore,
+      ObjectMapper objectMapper,
+      Clock clock) {
     this.paymentCommandStore = paymentCommandStore;
+    this.paymentSagaStore = paymentSagaStore;
     this.objectMapper = objectMapper;
     this.clock = clock;
   }
@@ -205,6 +211,7 @@ public class PaymentOperationService {
                 respondedAt));
     publishDomainEvent(
         updated, eventTypeFor(previousStatus, nextStatus), reason, actorType, traceId);
+    updateSaga(previousStatus, updated, respondedAt);
     return new PaymentOperationResponseDto(
         updated.paymentRequestId(),
         updated.reservationId(),
@@ -213,6 +220,17 @@ public class PaymentOperationService {
         false,
         null,
         updated.respondedAt());
+  }
+
+  private void updateSaga(
+      PaymentStatus previousStatus, PaymentRecord payment, OffsetDateTime respondedAt) {
+    if (payment.status() == PaymentStatus.SUCCESS) {
+      paymentSagaStore.start(payment, respondedAt);
+      return;
+    }
+    if (previousStatus == PaymentStatus.SUCCESS && payment.status() == PaymentStatus.CANCELLED) {
+      paymentSagaStore.markCompensated(payment.paymentRequestId(), respondedAt);
+    }
   }
 
   private PaymentRecord findPayment(String paymentRequestId, boolean forUpdate) {
