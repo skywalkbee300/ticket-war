@@ -21,12 +21,58 @@ function Assert-ContainerRunning {
   }
 }
 
+function Assert-IsolatedTargetClean {
+  param(
+    [Parameter(Mandatory = $true)][string]$Container,
+    [Parameter(Mandatory = $true)][string]$Database,
+    [Parameter(Mandatory = $true)][string]$Username,
+    [Parameter(Mandatory = $true)][string[]]$SourceTables,
+    [Parameter(Mandatory = $true)][string]$CheckBody
+  )
+
+  Assert-ContainerRunning $Container
+  $sourceHostSql = Escape-SqlLiteral $SourceHost
+  $sourceDatabaseSql = Escape-SqlLiteral $SourceDatabase
+  $sourceUsernameSql = Escape-SqlLiteral $SourceUsername
+  $sourcePasswordSql = Escape-SqlLiteral $SourcePassword
+  $sourceTablesSql = $SourceTables -join ", "
+
+  $sql = @"
+BEGIN;
+CREATE EXTENSION IF NOT EXISTS postgres_fdw;
+DROP SCHEMA IF EXISTS backfill_source CASCADE;
+DROP SERVER IF EXISTS ticket_war_shared_source CASCADE;
+CREATE SERVER ticket_war_shared_source
+  FOREIGN DATA WRAPPER postgres_fdw
+  OPTIONS (host '$sourceHostSql', port '$SourcePort', dbname '$sourceDatabaseSql');
+CREATE USER MAPPING FOR CURRENT_USER
+  SERVER ticket_war_shared_source
+  OPTIONS (user '$sourceUsernameSql', password '$sourcePasswordSql');
+CREATE SCHEMA backfill_source;
+IMPORT FOREIGN SCHEMA public LIMIT TO ($sourceTablesSql)
+  FROM SERVER ticket_war_shared_source INTO backfill_source;
+
+$CheckBody
+
+DROP SCHEMA backfill_source CASCADE;
+DROP SERVER ticket_war_shared_source CASCADE;
+COMMIT;
+"@
+
+  Write-Host "Checking $Container target ownership ..." -ForegroundColor Cyan
+  $sql | & docker exec -i $Container psql -v ON_ERROR_STOP=1 -U $Username -d $Database
+  if ($LASTEXITCODE -ne 0) {
+    throw "Target ownership check failed for $Container. No service database was backfilled."
+  }
+}
+
 function Invoke-ServiceBackfill {
   param(
     [Parameter(Mandatory = $true)][string]$Container,
     [Parameter(Mandatory = $true)][string]$Database,
     [Parameter(Mandatory = $true)][string]$Username,
     [Parameter(Mandatory = $true)][string[]]$SourceTables,
+    [string]$PreflightBody = "",
     [Parameter(Mandatory = $true)][string]$Body
   )
 
@@ -52,6 +98,8 @@ CREATE SCHEMA backfill_source;
 IMPORT FOREIGN SCHEMA public LIMIT TO ($sourceTablesSql)
   FROM SERVER ticket_war_shared_source INTO backfill_source;
 
+$PreflightBody
+
 $Body
 
 DROP SCHEMA backfill_source CASCADE;
@@ -66,11 +114,83 @@ COMMIT;
   }
 }
 
+# Validate every core target before any service receives a write. A backfill must never
+# silently delete service-owned records that are absent from the shared compatibility DB.
+Assert-IsolatedTargetClean `
+  -Container "ticket-war-payment-db" `
+  -Database $(if ($env:PAYMENT_ISOLATED_DB_NAME) { $env:PAYMENT_ISOLATED_DB_NAME } else { "ticket_payment" }) `
+  -Username $(if ($env:PAYMENT_ISOLATED_DB_USERNAME) { $env:PAYMENT_ISOLATED_DB_USERNAME } else { "ticket_payment_user" }) `
+  -SourceTables @("payments") `
+  -CheckBody @'
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM payments target
+    LEFT JOIN backfill_source.payments source ON source.payment_request_id = target.payment_request_id
+    WHERE source.payment_request_id IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Isolated payment DB contains target-only rows. Recreate the isolated local DB or reconcile it explicitly before backfill.';
+  END IF;
+END $$;
+'@
+
+Assert-IsolatedTargetClean `
+  -Container "ticket-war-reservation-db" `
+  -Database $(if ($env:RESERVATION_ISOLATED_DB_NAME) { $env:RESERVATION_ISOLATED_DB_NAME } else { "ticket_reservation" }) `
+  -Username $(if ($env:RESERVATION_ISOLATED_DB_USERNAME) { $env:RESERVATION_ISOLATED_DB_USERNAME } else { "ticket_reservation_user" }) `
+  -SourceTables @("reservations") `
+  -CheckBody @'
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM reservations target
+    LEFT JOIN backfill_source.reservations source ON source.id = target.id
+    WHERE source.id IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Isolated reservation DB contains target-only rows. Recreate the isolated local DB or reconcile it explicitly before backfill.';
+  END IF;
+END $$;
+'@
+
+Assert-IsolatedTargetClean `
+  -Container "ticket-war-ticket-db" `
+  -Database $(if ($env:TICKET_ISOLATED_DB_NAME) { $env:TICKET_ISOLATED_DB_NAME } else { "ticket_ticket" }) `
+  -Username $(if ($env:TICKET_ISOLATED_DB_USERNAME) { $env:TICKET_ISOLATED_DB_USERNAME } else { "ticket_ticket_user" }) `
+  -SourceTables @("tickets") `
+  -CheckBody @'
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM tickets target
+    LEFT JOIN backfill_source.tickets source ON source.ticket_number = target.ticket_number
+    WHERE source.ticket_number IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Isolated ticket DB contains target-only rows. Recreate the isolated local DB or reconcile it explicitly before backfill.';
+  END IF;
+END $$;
+'@
+
 Invoke-ServiceBackfill `
   -Container "ticket-war-payment-db" `
   -Database $(if ($env:PAYMENT_ISOLATED_DB_NAME) { $env:PAYMENT_ISOLATED_DB_NAME } else { "ticket_payment" }) `
   -Username $(if ($env:PAYMENT_ISOLATED_DB_USERNAME) { $env:PAYMENT_ISOLATED_DB_USERNAME } else { "ticket_payment_user" }) `
   -SourceTables @("payments") `
+  -PreflightBody @'
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM payments target
+    LEFT JOIN backfill_source.payments source ON source.payment_request_id = target.payment_request_id
+    WHERE source.payment_request_id IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Isolated payment DB contains target-only rows. Recreate the isolated local DB or reconcile it explicitly before backfill.';
+  END IF;
+END $$;
+'@ `
   -Body @"
 INSERT INTO payments (
   id, reservation_id, payment_request_id, idempotency_key, game_id, seat_id, user_id,
@@ -104,6 +224,19 @@ Invoke-ServiceBackfill `
   -Database $(if ($env:RESERVATION_ISOLATED_DB_NAME) { $env:RESERVATION_ISOLATED_DB_NAME } else { "ticket_reservation" }) `
   -Username $(if ($env:RESERVATION_ISOLATED_DB_USERNAME) { $env:RESERVATION_ISOLATED_DB_USERNAME } else { "ticket_reservation_user" }) `
   -SourceTables @("reservations", "seats") `
+  -PreflightBody @'
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM reservations target
+    LEFT JOIN backfill_source.reservations source ON source.id = target.id
+    WHERE source.id IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Isolated reservation DB contains target-only rows. Recreate the isolated local DB or reconcile it explicitly before backfill.';
+  END IF;
+END $$;
+'@ `
   -Body @"
 INSERT INTO reservation_seat_inventory (seat_id, status, updated_at)
 SELECT id, status, updated_at FROM backfill_source.seats
@@ -140,6 +273,19 @@ Invoke-ServiceBackfill `
   -Database $(if ($env:TICKET_ISOLATED_DB_NAME) { $env:TICKET_ISOLATED_DB_NAME } else { "ticket_ticket" }) `
   -Username $(if ($env:TICKET_ISOLATED_DB_USERNAME) { $env:TICKET_ISOLATED_DB_USERNAME } else { "ticket_ticket_user" }) `
   -SourceTables @("tickets") `
+  -PreflightBody @'
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM tickets target
+    LEFT JOIN backfill_source.tickets source ON source.ticket_number = target.ticket_number
+    WHERE source.ticket_number IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Isolated ticket DB contains target-only rows. Recreate the isolated local DB or reconcile it explicitly before backfill.';
+  END IF;
+END $$;
+'@ `
   -Body @"
 INSERT INTO tickets (
   id, reservation_id, payment_id, payment_request_id, ticket_number, qr_nonce, status,
