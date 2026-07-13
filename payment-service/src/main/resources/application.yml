@@ -27,6 +27,11 @@ management:
 app:
   msa:
     kafka:
+      dead-letter:
+        enabled: ${MSA_KAFKA_DLT_ENABLED:false}
+        topic-suffix: ${MSA_KAFKA_DLT_TOPIC_SUFFIX:.dead-letter.v1}
+        retry-backoff-ms: ${MSA_KAFKA_DLT_RETRY_BACKOFF_MS:1000}
+        max-retries: ${MSA_KAFKA_DLT_MAX_RETRIES:2}
       relay:
         enabled: ${MSA_KAFKA_RELAY_ENABLED:false}
         topic: ${PAYMENT_EVENTS_TOPIC:payment.events.v1}

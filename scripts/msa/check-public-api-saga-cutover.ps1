@@ -37,7 +37,14 @@ Assert-TextContains "gateway/nginx.cutover.conf.template" @(
 )
 Assert-TextContains "payment-service/src/main/resources/application.yml" @(
   "PAYMENT_SAGA_CONSUMER_ENABLED:false",
-  "reservation.events.v1,ticket.events.v1"
+  "reservation.events.v1,ticket.events.v1",
+  "MSA_KAFKA_DLT_ENABLED:false",
+  ".dead-letter.v1"
+)
+Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/msa/kafka/KafkaDeadLetterConfig.java" @(
+  "DeadLetterPublishingRecoverer",
+  "DefaultErrorHandler",
+  "FixedBackOff"
 )
 Assert-TextContains "payment-service/src/main/resources/db/migration/V2__create_payment_saga_operations.sql" @(
   "payment_sagas",

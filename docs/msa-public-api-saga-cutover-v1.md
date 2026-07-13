@@ -35,6 +35,7 @@ checkout 계약이 없으며, ticket-service에는 사용자 목록과 선물 pr
 4. 예약 실패, 취소, 만료 이벤트 수신 시 결제를 취소하고 `COMPENSATED`로 전환한다.
 5. 이벤트 처리나 결제 보상이 실패하면 `MANUAL_REQUIRED`로 남긴다.
 6. 이벤트 ID는 `payment_saga_events`에서 유일하게 관리해 중복 소비를 차단한다.
+7. 설정된 재시도 후에도 실패한 이벤트는 원본 topic의 `.dead-letter.v1` topic으로 이동한다.
 
 ## 운영 복구
 
@@ -47,6 +48,7 @@ checkout 계약이 없으며, ticket-service에는 사용자 목록과 선물 pr
 ## 활성화와 롤백
 
 - `PAYMENT_SAGA_CONSUMER_ENABLED=true`로 Saga consumer를 활성화한다.
+- `MSA_KAFKA_DLT_ENABLED=true`로 제한 재시도와 DLT 전송을 활성화한다.
 - 기본 topic은 `reservation.events.v1,ticket.events.v1`이다.
 - `docker-compose.gateway-cutover.yml`을 적용하면 위 안전 경로만 직접 라우팅한다.
 - 장애 시 Saga consumer를 비활성화하고 Gateway cutover overlay를 제거하면 backend BFF 경로로
