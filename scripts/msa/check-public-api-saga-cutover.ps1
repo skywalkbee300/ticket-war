@@ -30,10 +30,11 @@ Write-Host "Repository: $RepoRoot"
 Assert-TextContains "gateway/nginx.cutover.conf.template" @(
   "/api/v1/payments/[^/]+/receipt",
   "/api/v1/admin/msa/sagas",
-  "payment-service-via-bff",
+  "/api/v1/payments/entry(?:/batch)?",
+  "location = /api/v1/payments/webhook",
   "X-MSA-Route-Owner ticket-service",
   "proxy_pass http://ticket_upstream",
-  "reservation-service-via-bff",
+  "location ~ ^/api/v1/reservations/hold(?:/batch)?$",
   "X-MSA-Route-Owner reservation-service",
   "X-Gateway-Service-Token"
 )
@@ -82,6 +83,9 @@ Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/
 Assert-TextContains "docs/msa-public-api-saga-cutover-v1.md" @(
   "직접 라우팅",
   "BFF fallback",
+  "POST /api/v1/payments/entry",
+  "POST /api/v1/reservations/hold",
+  "GET /api/v1/tickets",
   "PAYMENT_SAGA_CONSUMER_ENABLED=true",
   "MANUAL_REQUIRED"
 )

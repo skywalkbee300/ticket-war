@@ -239,7 +239,7 @@ http {
       proxy_pass http://reservation_upstream;
     }
 
-    # Commands whose complete public contract is not service-owned remain behind the BFF.
+    # Gateway validates queue admission; reservation-service owns the hold command itself.
     location ~ ^/api/v1/reservations/hold(?:/batch)?$ {
       auth_request /_gateway/auth/reservation-access;
       auth_request_set $authenticated_user_id $upstream_http_x_authenticated_user_id;
