@@ -142,7 +142,8 @@ public class ReservationOperationService {
   }
 
   @Transactional
-  public ReservationOperationResponseDto markPaymentPendingForUser(Long userId, Long reservationId) {
+  public ReservationOperationResponseDto markPaymentPendingForUser(
+      Long userId, Long reservationId) {
     if (userId == null) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user is required.");
     }
