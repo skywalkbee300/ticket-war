@@ -35,6 +35,17 @@ public class ExternalTicketServiceClient {
         .body(ExternalTicketOwnerProjectionList.class);
   }
 
+  public ExternalTicketHistoryProjectionList getTicketsByReservationIds(
+      java.util.List<Long> reservationIds) {
+    return restClient
+        .post()
+        .uri("/internal/tickets/by-reservations")
+        .headers(this::addInternalHeaders)
+        .body(new ExternalTicketProjectionQueryRequest(reservationIds))
+        .retrieve()
+        .body(ExternalTicketHistoryProjectionList.class);
+  }
+
   public ExternalTicketOperationResponse issue(ExternalTicketIssueRequest request) {
     return restClient
         .post()

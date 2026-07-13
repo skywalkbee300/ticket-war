@@ -355,6 +355,14 @@ class TicketOperationServiceTest {
     }
 
     @Override
+    public List<TicketRecord> findByReservationIds(java.util.Collection<Long> reservationIds) {
+      return Optional.ofNullable(ticket)
+          .filter(value -> reservationIds.contains(value.reservationId()))
+          .stream()
+          .toList();
+    }
+
+    @Override
     public Optional<TicketRecord> findByPaymentRequestId(String paymentRequestId) {
       return Optional.ofNullable(ticket);
     }

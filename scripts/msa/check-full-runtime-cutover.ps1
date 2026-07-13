@@ -154,6 +154,20 @@ Assert-TextContains "backend/src/main/java/com/ticketwar/backend/integration/tic
 Assert-TextNotContains "backend/src/main/java/com/ticketwar/backend/membership/service/SeasonPassPortalService.java" @(
   "TicketRepository"
 )
+Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/controller/InternalTicketController.java" @(
+  'PostMapping("/by-reservations")',
+  "getTicketProjectionsByReservationIds"
+)
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/integration/ticketservice/TicketHistoryProjectionRuntimeAdapter.java" @(
+  "isTicketEnabled",
+  "getTicketsByReservationIds"
+)
+Assert-TextNotContains "backend/src/main/java/com/ticketwar/backend/booking/service/BookingHistoryService.java" @(
+  "TicketRepository"
+)
+Assert-TextNotContains "backend/src/main/java/com/ticketwar/backend/specialbooking/service/SpecialBookingService.java" @(
+  "TicketRepository"
+)
 Assert-TextContains "notification-service/src/main/java/com/ticketwar/notificationservice/msa/kafka/KafkaNotificationEventConsumer.java" @(
   "ticket.gift.requested.v1",
   "ticket.gift.accepted.v1",

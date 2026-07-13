@@ -96,12 +96,14 @@ live provider의 complete는 브라우저 결과를 신뢰하지 않고 거부�
 - 특수 예매의 외부 발권 성공 뒤 backend 로컬 트랜잭션이 실패한 경우에는 ticket outbox/Saga
   재처리 또는 취소 보상이 필요하다. compatibility projection 제거 전까지 이 불일치 건을
   운영 복구 대상으로 추적한다.
-- 현재 `SeasonPassPortalService`, `BookingHistoryService`, `SpecialBookingService`가 backend
-  티켓 compatibility projection을 읽는다. 이 세 조회 경로를 ticket-service projection으로
-  전환하거나 이벤트 동기화를 적용하기 전까지 Gateway ticket direct route는 BFF 상태를
-  유지한다.
+- 시즌권 포털, 사용자 예매 이력, 특수 예매 조회는 전용 projection port로 전환됐다.
+  `MSA_TICKET_ENABLED=true`이면 reservation ID 배치 계약 또는 현재 소유자 계약으로
+  ticket-service를 조회하며 backend `TicketRepository`를 직접 읽지 않는다.
 - `SeasonPassPortalService`는 전용 projection port로 전환되어 Ticket cutover flag가 켜지면
   ticket-service의 현재 소유자 티켓을 조회한다. 수락 전 선물 수신자는 공개 내 티켓 화면에는
   표시될 수 있지만 시즌권 보유 projection에는 포함하지 않는다.
-- 남은 조회 부채는 `BookingHistoryService`와 `SpecialBookingService`의 reservation 기반
-  compatibility ticket 조회다.
+- reservation ID 배치 projection은 티켓 번호, 상태, 발급·검표·취소 시각만 제공한다. QR,
+  선물 참여자와 소유자 정보는 예매 이력 계약에 노출하지 않는다.
+- 남은 Ticket compatibility 부채는 MSA 모드에서도 외부 발권·취소 성공 뒤 backend 로컬
+  projection을 함께 갱신하는 `PaymentTicketRuntimeAdapter` dual-write다. 모든 사용자·운영
+  조회와 검표 통계 소유권이 ticket-service로 이관된 뒤 제거한다.

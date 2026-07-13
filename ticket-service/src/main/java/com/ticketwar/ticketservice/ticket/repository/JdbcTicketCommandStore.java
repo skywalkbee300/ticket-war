@@ -91,6 +91,20 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
   }
 
   @Override
+  public java.util.List<TicketRecord> findByReservationIds(
+      java.util.Collection<Long> reservationIds) {
+    if (reservationIds == null || reservationIds.isEmpty()) {
+      return java.util.List.of();
+    }
+    return jdbcTemplate.query(
+        TICKET_SELECT
+            + " WHERE t.reservation_id IN (:reservationIds)"
+            + " ORDER BY t.issued_at DESC, t.id DESC",
+        Map.of("reservationIds", reservationIds),
+        this::mapTicket);
+  }
+
+  @Override
   public Optional<TicketRecord> findByPaymentRequestId(String paymentRequestId) {
     return findOne(
         TICKET_SELECT + " WHERE t.payment_request_id = :paymentRequestId",

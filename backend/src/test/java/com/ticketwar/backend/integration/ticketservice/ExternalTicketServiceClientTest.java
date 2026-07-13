@@ -84,6 +84,38 @@ class ExternalTicketServiceClientTest {
   }
 
   @Test
+  void getTicketsByReservationIds_shouldPostBatchProjectionRequest() {
+    RestClient.Builder builder = RestClient.builder();
+    MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    ExternalTicketServiceClient client = new ExternalTicketServiceClient(properties(), builder);
+
+    server
+        .expect(once(), requestTo("http://ticket-service:18085/internal/tickets/by-reservations"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(header("X-Internal-Service-Token", "ticket-token"))
+        .andRespond(
+            withSuccess(
+                """
+                {
+                  "tickets":[{
+                    "reservationId":10,
+                    "ticketNumber":"TW-1",
+                    "status":"ISSUED"
+                  }]
+                }
+                """,
+                MediaType.APPLICATION_JSON));
+
+    ExternalTicketHistoryProjectionList response =
+        client.getTicketsByReservationIds(java.util.List.of(10L));
+
+    assertThat(response.tickets())
+        .singleElement()
+        .satisfies(ticket -> assertThat(ticket.reservationId()).isEqualTo(10L));
+    server.verify();
+  }
+
+  @Test
   void issue_shouldPostIssueRequest() {
     RestClient.Builder builder = RestClient.builder();
     MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();

@@ -27,7 +27,8 @@ import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
 import com.ticketwar.backend.ticket.entity.Ticket;
 import com.ticketwar.backend.ticket.entity.TicketStatus;
-import com.ticketwar.backend.ticket.repository.TicketRepository;
+import com.ticketwar.backend.ticket.service.TicketHistoryProjection;
+import com.ticketwar.backend.ticket.service.TicketHistoryProjectionPort;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -49,7 +50,7 @@ class BookingHistoryServiceTest {
 
   @Mock private ReservationRepository reservationRepository;
   @Mock private PaymentRepository paymentRepository;
-  @Mock private TicketRepository ticketRepository;
+  @Mock private TicketHistoryProjectionPort ticketHistoryProjectionPort;
   @Mock private ReservationPolicyService reservationPolicyService;
 
   private BookingHistoryService bookingHistoryService;
@@ -60,7 +61,7 @@ class BookingHistoryServiceTest {
         new BookingHistoryService(
             reservationRepository,
             paymentRepository,
-            ticketRepository,
+            ticketHistoryProjectionPort,
             reservationPolicyService,
             FIXED_CLOCK);
   }
@@ -81,7 +82,8 @@ class BookingHistoryServiceTest {
     when(reservationRepository.findHistoryByUserId(userId)).thenReturn(List.of(reservation));
     when(paymentRepository.findHistoryByReservationIds(List.of(1001L)))
         .thenReturn(List.of(payment));
-    when(ticketRepository.findHistoryByReservationIds(List.of(1001L))).thenReturn(List.of(ticket));
+    when(ticketHistoryProjectionPort.findByReservationIds(List.of(1001L)))
+        .thenReturn(List.of(projection(ticket)));
     when(reservationPolicyService.resolveForGame(game))
         .thenReturn(new ReservationPolicySnapshot(2, 10080, 10, 30));
 
@@ -110,7 +112,8 @@ class BookingHistoryServiceTest {
     when(reservationRepository.findHistoryByUserId(userId)).thenReturn(List.of(reservation));
     when(paymentRepository.findHistoryByReservationIds(List.of(1001L)))
         .thenReturn(List.of(payment));
-    when(ticketRepository.findHistoryByReservationIds(List.of(1001L))).thenReturn(List.of(ticket));
+    when(ticketHistoryProjectionPort.findByReservationIds(List.of(1001L)))
+        .thenReturn(List.of(projection(ticket)));
 
     BookingHistoryListResponseDto response =
         bookingHistoryService.getMyBookingHistory(userId, "REFUNDED");
@@ -146,7 +149,8 @@ class BookingHistoryServiceTest {
     when(reservationRepository.findHistoryByUserId(userId)).thenReturn(List.of(reservation));
     when(paymentRepository.findHistoryByReservationIds(List.of(1002L)))
         .thenReturn(List.of(payment));
-    when(ticketRepository.findHistoryByReservationIds(List.of(1002L))).thenReturn(List.of(ticket));
+    when(ticketHistoryProjectionPort.findByReservationIds(List.of(1002L)))
+        .thenReturn(List.of(projection(ticket)));
     when(reservationPolicyService.resolveForGame(game))
         .thenReturn(new ReservationPolicySnapshot(2, 10080, 10, 30));
 
@@ -167,5 +171,15 @@ class BookingHistoryServiceTest {
             BusinessException.class, () -> bookingHistoryService.getMyBookingHistory(null, null));
 
     assertEquals(CommonErrorCode.UNAUTHORIZED, exception.getErrorCode());
+  }
+
+  private TicketHistoryProjection projection(Ticket ticket) {
+    return new TicketHistoryProjection(
+        ticket.getReservation().getId(),
+        ticket.getTicketNumber(),
+        ticket.getStatus().name(),
+        ticket.getIssuedAt(),
+        ticket.getCheckedInAt(),
+        ticket.getCancelledAt());
   }
 }

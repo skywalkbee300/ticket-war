@@ -1,6 +1,7 @@
 package com.ticketwar.ticketservice.ticket.repository;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -11,6 +12,8 @@ public interface TicketCommandStore {
   Optional<TicketRecord> findByTicketNumberForUpdate(String ticketNumber);
 
   List<TicketRecord> findByOwnerUserId(Long userId);
+
+  List<TicketRecord> findByReservationIds(Collection<Long> reservationIds);
 
   Optional<TicketRecord> findByPaymentRequestId(String paymentRequestId);
 

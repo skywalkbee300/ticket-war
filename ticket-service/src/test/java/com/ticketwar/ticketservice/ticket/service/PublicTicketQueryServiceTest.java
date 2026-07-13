@@ -10,6 +10,7 @@ import com.ticketwar.ticketservice.ticket.domain.TicketGiftStatus;
 import com.ticketwar.ticketservice.ticket.domain.TicketStatus;
 import com.ticketwar.ticketservice.ticket.dto.PublicTicketListResponseDto;
 import com.ticketwar.ticketservice.ticket.dto.PublicTicketResponseDto;
+import com.ticketwar.ticketservice.ticket.dto.TicketProjectionListResponseDto;
 import com.ticketwar.ticketservice.ticket.repository.TicketCommandStore;
 import com.ticketwar.ticketservice.ticket.repository.TicketGiftRecord;
 import com.ticketwar.ticketservice.ticket.repository.TicketGiftStore;
@@ -148,6 +149,26 @@ class PublicTicketQueryServiceTest {
     PublicTicketListResponseDto response = service.getOwnedTickets(31L);
 
     assertThat(response.tickets()).isEmpty();
+  }
+
+  @Test
+  void getTicketProjectionsByReservationIds_shouldReturnNeutralHistoryFields() {
+    TicketRecord ticket = ticket(30L, TicketStatus.CANCELLED, "MOBILE_QR");
+    when(ticketCommandStore.findByReservationIds(List.of(10L))).thenReturn(List.of(ticket));
+
+    TicketProjectionListResponseDto response =
+        service.getTicketProjectionsByReservationIds(java.util.Arrays.asList(10L, 10L, null));
+
+    assertThat(response.tickets())
+        .singleElement()
+        .satisfies(
+            projection -> {
+              assertThat(projection.reservationId()).isEqualTo(10L);
+              assertThat(projection.ticketNumber()).isEqualTo("TW-1");
+              assertThat(projection.status()).isEqualTo("CANCELLED");
+              assertThat(projection.cancelledAt()).isNotNull();
+            });
+    verify(ticketCommandStore).findByReservationIds(List.of(10L));
   }
 
   private TicketRecord ticket(Long ownerUserId, TicketStatus status, String deliveryMethod) {

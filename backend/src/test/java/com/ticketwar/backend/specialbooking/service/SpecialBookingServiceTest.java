@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -31,7 +30,8 @@ import com.ticketwar.backend.specialbooking.exception.SpecialBookingErrorCode;
 import com.ticketwar.backend.support.DomainFixtures;
 import com.ticketwar.backend.ticket.entity.Ticket;
 import com.ticketwar.backend.ticket.entity.TicketStatus;
-import com.ticketwar.backend.ticket.repository.TicketRepository;
+import com.ticketwar.backend.ticket.service.TicketHistoryProjection;
+import com.ticketwar.backend.ticket.service.TicketHistoryProjectionPort;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -55,7 +55,7 @@ class SpecialBookingServiceTest {
   @Mock private UserRepository userRepository;
   @Mock private ReservationRepository reservationRepository;
   @Mock private PaymentRepository paymentRepository;
-  @Mock private TicketRepository ticketRepository;
+  @Mock private TicketHistoryProjectionPort ticketHistoryProjectionPort;
   @Mock private PaymentTicketPort paymentTicketPort;
   @Mock private AdminAuditLogService adminAuditLogService;
 
@@ -69,7 +69,7 @@ class SpecialBookingServiceTest {
             userRepository,
             reservationRepository,
             paymentRepository,
-            ticketRepository,
+            ticketHistoryProjectionPort,
             paymentTicketPort,
             adminAuditLogService,
             FIXED_CLOCK);
@@ -275,14 +275,11 @@ class SpecialBookingServiceTest {
         DomainFixtures.ticket(300L, reservation, payment, "tk_group", "nonce", TicketStatus.ISSUED);
     when(reservationRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(reservation));
     when(paymentRepository.findHistoryByReservationIds(List.of(100L))).thenReturn(List.of(payment));
-    when(ticketRepository.findHistoryByReservationIds(List.of(100L))).thenReturn(List.of(ticket));
-    doAnswer(
-            invocation -> {
-              ticket.markCancelled();
-              return null;
-            })
-        .when(paymentTicketPort)
-        .cancelIssuedTicketByPayment(payment, "단체 관람 취소", "ADMIN", 1L);
+    TicketHistoryProjection issuedTicket = projection(ticket);
+    ticket.markCancelled();
+    TicketHistoryProjection cancelledTicket = projection(ticket);
+    when(ticketHistoryProjectionPort.findByReservationIds(List.of(100L)))
+        .thenReturn(List.of(issuedTicket), List.of(cancelledTicket));
 
     var response = service.cancelSpecialBooking(1L, "PAYMENT_ADMIN", 100L, "단체 관람 취소");
 
@@ -327,7 +324,7 @@ class SpecialBookingServiceTest {
             () -> service.cancelSpecialBooking(1L, "BOX_OFFICE_ADMIN", 103L, "권한 불일치"));
 
     assertEquals(CommonErrorCode.FORBIDDEN, exception.getErrorCode());
-    verifyNoInteractions(paymentRepository, ticketRepository, paymentTicketPort);
+    verifyNoInteractions(paymentRepository, ticketHistoryProjectionPort, paymentTicketPort);
   }
 
   @Test
@@ -342,6 +339,16 @@ class SpecialBookingServiceTest {
         assertThrows(BusinessException.class, () -> service.getSpecialBooking(104L));
 
     assertEquals(SpecialBookingErrorCode.SPECIAL_BOOKING_NOT_FOUND, exception.getErrorCode());
-    verifyNoInteractions(paymentRepository, ticketRepository);
+    verifyNoInteractions(paymentRepository, ticketHistoryProjectionPort);
+  }
+
+  private TicketHistoryProjection projection(Ticket ticket) {
+    return new TicketHistoryProjection(
+        ticket.getReservation().getId(),
+        ticket.getTicketNumber(),
+        ticket.getStatus().name(),
+        ticket.getIssuedAt(),
+        ticket.getCheckedInAt(),
+        ticket.getCancelledAt());
   }
 }

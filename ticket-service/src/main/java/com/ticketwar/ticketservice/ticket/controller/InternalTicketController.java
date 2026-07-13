@@ -4,6 +4,8 @@ import com.ticketwar.ticketservice.ticket.dto.PublicTicketListResponseDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketIssueRequestDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketOperationRequestDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketOperationResponseDto;
+import com.ticketwar.ticketservice.ticket.dto.TicketProjectionListResponseDto;
+import com.ticketwar.ticketservice.ticket.dto.TicketProjectionQueryRequestDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketQrCheckInRequestDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketQrCheckInResponseDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketSnapshotResponseDto;
@@ -40,6 +42,13 @@ public class InternalTicketController {
   @GetMapping("/by-owner/{userId}")
   public PublicTicketListResponseDto getTicketsByOwner(@PathVariable Long userId) {
     return publicTicketQueryService.getOwnedTickets(userId);
+  }
+
+  @PostMapping("/by-reservations")
+  public TicketProjectionListResponseDto getTicketsByReservationIds(
+      @RequestBody TicketProjectionQueryRequestDto request) {
+    return publicTicketQueryService.getTicketProjectionsByReservationIds(
+        request == null ? null : request.reservationIds());
   }
 
   @PostMapping("/issue")

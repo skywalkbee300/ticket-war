@@ -4,6 +4,8 @@ import com.ticketwar.ticketservice.ticket.domain.TicketGiftStatus;
 import com.ticketwar.ticketservice.ticket.domain.TicketStatus;
 import com.ticketwar.ticketservice.ticket.dto.PublicTicketListResponseDto;
 import com.ticketwar.ticketservice.ticket.dto.PublicTicketResponseDto;
+import com.ticketwar.ticketservice.ticket.dto.TicketProjectionListResponseDto;
+import com.ticketwar.ticketservice.ticket.dto.TicketProjectionResponseDto;
 import com.ticketwar.ticketservice.ticket.repository.TicketCommandStore;
 import com.ticketwar.ticketservice.ticket.repository.TicketGiftRecord;
 import com.ticketwar.ticketservice.ticket.repository.TicketGiftStore;
@@ -63,6 +65,23 @@ public class PublicTicketQueryService {
     return new PublicTicketListResponseDto(
         tickets.stream()
             .map(ticket -> toResponse(ticket, gifts.get(ticket.ticketNumber()), userId))
+            .toList());
+  }
+
+  @Transactional(readOnly = true)
+  public TicketProjectionListResponseDto getTicketProjectionsByReservationIds(
+      List<Long> reservationIds) {
+    if (reservationIds == null || reservationIds.isEmpty()) {
+      return new TicketProjectionListResponseDto(List.of());
+    }
+    List<Long> normalizedIds =
+        reservationIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+    if (normalizedIds.isEmpty()) {
+      return new TicketProjectionListResponseDto(List.of());
+    }
+    return new TicketProjectionListResponseDto(
+        ticketCommandStore.findByReservationIds(normalizedIds).stream()
+            .map(this::toProjectionResponse)
             .toList());
   }
 
@@ -151,6 +170,16 @@ public class PublicTicketQueryService {
         recipientViewer,
         senderViewer,
         qrToken);
+  }
+
+  private TicketProjectionResponseDto toProjectionResponse(TicketRecord ticket) {
+    return new TicketProjectionResponseDto(
+        ticket.reservationId(),
+        ticket.ticketNumber(),
+        ticket.status().name(),
+        ticket.issuedAt(),
+        ticket.checkedInAt(),
+        ticket.cancelledAt());
   }
 
   private boolean canView(TicketRecord ticket, TicketGiftRecord gift, Long userId) {
