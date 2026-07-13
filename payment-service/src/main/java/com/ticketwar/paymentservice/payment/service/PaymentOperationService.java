@@ -14,6 +14,7 @@ import com.ticketwar.paymentservice.payment.dto.PaymentSnapshotResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentSnapshotUpsertRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentWebhookRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentWebhookResponseDto;
+import com.ticketwar.paymentservice.payment.dto.PublicPaymentReceiptResponseDto;
 import com.ticketwar.paymentservice.payment.repository.PaymentCommandStore;
 import com.ticketwar.paymentservice.payment.repository.PaymentRecord;
 import com.ticketwar.paymentservice.payment.repository.PaymentUpdateCommand;
@@ -49,6 +50,32 @@ public class PaymentOperationService {
         .findByPaymentRequestId(paymentRequestId)
         .map(this::toSnapshot)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found."));
+  }
+
+  @Transactional(readOnly = true)
+  public PublicPaymentReceiptResponseDto getReceipt(Long userId, String paymentRequestId) {
+    PaymentRecord payment = findPayment(paymentRequestId, false);
+    if (userId == null || !userId.equals(payment.userId())) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found.");
+    }
+    return new PublicPaymentReceiptResponseDto(
+        payment.paymentRequestId(),
+        payment.status().name(),
+        payment.receiptNumber(),
+        payment.providerCode(),
+        payment.providerTransactionId(),
+        payment.paymentMethodType(),
+        payment.paymentMethodLabel(),
+        payment.amount(),
+        payment.supplyAmount(),
+        payment.vatAmount(),
+        Boolean.TRUE.equals(payment.cashReceiptRequested()),
+        Boolean.TRUE.equals(payment.taxInvoiceRequested()),
+        payment.gameId(),
+        payment.reservationId(),
+        payment.seatId(),
+        payment.requestedAt(),
+        payment.respondedAt());
   }
 
   @Transactional

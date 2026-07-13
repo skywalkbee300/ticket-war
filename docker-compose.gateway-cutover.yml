@@ -13,11 +13,15 @@ services:
       com.ticketwar.route-profile: direct-reporting-with-bff-fallback
     environment:
       REPORTING_INTERNAL_API_TOKEN: ${REPORTING_INTERNAL_API_TOKEN:?REPORTING_INTERNAL_API_TOKEN is required for gateway cutover}
+      PAYMENT_INTERNAL_API_TOKEN: ${PAYMENT_INTERNAL_API_TOKEN:?PAYMENT_INTERNAL_API_TOKEN is required for gateway cutover}
+      RESERVATION_INTERNAL_API_TOKEN: ${RESERVATION_INTERNAL_API_TOKEN:?RESERVATION_INTERNAL_API_TOKEN is required for gateway cutover}
+      TICKET_INTERNAL_API_TOKEN: ${TICKET_INTERNAL_API_TOKEN:?TICKET_INTERNAL_API_TOKEN is required for gateway cutover}
     command:
       - /bin/sh
       - -c
       - >-
-        envsubst '$$REPORTING_INTERNAL_API_TOKEN' < /opt/ticket-war/nginx.cutover.conf.template
+        envsubst '$$REPORTING_INTERNAL_API_TOKEN $$PAYMENT_INTERNAL_API_TOKEN $$RESERVATION_INTERNAL_API_TOKEN $$TICKET_INTERNAL_API_TOKEN'
+        < /opt/ticket-war/nginx.cutover.conf.template
         > /etc/nginx/nginx.conf && exec nginx -g 'daemon off;'
     volumes:
       - ./gateway/nginx.cutover.conf.template:/opt/ticket-war/nginx.cutover.conf.template:ro
