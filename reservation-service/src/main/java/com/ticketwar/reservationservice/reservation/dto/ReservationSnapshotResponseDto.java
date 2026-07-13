@@ -16,5 +16,50 @@ public record ReservationSnapshotResponseDto(
     String bookingChannel,
     String bookingAudienceType,
     Integer priceSnapshot,
+    Integer basePriceSnapshot,
+    Integer discountAmountSnapshot,
+    String pricingPolicyName,
+    String promotionCode,
+    Integer promotionDiscountAmountSnapshot,
     String ticketType,
-    String deliveryMethod) {}
+    String deliveryMethod) {
+
+  public ReservationSnapshotResponseDto(
+      Long reservationId,
+      Long userId,
+      Long gameId,
+      Long seatId,
+      String status,
+      String seatStatus,
+      OffsetDateTime holdExpiresAt,
+      OffsetDateTime confirmedAt,
+      OffsetDateTime cancelledAt,
+      String failureReason,
+      String bookingChannel,
+      String bookingAudienceType,
+      Integer priceSnapshot,
+      String ticketType,
+      String deliveryMethod) {
+    this(
+        reservationId,
+        userId,
+        gameId,
+        seatId,
+        status,
+        seatStatus,
+        holdExpiresAt,
+        confirmedAt,
+        cancelledAt,
+        failureReason,
+        bookingChannel,
+        bookingAudienceType,
+        priceSnapshot,
+        priceSnapshot,
+        0,
+        null,
+        null,
+        0,
+        ticketType,
+        deliveryMethod);
+  }
+}

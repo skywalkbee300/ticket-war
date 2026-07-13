@@ -11,11 +11,17 @@ public interface PaymentCommandStore {
 
   Optional<PaymentRecord> findByPaymentRequestIdForUpdate(String paymentRequestId);
 
+  Optional<PaymentRecord> findByIdempotencyKey(String idempotencyKey);
+
+  void lockIdempotencyKey(String idempotencyKey);
+
   List<PaymentRecord> findByPaymentRequestIds(java.util.Collection<String> paymentRequestIds);
 
   List<PaymentRecord> findRefundableByUser(Long userId, Long gameId, OffsetDateTime now);
 
   PaymentRecord upsertSnapshot(PaymentSnapshotUpsertRequestDto request, OffsetDateTime syncedAt);
+
+  PaymentRecord insertEntry(PaymentEntryCreateCommand command);
 
   PaymentRecord updatePayment(String paymentRequestId, PaymentUpdateCommand command);
 

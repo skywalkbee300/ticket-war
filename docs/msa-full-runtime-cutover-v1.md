@@ -17,9 +17,12 @@
 - 영수증과 sandbox 성공·실패 및 batch action은 payment-service가 소유한다.
 - action API는 결제 projection의 userId를 확인하고 타인의 결제는 404로 숨긴다.
 - `PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED=true`인 환경에서만 클라이언트 action을 허용한다.
-- Payment entry는 Reservation 계약 이전 전까지 BFF에 남기되, 생성된 결제 projection은 즉시
-  payment-service에 동기화한다. checkout prepare/complete, 결제 결과 단건·배치, 영수증,
-  환불 가능 목록은 직접 라우팅한다. `/entry`, `/entry/batch`, `/webhook`만 BFF에 남는다.
+- Payment entry와 batch entry는 payment-service가 멱등 키 잠금, 결제 ID 생성과 결제 projection
+  저장을 소유한다. Reservation Hold가 완전히 이전되기 전에는 토큰으로 보호된 backend
+  compatibility contract로 Hold를 준비하며, 결제 저장 실패 시 준비한 Hold를 보상 해제한다.
+- checkout prepare/complete, 결제 결과 단건·배치, 영수증, 환불 가능 목록과 entry API는
+  payment-service로 직접 라우팅한다. 검증된 provider adapter 이전이 남은 `/webhook`만 BFF에
+  유지한다.
 
 ## Rollback
 
@@ -30,8 +33,8 @@
 - reservation-service에는 사용자 소유권과 active hold 상태를 검증하는
   `DELETE /api/v1/reservations/{id}/hold` 계약이 준비되어 있고 Gateway가 이 경로를 직접
   라우팅한다.
-- Hold 생성과 batch Hold는 대기열 active session, Redis 원자 선점, 가격 snapshot 계약을
-  reservation-service가 모두 소유하기 전까지 backend BFF를 유지한다.
+- Hold 생성과 batch Hold는 Gateway의 대기열 active session 검증을 통과한 뒤 reservation-service가
+  Redis 원자 선점, 가격 snapshot 저장, 사용자 소유권을 직접 처리한다.
 - 직접 Hold 전환 시 Gateway는 `/_gateway/auth/reservation-access` 서브리퀘스트로 대기열
   토큰을 검증하고, 검증된 `userId`와 토큰의 `gameId`를 각각
   `X-Authenticated-User-Id`, `X-Authenticated-Game-Id`로 전달해야 한다. reservation-service는

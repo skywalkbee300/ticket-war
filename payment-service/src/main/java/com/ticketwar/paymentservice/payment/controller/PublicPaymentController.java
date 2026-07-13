@@ -9,10 +9,15 @@ import com.ticketwar.paymentservice.payment.dto.PublicCheckoutPrepareRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PublicCheckoutPrepareResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentActionRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentBatchActionRequestDto;
+import com.ticketwar.paymentservice.payment.dto.PublicPaymentBatchEntryRequestDto;
+import com.ticketwar.paymentservice.payment.dto.PublicPaymentBatchEntryResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentBatchResultResponseDto;
+import com.ticketwar.paymentservice.payment.dto.PublicPaymentEntryRequestDto;
+import com.ticketwar.paymentservice.payment.dto.PublicPaymentEntryResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentReceiptResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentResultResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicRefundablePaymentListResponseDto;
+import com.ticketwar.paymentservice.payment.entry.PaymentEntryService;
 import com.ticketwar.paymentservice.payment.service.PaymentOperationService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -34,14 +39,31 @@ public class PublicPaymentController {
   private final PaymentOperationService paymentOperationService;
   private final PaymentPublicApiProperties publicApiProperties;
   private final PaymentCheckoutService paymentCheckoutService;
+  private final PaymentEntryService paymentEntryService;
 
   public PublicPaymentController(
       PaymentOperationService paymentOperationService,
       PaymentPublicApiProperties publicApiProperties,
-      PaymentCheckoutService paymentCheckoutService) {
+      PaymentCheckoutService paymentCheckoutService,
+      PaymentEntryService paymentEntryService) {
     this.paymentOperationService = paymentOperationService;
     this.publicApiProperties = publicApiProperties;
     this.paymentCheckoutService = paymentCheckoutService;
+    this.paymentEntryService = paymentEntryService;
+  }
+
+  @PostMapping("/entry")
+  public ResponseEntity<PublicPaymentEntryResponseDto> entry(
+      @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
+      @Valid @RequestBody PublicPaymentEntryRequestDto request) {
+    return ResponseEntity.ok(paymentEntryService.entry(userId, request));
+  }
+
+  @PostMapping("/entry/batch")
+  public ResponseEntity<PublicPaymentBatchEntryResponseDto> entryBatch(
+      @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
+      @Valid @RequestBody PublicPaymentBatchEntryRequestDto request) {
+    return ResponseEntity.ok(paymentEntryService.entryBatch(userId, request));
   }
 
   @PostMapping("/checkout/prepare")

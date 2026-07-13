@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.ticketwar.paymentservice.payment.checkout.PaymentCheckoutService;
 import com.ticketwar.paymentservice.payment.config.PaymentPublicApiProperties;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentResultResponseDto;
+import com.ticketwar.paymentservice.payment.entry.PaymentEntryService;
 import com.ticketwar.paymentservice.payment.service.PaymentOperationService;
 import java.time.OffsetDateTime;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +22,7 @@ class PublicPaymentControllerTest {
 
   @Mock private PaymentOperationService paymentOperationService;
   @Mock private PaymentCheckoutService paymentCheckoutService;
+  @Mock private PaymentEntryService paymentEntryService;
 
   private PaymentPublicApiProperties properties;
   private PublicPaymentController controller;
@@ -29,7 +31,8 @@ class PublicPaymentControllerTest {
   void setUp() {
     properties = new PaymentPublicApiProperties();
     controller =
-        new PublicPaymentController(paymentOperationService, properties, paymentCheckoutService);
+        new PublicPaymentController(
+            paymentOperationService, properties, paymentCheckoutService, paymentEntryService);
   }
 
   @Test

@@ -21,6 +21,8 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -32,12 +34,22 @@ public class ReservationOperationService {
   private final ReservationCommandStore reservationCommandStore;
   private final ObjectMapper objectMapper;
   private final Clock clock;
+  private final ReservationHoldLockService holdLockService;
 
   public ReservationOperationService(
       ReservationCommandStore reservationCommandStore, ObjectMapper objectMapper, Clock clock) {
+    this(reservationCommandStore, objectMapper, clock, null);
+  }
+
+  public ReservationOperationService(
+      ReservationCommandStore reservationCommandStore,
+      ObjectMapper objectMapper,
+      Clock clock,
+      ReservationHoldLockService holdLockService) {
     this.reservationCommandStore = reservationCommandStore;
     this.objectMapper = objectMapper;
     this.clock = clock;
+    this.holdLockService = holdLockService;
   }
 
   @Transactional(readOnly = true)
@@ -113,15 +125,18 @@ public class ReservationOperationService {
         && reservation.status() != ReservationStatus.PAYMENT_PENDING) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Active hold is required.");
     }
-    return transitionLocked(
-        reservation,
-        ReservationStatus.CANCELLED,
-        SeatStatus.AVAILABLE,
-        "Hold released by user",
-        "USER",
-        traceId,
-        null,
-        null);
+    ReservationOperationResponseDto response =
+        transitionLocked(
+            reservation,
+            ReservationStatus.CANCELLED,
+            SeatStatus.AVAILABLE,
+            "Hold released by user",
+            "USER",
+            traceId,
+            null,
+            null);
+    releaseHoldLockAfterCommit(reservation);
+    return response;
   }
 
   @Transactional
@@ -163,15 +178,20 @@ public class ReservationOperationService {
       String sourcePaymentRequestId,
       Long sourcePaymentId) {
     ReservationRecord reservation = findReservationForUpdate(reservationId);
-    return transitionLocked(
-        reservation,
-        nextStatus,
-        nextSeatStatus,
-        reason,
-        actorType,
-        traceId,
-        sourcePaymentRequestId,
-        sourcePaymentId);
+    ReservationOperationResponseDto response =
+        transitionLocked(
+            reservation,
+            nextStatus,
+            nextSeatStatus,
+            reason,
+            actorType,
+            traceId,
+            sourcePaymentRequestId,
+            sourcePaymentId);
+    if (nextSeatStatus == SeatStatus.AVAILABLE && response.applied()) {
+      releaseHoldLockAfterCommit(reservation);
+    }
+    return response;
   }
 
   private ReservationOperationResponseDto transitionLocked(
@@ -384,12 +404,37 @@ public class ReservationOperationService {
         reservation.bookingChannel(),
         reservation.bookingAudienceType(),
         reservation.priceSnapshot(),
+        reservation.basePriceSnapshot(),
+        reservation.discountAmountSnapshot(),
+        reservation.pricingPolicyName(),
+        reservation.promotionCode(),
+        reservation.promotionDiscountAmountSnapshot(),
         reservation.ticketType(),
         reservation.deliveryMethod());
   }
 
   private OffsetDateTime now() {
     return OffsetDateTime.now(clock);
+  }
+
+  private void releaseHoldLockAfterCommit(ReservationRecord reservation) {
+    if (holdLockService == null) {
+      return;
+    }
+    Runnable release =
+        () ->
+            holdLockService.release(java.util.List.of(reservation.seatId()), reservation.userId());
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+              release.run();
+            }
+          });
+    } else {
+      release.run();
+    }
   }
 
   private record PaymentEventOutcome(

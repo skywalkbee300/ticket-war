@@ -51,6 +51,8 @@ function Assert-TextOccurrenceCount {
 
 Write-Host "MSA full runtime cutover contract check" -ForegroundColor Cyan
 Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/payment/controller/PublicPaymentController.java" @(
+  'PostMapping("/entry")',
+  'PostMapping("/entry/batch")',
   "succeedForUser",
   "failForUser",
   "cancelForUser",
@@ -60,11 +62,22 @@ Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/
   "refundablePayments"
 )
 Assert-TextContains "gateway/nginx.cutover.conf.template" @(
+  "/api/v1/payments/entry(?:/batch)?",
   "/api/v1/payments/[^/]+/(success|fail|cancel)",
   "/api/v1/payments/(success|fail|cancel)/batch",
   "/api/v1/payments/checkout/",
   "/api/v1/payments/refundable",
   "payment-service-via-bff"
+)
+Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/payment/entry/PaymentEntryService.java" @(
+  "lockIdempotencyKey",
+  "prepareBatch",
+  "releasePrepared"
+)
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/payment/internal/PaymentEntryReservationCompatibilityController.java" @(
+  "/internal/payment-entry/reservations",
+  "requireInternalToken",
+  "ReservationBatchPrepareRequest"
 )
 Assert-TextNotContains "gateway/nginx.cutover.conf.template" @(
   "location ^~ /api/v1/reservations/ {"

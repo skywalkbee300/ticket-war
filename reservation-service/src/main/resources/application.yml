@@ -8,6 +8,10 @@ spring:
     url: ${RESERVATION_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${RESERVATION_DB_NAME:${DB_NAME:ticket_war}}?currentSchema=${RESERVATION_DB_SCHEMA:${DB_SCHEMA:public}}}
     username: ${RESERVATION_DB_USERNAME:${DB_USERNAME:ticket_user}}
     password: ${RESERVATION_DB_PASSWORD:${DB_PASSWORD:ticket_pass}}
+  data:
+    redis:
+      host: ${RESERVATION_REDIS_HOST:${REDIS_HOST:localhost}}
+      port: ${RESERVATION_REDIS_PORT:${REDIS_PORT:6379}}
   flyway:
     enabled: ${RESERVATION_FLYWAY_ENABLED:false}
     default-schema: ${RESERVATION_DB_SCHEMA:${DB_SCHEMA:public}}
@@ -48,6 +52,9 @@ app:
         retry-delay-seconds: ${MSA_KAFKA_RELAY_RETRY_DELAY_SECONDS:60}
         processing-timeout-seconds: ${MSA_KAFKA_RELAY_PROCESSING_TIMEOUT_SECONDS:300}
   reservation:
+    hold:
+      seconds: ${RESERVATION_HOLD_SECONDS:480}
+      max-per-user: ${RESERVATION_MAX_HOLD_PER_USER:2}
     internal-api:
       token: ${RESERVATION_INTERNAL_API_TOKEN:}
       previous-token: ${RESERVATION_INTERNAL_API_PREVIOUS_TOKEN:}

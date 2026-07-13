@@ -77,6 +77,29 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
   }
 
   @Override
+  public Optional<PaymentRecord> findByIdempotencyKey(String idempotencyKey) {
+    try {
+      return Optional.of(
+          jdbcTemplate.queryForObject(
+              PAYMENT_SELECT.replace(
+                  "WHERE p.payment_request_id = :paymentRequestId",
+                  "WHERE p.idempotency_key = :idempotencyKey"),
+              Map.of("idempotencyKey", idempotencyKey),
+              this::mapPayment));
+    } catch (EmptyResultDataAccessException exception) {
+      return Optional.empty();
+    }
+  }
+
+  @Override
+  public void lockIdempotencyKey(String idempotencyKey) {
+    jdbcTemplate.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(:idempotencyKey, 0))",
+        Map.of("idempotencyKey", idempotencyKey),
+        resultSet -> null);
+  }
+
+  @Override
   public List<PaymentRecord> findByPaymentRequestIds(Collection<String> paymentRequestIds) {
     if (paymentRequestIds == null || paymentRequestIds.isEmpty()) {
       return List.of();
@@ -184,6 +207,45 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
             .addValue("respondedAt", request.respondedAt())
             .addValue("syncedAt", syncedAt));
     return findByPaymentRequestId(request.paymentRequestId()).orElseThrow();
+  }
+
+  @Override
+  public PaymentRecord insertEntry(PaymentEntryCreateCommand command) {
+    Long paymentId =
+        jdbcTemplate.queryForObject(
+            """
+            INSERT INTO payments (
+              payment_request_id, idempotency_key, reservation_id, game_id, seat_id, user_id,
+              amount, status, provider_code, payment_method_type, booking_channel,
+              booking_audience_type, refundable_until, settlement_closed, requested_at,
+              created_at, updated_at
+            )
+            VALUES (
+              :paymentRequestId, :idempotencyKey, :reservationId, :gameId, :seatId, :userId,
+              :amount, 'READY', 'TICKET_WAR_SANDBOX', 'UNKNOWN', :bookingChannel,
+              :bookingAudienceType, :refundableUntil, :settlementClosed, :requestedAt,
+              :requestedAt, :requestedAt
+            )
+            RETURNING id
+            """,
+            new MapSqlParameterSource()
+                .addValue("paymentRequestId", command.paymentRequestId())
+                .addValue("idempotencyKey", command.idempotencyKey())
+                .addValue("reservationId", command.reservationId())
+                .addValue("gameId", command.gameId())
+                .addValue("seatId", command.seatId())
+                .addValue("userId", command.userId())
+                .addValue("amount", command.amount())
+                .addValue("bookingChannel", command.bookingChannel())
+                .addValue("bookingAudienceType", command.bookingAudienceType())
+                .addValue("refundableUntil", command.refundableUntil())
+                .addValue("settlementClosed", command.settlementClosed())
+                .addValue("requestedAt", command.requestedAt()),
+            Long.class);
+    if (paymentId == null) {
+      throw new IllegalStateException("Payment entry insert did not return an ID.");
+    }
+    return findByPaymentRequestId(command.paymentRequestId()).orElseThrow();
   }
 
   @Override

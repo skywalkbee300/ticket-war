@@ -74,6 +74,11 @@ app:
         token: ${USER_DIRECTORY_INTERNAL_API_TOKEN:}
         previous-token: ${USER_DIRECTORY_INTERNAL_API_PREVIOUS_TOKEN:}
         token-header: ${USER_DIRECTORY_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
+    payment-entry-compatibility:
+      internal-api:
+        token: ${PAYMENT_INTERNAL_API_TOKEN:}
+        previous-token: ${PAYMENT_INTERNAL_API_PREVIOUS_TOKEN:}
+        token-header: ${PAYMENT_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
     kafka:
       ops:
         enabled: ${MSA_KAFKA_OPS_ENABLED:false}

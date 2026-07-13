@@ -96,6 +96,7 @@ ON CONFLICT (payment_request_id) DO UPDATE SET
   vat_amount = EXCLUDED.vat_amount,
   responded_at = EXCLUDED.responded_at,
   updated_at = EXCLUDED.updated_at;
+SELECT setval('payments_id_seq', COALESCE(MAX(id), 0) + 1, FALSE) FROM payments;
 "@
 
 Invoke-ServiceBackfill `
@@ -107,6 +108,14 @@ Invoke-ServiceBackfill `
 INSERT INTO reservation_seat_inventory (seat_id, status, updated_at)
 SELECT id, status, updated_at FROM backfill_source.seats
 ON CONFLICT (seat_id) DO UPDATE SET status = EXCLUDED.status, updated_at = EXCLUDED.updated_at;
+
+INSERT INTO reservation_seat_catalog (seat_id, game_id, status, price, updated_at)
+SELECT id, game_id, status, price, updated_at FROM backfill_source.seats
+ON CONFLICT (seat_id) DO UPDATE SET
+  game_id = EXCLUDED.game_id,
+  status = EXCLUDED.status,
+  price = EXCLUDED.price,
+  updated_at = EXCLUDED.updated_at;
 
 INSERT INTO reservations (
   id, user_id, game_id, seat_id, status, hold_expires_at, confirmed_at, cancelled_at,
