@@ -34,6 +34,7 @@ Assert-TextContains "gateway/nginx.cutover.conf.template" @(
   "X-MSA-Route-Owner ticket-service",
   "proxy_pass http://ticket_upstream",
   "reservation-service-via-bff",
+  "X-MSA-Route-Owner reservation-service",
   "X-Gateway-Service-Token"
 )
 Assert-TextContains "payment-service/src/main/resources/application.yml" @(

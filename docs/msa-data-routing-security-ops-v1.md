@@ -28,9 +28,10 @@
 - `docker-compose.gateway-cutover.yml`을 추가한다.
 - `/api/v1/admin/reports/ops/**`는 backend의 JWT/활성 계정 인증 subrequest를 통과한 뒤 reporting-service로 직접 전달한다.
 - Gateway는 클라이언트가 보낸 사용자 ID/역할 헤더를 신뢰하지 않고 인증 subrequest 응답으로 덮어쓴다. reporting-service도 전달된 관리자 역할을 작업별로 다시 검사한다.
-- `/api/v1/tickets`와 `/api/v1/tickets/**`는 공개 조회·선물 계약 이관이 끝나
-  ticket-service로 직접 전달한다. `/api/v1/payments/**`, `/api/v1/reservations/**`의 미이관
-  경로는 backend BFF를 유지한다.
+- `/api/v1/tickets`와 `/api/v1/tickets/**`는 ticket-service로 직접 전달한다. Payment의
+  checkout·결과·취소·영수증·환불 조회와 Reservation의 Hold 해제도 각 서비스로 직접
+  전달한다. Payment entry/webhook과 Reservation Hold 생성처럼 미이관된 경로만 backend
+  BFF를 유지한다.
 - backend는 `MSA_PAYMENT_ENABLED`, `MSA_RESERVATION_ENABLED`, `MSA_TICKET_ENABLED`에 따라 internal service client로 command를 위임한다.
 - Gateway는 reporting-service의 기존 internal API에 reporting scope token을 주입한다. 이 token은 cutover profile 시작 시 필수이며 공개 응답에 포함되지 않는다.
 

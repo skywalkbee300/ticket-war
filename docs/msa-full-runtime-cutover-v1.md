@@ -11,13 +11,15 @@
 
 - 결제 진입 직후 payment-service에 결제 스냅샷을 생성하여 checkout 직접 라우팅이 신규 결제를 즉시 조회할 수 있게 한다.
 - 환불 가능 마감 시각과 정산 마감 여부는 payment-service 결제 스냅샷에 저장하며, 환불 가능 목록은 payment-service가 직접 제공한다.
-- 실제 PG 취소 호출과 배치 취소의 전체 사전 검증이 이관되기 전까지 cancel 명령은 BFF 경로를 유지한다.
+- 사용자 취소와 배치 취소는 payment-service의 사용자 소유권, 환불 마감, 정산 마감 검증을
+  통과한 뒤 처리되므로 direct route에 포함한다.
 
 - 영수증과 sandbox 성공·실패 및 batch action은 payment-service가 소유한다.
 - action API는 결제 projection의 userId를 확인하고 타인의 결제는 404로 숨긴다.
 - `PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED=true`인 환경에서만 클라이언트 action을 허용한다.
 - Payment entry는 Reservation 계약 이전 전까지 BFF에 남기되, 생성된 결제 projection은 즉시
-  payment-service에 동기화한다. checkout prepare/complete와 환불 가능 목록은 직접 라우팅한다.
+  payment-service에 동기화한다. checkout prepare/complete, 결제 결과 단건·배치, 영수증,
+  환불 가능 목록은 직접 라우팅한다. `/entry`, `/entry/batch`, `/webhook`만 BFF에 남는다.
 
 ## Rollback
 
@@ -26,8 +28,8 @@
 ## Reservation 단계
 
 - reservation-service에는 사용자 소유권과 active hold 상태를 검증하는
-  `DELETE /api/v1/reservations/{id}/hold` 계약이 준비되어 있다. 다만 경기별 취소 마감
-  projection이 서비스 DB에 이관되기 전까지 Gateway는 backend BFF로 라우팅한다.
+  `DELETE /api/v1/reservations/{id}/hold` 계약이 준비되어 있고 Gateway가 이 경로를 직접
+  라우팅한다.
 - Hold 생성과 batch Hold는 대기열 active session, Redis 원자 선점, 가격 snapshot 계약을
   reservation-service가 모두 소유하기 전까지 backend BFF를 유지한다.
 - 직접 Hold 전환 시 Gateway는 `/_gateway/auth/reservation-access` 서브리퀘스트로 대기열
@@ -36,9 +38,8 @@
   요청 body의 `gameId`가 이 값과 다르면 거부해야 한다.
 - 다른 사용자의 예약 ID로 해제를 요청하면 존재 여부를 노출하지 않고 `404`를 반환한다.
 
-Payment의 `success/fail` client action은 sandbox 전용 direct route다. 실제 환불에 사용되는
-`cancel`은 경기별 환불 마감 정책을 payment-service가 소유하기 전까지 backend BFF에서
-처리한다. 이를 우회해 direct route로 확장하면 안 된다.
+Payment의 `success/fail/cancel` client action은 sandbox 전용 direct route다. 운영 PG 환불은
+브라우저 action이 아니라 검증된 provider 취소·webhook 계약을 사용해야 한다.
 
 Payment checkout의 `prepare/complete`는 payment-service가 서명 토큰과
 `payment_checkout_sessions` 1회성 세션을 함께 검증한다. Gateway cutover에서는 두 API를

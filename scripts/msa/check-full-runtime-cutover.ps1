@@ -60,23 +60,23 @@ Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/
   "refundablePayments"
 )
 Assert-TextContains "gateway/nginx.cutover.conf.template" @(
-  "/api/v1/payments/[^/]+/(success|fail)",
-  "/api/v1/payments/(success|fail)/batch",
+  "/api/v1/payments/[^/]+/(success|fail|cancel)",
+  "/api/v1/payments/(success|fail|cancel)/batch",
   "/api/v1/payments/checkout/",
   "/api/v1/payments/refundable",
   "payment-service-via-bff"
 )
 Assert-TextNotContains "gateway/nginx.cutover.conf.template" @(
-  "/api/v1/payments/[^/]+/(success|fail|cancel)",
-  "/api/v1/payments/(success|fail|cancel)/batch",
-  "location ~ ^/api/v1/reservations/[^/]+/hold$"
+  "location ^~ /api/v1/reservations/ {"
 )
 Assert-TextContains "reservation-service/src/main/java/com/ticketwar/reservationservice/reservation/controller/PublicReservationController.java" @(
   "releaseHoldForUser",
   "GatewayIdentityFilter.USER_ID_ATTRIBUTE"
 )
 Assert-TextContains "gateway/nginx.cutover.conf.template" @(
-  "reservation-service-via-bff",
+  "location ~ ^/api/v1/reservations/[^/]+/hold$",
+  "X-MSA-Route-Owner reservation-service",
+  "location ~ ^/api/v1/reservations/hold(?:/batch)?$",
   "/_gateway/auth/reservation-access"
 )
 Assert-TextContains "backend/src/main/java/com/ticketwar/backend/global/security/GatewayReservationAccessController.java" @(
