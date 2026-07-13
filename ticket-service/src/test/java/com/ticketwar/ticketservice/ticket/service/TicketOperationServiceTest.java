@@ -59,6 +59,8 @@ class TicketOperationServiceTest {
     assertThat(response.applied()).isFalse();
     assertThat(response.duplicate()).isTrue();
     assertThat(response.ignoredReason()).isEqualTo("ALREADY_ISSUED");
+    assertThat(store.ticket.stadiumName()).isEqualTo("가상 야구장");
+    assertThat(store.ticket.paymentAmount()).isEqualTo(24000);
   }
 
   @Test
@@ -231,6 +233,22 @@ class TicketOperationServiceTest {
         "MOBILE_QR",
         "ONLINE",
         "GENERAL",
+        "가상 야구장",
+        "홈팀",
+        "원정팀",
+        OffsetDateTime.parse("2026-07-20T18:30:00+09:00"),
+        "SCHEDULED",
+        null,
+        "1루 스카이존",
+        "A",
+        12,
+        "ADULT",
+        24000,
+        24000,
+        0,
+        null,
+        0,
+        24000,
         null);
   }
 
@@ -271,6 +289,14 @@ class TicketOperationServiceTest {
     @Override
     public Optional<TicketRecord> findByTicketNumberForUpdate(String ticketNumber) {
       return findByTicketNumber(ticketNumber);
+    }
+
+    @Override
+    public List<TicketRecord> findByOwnerUserId(Long userId) {
+      return Optional.ofNullable(ticket)
+          .filter(value -> userId.equals(value.ownerUserId()))
+          .stream()
+          .toList();
     }
 
     @Override
@@ -320,6 +346,13 @@ class TicketOperationServiceTest {
     }
 
     @Override
+    public TicketRecord enrichTicketProjection(
+        String paymentRequestId, TicketIssueCandidate candidate, OffsetDateTime updatedAt) {
+      ticket = withProjection(ticket, candidate);
+      return ticket;
+    }
+
+    @Override
     public TicketRecord updateTicket(String ticketNumber, TicketUpdateCommand command) {
       ticket =
           new TicketRecord(
@@ -356,6 +389,53 @@ class TicketOperationServiceTest {
         OffsetDateTime createdAt) {
       events.add(eventType + ":" + dedupeKey);
       payloads.add(payloadJson);
+    }
+
+    private TicketRecord withProjection(TicketRecord current, TicketIssueCandidate candidate) {
+      return new TicketRecord(
+          current.ticketId(),
+          current.reservationId(),
+          current.paymentId(),
+          current.paymentRequestId(),
+          current.ticketNumber(),
+          current.qrNonce(),
+          current.status(),
+          current.userId(),
+          current.ownerUserId(),
+          current.gameId(),
+          current.seatId(),
+          current.deliveryMethod(),
+          current.bookingChannel(),
+          current.bookingAudienceType(),
+          candidate.stadiumName() == null ? current.stadiumName() : candidate.stadiumName(),
+          candidate.homeTeam() == null ? current.homeTeam() : candidate.homeTeam(),
+          candidate.awayTeam() == null ? current.awayTeam() : candidate.awayTeam(),
+          candidate.startsAt() == null ? current.startsAt() : candidate.startsAt(),
+          candidate.gameStatus() == null ? current.gameStatus() : candidate.gameStatus(),
+          candidate.gameStatusReason() == null
+              ? current.gameStatusReason()
+              : candidate.gameStatusReason(),
+          candidate.section() == null ? current.section() : candidate.section(),
+          candidate.rowLabel() == null ? current.rowLabel() : candidate.rowLabel(),
+          candidate.seatNumber() == null ? current.seatNumber() : candidate.seatNumber(),
+          candidate.ticketType() == null ? current.ticketType() : candidate.ticketType(),
+          candidate.priceSnapshot() == null ? current.priceSnapshot() : candidate.priceSnapshot(),
+          candidate.basePriceSnapshot() == null
+              ? current.basePriceSnapshot()
+              : candidate.basePriceSnapshot(),
+          candidate.discountAmountSnapshot() == null
+              ? current.discountAmountSnapshot()
+              : candidate.discountAmountSnapshot(),
+          candidate.promotionCode() == null ? current.promotionCode() : candidate.promotionCode(),
+          candidate.promotionDiscountAmount() == null
+              ? current.promotionDiscountAmount()
+              : candidate.promotionDiscountAmount(),
+          candidate.paymentAmount() == null ? current.paymentAmount() : candidate.paymentAmount(),
+          current.issuedAt(),
+          current.checkedInAt(),
+          current.checkedInGate(),
+          current.checkedInByAdminId(),
+          current.cancelledAt());
     }
   }
 }

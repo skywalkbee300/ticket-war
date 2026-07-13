@@ -1,5 +1,7 @@
 package com.ticketwar.ticketservice.ticket.dto;
 
+import java.time.OffsetDateTime;
+
 public record TicketIssueRequestDto(
     String eventId,
     String paymentRequestId,
@@ -13,4 +15,67 @@ public record TicketIssueRequestDto(
     String deliveryMethod,
     String bookingChannel,
     String bookingAudienceType,
-    String reason) {}
+    String stadiumName,
+    String homeTeam,
+    String awayTeam,
+    OffsetDateTime startsAt,
+    String gameStatus,
+    String gameStatusReason,
+    String section,
+    String rowLabel,
+    Integer seatNumber,
+    String ticketType,
+    Integer priceSnapshot,
+    Integer basePriceSnapshot,
+    Integer discountAmountSnapshot,
+    String promotionCode,
+    Integer promotionDiscountAmount,
+    Integer paymentAmount,
+    String reason) {
+
+  public TicketIssueRequestDto(
+      String eventId,
+      String paymentRequestId,
+      Long reservationId,
+      Long paymentId,
+      Long userId,
+      Long gameId,
+      Long seatId,
+      String reservationStatus,
+      String paymentStatus,
+      String deliveryMethod,
+      String bookingChannel,
+      String bookingAudienceType,
+      String reason) {
+    this(
+        eventId,
+        paymentRequestId,
+        reservationId,
+        paymentId,
+        userId,
+        gameId,
+        seatId,
+        reservationStatus,
+        paymentStatus,
+        deliveryMethod,
+        bookingChannel,
+        bookingAudienceType,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        reason);
+  }
+}

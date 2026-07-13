@@ -59,22 +59,14 @@ public class TicketOperationService {
     }
     String paymentRequestId = request.paymentRequestId().trim();
     validateIssueState(request);
+    TicketIssueCandidate candidate = toIssueCandidate(request, paymentRequestId);
     TicketRecord existing =
         ticketCommandStore.findByPaymentRequestId(paymentRequestId).orElse(null);
     if (existing != null) {
-      return ignored(existing, "ALREADY_ISSUED", true);
+      TicketRecord enriched =
+          ticketCommandStore.enrichTicketProjection(paymentRequestId, candidate, now());
+      return ignored(enriched, "ALREADY_ISSUED", true);
     }
-    TicketIssueCandidate candidate =
-        new TicketIssueCandidate(
-            request.reservationId(),
-            request.paymentId(),
-            paymentRequestId,
-            request.userId(),
-            request.gameId(),
-            request.seatId(),
-            firstText(request.deliveryMethod(), "MOBILE_QR"),
-            firstText(request.bookingChannel(), "ONLINE"),
-            firstText(request.bookingAudienceType(), "GENERAL"));
     OffsetDateTime issuedAt = now();
     TicketRecord ticket =
         ticketCommandStore.insertTicket(
@@ -322,6 +314,36 @@ public class TicketOperationService {
     if (!"SUCCESS".equals(normalizeStatus(request.paymentStatus()))) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Successful payment is required.");
     }
+  }
+
+  private TicketIssueCandidate toIssueCandidate(
+      TicketIssueRequestDto request, String paymentRequestId) {
+    return new TicketIssueCandidate(
+        request.reservationId(),
+        request.paymentId(),
+        paymentRequestId,
+        request.userId(),
+        request.gameId(),
+        request.seatId(),
+        firstText(request.deliveryMethod(), "MOBILE_QR"),
+        firstText(request.bookingChannel(), "ONLINE"),
+        firstText(request.bookingAudienceType(), "GENERAL"),
+        request.stadiumName(),
+        request.homeTeam(),
+        request.awayTeam(),
+        request.startsAt(),
+        firstText(request.gameStatus(), "SCHEDULED"),
+        request.gameStatusReason(),
+        request.section(),
+        request.rowLabel(),
+        request.seatNumber(),
+        firstText(request.ticketType(), "ADULT"),
+        request.priceSnapshot(),
+        request.basePriceSnapshot(),
+        request.discountAmountSnapshot(),
+        request.promotionCode(),
+        request.promotionDiscountAmount(),
+        request.paymentAmount());
   }
 
   private String normalizeStatus(String value) {

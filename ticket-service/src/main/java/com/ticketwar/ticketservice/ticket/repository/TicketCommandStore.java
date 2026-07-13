@@ -1,6 +1,7 @@
 package com.ticketwar.ticketservice.ticket.repository;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 
 public interface TicketCommandStore {
@@ -8,6 +9,8 @@ public interface TicketCommandStore {
   Optional<TicketRecord> findByTicketNumber(String ticketNumber);
 
   Optional<TicketRecord> findByTicketNumberForUpdate(String ticketNumber);
+
+  List<TicketRecord> findByOwnerUserId(Long userId);
 
   Optional<TicketRecord> findByPaymentRequestId(String paymentRequestId);
 
@@ -17,6 +20,9 @@ public interface TicketCommandStore {
 
   TicketRecord insertTicket(
       TicketIssueCandidate candidate, String ticketNumber, String qrNonce, OffsetDateTime issuedAt);
+
+  TicketRecord enrichTicketProjection(
+      String paymentRequestId, TicketIssueCandidate candidate, OffsetDateTime updatedAt);
 
   TicketRecord updateTicket(String ticketNumber, TicketUpdateCommand command);
 

@@ -52,8 +52,26 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
                   payment.getReservation().getDeliveryMethod().name(),
                   payment.getBookingChannel().name(),
                   payment.getBookingAudienceType().name(),
+                  payment.getReservation().getGame().getStadiumName(),
+                  payment.getReservation().getGame().getHomeTeam(),
+                  payment.getReservation().getGame().getAwayTeam(),
+                  payment.getReservation().getGame().getStartsAt(),
+                  payment.getReservation().getGame().getStatus().name(),
+                  payment.getReservation().getGame().getStatusReason(),
+                  payment.getReservation().getSeat().getSection(),
+                  payment.getReservation().getSeat().getRowLabel(),
+                  payment.getReservation().getSeat().getSeatNumber(),
+                  payment.getReservation().getTicketType().name(),
+                  payment.getReservation().getPriceSnapshot(),
+                  payment.getReservation().getBasePriceSnapshot(),
+                  payment.getReservation().getDiscountAmountSnapshot(),
+                  payment.getReservation().getPromotionCode(),
+                  payment.getReservation().getPromotionDiscountAmountSnapshot(),
+                  payment.getAmount(),
                   "Payment succeeded"));
       requireAccepted(response, "ticket-service issue");
+      // Compatibility projection remains until gift/check-in Public APIs move to ticket-service.
+      localAdapter.issueForPaymentSuccess(payment);
     } catch (RestClientException exception) {
       throw upstreamUnavailable("ticket-service issue failed", exception);
     }
@@ -75,6 +93,7 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
               payment.getPaymentRequestId(),
               new ExternalTicketOperationRequest(eventId("ticket-cancel"), reason, actorId, null));
       requireAccepted(response, "ticket-service cancel", "TICKET_NOT_ISSUED");
+      localAdapter.cancelIssuedTicketByPayment(payment, reason, actorType, actorId);
     } catch (RestClientException exception) {
       throw upstreamUnavailable("ticket-service cancel failed", exception);
     }

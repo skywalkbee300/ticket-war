@@ -57,3 +57,19 @@ live provider의 complete는 브라우저 결과를 신뢰하지 않고 거부�
   중복 감시하지 않는다.
 - Payment action만 중단하려면 `PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED=false`로 변경한다.
 - 데이터 검증이 끝나기 전에는 backend 원본 테이블과 compatibility 경로를 삭제하지 않는다.
+
+## Ticket 단계
+
+- ticket-service는 사용자 소유 티켓 목록/상세 조회와 모바일 QR 서명 토큰 생성을 위한
+  Public projection 계약을 소유한다.
+- 발권 요청에는 경기, 좌석, 가격, 수령 방식 snapshot을 포함해 ticket-service가 다른
+  서비스 DB를 조회하지 않고 사용자 티켓을 구성할 수 있게 한다.
+- Kafka `reservation.confirmed.v1`이 REST 발권보다 먼저 티켓을 생성해도, 이후 동일한
+  `paymentRequestId`의 REST 발권 요청은 중복 발권 없이 비어 있는 projection만 보강한다.
+- ticket-service와 backend 검표기가 같은 QR 서명 토큰을 해석하도록 `TICKET_QR_SECRET`을
+  동일하게 주입해야 한다.
+- 선물 수락/거절/회수와 관리자 검표 Public 계약이 ticket-service로 완전히 이관되기 전에는
+  Gateway의 `/api/v1/tickets/**` 경로를 backend BFF에 유지한다. 조회 API만 먼저 직접
+  전환하면 선물 상태와 QR nonce가 서로 달라질 수 있으므로 금지한다.
+- MSA 모드에서도 backend의 선물/검표 호환 projection은 당분간 함께 갱신한다. Ticket Public
+  명령 이관이 완료된 뒤에만 이 dual-write를 제거한다.

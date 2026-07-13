@@ -68,8 +68,11 @@ class PaymentTicketRuntimeAdapterTest {
             argThat(
                 request ->
                     "pay_1".equals(request.paymentRequestId())
-                        && Long.valueOf(1001L).equals(request.reservationId())));
-    verify(localAdapter, never()).issueForPaymentSuccess(payment);
+                        && Long.valueOf(1001L).equals(request.reservationId())
+                        && request.stadiumName() != null
+                        && request.section() != null
+                        && request.paymentAmount() == 100000));
+    verify(localAdapter).issueForPaymentSuccess(payment);
   }
 
   @Test
@@ -98,7 +101,7 @@ class PaymentTicketRuntimeAdapterTest {
                 request ->
                     "refund".equals(request.reason())
                         && Long.valueOf(99L).equals(request.actorId())));
-    verify(localAdapter, never()).cancelIssuedTicketByPayment(any(), any(), any(), any());
+    verify(localAdapter).cancelIssuedTicketByPayment(payment, "refund", "ADMIN", 99L);
   }
 
   @Test
@@ -112,7 +115,7 @@ class PaymentTicketRuntimeAdapterTest {
 
     adapter.cancelIssuedTicketByPayment(payment, "refund", "ADMIN", 99L);
 
-    verify(localAdapter, never()).cancelIssuedTicketByPayment(any(), any(), any(), any());
+    verify(localAdapter).cancelIssuedTicketByPayment(payment, "refund", "ADMIN", 99L);
   }
 
   @Test

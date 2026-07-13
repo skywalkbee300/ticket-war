@@ -32,6 +32,22 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
         t.delivery_method,
         t.booking_channel,
         t.booking_audience_type,
+        t.stadium_name,
+        t.home_team,
+        t.away_team,
+        t.starts_at,
+        t.game_status,
+        t.game_status_reason,
+        t.section,
+        t.row_label,
+        t.seat_number,
+        t.ticket_type,
+        t.price_snapshot,
+        t.base_price_snapshot,
+        t.discount_amount_snapshot,
+        t.promotion_code,
+        t.promotion_discount_amount,
+        t.payment_amount,
         t.issued_at,
         t.checked_in_at,
         t.checked_in_gate,
@@ -58,6 +74,16 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
     return findOne(
         TICKET_SELECT + " WHERE t.ticket_number = :ticketNumber FOR UPDATE OF t",
         Map.of("ticketNumber", ticketNumber));
+  }
+
+  @Override
+  public java.util.List<TicketRecord> findByOwnerUserId(Long userId) {
+    return jdbcTemplate.query(
+        TICKET_SELECT
+            + " WHERE COALESCE(t.owner_user_id, t.user_id) = :userId"
+            + " ORDER BY t.issued_at DESC, t.id DESC",
+        Map.of("userId", userId),
+        this::mapTicket);
   }
 
   @Override
@@ -93,12 +119,20 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
           INSERT INTO tickets (
             reservation_id, payment_id, payment_request_id, user_id, game_id, seat_id,
             ticket_number, qr_nonce, status, issued_at,
-            owner_user_id, booking_channel, booking_audience_type, delivery_method, created_at, updated_at
+            owner_user_id, booking_channel, booking_audience_type, delivery_method,
+            stadium_name, home_team, away_team, starts_at, game_status, game_status_reason,
+            section, row_label, seat_number, ticket_type, price_snapshot, base_price_snapshot,
+            discount_amount_snapshot, promotion_code, promotion_discount_amount, payment_amount,
+            created_at, updated_at
           )
           VALUES (
             :reservationId, :paymentId, :paymentRequestId, :userId, :gameId, :seatId,
             :ticketNumber, :qrNonce, 'ISSUED', :issuedAt,
-            :userId, :bookingChannel, :bookingAudienceType, :deliveryMethod, :issuedAt, :issuedAt
+            :userId, :bookingChannel, :bookingAudienceType, :deliveryMethod,
+            :stadiumName, :homeTeam, :awayTeam, :startsAt, :gameStatus, :gameStatusReason,
+            :section, :rowLabel, :seatNumber, :ticketType, :priceSnapshot, :basePriceSnapshot,
+            :discountAmountSnapshot, :promotionCode, :promotionDiscountAmount, :paymentAmount,
+            :issuedAt, :issuedAt
           )
           """,
           new MapSqlParameterSource()
@@ -113,11 +147,58 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
               .addValue("issuedAt", issuedAt)
               .addValue("bookingChannel", candidate.bookingChannel())
               .addValue("bookingAudienceType", candidate.bookingAudienceType())
-              .addValue("deliveryMethod", candidate.deliveryMethod()));
+              .addValue("deliveryMethod", candidate.deliveryMethod())
+              .addValue("stadiumName", candidate.stadiumName())
+              .addValue("homeTeam", candidate.homeTeam())
+              .addValue("awayTeam", candidate.awayTeam())
+              .addValue("startsAt", candidate.startsAt())
+              .addValue("gameStatus", candidate.gameStatus())
+              .addValue("gameStatusReason", candidate.gameStatusReason())
+              .addValue("section", candidate.section())
+              .addValue("rowLabel", candidate.rowLabel())
+              .addValue("seatNumber", candidate.seatNumber())
+              .addValue("ticketType", candidate.ticketType())
+              .addValue("priceSnapshot", candidate.priceSnapshot())
+              .addValue("basePriceSnapshot", candidate.basePriceSnapshot())
+              .addValue("discountAmountSnapshot", candidate.discountAmountSnapshot())
+              .addValue("promotionCode", candidate.promotionCode())
+              .addValue("promotionDiscountAmount", candidate.promotionDiscountAmount())
+              .addValue("paymentAmount", candidate.paymentAmount()));
     } catch (DataIntegrityViolationException exception) {
       return findByPaymentId(candidate.paymentId()).orElseThrow(() -> exception);
     }
     return findByTicketNumber(ticketNumber).orElseThrow();
+  }
+
+  @Override
+  public TicketRecord enrichTicketProjection(
+      String paymentRequestId, TicketIssueCandidate candidate, OffsetDateTime updatedAt) {
+    jdbcTemplate.update(
+        """
+        UPDATE tickets
+        SET stadium_name = COALESCE(:stadiumName, stadium_name),
+            home_team = COALESCE(:homeTeam, home_team),
+            away_team = COALESCE(:awayTeam, away_team),
+            starts_at = COALESCE(:startsAt, starts_at),
+            game_status = COALESCE(:gameStatus, game_status),
+            game_status_reason = COALESCE(:gameStatusReason, game_status_reason),
+            section = COALESCE(:section, section),
+            row_label = COALESCE(:rowLabel, row_label),
+            seat_number = COALESCE(:seatNumber, seat_number),
+            ticket_type = COALESCE(:ticketType, ticket_type),
+            price_snapshot = COALESCE(:priceSnapshot, price_snapshot),
+            base_price_snapshot = COALESCE(:basePriceSnapshot, base_price_snapshot),
+            discount_amount_snapshot =
+              COALESCE(:discountAmountSnapshot, discount_amount_snapshot),
+            promotion_code = COALESCE(:promotionCode, promotion_code),
+            promotion_discount_amount =
+              COALESCE(:promotionDiscountAmount, promotion_discount_amount),
+            payment_amount = COALESCE(:paymentAmount, payment_amount),
+            updated_at = :updatedAt
+        WHERE payment_request_id = :paymentRequestId
+        """,
+        projectionParameters(paymentRequestId, candidate, updatedAt));
+    return findByPaymentRequestId(paymentRequestId).orElseThrow();
   }
 
   @Override
@@ -188,6 +269,29 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
         TICKET_SELECT + " WHERE t.payment_id = :paymentId", Map.of("paymentId", paymentId));
   }
 
+  private MapSqlParameterSource projectionParameters(
+      String paymentRequestId, TicketIssueCandidate candidate, OffsetDateTime updatedAt) {
+    return new MapSqlParameterSource()
+        .addValue("paymentRequestId", paymentRequestId)
+        .addValue("stadiumName", candidate.stadiumName())
+        .addValue("homeTeam", candidate.homeTeam())
+        .addValue("awayTeam", candidate.awayTeam())
+        .addValue("startsAt", candidate.startsAt())
+        .addValue("gameStatus", candidate.gameStatus())
+        .addValue("gameStatusReason", candidate.gameStatusReason())
+        .addValue("section", candidate.section())
+        .addValue("rowLabel", candidate.rowLabel())
+        .addValue("seatNumber", candidate.seatNumber())
+        .addValue("ticketType", candidate.ticketType())
+        .addValue("priceSnapshot", candidate.priceSnapshot())
+        .addValue("basePriceSnapshot", candidate.basePriceSnapshot())
+        .addValue("discountAmountSnapshot", candidate.discountAmountSnapshot())
+        .addValue("promotionCode", candidate.promotionCode())
+        .addValue("promotionDiscountAmount", candidate.promotionDiscountAmount())
+        .addValue("paymentAmount", candidate.paymentAmount())
+        .addValue("updatedAt", updatedAt);
+  }
+
   private TicketRecord mapTicket(ResultSet rs, int rowNum) throws SQLException {
     return new TicketRecord(
         rs.getLong("ticket_id"),
@@ -204,6 +308,22 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
         rs.getString("delivery_method"),
         rs.getString("booking_channel"),
         rs.getString("booking_audience_type"),
+        rs.getString("stadium_name"),
+        rs.getString("home_team"),
+        rs.getString("away_team"),
+        rs.getObject("starts_at", OffsetDateTime.class),
+        rs.getString("game_status"),
+        rs.getString("game_status_reason"),
+        rs.getString("section"),
+        rs.getString("row_label"),
+        nullableInteger(rs, "seat_number"),
+        rs.getString("ticket_type"),
+        nullableInteger(rs, "price_snapshot"),
+        nullableInteger(rs, "base_price_snapshot"),
+        nullableInteger(rs, "discount_amount_snapshot"),
+        rs.getString("promotion_code"),
+        nullableInteger(rs, "promotion_discount_amount"),
+        nullableInteger(rs, "payment_amount"),
         rs.getObject("issued_at", OffsetDateTime.class),
         rs.getObject("checked_in_at", OffsetDateTime.class),
         rs.getString("checked_in_gate"),
@@ -213,6 +333,11 @@ public class JdbcTicketCommandStore implements TicketCommandStore {
 
   private Long nullableLong(ResultSet rs, String column) throws SQLException {
     long value = rs.getLong(column);
+    return rs.wasNull() ? null : value;
+  }
+
+  private Integer nullableInteger(ResultSet rs, String column) throws SQLException {
+    int value = rs.getInt(column);
     return rs.wasNull() ? null : value;
   }
 }

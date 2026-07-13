@@ -87,11 +87,28 @@ Assert-TextContains "backend/src/main/java/com/ticketwar/backend/payment/service
   "resolveRefundableUntil",
   "isSettlementClosed"
 )
+Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/controller/PublicTicketController.java" @(
+  "getMyTickets",
+  "getMyTicket",
+  "GatewayIdentityFilter.USER_ID_ATTRIBUTE"
+)
+Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/repository/JdbcTicketCommandStore.java" @(
+  "findByOwnerUserId",
+  "enrichTicketProjection",
+  "COALESCE(:stadiumName, stadium_name)"
+)
+Assert-TextContains "gateway/nginx.cutover.conf.template" @(
+  "ticket-service-via-bff"
+)
+Assert-TextContains "ticket-service/src/main/resources/application.yml" @(
+  "TICKET_QR_SECRET:change-this-ticket-qr-secret"
+)
 Assert-TextContains "docker-compose.gateway-cutover.yml" @(
   "PAYMENT_CHECKOUT_TOKEN_SECRET is required for gateway cutover"
 )
 Assert-TextContains "docs/msa-full-runtime-cutover-v1.md" @(
   "Payment 단계",
+  "Ticket 단계",
   "Rollback"
 )
 
