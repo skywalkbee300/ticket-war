@@ -133,13 +133,27 @@ Assert-PathExists "docker-compose.gateway-public.yml"
 Assert-PathExists "docs/msa-gateway-operational-independence-v1.md"
 
 Assert-TextContains "gateway/nginx.conf" @(
-  "location /internal/notifications/",
-  "location /internal/reports/",
-  "location /internal/payments/",
-  "location /internal/reservations/",
-  "location /internal/tickets/",
+  "location = /internal",
+  "location /internal/",
+  "return 404",
   "proxy_set_header X-Trace-Id",
   "proxy_read_timeout 3600s"
+)
+
+Assert-RouteBlockContains "gateway/nginx.conf" "/internal" @("return 404")
+Assert-RouteBlockContains "gateway/nginx.conf" "/internal/" @("return 404")
+
+Assert-TextNotContains "gateway/nginx.conf" @(
+  "notification_upstream",
+  "reporting_upstream",
+  "payment_upstream",
+  "reservation_upstream",
+  "ticket_upstream",
+  "proxy_pass http://notification_upstream",
+  "proxy_pass http://reporting_upstream",
+  "proxy_pass http://payment_upstream",
+  "proxy_pass http://reservation_upstream",
+  "proxy_pass http://ticket_upstream"
 )
 
 Assert-TextContains "gateway/nginx.public.conf" @(

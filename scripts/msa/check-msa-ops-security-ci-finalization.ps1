@@ -44,6 +44,26 @@ function Assert-TextContains {
   }
 }
 
+function Assert-TextNotContains {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [Parameter(Mandatory = $true)][string[]]$Terms
+  )
+
+  $resolved = Resolve-RepoPath $Path
+  if (-not (Test-Path $resolved)) {
+    Add-Failure "Missing text file: $Path"
+    return
+  }
+
+  $content = Get-Content -Raw -Path $resolved
+  foreach ($term in $Terms) {
+    if ($content -match [regex]::Escape($term)) {
+      Add-Failure "$Path must not contain '$term'"
+    }
+  }
+}
+
 function Assert-OrderedTextContains {
   param(
     [Parameter(Mandatory = $true)][string]$Path,
@@ -92,10 +112,9 @@ function Assert-ServiceContracts {
       "management:",
       "server:"
     )
-    Assert-TextContains "gateway/nginx.conf" @(
-      $service.Upstream,
-      $service.InternalRoute
-    )
+    if ($service.GatewayDirect) {
+      Assert-TextContains "gateway/nginx.cutover.conf.template" @($service.Upstream)
+    }
     Assert-TextContains "docker-compose.yml" @(
       $name,
       $service.TokenEnv,
@@ -128,6 +147,7 @@ $services = @(
   @{
     Name = "notification-service"
     Upstream = "notification_upstream"
+    GatewayDirect = $false
     InternalRoute = "/internal/notifications/"
     BaseUrlEnv = "NOTIFICATION_SERVICE_BASE_URL"
     TokenEnv = "NOTIFICATION_INTERNAL_API_TOKEN"
@@ -136,6 +156,7 @@ $services = @(
   @{
     Name = "reporting-service"
     Upstream = "reporting_upstream"
+    GatewayDirect = $true
     InternalRoute = "/internal/reports/"
     BaseUrlEnv = "REPORTING_SERVICE_BASE_URL"
     TokenEnv = "REPORTING_INTERNAL_API_TOKEN"
@@ -144,6 +165,7 @@ $services = @(
   @{
     Name = "payment-service"
     Upstream = "payment_upstream"
+    GatewayDirect = $true
     InternalRoute = "/internal/payments/"
     BaseUrlEnv = "PAYMENT_SERVICE_BASE_URL"
     TokenEnv = "PAYMENT_INTERNAL_API_TOKEN"
@@ -152,6 +174,7 @@ $services = @(
   @{
     Name = "reservation-service"
     Upstream = "reservation_upstream"
+    GatewayDirect = $true
     InternalRoute = "/internal/reservations/"
     BaseUrlEnv = "RESERVATION_SERVICE_BASE_URL"
     TokenEnv = "RESERVATION_INTERNAL_API_TOKEN"
@@ -160,6 +183,7 @@ $services = @(
   @{
     Name = "ticket-service"
     Upstream = "ticket_upstream"
+    GatewayDirect = $true
     InternalRoute = "/internal/tickets/"
     BaseUrlEnv = "TICKET_SERVICE_BASE_URL"
     TokenEnv = "TICKET_INTERNAL_API_TOKEN"
@@ -217,11 +241,22 @@ Assert-TextContains "gateway/nginx.conf" @(
   "`$ticketwar_trace_id",
   "/api/",
   "/ws/",
-  "/internal/notifications/",
-  "/internal/reports/",
-  "/internal/payments/",
-  "/internal/reservations/",
-  "/internal/tickets/"
+  "location = /internal",
+  "location /internal/",
+  "return 404"
+)
+
+Assert-TextNotContains "gateway/nginx.conf" @(
+  "notification_upstream",
+  "reporting_upstream",
+  "payment_upstream",
+  "reservation_upstream",
+  "ticket_upstream",
+  "proxy_pass http://notification_upstream",
+  "proxy_pass http://reporting_upstream",
+  "proxy_pass http://payment_upstream",
+  "proxy_pass http://reservation_upstream",
+  "proxy_pass http://ticket_upstream"
 )
 
 Assert-TextContains "gateway/nginx.public.conf" @(
