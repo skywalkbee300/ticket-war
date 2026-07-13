@@ -125,6 +125,9 @@ class PaymentServiceTest {
             FIXED_CLOCK);
     lenient().when(gameSettlementRepository.findByGameId(anyLong())).thenReturn(Optional.empty());
     lenient()
+        .when(reservationPolicyService.resolveForGame(any(Game.class)))
+        .thenReturn(new ReservationPolicySnapshot(2, 10080, 10, 30));
+    lenient()
         .when(externalPaymentServiceClient.syncSnapshot(any()))
         .thenAnswer(
             invocation -> {

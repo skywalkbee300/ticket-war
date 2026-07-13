@@ -117,6 +117,23 @@ Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ti
   "ticket.gift.accepted.v1",
   "expireGiftRequests"
 )
+Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/service/TicketOperationService.java" @(
+  "verifyAndCheckIn",
+  "decodeAndValidate",
+  "MessageDigest.isEqual",
+  "TICKET_CHECKED_IN"
+)
+Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/controller/InternalTicketController.java" @(
+  'PostMapping("/verify")',
+  "TicketQrCheckInResponseDto",
+  "TICKET_CANCELLED",
+  "TICKET_ALREADY_CHECKED_IN"
+)
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/integration/ticketservice/TicketCheckInRuntimeAdapter.java" @(
+  "isTicketEnabled",
+  "externalTicketServiceClient.verifyAndCheckIn",
+  "mapErrorCode"
+)
 Assert-TextContains "notification-service/src/main/java/com/ticketwar/notificationservice/msa/kafka/KafkaNotificationEventConsumer.java" @(
   "ticket.gift.requested.v1",
   "ticket.gift.accepted.v1",

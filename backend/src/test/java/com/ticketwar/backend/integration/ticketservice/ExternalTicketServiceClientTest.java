@@ -133,6 +133,39 @@ class ExternalTicketServiceClientTest {
     server.verify();
   }
 
+  @Test
+  void verifyAndCheckIn_shouldPostSignedQrToTicketService() {
+    RestClient.Builder builder = RestClient.builder();
+    MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    ExternalTicketServiceClient client = new ExternalTicketServiceClient(properties(), builder);
+
+    server
+        .expect(once(), requestTo("http://ticket-service:18085/internal/tickets/verify"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(header("X-Internal-Service-Token", "ticket-token"))
+        .andRespond(
+            withSuccess(
+                """
+                {
+                  "ticketNumber":"TW-1",
+                  "verified":true,
+                  "status":"CHECKED_IN",
+                  "gameId":40,
+                  "seatId":50,
+                  "gate":"GATE-A",
+                  "checkedInAt":"2026-07-13T10:00:00+09:00"
+                }
+                """,
+                MediaType.APPLICATION_JSON));
+
+    ExternalTicketVerifyResponse response =
+        client.verifyAndCheckIn(new ExternalTicketVerifyRequest("qr-token", 99L, "GATE-A"));
+
+    assertThat(response.verified()).isTrue();
+    assertThat(response.status()).isEqualTo("CHECKED_IN");
+    server.verify();
+  }
+
   private ExternalTicketServiceProperties properties() {
     ExternalTicketServiceProperties properties = new ExternalTicketServiceProperties();
     properties.setBaseUrl("http://ticket-service:18085");

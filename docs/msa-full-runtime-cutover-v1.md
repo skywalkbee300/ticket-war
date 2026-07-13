@@ -68,7 +68,8 @@ live provider의 complete는 브라우저 결과를 신뢰하지 않고 거부�
   `paymentRequestId`의 REST 발권 요청은 중복 발권 없이 비어 있는 projection만 보강한다.
 - ticket-service와 backend 검표기가 같은 QR 서명 토큰을 해석하도록 `TICKET_QR_SECRET`을
   동일하게 주입해야 한다.
-- 선물 수락/거절/회수와 관리자 검표 Public 계약이 ticket-service로 완전히 이관되기 전에는
+- 선물 수락/거절/회수와 관리자 검표 계약이 ticket-service에 구현되어도 사용자 티켓을 읽는
+  backend compatibility 경로가 남아 있는 동안에는
   Gateway의 `/api/v1/tickets/**` 경로를 backend BFF에 유지한다. 조회 API만 먼저 직접
   전환하면 선물 상태와 QR nonce가 서로 달라질 수 있으므로 금지한다.
 - MSA 모드에서도 backend의 선물/검표 호환 projection은 당분간 함께 갱신한다. Ticket Public
@@ -81,6 +82,14 @@ live provider의 complete는 브라우저 결과를 신뢰하지 않고 거부�
   변환한다.
 - 만료된 선물은 사용자 액션 트랜잭션에서 예외와 함께 롤백하지 않도록 별도 스케줄러가 잠금 후
   만료 처리한다.
+- 관리자 QR 검표는 ticket-service가 서명, QR 버전, 현재 nonce, 모바일 QR 수령 방식과 티켓
+  상태를 잠금 트랜잭션 안에서 검증한다. `MSA_TICKET_ENABLED=true`이면 backend BFF는 internal
+  검표 계약으로 명령을 위임하고 성공·실패 통계만 compatibility projection에 기록한다.
+- internal 검표 실패는 HTTP 오류 본문 문구가 아니라 `TICKET_QR_INVALID`,
+  `TICKET_CANCELLED`, `TICKET_ALREADY_CHECKED_IN` 같은 안정적인 `errorCode`로 전달한다.
+- 검표 통계 저장소가 ticket-service로 이관되기 전에는 Gateway의 관리자 검표 경로도 backend
+  BFF를 유지한다. 이 경계 덕분에 상태 전이는 ticket-service가 소유하면서 기존 운영 통계는
+  유실되지 않는다.
 - 현재 `SeasonPassPortalService`, `BookingHistoryService`, `SpecialBookingService`가 backend
   티켓 compatibility projection을 읽는다. 이 세 조회 경로를 ticket-service projection으로
   전환하거나 이벤트 동기화를 적용하기 전까지 Gateway ticket direct route는 BFF 상태를

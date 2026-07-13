@@ -7,7 +7,7 @@ import com.ticketwar.backend.ticket.dto.AdminTicketCheckInStatsResponseDto;
 import com.ticketwar.backend.ticket.dto.TicketVerifyRequestDto;
 import com.ticketwar.backend.ticket.dto.TicketVerifyResponseDto;
 import com.ticketwar.backend.ticket.service.TicketCheckInEventService;
-import com.ticketwar.backend.ticket.service.TicketService;
+import com.ticketwar.backend.ticket.service.TicketCheckInRuntimePort;
 import jakarta.validation.Valid;
 import java.time.OffsetDateTime;
 import org.slf4j.Logger;
@@ -29,15 +29,15 @@ public class TicketAdminController implements TicketAdminApiDocs {
 
   private static final Logger log = LoggerFactory.getLogger(TicketAdminController.class);
 
-  private final TicketService ticketService;
+  private final TicketCheckInRuntimePort ticketCheckInRuntimePort;
   private final TicketCheckInEventService ticketCheckInEventService;
   private final AdminAuthorizationService adminAuthorizationService;
 
   public TicketAdminController(
-      TicketService ticketService,
+      TicketCheckInRuntimePort ticketCheckInRuntimePort,
       TicketCheckInEventService ticketCheckInEventService,
       AdminAuthorizationService adminAuthorizationService) {
-    this.ticketService = ticketService;
+    this.ticketCheckInRuntimePort = ticketCheckInRuntimePort;
     this.ticketCheckInEventService = ticketCheckInEventService;
     this.adminAuthorizationService = adminAuthorizationService;
   }
@@ -51,7 +51,7 @@ public class TicketAdminController implements TicketAdminApiDocs {
     adminAuthorizationService.requireAny(authentication, Role.GATE_ADMIN);
     try {
       TicketVerifyResponseDto response =
-          ticketService.verifyAndCheckIn(adminId, request.qrToken(), request.gate());
+          ticketCheckInRuntimePort.verifyAndCheckIn(adminId, request.qrToken(), request.gate());
       recordSuccessSafely(adminId, response);
       return ResponseEntity.ok(response);
     } catch (RuntimeException exception) {

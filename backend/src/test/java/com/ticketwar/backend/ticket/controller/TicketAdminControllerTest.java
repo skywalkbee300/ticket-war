@@ -15,7 +15,7 @@ import com.ticketwar.backend.ticket.dto.TicketVerifyRequestDto;
 import com.ticketwar.backend.ticket.dto.TicketVerifyResponseDto;
 import com.ticketwar.backend.ticket.exception.TicketErrorCode;
 import com.ticketwar.backend.ticket.service.TicketCheckInEventService;
-import com.ticketwar.backend.ticket.service.TicketService;
+import com.ticketwar.backend.ticket.service.TicketCheckInRuntimePort;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,7 +31,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 @ExtendWith(MockitoExtension.class)
 class TicketAdminControllerTest {
 
-  @Mock private TicketService ticketService;
+  @Mock private TicketCheckInRuntimePort ticketCheckInRuntimePort;
   @Mock private TicketCheckInEventService ticketCheckInEventService;
 
   private TicketAdminController controller;
@@ -40,7 +40,7 @@ class TicketAdminControllerTest {
   void setUp() {
     controller =
         new TicketAdminController(
-            ticketService, ticketCheckInEventService, new AdminAuthorizationService());
+            ticketCheckInRuntimePort, ticketCheckInEventService, new AdminAuthorizationService());
   }
 
   @Test
@@ -53,7 +53,7 @@ class TicketAdminControllerTest {
     TicketVerifyResponseDto serviceResponse =
         new TicketVerifyResponseDto(
             "tk_1", true, "CHECKED_IN", 1L, 101L, "GATE-A", OffsetDateTime.now());
-    when(ticketService.verifyAndCheckIn(adminId, request.qrToken(), request.gate()))
+    when(ticketCheckInRuntimePort.verifyAndCheckIn(adminId, request.qrToken(), request.gate()))
         .thenReturn(serviceResponse);
 
     ResponseEntity<TicketVerifyResponseDto> response =
@@ -61,7 +61,7 @@ class TicketAdminControllerTest {
 
     assertEquals(200, response.getStatusCode().value());
     assertEquals("CHECKED_IN", response.getBody().status());
-    verify(ticketService).verifyAndCheckIn(adminId, request.qrToken(), request.gate());
+    verify(ticketCheckInRuntimePort).verifyAndCheckIn(adminId, request.qrToken(), request.gate());
     verify(ticketCheckInEventService).recordSuccess(adminId, serviceResponse);
   }
 
@@ -73,7 +73,7 @@ class TicketAdminControllerTest {
             adminId, null, List.of(new SimpleGrantedAuthority("ROLE_GATE_ADMIN")));
     TicketVerifyRequestDto request = new TicketVerifyRequestDto("signed-qr-token", "GATE-B");
     BusinessException exception = new BusinessException(TicketErrorCode.TICKET_ALREADY_CHECKED_IN);
-    when(ticketService.verifyAndCheckIn(adminId, request.qrToken(), request.gate()))
+    when(ticketCheckInRuntimePort.verifyAndCheckIn(adminId, request.qrToken(), request.gate()))
         .thenThrow(exception);
 
     BusinessException thrown =
@@ -99,7 +99,8 @@ class TicketAdminControllerTest {
             () -> controller.verifyAndCheckIn(userId, authentication, request));
 
     assertEquals(CommonErrorCode.FORBIDDEN, exception.getErrorCode());
-    verify(ticketService, never()).verifyAndCheckIn(userId, request.qrToken(), request.gate());
+    verify(ticketCheckInRuntimePort, never())
+        .verifyAndCheckIn(userId, request.qrToken(), request.gate());
     verify(ticketCheckInEventService, never()).recordFailure(any(), any(), any());
   }
 

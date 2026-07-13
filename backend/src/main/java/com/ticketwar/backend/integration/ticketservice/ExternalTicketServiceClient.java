@@ -58,6 +58,16 @@ public class ExternalTicketServiceClient {
     return operation(ticketNumber, "check-in", request);
   }
 
+  public ExternalTicketVerifyResponse verifyAndCheckIn(ExternalTicketVerifyRequest request) {
+    return restClient
+        .post()
+        .uri("/internal/tickets/verify")
+        .headers(this::addInternalHeaders)
+        .body(request)
+        .retrieve()
+        .body(ExternalTicketVerifyResponse.class);
+  }
+
   private ExternalTicketOperationResponse operation(
       String ticketNumber, String action, ExternalTicketOperationRequest request) {
     return restClient
