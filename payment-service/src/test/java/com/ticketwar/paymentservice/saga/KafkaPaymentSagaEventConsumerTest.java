@@ -1,6 +1,7 @@
 package com.ticketwar.paymentservice.saga;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -52,6 +53,23 @@ class KafkaPaymentSagaEventConsumerTest {
             org.mockito.ArgumentMatchers.any(),
             org.mockito.ArgumentMatchers.any(),
             org.mockito.ArgumentMatchers.any());
+  }
+
+  @Test
+  void consume_shouldKeepFailedEventForRetry() throws Exception {
+    String message = message("ticket.issued.v1");
+    when(sagaStore.claimEvent("event-1", "ticket.issued.v1", message, occurredAt()))
+        .thenReturn(true);
+    when(coordinator.process(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(message)))
+        .thenThrow(new IllegalStateException("ticket projection unavailable"));
+
+    assertThatThrownBy(() -> consumer.consume(message))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("ticket projection unavailable");
+
+    verify(sagaStore)
+        .markEventFailed("event-1", null, "ticket projection unavailable", occurredAt());
   }
 
   private String message(String eventType) {

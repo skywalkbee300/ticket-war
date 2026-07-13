@@ -80,6 +80,45 @@ class PaymentSagaCoordinatorTest {
     verify(sagaStore).markCompensated("pay-1", now());
   }
 
+  @Test
+  void retry_shouldReplayStoredEventAndCompleteItsLedger() throws Exception {
+    String payload =
+        OBJECT_MAPPER.writeValueAsString(
+            event(
+                "reservation.confirmed.v1",
+                "{\"sourcePaymentRequestId\":\"pay-1\",\"reservationId\":20}"));
+    PaymentSagaRecord saga =
+        new PaymentSagaRecord(
+            1L,
+            "pay-1",
+            20L,
+            30L,
+            40L,
+            50L,
+            null,
+            PaymentSagaStatus.MANUAL_REQUIRED,
+            "MANUAL_RECOVERY",
+            "event-1",
+            "reservation.confirmed.v1",
+            payload,
+            "reservation-service",
+            "temporary failure",
+            1,
+            0,
+            now(),
+            now(),
+            null,
+            null);
+    when(sagaStore.findByPaymentRequestId("pay-1")).thenReturn(Optional.of(saga));
+    when(sagaStore.claimRetry("event-1", now())).thenReturn(true);
+
+    coordinator.retry("pay-1");
+
+    verify(sagaStore)
+        .markWaitingTicket("pay-1", "event-1", "reservation.confirmed.v1", payload, now());
+    verify(sagaStore).markEventProcessed("event-1", "pay-1", now());
+  }
+
   private KafkaDomainEventEnvelope event(String eventType, String payload) throws Exception {
     return new KafkaDomainEventEnvelope(
         "event-1",
