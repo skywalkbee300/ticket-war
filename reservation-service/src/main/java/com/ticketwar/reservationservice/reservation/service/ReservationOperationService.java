@@ -109,6 +109,10 @@ public class ReservationOperationService {
       // Do not disclose another user's reservation identifier.
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Reservation not found.");
     }
+    if (reservation.status() != ReservationStatus.HOLDING
+        && reservation.status() != ReservationStatus.PAYMENT_PENDING) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Active hold is required.");
+    }
     return transitionLocked(
         reservation,
         ReservationStatus.CANCELLED,

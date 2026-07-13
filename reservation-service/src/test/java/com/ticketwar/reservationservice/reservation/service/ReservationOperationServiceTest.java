@@ -152,6 +152,18 @@ class ReservationOperationServiceTest {
     assertThat(store.events).isEmpty();
   }
 
+  @Test
+  void releaseHoldForUser_shouldRejectConfirmedReservation() {
+    store.reservation = reservation(10L, ReservationStatus.CONFIRMED, "BOOKED", null);
+
+    assertThatThrownBy(() -> service.releaseHoldForUser(100L, 10L, "trace-release"))
+        .isInstanceOf(ResponseStatusException.class)
+        .hasMessageContaining("409 CONFLICT");
+
+    assertThat(store.reservation.status()).isEqualTo(ReservationStatus.CONFIRMED);
+    assertThat(store.events).isEmpty();
+  }
+
   private ReservationRecord reservation(
       Long reservationId, ReservationStatus status, String seatStatus, OffsetDateTime confirmedAt) {
     return new ReservationRecord(

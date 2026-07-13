@@ -20,6 +20,21 @@ function Assert-TextContains {
   }
 }
 
+function Assert-TextNotContains {
+  param([string]$Path, [string[]]$Terms)
+  $resolved = Join-Path $RepoRoot $Path
+  if (-not (Test-Path $resolved)) {
+    $Failures.Add("Missing required file: $Path")
+    return
+  }
+  $content = Get-Content -Raw $resolved
+  foreach ($term in $Terms) {
+    if ($content -match [regex]::Escape($term)) {
+      $Failures.Add("$Path must not contain '$term'")
+    }
+  }
+}
+
 Write-Host "MSA full runtime cutover contract check" -ForegroundColor Cyan
 Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/payment/controller/PublicPaymentController.java" @(
   "succeedForUser",
@@ -28,16 +43,20 @@ Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/
   "requireSandboxActions"
 )
 Assert-TextContains "gateway/nginx.cutover.conf.template" @(
+  "/api/v1/payments/[^/]+/(success|fail)",
+  "/api/v1/payments/(success|fail)/batch",
+  "payment-service-via-bff"
+)
+Assert-TextNotContains "gateway/nginx.cutover.conf.template" @(
   "/api/v1/payments/[^/]+/(success|fail|cancel)",
   "/api/v1/payments/(success|fail|cancel)/batch",
-  "payment-service-via-bff"
+  "location ~ ^/api/v1/reservations/[^/]+/hold$"
 )
 Assert-TextContains "reservation-service/src/main/java/com/ticketwar/reservationservice/reservation/controller/PublicReservationController.java" @(
   "releaseHoldForUser",
   "GatewayIdentityFilter.USER_ID_ATTRIBUTE"
 )
 Assert-TextContains "gateway/nginx.cutover.conf.template" @(
-  "/api/v1/reservations/[^/]+/hold",
   "reservation-service-via-bff",
   "/_gateway/auth/reservation-access"
 )

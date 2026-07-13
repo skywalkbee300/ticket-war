@@ -20,8 +20,9 @@
 
 ## Reservation 단계
 
-- 사용자 소유권만으로 안전하게 판정 가능한 `DELETE /api/v1/reservations/{id}/hold`는
-  reservation-service가 직접 처리한다.
+- reservation-service에는 사용자 소유권과 active hold 상태를 검증하는
+  `DELETE /api/v1/reservations/{id}/hold` 계약이 준비되어 있다. 다만 경기별 취소 마감
+  projection이 서비스 DB에 이관되기 전까지 Gateway는 backend BFF로 라우팅한다.
 - Hold 생성과 batch Hold는 대기열 active session, Redis 원자 선점, 가격 snapshot 계약을
   reservation-service가 모두 소유하기 전까지 backend BFF를 유지한다.
 - 직접 Hold 전환 시 Gateway는 `/_gateway/auth/reservation-access` 서브리퀘스트로 대기열
@@ -29,6 +30,10 @@
   `X-Authenticated-User-Id`, `X-Authenticated-Game-Id`로 전달해야 한다. reservation-service는
   요청 body의 `gameId`가 이 값과 다르면 거부해야 한다.
 - 다른 사용자의 예약 ID로 해제를 요청하면 존재 여부를 노출하지 않고 `404`를 반환한다.
+
+Payment의 `success/fail` client action은 sandbox 전용 direct route다. 실제 환불에 사용되는
+`cancel`은 경기별 환불 마감 정책을 payment-service가 소유하기 전까지 backend BFF에서
+처리한다. 이를 우회해 direct route로 확장하면 안 된다.
 
 ## Saga timeout 감시
 
