@@ -11,7 +11,10 @@ interface CheckoutResultPanelProps {
 function toResultTitle(result: PaymentCheckoutCompleteResponse): string {
   switch (result.checkoutResult) {
     case "SUCCESS":
-      return result.allApplied ? "예매가 완료되었습니다" : "예매 결과를 일부 확인해야 합니다";
+      if (!result.allApplied) {
+        return "예매 결과를 일부 확인해야 합니다";
+      }
+      return hasReservationSyncPending(result) ? "결제가 접수되었습니다" : "예매가 완료되었습니다";
     case "FAIL":
       return "결제가 실패 처리되었습니다";
     case "CANCEL":
@@ -21,6 +24,9 @@ function toResultTitle(result: PaymentCheckoutCompleteResponse): string {
 
 function toResultDescription(result: PaymentCheckoutCompleteResponse): string {
   if (result.checkoutResult === "SUCCESS") {
+    if (hasReservationSyncPending(result)) {
+      return "결제는 접수되었고 예매 확정 처리를 진행 중입니다. 잠시 후 내 티켓 또는 마이 예매에서 최신 상태를 확인하세요.";
+    }
     return result.allApplied
       ? "결제와 예매 확정이 반영되었습니다. 내 티켓 또는 마이 예매에서 최신 상태를 확인하세요."
       : "일부 결제 결과가 반영되지 않았습니다. 마이 예매에서 최신 상태를 확인하고 필요하면 다시 시도하세요.";
@@ -34,7 +40,11 @@ function toResultDescription(result: PaymentCheckoutCompleteResponse): string {
 }
 
 function panelClass(result: PaymentCheckoutCompleteResponse): string {
-  if (result.checkoutResult === "SUCCESS" && result.allApplied) {
+  if (
+    result.checkoutResult === "SUCCESS" &&
+    result.allApplied &&
+    !hasReservationSyncPending(result)
+  ) {
     return "border-emerald-200 bg-emerald-50";
   }
   if (result.checkoutResult === "SUCCESS") {
@@ -43,13 +53,20 @@ function panelClass(result: PaymentCheckoutCompleteResponse): string {
   return "border-red-100 bg-red-50";
 }
 
+function hasReservationSyncPending(result: PaymentCheckoutCompleteResponse): boolean {
+  return result.payments.some((payment) => payment.reservationStatePending === true);
+}
+
 export function CheckoutResultPanel({
   result,
   onDismiss,
   onResetForRetry,
 }: CheckoutResultPanelProps) {
   const seatPath = `/games/${result.gameId}/seats`;
-  const isSuccess = result.checkoutResult === "SUCCESS" && result.allApplied;
+  const isFinalSuccess =
+    result.checkoutResult === "SUCCESS" && result.allApplied && !hasReservationSyncPending(result);
+  const isConfirmationPending =
+    result.checkoutResult === "SUCCESS" && result.allApplied && hasReservationSyncPending(result);
 
   return (
     <Card
@@ -73,6 +90,7 @@ export function CheckoutResultPanel({
                 {payment.seatId ? `${payment.seatId}번 좌석 · ` : ""}
                 {payment.paymentRequestId} · payment={payment.paymentStatus ?? "-"} · reservation=
                 {payment.reservationStatus ?? "-"} · seat={payment.seatStatus ?? "-"}
+                {payment.reservationStatePending ? " · 예매 확정 처리 중" : ""}
                 {!payment.applied && payment.ignoredReason ? ` · ${payment.ignoredReason}` : ""}
               </li>
             ))}
@@ -80,9 +98,13 @@ export function CheckoutResultPanel({
         ) : null}
 
         <div className="flex flex-wrap gap-2">
-          {isSuccess ? (
+          {isFinalSuccess ? (
             <Link to="/tickets">
               <Button type="button">내 티켓 확인</Button>
+            </Link>
+          ) : isConfirmationPending ? (
+            <Link to="/bookings">
+              <Button type="button">예매 상태 확인</Button>
             </Link>
           ) : (
             <Link to={seatPath}>

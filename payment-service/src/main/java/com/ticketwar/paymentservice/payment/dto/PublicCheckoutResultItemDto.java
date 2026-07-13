@@ -6,5 +6,6 @@ public record PublicCheckoutResultItemDto(
     String paymentStatus,
     String reservationStatus,
     String seatStatus,
+    boolean reservationStatePending,
     boolean applied,
     String ignoredReason) {}

@@ -129,6 +129,7 @@ public class PaymentCheckoutService {
               "PAYMENT_PENDING",
               "HELD",
               response.applied(),
+              response.applied(),
               response.ignoredReason()));
     }
     // The webhook ledger is idempotent, so state application can safely precede the one-time

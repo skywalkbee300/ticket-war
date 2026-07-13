@@ -127,6 +127,7 @@ class PaymentCheckoutServiceTest {
               assertThat(item.paymentStatus()).isEqualTo("SUCCESS");
               assertThat(item.reservationStatus()).isEqualTo("PAYMENT_PENDING");
               assertThat(item.seatStatus()).isEqualTo("HELD");
+              assertThat(item.reservationStatePending()).isTrue();
             });
   }
 

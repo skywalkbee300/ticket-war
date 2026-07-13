@@ -31,7 +31,11 @@ function toStatusGuide(result: PaymentCheckoutCompleteResponse | null): string {
     return "최근 결제 결과를 찾지 못했습니다. 이미 처리된 결제라면 마이 예매 또는 내 티켓에서 최신 상태를 확인해 주세요.";
   }
 
-  if (result.checkoutResult === "SUCCESS" && result.allApplied) {
+  if (
+    result.checkoutResult === "SUCCESS" &&
+    result.allApplied &&
+    !result.payments.some((payment) => payment.reservationStatePending === true)
+  ) {
     return "예매가 확정되었습니다. 티켓 발권 상태는 내 티켓에서 확인할 수 있습니다.";
   }
 

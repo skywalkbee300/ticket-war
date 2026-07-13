@@ -77,6 +77,7 @@ export interface PaymentCheckoutResultItem {
   paymentStatus: string | null;
   reservationStatus: string | null;
   seatStatus: string | null;
+  reservationStatePending?: boolean;
   applied: boolean;
   ignoredReason: string | null;
 }
