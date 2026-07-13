@@ -53,7 +53,13 @@ public class PaymentSagaCoordinator {
       }
     } catch (RuntimeException exception) {
       sagaStore.markManualRequired(
-          saga.paymentRequestId(), producer(event), exception.getMessage(), now);
+          saga.paymentRequestId(),
+          producer(event),
+          exception.getMessage(),
+          event.eventId(),
+          event.eventType(),
+          payloadJson,
+          now);
       throw exception;
     }
     return saga.paymentRequestId();
@@ -101,14 +107,21 @@ public class PaymentSagaCoordinator {
       }
     } catch (RuntimeException exception) {
       sagaStore.markManualRequired(
-          paymentRequestId, "payment-service", exception.getMessage(), now);
+          paymentRequestId,
+          "payment-service",
+          exception.getMessage(),
+          null,
+          "manual.compensation.v1",
+          null,
+          now);
       throw exception;
     }
   }
 
   @Transactional
   public void markManualRequired(String paymentRequestId, String service, String reason) {
-    sagaStore.markManualRequired(paymentRequestId, service, reason, OffsetDateTime.now(clock));
+    sagaStore.markManualRequired(
+        paymentRequestId, service, reason, null, null, null, OffsetDateTime.now(clock));
   }
 
   private void compensate(

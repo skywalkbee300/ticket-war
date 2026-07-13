@@ -49,5 +49,11 @@ public interface PaymentSagaStore {
   void markCompensated(String paymentRequestId, OffsetDateTime now);
 
   void markManualRequired(
-      String paymentRequestId, String failureService, String reason, OffsetDateTime now);
+      String paymentRequestId,
+      String failureService,
+      String reason,
+      String eventId,
+      String eventType,
+      String payload,
+      OffsetDateTime now);
 }

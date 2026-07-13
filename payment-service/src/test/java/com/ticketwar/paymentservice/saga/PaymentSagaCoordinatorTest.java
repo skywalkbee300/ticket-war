@@ -2,6 +2,7 @@ package com.ticketwar.paymentservice.saga;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -117,6 +118,31 @@ class PaymentSagaCoordinatorTest {
     verify(sagaStore)
         .markWaitingTicket("pay-1", "event-1", "reservation.confirmed.v1", payload, now());
     verify(sagaStore).markEventProcessed("event-1", "pay-1", now());
+  }
+
+  @Test
+  void process_shouldKeepCurrentFailureEventForManualRetry() throws Exception {
+    PaymentSagaRecord saga = saga(PaymentSagaStatus.WAITING_TICKET);
+    when(sagaStore.findByPaymentRequestId("pay-1")).thenReturn(Optional.of(saga));
+    KafkaDomainEventEnvelope event =
+        event("ticket.issued.v1", "{\"paymentRequestId\":\"pay-1\",\"ticketNumber\":\"TW-1\"}");
+    doThrow(new IllegalStateException("ticket state update failed"))
+        .when(sagaStore)
+        .markCompleted("pay-1", "TW-1", "event-1", "ticket.issued.v1", "payload", now());
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> coordinator.process(event, "payload"))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("ticket state update failed");
+
+    verify(sagaStore)
+        .markManualRequired(
+            "pay-1",
+            "reservation-service",
+            "ticket state update failed",
+            "event-1",
+            "ticket.issued.v1",
+            "payload",
+            now());
   }
 
   private KafkaDomainEventEnvelope event(String eventType, String payload) throws Exception {

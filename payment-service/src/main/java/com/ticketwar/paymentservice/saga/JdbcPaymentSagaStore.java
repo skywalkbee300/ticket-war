@@ -209,11 +209,20 @@ public class JdbcPaymentSagaStore implements PaymentSagaStore {
 
   @Override
   public void markManualRequired(
-      String paymentRequestId, String failureService, String reason, OffsetDateTime now) {
+      String paymentRequestId,
+      String failureService,
+      String reason,
+      String eventId,
+      String eventType,
+      String payload,
+      OffsetDateTime now) {
     jdbcTemplate.update(
         """
         UPDATE payment_sagas SET status = 'MANUAL_REQUIRED', current_step = 'MANUAL_RECOVERY',
           failure_service = :failureService, failure_reason = :reason,
+          last_event_id = COALESCE(:eventId, last_event_id),
+          last_event_type = COALESCE(:eventType, last_event_type),
+          last_event_payload = COALESCE(:payload, last_event_payload),
           retry_count = retry_count + 1, updated_at = :now
         WHERE payment_request_id = :paymentRequestId AND status NOT IN ('COMPLETED', 'COMPENSATED')
         """,
@@ -221,6 +230,9 @@ public class JdbcPaymentSagaStore implements PaymentSagaStore {
             .addValue("paymentRequestId", paymentRequestId)
             .addValue("failureService", failureService)
             .addValue("reason", truncate(reason))
+            .addValue("eventId", eventId)
+            .addValue("eventType", eventType)
+            .addValue("payload", payload)
             .addValue("now", now));
   }
 

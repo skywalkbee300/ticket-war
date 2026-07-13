@@ -53,7 +53,8 @@ Assert-TextContains "payment-service/src/main/resources/db/migration/V2__create_
 )
 Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/saga/JdbcPaymentSagaStore.java" @(
   "ON CONFLICT (event_id) DO UPDATE",
-  "payment_saga_events.status = 'FAILED'"
+  "payment_saga_events.status = 'FAILED'",
+  "last_event_payload = COALESCE(:payload, last_event_payload)"
 )
 Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/saga/KafkaPaymentSagaEventConsumer.java" @(
   "reservation.confirmed.v1",
