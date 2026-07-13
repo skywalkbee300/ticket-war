@@ -8,6 +8,7 @@ import com.ticketwar.backend.integration.ticketservice.ExternalTicketOperationRe
 import com.ticketwar.backend.integration.ticketservice.ExternalTicketOperationResponse;
 import com.ticketwar.backend.integration.ticketservice.ExternalTicketServiceClient;
 import com.ticketwar.backend.payment.entity.Payment;
+import com.ticketwar.backend.ticket.entity.Ticket;
 import java.util.UUID;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
@@ -31,10 +32,9 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
   }
 
   @Override
-  public void issueForPaymentSuccess(Payment payment) {
+  public Ticket issueForPaymentSuccess(Payment payment) {
     if (!msaRuntimeProperties.isTicketEnabled()) {
-      localAdapter.issueForPaymentSuccess(payment);
-      return;
+      return localAdapter.issueForPaymentSuccess(payment);
     }
     try {
       ExternalTicketOperationResponse response =
@@ -71,7 +71,7 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
                   "Payment succeeded"));
       requireAccepted(response, "ticket-service issue");
       // Compatibility projection remains until gift/check-in Public APIs move to ticket-service.
-      localAdapter.issueForPaymentSuccess(payment);
+      return localAdapter.issueForPaymentSuccess(payment);
     } catch (RestClientException exception) {
       throw upstreamUnavailable("ticket-service issue failed", exception);
     }

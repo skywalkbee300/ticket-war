@@ -19,6 +19,7 @@ import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
+import com.ticketwar.backend.integration.payment.PaymentTicketPort;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
@@ -31,7 +32,6 @@ import com.ticketwar.backend.support.DomainFixtures;
 import com.ticketwar.backend.ticket.entity.Ticket;
 import com.ticketwar.backend.ticket.entity.TicketStatus;
 import com.ticketwar.backend.ticket.repository.TicketRepository;
-import com.ticketwar.backend.ticket.service.TicketService;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -56,7 +56,7 @@ class SpecialBookingServiceTest {
   @Mock private ReservationRepository reservationRepository;
   @Mock private PaymentRepository paymentRepository;
   @Mock private TicketRepository ticketRepository;
-  @Mock private TicketService ticketService;
+  @Mock private PaymentTicketPort paymentTicketPort;
   @Mock private AdminAuditLogService adminAuditLogService;
 
   private SpecialBookingService service;
@@ -70,7 +70,7 @@ class SpecialBookingServiceTest {
             reservationRepository,
             paymentRepository,
             ticketRepository,
-            ticketService,
+            paymentTicketPort,
             adminAuditLogService,
             FIXED_CLOCK);
   }
@@ -99,7 +99,7 @@ class SpecialBookingServiceTest {
               ReflectionTestUtils.setField(payment, "id", 200L);
               return payment;
             });
-    when(ticketService.issueForPaymentSuccess(any(Payment.class)))
+    when(paymentTicketPort.issueForPaymentSuccess(any(Payment.class)))
         .thenAnswer(
             invocation -> {
               Payment payment = invocation.getArgument(0);
@@ -159,7 +159,7 @@ class SpecialBookingServiceTest {
     assertEquals("RESERVED_SEAT_HOLDER", response.audienceType());
     assertEquals(null, response.paymentRequestId());
     assertEquals(null, response.ticketNumber());
-    verifyNoInteractions(paymentRepository, ticketService);
+    verifyNoInteractions(paymentRepository, paymentTicketPort);
   }
 
   @Test
@@ -186,7 +186,7 @@ class SpecialBookingServiceTest {
               ReflectionTestUtils.setField(payment, "id", 202L);
               return payment;
             });
-    when(ticketService.issueForPaymentSuccess(any(Payment.class)))
+    when(paymentTicketPort.issueForPaymentSuccess(any(Payment.class)))
         .thenAnswer(
             invocation -> {
               Payment payment = invocation.getArgument(0);
@@ -244,7 +244,7 @@ class SpecialBookingServiceTest {
     assertEquals(
         SpecialBookingErrorCode.SPECIAL_BOOKING_GAME_NOT_AVAILABLE, exception.getErrorCode());
     verify(reservationRepository, never()).save(any());
-    verifyNoInteractions(paymentRepository, ticketService);
+    verifyNoInteractions(paymentRepository, paymentTicketPort);
   }
 
   @Test
@@ -281,7 +281,7 @@ class SpecialBookingServiceTest {
               ticket.markCancelled();
               return null;
             })
-        .when(ticketService)
+        .when(paymentTicketPort)
         .cancelIssuedTicketByPayment(payment, "단체 관람 취소", "ADMIN", 1L);
 
     var response = service.cancelSpecialBooking(1L, "PAYMENT_ADMIN", 100L, "단체 관람 취소");
@@ -327,7 +327,7 @@ class SpecialBookingServiceTest {
             () -> service.cancelSpecialBooking(1L, "BOX_OFFICE_ADMIN", 103L, "권한 불일치"));
 
     assertEquals(CommonErrorCode.FORBIDDEN, exception.getErrorCode());
-    verifyNoInteractions(paymentRepository, ticketRepository, ticketService);
+    verifyNoInteractions(paymentRepository, ticketRepository, paymentTicketPort);
   }
 
   @Test

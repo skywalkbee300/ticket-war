@@ -134,6 +134,14 @@ Assert-TextContains "backend/src/main/java/com/ticketwar/backend/integration/tic
   "externalTicketServiceClient.verifyAndCheckIn",
   "mapErrorCode"
 )
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/specialbooking/service/SpecialBookingService.java" @(
+  "PaymentTicketPort",
+  "paymentTicketPort.issueForPaymentSuccess",
+  "paymentTicketPort.cancelIssuedTicketByPayment"
+)
+Assert-TextNotContains "backend/src/main/java/com/ticketwar/backend/specialbooking/service/SpecialBookingService.java" @(
+  "TicketService"
+)
 Assert-TextContains "notification-service/src/main/java/com/ticketwar/notificationservice/msa/kafka/KafkaNotificationEventConsumer.java" @(
   "ticket.gift.requested.v1",
   "ticket.gift.accepted.v1",

@@ -90,6 +90,12 @@ live provider의 complete는 브라우저 결과를 신뢰하지 않고 거부�
 - 검표 통계 저장소가 ticket-service로 이관되기 전에는 Gateway의 관리자 검표 경로도 backend
   BFF를 유지한다. 이 경계 덕분에 상태 전이는 ticket-service가 소유하면서 기존 운영 통계는
   유실되지 않는다.
+- 시즌권, 초대권, 현장, 단체 같은 특수 예매의 발권·취소도 `PaymentTicketPort`를 사용한다.
+  따라서 Ticket cutover flag가 켜진 상태에서 특수 예매가 backend `TicketService`를 직접
+  호출해 독립 서비스 상태를 우회하지 않는다.
+- 특수 예매의 외부 발권 성공 뒤 backend 로컬 트랜잭션이 실패한 경우에는 ticket outbox/Saga
+  재처리 또는 취소 보상이 필요하다. compatibility projection 제거 전까지 이 불일치 건을
+  운영 복구 대상으로 추적한다.
 - 현재 `SeasonPassPortalService`, `BookingHistoryService`, `SpecialBookingService`가 backend
   티켓 compatibility projection을 읽는다. 이 세 조회 경로를 ticket-service projection으로
   전환하거나 이벤트 동기화를 적용하기 전까지 Gateway ticket direct route는 BFF 상태를

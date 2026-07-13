@@ -11,6 +11,7 @@ import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.global.security.Role;
+import com.ticketwar.backend.integration.payment.PaymentTicketPort;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
@@ -25,7 +26,6 @@ import com.ticketwar.backend.specialbooking.exception.SpecialBookingErrorCode;
 import com.ticketwar.backend.ticket.entity.Ticket;
 import com.ticketwar.backend.ticket.entity.TicketStatus;
 import com.ticketwar.backend.ticket.repository.TicketRepository;
-import com.ticketwar.backend.ticket.service.TicketService;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -60,7 +60,7 @@ public class SpecialBookingService {
   private final ReservationRepository reservationRepository;
   private final PaymentRepository paymentRepository;
   private final TicketRepository ticketRepository;
-  private final TicketService ticketService;
+  private final PaymentTicketPort paymentTicketPort;
   private final AdminAuditLogService adminAuditLogService;
   private final Clock clock;
 
@@ -70,7 +70,7 @@ public class SpecialBookingService {
       ReservationRepository reservationRepository,
       PaymentRepository paymentRepository,
       TicketRepository ticketRepository,
-      TicketService ticketService,
+      PaymentTicketPort paymentTicketPort,
       AdminAuditLogService adminAuditLogService,
       Clock clock) {
     this.seatRepository = seatRepository;
@@ -78,7 +78,7 @@ public class SpecialBookingService {
     this.reservationRepository = reservationRepository;
     this.paymentRepository = paymentRepository;
     this.ticketRepository = ticketRepository;
-    this.ticketService = ticketService;
+    this.paymentTicketPort = paymentTicketPort;
     this.adminAuditLogService = adminAuditLogService;
     this.clock = clock;
   }
@@ -171,7 +171,7 @@ public class SpecialBookingService {
     }
 
     if (payment != null) {
-      ticketService.cancelIssuedTicketByPayment(payment, normalizedReason, "ADMIN", adminId);
+      paymentTicketPort.cancelIssuedTicketByPayment(payment, normalizedReason, "ADMIN", adminId);
       if (payment.getStatus() != PaymentStatus.CANCELLED) {
         payment.markCancelled(normalizedReason);
       }
@@ -235,7 +235,7 @@ public class SpecialBookingService {
                 generateIdempotencyKey(channel),
                 resolveAmount(request, seat, channel)));
     payment.markSuccess();
-    Ticket ticket = ticketService.issueForPaymentSuccess(payment);
+    Ticket ticket = paymentTicketPort.issueForPaymentSuccess(payment);
     recordAudit(adminId, actorRole, "SPECIAL_BOOKING_ISSUED", reservation, reason);
     return toResponse(reservation, payment, ticket);
   }
