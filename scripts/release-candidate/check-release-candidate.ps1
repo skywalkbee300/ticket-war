@@ -478,6 +478,12 @@ Invoke-CheckedStep "Kafka ops recovery contract" {
   }
 }
 
+Invoke-CheckedStep "MSA Public API/Saga cutover contract" {
+  Invoke-RepoRootStep {
+    & (Resolve-RepoPath "scripts/msa/check-public-api-saga-cutover.ps1")
+  }
+}
+
 Invoke-CheckedStep "MSA data/routing/security operations contract" {
   Invoke-RepoRootStep {
     & (Resolve-RepoPath "scripts/msa/check-msa-data-routing-security-ops.ps1")

@@ -379,6 +379,10 @@ jobs:
         shell: pwsh
         run: ./scripts/msa/check-kafka-ops-recovery.ps1
 
+      - name: Check MSA Public API/Saga cutover contract
+        shell: pwsh
+        run: ./scripts/msa/check-public-api-saga-cutover.ps1
+
       - name: Check MSA data routing security operations contract
         shell: pwsh
         run: ./scripts/msa/check-msa-data-routing-security-ops.ps1

@@ -14,9 +14,11 @@ import com.ticketwar.paymentservice.payment.dto.PaymentSnapshotResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentSnapshotUpsertRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentWebhookRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentWebhookResponseDto;
+import com.ticketwar.paymentservice.payment.dto.PublicPaymentReceiptResponseDto;
 import com.ticketwar.paymentservice.payment.repository.PaymentCommandStore;
 import com.ticketwar.paymentservice.payment.repository.PaymentRecord;
 import com.ticketwar.paymentservice.payment.repository.PaymentUpdateCommand;
+import com.ticketwar.paymentservice.saga.PaymentSagaStore;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -33,12 +35,17 @@ public class PaymentOperationService {
   private static final String DEFAULT_CANCEL_REASON = "Payment cancelled";
 
   private final PaymentCommandStore paymentCommandStore;
+  private final PaymentSagaStore paymentSagaStore;
   private final ObjectMapper objectMapper;
   private final Clock clock;
 
   public PaymentOperationService(
-      PaymentCommandStore paymentCommandStore, ObjectMapper objectMapper, Clock clock) {
+      PaymentCommandStore paymentCommandStore,
+      PaymentSagaStore paymentSagaStore,
+      ObjectMapper objectMapper,
+      Clock clock) {
     this.paymentCommandStore = paymentCommandStore;
+    this.paymentSagaStore = paymentSagaStore;
     this.objectMapper = objectMapper;
     this.clock = clock;
   }
@@ -49,6 +56,32 @@ public class PaymentOperationService {
         .findByPaymentRequestId(paymentRequestId)
         .map(this::toSnapshot)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found."));
+  }
+
+  @Transactional(readOnly = true)
+  public PublicPaymentReceiptResponseDto getReceipt(Long userId, String paymentRequestId) {
+    PaymentRecord payment = findPayment(paymentRequestId, false);
+    if (userId == null || !userId.equals(payment.userId())) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found.");
+    }
+    return new PublicPaymentReceiptResponseDto(
+        payment.paymentRequestId(),
+        payment.status().name(),
+        payment.receiptNumber(),
+        payment.providerCode(),
+        payment.providerTransactionId(),
+        payment.paymentMethodType(),
+        payment.paymentMethodLabel(),
+        payment.amount(),
+        payment.supplyAmount(),
+        payment.vatAmount(),
+        Boolean.TRUE.equals(payment.cashReceiptRequested()),
+        Boolean.TRUE.equals(payment.taxInvoiceRequested()),
+        payment.gameId(),
+        payment.reservationId(),
+        payment.seatId(),
+        payment.requestedAt(),
+        payment.respondedAt());
   }
 
   @Transactional
@@ -178,6 +211,7 @@ public class PaymentOperationService {
                 respondedAt));
     publishDomainEvent(
         updated, eventTypeFor(previousStatus, nextStatus), reason, actorType, traceId);
+    updateSaga(previousStatus, updated, respondedAt);
     return new PaymentOperationResponseDto(
         updated.paymentRequestId(),
         updated.reservationId(),
@@ -186,6 +220,17 @@ public class PaymentOperationService {
         false,
         null,
         updated.respondedAt());
+  }
+
+  private void updateSaga(
+      PaymentStatus previousStatus, PaymentRecord payment, OffsetDateTime respondedAt) {
+    if (payment.status() == PaymentStatus.SUCCESS) {
+      paymentSagaStore.start(payment, respondedAt);
+      return;
+    }
+    if (previousStatus == PaymentStatus.SUCCESS && payment.status() == PaymentStatus.CANCELLED) {
+      paymentSagaStore.markCompensated(payment.paymentRequestId(), respondedAt);
+    }
   }
 
   private PaymentRecord findPayment(String paymentRequestId, boolean forUpdate) {

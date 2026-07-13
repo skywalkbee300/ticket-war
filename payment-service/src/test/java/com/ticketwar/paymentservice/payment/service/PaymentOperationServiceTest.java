@@ -17,6 +17,7 @@ import com.ticketwar.paymentservice.payment.dto.PaymentWebhookRequestDto;
 import com.ticketwar.paymentservice.payment.repository.PaymentCommandStore;
 import com.ticketwar.paymentservice.payment.repository.PaymentRecord;
 import com.ticketwar.paymentservice.payment.repository.PaymentUpdateCommand;
+import com.ticketwar.paymentservice.saga.PaymentSagaStore;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -36,6 +37,7 @@ class PaymentOperationServiceTest {
       Clock.fixed(Instant.parse("2026-07-06T00:00:00Z"), ZoneOffset.UTC);
 
   @Mock private PaymentCommandStore paymentCommandStore;
+  @Mock private PaymentSagaStore paymentSagaStore;
 
   private PaymentOperationService service;
 
@@ -43,7 +45,10 @@ class PaymentOperationServiceTest {
   void setUp() {
     service =
         new PaymentOperationService(
-            paymentCommandStore, new ObjectMapper().findAndRegisterModules(), FIXED_CLOCK);
+            paymentCommandStore,
+            paymentSagaStore,
+            new ObjectMapper().findAndRegisterModules(),
+            FIXED_CLOCK);
   }
 
   @Test
@@ -90,6 +95,7 @@ class PaymentOperationServiceTest {
             eq(now()));
     assertThat(payloadCaptor.getValue())
         .contains("trace-1", "payment.succeeded.v1", "pg-1", "CARD");
+    verify(paymentSagaStore).start(success, now());
   }
 
   @Test
@@ -162,6 +168,22 @@ class PaymentOperationServiceTest {
   }
 
   @Test
+  void getReceipt_shouldReturnOwnedPaymentWithoutCrossUserDisclosure() {
+    PaymentRecord success = payment(PaymentStatus.SUCCESS, now(), "pg-1", "CARD");
+    when(paymentCommandStore.findByPaymentRequestId("pay_1")).thenReturn(Optional.of(success));
+
+    var receipt = service.getReceipt(50L, "pay_1");
+
+    assertThat(receipt.paymentRequestId()).isEqualTo("pay_1");
+    assertThat(receipt.paymentStatus()).isEqualTo("SUCCESS");
+    assertThat(receipt.providerTransactionId()).isEqualTo("pg-1");
+
+    assertThatThrownBy(() -> service.getReceipt(51L, "pay_1"))
+        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+        .hasMessageContaining("Payment not found");
+  }
+
+  @Test
   void succeed_shouldIgnoreAlreadySuccessfulPayment() {
     PaymentRecord success = payment(PaymentStatus.SUCCESS, now());
     when(paymentCommandStore.findByPaymentRequestIdForUpdate("pay_1"))
@@ -199,6 +221,7 @@ class PaymentOperationServiceTest {
             eq("payment:pay_1:refund-completed:v1"),
             any(String.class),
             eq(now()));
+    verify(paymentSagaStore).markCompensated("pay_1", now());
   }
 
   @Test

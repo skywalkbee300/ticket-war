@@ -12,6 +12,13 @@ import org.junit.jupiter.api.Test;
 class MsaKafkaOpsPropertiesTest {
 
   @Test
+  void properties_shouldMonitorPaymentSagaConsumerByDefault() {
+    MsaKafkaOpsProperties properties = new MsaKafkaOpsProperties();
+
+    assertTrue(properties.getGroupIds().contains("payment-saga-service"));
+  }
+
+  @Test
   void properties_shouldNormalizeOperationalBoundsAndNullCollections() {
     MsaKafkaOpsProperties properties = new MsaKafkaOpsProperties();
 

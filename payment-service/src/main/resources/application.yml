@@ -27,6 +27,11 @@ management:
 app:
   msa:
     kafka:
+      dead-letter:
+        enabled: ${MSA_KAFKA_DLT_ENABLED:false}
+        topic-suffix: ${MSA_KAFKA_DLT_TOPIC_SUFFIX:.dead-letter.v1}
+        retry-backoff-ms: ${MSA_KAFKA_DLT_RETRY_BACKOFF_MS:1000}
+        max-retries: ${MSA_KAFKA_DLT_MAX_RETRIES:2}
       relay:
         enabled: ${MSA_KAFKA_RELAY_ENABLED:false}
         topic: ${PAYMENT_EVENTS_TOPIC:payment.events.v1}
@@ -35,6 +40,11 @@ app:
         max-retry-count: ${MSA_KAFKA_RELAY_MAX_RETRY_COUNT:5}
         retry-delay-seconds: ${MSA_KAFKA_RELAY_RETRY_DELAY_SECONDS:60}
         processing-timeout-seconds: ${MSA_KAFKA_RELAY_PROCESSING_TIMEOUT_SECONDS:300}
+    saga:
+      consumer:
+        enabled: ${PAYMENT_SAGA_CONSUMER_ENABLED:false}
+        group-id: ${PAYMENT_SAGA_CONSUMER_GROUP_ID:payment-saga-service}
+        topics: ${PAYMENT_SAGA_CONSUMER_TOPICS:reservation.events.v1,ticket.events.v1}
   payment:
     internal-api:
       token: ${PAYMENT_INTERNAL_API_TOKEN:}
