@@ -142,6 +142,52 @@ public class ReservationOperationService {
   }
 
   @Transactional
+  public ReservationOperationResponseDto markPaymentPendingForUser(Long userId, Long reservationId) {
+    if (userId == null) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user is required.");
+    }
+    ReservationRecord reservation = findReservationForUpdate(reservationId);
+    if (!userId.equals(reservation.userId())) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Reservation not found.");
+    }
+    if (reservation.status() == ReservationStatus.PAYMENT_PENDING) {
+      return new ReservationOperationResponseDto(
+          reservation.reservationId(),
+          reservation.seatId(),
+          reservation.status().name(),
+          reservation.seatStatus(),
+          false,
+          true,
+          null,
+          now());
+    }
+    if (reservation.status() != ReservationStatus.HOLDING) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Active hold is required.");
+    }
+    OffsetDateTime now = now();
+    ReservationRecord updated =
+        reservationCommandStore.updateReservation(
+            reservation.reservationId(),
+            new ReservationUpdateCommand(
+                ReservationStatus.PAYMENT_PENDING,
+                SeatStatus.HELD.name(),
+                reservation.holdExpiresAt(),
+                reservation.confirmedAt(),
+                reservation.cancelledAt(),
+                reservation.failureReason(),
+                now));
+    return new ReservationOperationResponseDto(
+        updated.reservationId(),
+        updated.seatId(),
+        updated.status().name(),
+        updated.seatStatus(),
+        true,
+        false,
+        null,
+        now);
+  }
+
+  @Transactional
   public ReservationPaymentEventResponseDto handlePaymentEvent(
       ReservationPaymentEventRequestDto request, String traceId) {
     if (request == null || request.reservationId() == null) {

@@ -164,6 +164,30 @@ class ReservationOperationServiceTest {
     assertThat(store.events).isEmpty();
   }
 
+  @Test
+  void markPaymentPendingForUser_shouldTransitionOwnedHoldWithoutPublishingEvent() {
+    store.reservation = reservation(10L, ReservationStatus.HOLDING, "HELD", null);
+
+    var response = service.markPaymentPendingForUser(100L, 10L);
+
+    assertThat(response.applied()).isTrue();
+    assertThat(response.status()).isEqualTo("PAYMENT_PENDING");
+    assertThat(response.seatStatus()).isEqualTo("HELD");
+    assertThat(store.reservation.status()).isEqualTo(ReservationStatus.PAYMENT_PENDING);
+    assertThat(store.events).isEmpty();
+  }
+
+  @Test
+  void markPaymentPendingForUser_shouldHideReservationOwnedByAnotherUser() {
+    store.reservation = reservation(10L, ReservationStatus.HOLDING, "HELD", null);
+
+    assertThatThrownBy(() -> service.markPaymentPendingForUser(999L, 10L))
+        .isInstanceOf(ResponseStatusException.class)
+        .hasMessageContaining("404 NOT_FOUND");
+
+    assertThat(store.reservation.status()).isEqualTo(ReservationStatus.HOLDING);
+  }
+
   private ReservationRecord reservation(
       Long reservationId, ReservationStatus status, String seatStatus, OffsetDateTime confirmedAt) {
     return new ReservationRecord(

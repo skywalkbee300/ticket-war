@@ -48,6 +48,7 @@ public class PaymentEntryReservationService {
                 request.deliveryMethod(),
                 request.expectedAmount()),
             null);
+    reservationOperationService.markPaymentPendingForUser(request.userId(), hold.reservationId());
     return getOwned(request.userId(), hold.reservationId());
   }
 
@@ -71,7 +72,12 @@ public class PaymentEntryReservationService {
             null);
     return new PaymentEntryReservationBatchResponseDto(
         holds.holds().stream()
-            .map(hold -> getOwned(request.userId(), hold.reservationId()))
+            .map(
+                hold -> {
+                  reservationOperationService.markPaymentPendingForUser(
+                      request.userId(), hold.reservationId());
+                  return getOwned(request.userId(), hold.reservationId());
+                })
             .toList());
   }
 

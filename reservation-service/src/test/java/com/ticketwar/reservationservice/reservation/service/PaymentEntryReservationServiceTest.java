@@ -69,6 +69,7 @@ class PaymentEntryReservationServiceTest {
     assertThat(response.reservationId()).isEqualTo(900L);
     assertThat(response.refundableUntil()).isEqualTo(startsAt.minusMinutes(30));
     assertThat(response.settlementClosed()).isTrue();
+    verify(reservationOperationService).markPaymentPendingForUser(42L, 900L);
   }
 
   @Test
