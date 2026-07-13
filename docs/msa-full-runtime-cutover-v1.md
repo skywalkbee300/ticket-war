@@ -9,10 +9,15 @@
 
 ## Payment 단계
 
-- 영수증과 sandbox 성공·실패·취소 및 batch action은 payment-service가 소유한다.
+- 결제 진입 직후 payment-service에 결제 스냅샷을 생성하여 checkout 직접 라우팅이 신규 결제를 즉시 조회할 수 있게 한다.
+- 환불 가능 마감 시각과 정산 마감 여부는 payment-service 결제 스냅샷에 저장하며, 환불 가능 목록은 payment-service가 직접 제공한다.
+- 실제 PG 취소 호출과 배치 취소의 전체 사전 검증이 이관되기 전까지 cancel 명령은 BFF 경로를 유지한다.
+
+- 영수증과 sandbox 성공·실패 및 batch action은 payment-service가 소유한다.
 - action API는 결제 projection의 userId를 확인하고 타인의 결제는 404로 숨긴다.
 - `PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED=true`인 환경에서만 클라이언트 action을 허용한다.
-- Payment entry와 checkout prepare/complete는 Reservation 및 PG 계약 이전 전까지 BFF에 남긴다.
+- Payment entry는 Reservation 계약 이전 전까지 BFF에 남기되, 생성된 결제 projection은 즉시
+  payment-service에 동기화한다. checkout prepare/complete와 환불 가능 목록은 직접 라우팅한다.
 
 ## Rollback
 

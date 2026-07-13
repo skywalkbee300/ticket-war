@@ -12,6 +12,7 @@ import com.ticketwar.paymentservice.payment.dto.PublicPaymentBatchActionRequestD
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentBatchResultResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentReceiptResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentResultResponseDto;
+import com.ticketwar.paymentservice.payment.dto.PublicRefundablePaymentListResponseDto;
 import com.ticketwar.paymentservice.payment.service.PaymentOperationService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -62,6 +64,13 @@ public class PublicPaymentController {
       @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
       @PathVariable String paymentRequestId) {
     return ResponseEntity.ok(paymentOperationService.getReceipt(userId, paymentRequestId));
+  }
+
+  @GetMapping("/refundable")
+  public ResponseEntity<PublicRefundablePaymentListResponseDto> refundablePayments(
+      @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
+      @RequestParam(required = false) Long gameId) {
+    return ResponseEntity.ok(paymentOperationService.getRefundablePayments(userId, gameId));
   }
 
   @PostMapping("/{paymentRequestId}/success")

@@ -98,6 +98,7 @@ public class GameAdminService {
         request.stadiumName().trim());
     applyOptionalStatus(game, request.status(), request.statusReason(), request.startsAt());
     reportingProjectionSyncService.syncGameAfterCommit(game);
+    paymentService.syncGamePaymentSnapshots(gameId);
     return toGameResponse(game);
   }
 
@@ -166,6 +167,7 @@ public class GameAdminService {
             gameId, List.of(ReservationStatus.PAYMENT_PENDING, ReservationStatus.CONFIRMED));
     game.postpone(request.startsAt(), reason);
     reportingProjectionSyncService.syncGameAfterCommit(game);
+    paymentService.syncGamePaymentSnapshots(gameId);
     notificationRequestPort.notifyGamePostponed(game, affectedUserIds, reason);
     return new AdminGameOperationResponseDto(toGameResponse(game), "POSTPONE", 0, 0, 0, 0, 0);
   }

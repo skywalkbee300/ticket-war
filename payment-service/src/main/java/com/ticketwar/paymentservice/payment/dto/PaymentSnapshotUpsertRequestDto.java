@@ -26,5 +26,7 @@ public record PaymentSnapshotUpsertRequestDto(
     Boolean taxInvoiceRequested,
     String bookingChannel,
     String bookingAudienceType,
+    OffsetDateTime refundableUntil,
+    @NotNull Boolean settlementClosed,
     @NotNull OffsetDateTime requestedAt,
     OffsetDateTime respondedAt) {}

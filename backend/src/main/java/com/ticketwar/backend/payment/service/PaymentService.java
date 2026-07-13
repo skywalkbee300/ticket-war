@@ -528,6 +528,16 @@ public class PaymentService {
   }
 
   @Transactional(readOnly = true)
+  public void syncGamePaymentSnapshots(Long gameId) {
+    if (!msaRuntimeProperties.isPaymentEnabled() || gameId == null) {
+      return;
+    }
+    paymentRepository
+        .findOpsReportPayments(List.of(gameId), List.of(PaymentStatus.values()))
+        .forEach(this::syncExternalPaymentSnapshot);
+  }
+
+  @Transactional(readOnly = true)
   public PaymentReceiptResponseDto getReceipt(Long userId, String paymentRequestId) {
     Payment payment =
         paymentRepository
@@ -571,6 +581,7 @@ public class PaymentService {
     Payment idempotentPayment = paymentRepository.findByIdempotencyKey(idempotencyKey).orElse(null);
     if (idempotentPayment != null) {
       validateOwner(userId, idempotentPayment);
+      syncExternalPaymentSnapshotWhenEnabled(idempotentPayment);
       return new EntryResult(idempotentPayment, false);
     }
 
@@ -583,6 +594,7 @@ public class PaymentService {
         new Payment(reservation, paymentRequestId, idempotencyKey, reservation.getPriceSnapshot());
 
     Payment saved = paymentRepository.save(payment);
+    syncExternalPaymentSnapshotWhenEnabled(saved);
     log.info(
         "Payment entry created: userId={}, paymentRequestId={}, reservationId={}, seatId={}, traceId={}",
         userId,
@@ -602,6 +614,7 @@ public class PaymentService {
     Payment idempotentPayment = paymentRepository.findByIdempotencyKey(idempotencyKey).orElse(null);
     if (idempotentPayment != null) {
       validateOwner(userId, idempotentPayment);
+      syncExternalPaymentSnapshotWhenEnabled(idempotentPayment);
       return new EntryResult(idempotentPayment, false);
     }
 
@@ -619,6 +632,7 @@ public class PaymentService {
     Payment payment =
         new Payment(reservation, paymentRequestId, idempotencyKey, reservation.getPriceSnapshot());
     Payment saved = paymentRepository.save(payment);
+    syncExternalPaymentSnapshotWhenEnabled(saved);
     log.info(
         "Resale payment entry created: userId={}, offerId={}, paymentRequestId={}, reservationId={}, seatId={}, traceId={}",
         userId,
@@ -941,9 +955,33 @@ public class PaymentService {
                 payment.isTaxInvoiceRequested(),
                 payment.getBookingChannel().name(),
                 payment.getBookingAudienceType().name(),
+                resolveRefundableUntil(payment.getReservation()),
+                isSettlementClosed(payment.getGameId()),
                 payment.getRequestedAt(),
                 payment.getRespondedAt())),
         "payment-service snapshot sync returned empty response");
+  }
+
+  private void syncExternalPaymentSnapshotWhenEnabled(Payment payment) {
+    if (msaRuntimeProperties.isPaymentEnabled()) {
+      syncExternalPaymentSnapshot(payment);
+    }
+  }
+
+  private OffsetDateTime resolveRefundableUntil(Reservation reservation) {
+    ReservationPolicySnapshot policy =
+        reservationPolicyService.resolveForGame(reservation.getGame());
+    return reservation
+        .getGame()
+        .getStartsAt()
+        .minusMinutes(policy.cancellationDeadlineMinutesBeforeGame());
+  }
+
+  private boolean isSettlementClosed(Long gameId) {
+    return gameSettlementRepository
+        .findByGameId(gameId)
+        .map(settlement -> settlement.getStatus() == SettlementStatus.CLOSED)
+        .orElse(false);
   }
 
   private void mirrorExternalPaymentState(

@@ -16,6 +16,8 @@ import com.ticketwar.paymentservice.payment.dto.PaymentWebhookRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentWebhookResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentReceiptResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentResultResponseDto;
+import com.ticketwar.paymentservice.payment.dto.PublicRefundablePaymentItemResponseDto;
+import com.ticketwar.paymentservice.payment.dto.PublicRefundablePaymentListResponseDto;
 import com.ticketwar.paymentservice.payment.repository.PaymentCommandStore;
 import com.ticketwar.paymentservice.payment.repository.PaymentRecord;
 import com.ticketwar.paymentservice.payment.repository.PaymentUpdateCommand;
@@ -103,9 +105,28 @@ public class PaymentOperationService {
   @Transactional
   public PublicPaymentResultResponseDto cancelForUser(
       Long userId, String paymentRequestId, String reason, String traceId) {
-    requireOwner(userId, paymentRequestId);
+    PaymentRecord payment = requireOwner(userId, paymentRequestId);
+    validateUserCancellation(payment);
     return toPublicResult(
         cancel(paymentRequestId, new PaymentOperationRequestDto(null, reason, null), traceId));
+  }
+
+  @Transactional(readOnly = true)
+  public PublicRefundablePaymentListResponseDto getRefundablePayments(Long userId, Long gameId) {
+    if (userId == null) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication is required.");
+    }
+    return new PublicRefundablePaymentListResponseDto(
+        paymentCommandStore.findRefundableByUser(userId, gameId, now()).stream()
+            .map(
+                payment ->
+                    new PublicRefundablePaymentItemResponseDto(
+                        payment.paymentRequestId(),
+                        payment.gameId(),
+                        payment.seatId(),
+                        payment.refundableUntil(),
+                        payment.respondedAt()))
+            .toList());
   }
 
   @Transactional
@@ -267,10 +288,24 @@ public class PaymentOperationService {
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found."));
   }
 
-  private void requireOwner(Long userId, String paymentRequestId) {
+  private PaymentRecord requireOwner(Long userId, String paymentRequestId) {
     PaymentRecord payment = findPayment(paymentRequestId, false);
     if (userId == null || !userId.equals(payment.userId())) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found.");
+    }
+    return payment;
+  }
+
+  private void validateUserCancellation(PaymentRecord payment) {
+    if (payment.status() != PaymentStatus.SUCCESS) {
+      return;
+    }
+    if (Boolean.TRUE.equals(payment.settlementClosed())) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT, "A settled payment cannot be refunded.");
+    }
+    if (payment.refundableUntil() == null || !now().isBefore(payment.refundableUntil())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Payment refund deadline passed.");
     }
   }
 

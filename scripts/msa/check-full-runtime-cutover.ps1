@@ -42,12 +42,14 @@ Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/
   "cancelForUser",
   "requireSandboxActions",
   "prepareCheckout",
-  "completeCheckout"
+  "completeCheckout",
+  "refundablePayments"
 )
 Assert-TextContains "gateway/nginx.cutover.conf.template" @(
   "/api/v1/payments/[^/]+/(success|fail)",
   "/api/v1/payments/(success|fail)/batch",
   "/api/v1/payments/checkout/",
+  "/api/v1/payments/refundable",
   "payment-service-via-bff"
 )
 Assert-TextNotContains "gateway/nginx.cutover.conf.template" @(
@@ -75,6 +77,15 @@ Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/
   "findStaleActive",
   "markManualRequired",
   "saga-watchdog"
+)
+Assert-TextContains "payment-service/src/main/resources/db/migration/V4__add_refund_policy_snapshot.sql" @(
+  "refundable_until",
+  "settlement_closed"
+)
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/payment/service/PaymentService.java" @(
+  "syncExternalPaymentSnapshotWhenEnabled",
+  "resolveRefundableUntil",
+  "isSettlementClosed"
 )
 Assert-TextContains "docker-compose.gateway-cutover.yml" @(
   "PAYMENT_CHECKOUT_TOKEN_SECRET is required for gateway cutover"

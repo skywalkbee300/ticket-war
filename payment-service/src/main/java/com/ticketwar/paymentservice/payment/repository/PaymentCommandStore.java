@@ -13,6 +13,8 @@ public interface PaymentCommandStore {
 
   List<PaymentRecord> findByPaymentRequestIds(java.util.Collection<String> paymentRequestIds);
 
+  List<PaymentRecord> findRefundableByUser(Long userId, Long gameId, OffsetDateTime now);
+
   PaymentRecord upsertSnapshot(PaymentSnapshotUpsertRequestDto request, OffsetDateTime syncedAt);
 
   PaymentRecord updatePayment(String paymentRequestId, PaymentUpdateCommand command);

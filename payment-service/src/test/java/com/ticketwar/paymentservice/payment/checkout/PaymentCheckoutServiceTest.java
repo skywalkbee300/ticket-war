@@ -215,6 +215,8 @@ class PaymentCheckoutServiceTest {
         false,
         false,
         "ONLINE",
+        OffsetDateTime.now(CLOCK).plusHours(1),
+        false,
         OffsetDateTime.now(CLOCK),
         null);
   }

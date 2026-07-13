@@ -38,6 +38,8 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
         p.cash_receipt_requested,
         p.tax_invoice_requested,
         p.booking_channel,
+        p.refundable_until,
+        p.settlement_closed,
         p.requested_at,
         p.responded_at
       FROM payments p
@@ -88,6 +90,27 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
   }
 
   @Override
+  public List<PaymentRecord> findRefundableByUser(Long userId, Long gameId, OffsetDateTime now) {
+    String gameFilter = gameId == null ? "" : " AND p.game_id = :gameId";
+    MapSqlParameterSource parameters =
+        new MapSqlParameterSource().addValue("userId", userId).addValue("now", now);
+    if (gameId != null) {
+      parameters.addValue("gameId", gameId);
+    }
+    return jdbcTemplate.query(
+        PAYMENT_SELECT.replace(
+                "WHERE p.payment_request_id = :paymentRequestId",
+                "WHERE p.user_id = :userId"
+                    + " AND p.status = 'SUCCESS'"
+                    + " AND p.settlement_closed = FALSE"
+                    + " AND p.refundable_until > :now"
+                    + gameFilter)
+            + " ORDER BY p.responded_at DESC, p.id DESC",
+        parameters,
+        this::mapPayment);
+  }
+
+  @Override
   public PaymentRecord upsertSnapshot(
       PaymentSnapshotUpsertRequestDto request, OffsetDateTime syncedAt) {
     jdbcTemplate.update(
@@ -97,14 +120,14 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
           fail_reason, provider_code, provider_transaction_id, payment_method_type,
           payment_method_label, receipt_number, supply_amount, vat_amount,
           cash_receipt_requested, tax_invoice_requested, booking_channel, booking_audience_type,
-          requested_at, responded_at, created_at, updated_at
+          refundable_until, settlement_closed, requested_at, responded_at, created_at, updated_at
         )
         VALUES (
           :paymentId, :paymentRequestId, :reservationId, :gameId, :seatId, :userId, :amount,
           :status, :failReason, :providerCode, :providerTransactionId, :paymentMethodType,
           :paymentMethodLabel, :receiptNumber, :supplyAmount, :vatAmount,
           :cashReceiptRequested, :taxInvoiceRequested, :bookingChannel, :bookingAudienceType,
-          :requestedAt, :respondedAt, :requestedAt, :syncedAt
+          :refundableUntil, :settlementClosed, :requestedAt, :respondedAt, :requestedAt, :syncedAt
         )
         ON CONFLICT (payment_request_id) DO UPDATE SET
           reservation_id = EXCLUDED.reservation_id,
@@ -130,6 +153,8 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
           vat_amount = COALESCE(payments.vat_amount, EXCLUDED.vat_amount),
           booking_channel = EXCLUDED.booking_channel,
           booking_audience_type = EXCLUDED.booking_audience_type,
+          refundable_until = EXCLUDED.refundable_until,
+          settlement_closed = EXCLUDED.settlement_closed,
           updated_at = :syncedAt
         """,
         new MapSqlParameterSource()
@@ -153,6 +178,8 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
             .addValue("taxInvoiceRequested", Boolean.TRUE.equals(request.taxInvoiceRequested()))
             .addValue("bookingChannel", defaultText(request.bookingChannel(), "ONLINE"))
             .addValue("bookingAudienceType", defaultText(request.bookingAudienceType(), "GENERAL"))
+            .addValue("refundableUntil", request.refundableUntil())
+            .addValue("settlementClosed", request.settlementClosed())
             .addValue("requestedAt", request.requestedAt())
             .addValue("respondedAt", request.respondedAt())
             .addValue("syncedAt", syncedAt));
@@ -299,6 +326,8 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
         nullableBoolean(rs, "cash_receipt_requested"),
         nullableBoolean(rs, "tax_invoice_requested"),
         rs.getString("booking_channel"),
+        rs.getObject("refundable_until", OffsetDateTime.class),
+        rs.getBoolean("settlement_closed"),
         rs.getObject("requested_at", OffsetDateTime.class),
         rs.getObject("responded_at", OffsetDateTime.class));
   }
