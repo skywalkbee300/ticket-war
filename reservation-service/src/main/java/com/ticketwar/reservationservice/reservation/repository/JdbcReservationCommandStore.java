@@ -178,6 +178,23 @@ public class JdbcReservationCommandStore implements ReservationCommandStore {
   }
 
   @Override
+  public List<Long> findExpiredHoldIds(OffsetDateTime now, int limit) {
+    return jdbcTemplate.queryForList(
+        """
+        SELECT id
+        FROM reservations
+        WHERE status IN ('HOLDING', 'PAYMENT_PENDING')
+          AND hold_expires_at IS NOT NULL
+          AND hold_expires_at <= :now
+        ORDER BY hold_expires_at, id
+        LIMIT :limit
+        FOR UPDATE SKIP LOCKED
+        """,
+        new MapSqlParameterSource().addValue("now", now).addValue("limit", limit),
+        Long.class);
+  }
+
+  @Override
   public ReservationRecord upsertSnapshot(
       ReservationSnapshotUpsertRequestDto request, OffsetDateTime syncedAt) {
     jdbcTemplate.update(

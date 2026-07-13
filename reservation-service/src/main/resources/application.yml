@@ -29,6 +29,11 @@ management:
         include: health,info
 
 app:
+  reservation:
+    expiry:
+      enabled: ${RESERVATION_EXPIRY_ENABLED:true}
+      fixed-delay-ms: ${RESERVATION_EXPIRY_FIXED_DELAY_MS:5000}
+      batch-size: ${RESERVATION_EXPIRY_BATCH_SIZE:100}
   msa:
     kafka:
       consumer:

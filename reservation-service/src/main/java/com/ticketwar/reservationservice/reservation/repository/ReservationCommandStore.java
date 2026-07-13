@@ -36,6 +36,10 @@ public interface ReservationCommandStore {
     throw new UnsupportedOperationException("Seat hold storage is not available.");
   }
 
+  default List<Long> findExpiredHoldIds(OffsetDateTime now, int limit) {
+    throw new UnsupportedOperationException("Reservation expiry storage is not available.");
+  }
+
   ReservationRecord upsertSnapshot(
       ReservationSnapshotUpsertRequestDto request, OffsetDateTime syncedAt);
 

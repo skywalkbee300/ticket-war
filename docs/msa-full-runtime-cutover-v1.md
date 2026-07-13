@@ -35,6 +35,8 @@
   라우팅한다.
 - Hold 생성과 batch Hold는 Gateway의 대기열 active session 검증을 통과한 뒤 reservation-service가
   Redis 원자 선점, 가격 snapshot 저장, 사용자 소유권을 직접 처리한다.
+- reservation-service의 만료 배치는 DB 예약 상태를 `EXPIRED`로 전이하고 outbox 이벤트를 남긴 뒤
+  커밋 후 Redis Hold 키를 해제한다. Redis TTL은 장애 시 보조 안전장치로만 사용한다.
 - 직접 Hold 전환 시 Gateway는 `/_gateway/auth/reservation-access` 서브리퀘스트로 대기열
   토큰을 검증하고, 검증된 `userId`와 토큰의 `gameId`를 각각
   `X-Authenticated-User-Id`, `X-Authenticated-Game-Id`로 전달해야 한다. reservation-service는
