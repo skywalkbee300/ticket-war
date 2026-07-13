@@ -32,5 +32,6 @@ Assert-Status -Path "/health" -ExpectedStatus 200
 Assert-Status -Path "/api/v1/health" -ExpectedStatus 200
 Assert-Status -Path "/internal" -ExpectedStatus 404
 Assert-Status -Path "/internal/payments/pay_test" -ExpectedStatus 404
+Assert-Status -Path "/api/v1/admin/reports/ops/dashboard" -ExpectedStatus 401
 
 Write-Host "Gateway cutover smoke passed." -ForegroundColor Green

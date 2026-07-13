@@ -26,9 +26,11 @@
 **BFF cutover mode**
 
 - `docker-compose.gateway-cutover.yml`을 추가한다.
-- `/api/v1/payments/**`, `/api/v1/reservations/**`, `/api/v1/tickets/**`, `/api/v1/admin/reports/**`는 서비스 소유 route로 명시되지만 사용자 JWT와 관리자 권한 검증은 backend BFF가 계속 담당한다.
+- `/api/v1/admin/reports/ops/**`는 backend의 JWT/활성 계정 인증 subrequest를 통과한 뒤 reporting-service로 직접 전달한다.
+- Gateway는 클라이언트가 보낸 사용자 ID/역할 헤더를 신뢰하지 않고 인증 subrequest 응답으로 덮어쓴다. reporting-service도 전달된 관리자 역할을 작업별로 다시 검사한다.
+- `/api/v1/payments/**`, `/api/v1/reservations/**`, `/api/v1/tickets/**`는 공개 DTO와 사용자 권한 계약이 독립 서비스에 완전히 이관될 때까지 backend BFF를 경유한다.
 - backend는 `MSA_PAYMENT_ENABLED`, `MSA_RESERVATION_ENABLED`, `MSA_TICKET_ENABLED`에 따라 internal service client로 command를 위임한다.
-- internal controller를 public ingress에 직접 노출하거나 Gateway가 internal token을 대신 주입하지 않는다.
+- Gateway는 reporting-service의 기존 internal API에 reporting scope token을 주입한다. 이 token은 cutover profile 시작 시 필수이며 공개 응답에 포함되지 않는다.
 
 ## Database Ownership
 
