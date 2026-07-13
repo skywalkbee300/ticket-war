@@ -17,5 +17,13 @@
 ## Rollback
 
 - `docker-compose.gateway-cutover.yml`을 제거하면 모든 선택적 direct route가 backend로 복구된다.
+
+## Reservation 단계
+
+- 사용자 소유권만으로 안전하게 판정 가능한 `DELETE /api/v1/reservations/{id}/hold`는
+  reservation-service가 직접 처리한다.
+- Hold 생성과 batch Hold는 대기열 active session, Redis 원자 선점, 가격 snapshot 계약을
+  reservation-service가 모두 소유하기 전까지 backend BFF를 유지한다.
+- 다른 사용자의 예약 ID로 해제를 요청하면 존재 여부를 노출하지 않고 `404`를 반환한다.
 - Payment action만 중단하려면 `PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED=false`로 변경한다.
 - 데이터 검증이 끝나기 전에는 backend 원본 테이블과 compatibility 경로를 삭제하지 않는다.

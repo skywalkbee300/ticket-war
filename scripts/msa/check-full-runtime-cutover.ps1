@@ -32,6 +32,14 @@ Assert-TextContains "gateway/nginx.cutover.conf.template" @(
   "/api/v1/payments/(success|fail|cancel)/batch",
   "payment-service-via-bff"
 )
+Assert-TextContains "reservation-service/src/main/java/com/ticketwar/reservationservice/reservation/controller/PublicReservationController.java" @(
+  "releaseHoldForUser",
+  "GatewayIdentityFilter.USER_ID_ATTRIBUTE"
+)
+Assert-TextContains "gateway/nginx.cutover.conf.template" @(
+  "/api/v1/reservations/[^/]+/hold",
+  "reservation-service-via-bff"
+)
 Assert-TextContains "payment-service/src/main/resources/application.yml" @(
   "PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED:false"
 )

@@ -99,6 +99,28 @@ public class ReservationOperationService {
   }
 
   @Transactional
+  public ReservationOperationResponseDto releaseHoldForUser(
+      Long userId, Long reservationId, String traceId) {
+    if (userId == null) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user is required.");
+    }
+    ReservationRecord reservation = findReservationForUpdate(reservationId);
+    if (!userId.equals(reservation.userId())) {
+      // Do not disclose another user's reservation identifier.
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Reservation not found.");
+    }
+    return transitionLocked(
+        reservation,
+        ReservationStatus.CANCELLED,
+        SeatStatus.AVAILABLE,
+        "Hold released by user",
+        "USER",
+        traceId,
+        null,
+        null);
+  }
+
+  @Transactional
   public ReservationPaymentEventResponseDto handlePaymentEvent(
       ReservationPaymentEventRequestDto request, String traceId) {
     if (request == null || request.reservationId() == null) {
@@ -137,6 +159,26 @@ public class ReservationOperationService {
       String sourcePaymentRequestId,
       Long sourcePaymentId) {
     ReservationRecord reservation = findReservationForUpdate(reservationId);
+    return transitionLocked(
+        reservation,
+        nextStatus,
+        nextSeatStatus,
+        reason,
+        actorType,
+        traceId,
+        sourcePaymentRequestId,
+        sourcePaymentId);
+  }
+
+  private ReservationOperationResponseDto transitionLocked(
+      ReservationRecord reservation,
+      ReservationStatus nextStatus,
+      SeatStatus nextSeatStatus,
+      String reason,
+      String actorType,
+      String traceId,
+      String sourcePaymentRequestId,
+      Long sourcePaymentId) {
     if (!canTransition(reservation.status(), nextStatus)) {
       return ignored(reservation, "FINALIZED_" + reservation.status().name());
     }
