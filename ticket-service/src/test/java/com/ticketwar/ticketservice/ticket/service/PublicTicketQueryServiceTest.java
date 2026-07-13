@@ -140,6 +140,16 @@ class PublicTicketQueryServiceTest {
     assertThat(response.tickets()).isEmpty();
   }
 
+  @Test
+  void getOwnedTickets_shouldExcludePendingGiftRecipientUntilAccepted() {
+    TicketRecord ticket = ticket(30L, TicketStatus.ISSUED, "MOBILE_QR");
+    when(ticketCommandStore.findByOwnerUserId(31L)).thenReturn(List.of(ticket));
+
+    PublicTicketListResponseDto response = service.getOwnedTickets(31L);
+
+    assertThat(response.tickets()).isEmpty();
+  }
+
   private TicketRecord ticket(Long ownerUserId, TicketStatus status, String deliveryMethod) {
     OffsetDateTime now = OffsetDateTime.parse("2026-07-13T10:00:00+09:00");
     return new TicketRecord(

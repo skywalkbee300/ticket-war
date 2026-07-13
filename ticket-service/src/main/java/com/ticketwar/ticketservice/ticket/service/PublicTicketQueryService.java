@@ -51,6 +51,22 @@ public class PublicTicketQueryService {
   }
 
   @Transactional(readOnly = true)
+  public PublicTicketListResponseDto getOwnedTickets(Long userId) {
+    requireUser(userId);
+    List<TicketRecord> tickets =
+        ticketCommandStore.findByOwnerUserId(userId).stream()
+            .filter(ticket -> userId.equals(ownerId(ticket)))
+            .toList();
+    Map<String, TicketGiftRecord> gifts =
+        ticketGiftStore.findByTicketNumbers(
+            tickets.stream().map(TicketRecord::ticketNumber).toList());
+    return new PublicTicketListResponseDto(
+        tickets.stream()
+            .map(ticket -> toResponse(ticket, gifts.get(ticket.ticketNumber()), userId))
+            .toList());
+  }
+
+  @Transactional(readOnly = true)
   public PublicTicketResponseDto getMyTicket(Long userId, String ticketNumber) {
     requireUser(userId);
     if (ticketNumber == null || ticketNumber.isBlank()) {

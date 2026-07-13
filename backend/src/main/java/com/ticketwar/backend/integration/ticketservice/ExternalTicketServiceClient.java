@@ -26,6 +26,15 @@ public class ExternalTicketServiceClient {
         .body(ExternalTicketSnapshotResponse.class);
   }
 
+  public ExternalTicketOwnerProjectionList getTicketsByOwner(Long userId) {
+    return restClient
+        .get()
+        .uri("/internal/tickets/by-owner/{userId}", userId)
+        .headers(this::addInternalHeaders)
+        .retrieve()
+        .body(ExternalTicketOwnerProjectionList.class);
+  }
+
   public ExternalTicketOperationResponse issue(ExternalTicketIssueRequest request) {
     return restClient
         .post()

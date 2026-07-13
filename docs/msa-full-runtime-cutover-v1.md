@@ -100,3 +100,8 @@ live provider의 complete는 브라우저 결과를 신뢰하지 않고 거부�
   티켓 compatibility projection을 읽는다. 이 세 조회 경로를 ticket-service projection으로
   전환하거나 이벤트 동기화를 적용하기 전까지 Gateway ticket direct route는 BFF 상태를
   유지한다.
+- `SeasonPassPortalService`는 전용 projection port로 전환되어 Ticket cutover flag가 켜지면
+  ticket-service의 현재 소유자 티켓을 조회한다. 수락 전 선물 수신자는 공개 내 티켓 화면에는
+  표시될 수 있지만 시즌권 보유 projection에는 포함하지 않는다.
+- 남은 조회 부채는 `BookingHistoryService`와 `SpecialBookingService`의 reservation 기반
+  compatibility ticket 조회다.

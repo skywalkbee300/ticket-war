@@ -1,11 +1,13 @@
 package com.ticketwar.ticketservice.ticket.controller;
 
+import com.ticketwar.ticketservice.ticket.dto.PublicTicketListResponseDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketIssueRequestDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketOperationRequestDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketOperationResponseDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketQrCheckInRequestDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketQrCheckInResponseDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketSnapshotResponseDto;
+import com.ticketwar.ticketservice.ticket.service.PublicTicketQueryService;
 import com.ticketwar.ticketservice.ticket.service.TicketOperationService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,14 +23,23 @@ import org.springframework.web.server.ResponseStatusException;
 public class InternalTicketController {
 
   private final TicketOperationService ticketOperationService;
+  private final PublicTicketQueryService publicTicketQueryService;
 
-  public InternalTicketController(TicketOperationService ticketOperationService) {
+  public InternalTicketController(
+      TicketOperationService ticketOperationService,
+      PublicTicketQueryService publicTicketQueryService) {
     this.ticketOperationService = ticketOperationService;
+    this.publicTicketQueryService = publicTicketQueryService;
   }
 
   @GetMapping("/{ticketNumber}")
   public TicketSnapshotResponseDto getTicket(@PathVariable String ticketNumber) {
     return ticketOperationService.getTicket(ticketNumber);
+  }
+
+  @GetMapping("/by-owner/{userId}")
+  public PublicTicketListResponseDto getTicketsByOwner(@PathVariable Long userId) {
+    return publicTicketQueryService.getOwnedTickets(userId);
   }
 
   @PostMapping("/issue")

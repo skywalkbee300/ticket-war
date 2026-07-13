@@ -51,6 +51,39 @@ class ExternalTicketServiceClientTest {
   }
 
   @Test
+  void getTicketsByOwner_shouldCallTicketOwnerProjectionEndpoint() {
+    RestClient.Builder builder = RestClient.builder();
+    MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    ExternalTicketServiceClient client = new ExternalTicketServiceClient(properties(), builder);
+
+    server
+        .expect(once(), requestTo("http://ticket-service:18085/internal/tickets/by-owner/30"))
+        .andExpect(method(HttpMethod.GET))
+        .andExpect(header("X-Internal-Service-Token", "ticket-token"))
+        .andRespond(
+            withSuccess(
+                """
+                {
+                  "tickets":[{
+                    "ticketNumber":"TW-1",
+                    "gameId":40,
+                    "bookingChannel":"SEASON_TICKET",
+                    "deliveryMethod":"MOBILE_QR",
+                    "status":"ISSUED"
+                  }]
+                }
+                """,
+                MediaType.APPLICATION_JSON));
+
+    ExternalTicketOwnerProjectionList response = client.getTicketsByOwner(30L);
+
+    assertThat(response.tickets())
+        .singleElement()
+        .satisfies(ticket -> assertThat(ticket.bookingChannel()).isEqualTo("SEASON_TICKET"));
+    server.verify();
+  }
+
+  @Test
   void issue_shouldPostIssueRequest() {
     RestClient.Builder builder = RestClient.builder();
     MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();

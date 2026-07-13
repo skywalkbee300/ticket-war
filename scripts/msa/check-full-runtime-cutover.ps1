@@ -142,6 +142,18 @@ Assert-TextContains "backend/src/main/java/com/ticketwar/backend/specialbooking/
 Assert-TextNotContains "backend/src/main/java/com/ticketwar/backend/specialbooking/service/SpecialBookingService.java" @(
   "TicketService"
 )
+Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ticket/controller/InternalTicketController.java" @(
+  'GetMapping("/by-owner/{userId}")',
+  "getOwnedTickets"
+)
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/integration/ticketservice/SeasonPassTicketProjectionRuntimeAdapter.java" @(
+  "isTicketEnabled",
+  "getTicketsByOwner",
+  "SEASON_TICKET"
+)
+Assert-TextNotContains "backend/src/main/java/com/ticketwar/backend/membership/service/SeasonPassPortalService.java" @(
+  "TicketRepository"
+)
 Assert-TextContains "notification-service/src/main/java/com/ticketwar/notificationservice/msa/kafka/KafkaNotificationEventConsumer.java" @(
   "ticket.gift.requested.v1",
   "ticket.gift.accepted.v1",
