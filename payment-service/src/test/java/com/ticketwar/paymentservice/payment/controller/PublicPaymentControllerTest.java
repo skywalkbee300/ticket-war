@@ -9,6 +9,8 @@ import com.ticketwar.paymentservice.payment.checkout.PaymentCheckoutService;
 import com.ticketwar.paymentservice.payment.config.PaymentPublicApiProperties;
 import com.ticketwar.paymentservice.payment.config.PaymentWebhookProperties;
 import com.ticketwar.paymentservice.payment.dto.PaymentWebhookResponseDto;
+import com.ticketwar.paymentservice.payment.dto.PublicPaymentEntryRequestDto;
+import com.ticketwar.paymentservice.payment.dto.PublicPaymentEntryResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicPaymentResultResponseDto;
 import com.ticketwar.paymentservice.payment.entry.PaymentEntryService;
 import com.ticketwar.paymentservice.payment.service.PaymentOperationService;
@@ -89,5 +91,29 @@ class PublicPaymentControllerTest {
 
     assertThat(response.getBody()).isEqualTo(result);
     verify(paymentWebhookService).handle("{}", "1783900800", "signature", "trace-1");
+  }
+
+  @Test
+  void entry_shouldRequireActiveSeatSelectionForRequestedGame() {
+    PublicPaymentEntryRequestDto request =
+        new PublicPaymentEntryRequestDto(10L, 20L, 12000, "key-1", "ADULT", null, "MOBILE_QR");
+    PublicPaymentEntryResponseDto result =
+        new PublicPaymentEntryResponseDto(
+            "pay-1", 30L, 20L, "READY", "PAYMENT_PENDING", "HELD", null);
+    when(paymentEntryService.entry(1L, request)).thenReturn(result);
+
+    var response = controller.entry(1L, 10L, request);
+
+    assertThat(response.getBody()).isEqualTo(result);
+    verify(paymentEntryService).entry(1L, request);
+  }
+
+  @Test
+  void entry_shouldRejectMismatchedActiveSeatSelectionGame() {
+    PublicPaymentEntryRequestDto request =
+        new PublicPaymentEntryRequestDto(10L, 20L, 12000, "key-1", "ADULT", null, "MOBILE_QR");
+
+    assertThatThrownBy(() -> controller.entry(1L, 99L, request))
+        .hasMessageContaining("Active seat selection is required");
   }
 }

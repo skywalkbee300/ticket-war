@@ -63,6 +63,7 @@ $headers = @{
   "X-Gateway-Service-Token" = $GatewayServiceToken
   "X-Authenticated-User-Id" = $UserId.ToString()
   "X-Authenticated-User-Role" = "USER"
+  "X-Authenticated-Game-Id" = $gameId.ToString()
   "X-Trace-Id" = "msa-payment-entry-smoke"
 }
 $body = @{

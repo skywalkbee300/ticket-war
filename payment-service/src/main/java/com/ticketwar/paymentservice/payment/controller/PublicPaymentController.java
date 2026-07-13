@@ -65,14 +65,18 @@ public class PublicPaymentController {
   @PostMapping("/entry")
   public ResponseEntity<PublicPaymentEntryResponseDto> entry(
       @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
+      @RequestHeader(name = "X-Authenticated-Game-Id") Long authenticatedGameId,
       @Valid @RequestBody PublicPaymentEntryRequestDto request) {
+    requireActiveSelectionGame(request.gameId(), authenticatedGameId);
     return ResponseEntity.ok(paymentEntryService.entry(userId, request));
   }
 
   @PostMapping("/entry/batch")
   public ResponseEntity<PublicPaymentBatchEntryResponseDto> entryBatch(
       @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
+      @RequestHeader(name = "X-Authenticated-Game-Id") Long authenticatedGameId,
       @Valid @RequestBody PublicPaymentBatchEntryRequestDto request) {
+    requireActiveSelectionGame(request.gameId(), authenticatedGameId);
     return ResponseEntity.ok(paymentEntryService.entryBatch(userId, request));
   }
 
@@ -201,6 +205,13 @@ public class PublicPaymentController {
     if (!publicApiProperties.isSandboxActionsEnabled()) {
       throw new org.springframework.web.server.ResponseStatusException(
           HttpStatus.FORBIDDEN, "Client payment result actions are disabled.");
+    }
+  }
+
+  private void requireActiveSelectionGame(Long requestedGameId, Long authenticatedGameId) {
+    if (authenticatedGameId == null || !authenticatedGameId.equals(requestedGameId)) {
+      throw new org.springframework.web.server.ResponseStatusException(
+          HttpStatus.FORBIDDEN, "Active seat selection is required for this game.");
     }
   }
 }
