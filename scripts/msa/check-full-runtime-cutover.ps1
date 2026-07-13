@@ -76,10 +76,23 @@ Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/
   "prepareBatch",
   "releasePrepared"
 )
-Assert-TextContains "backend/src/main/java/com/ticketwar/backend/payment/internal/PaymentEntryReservationCompatibilityController.java" @(
-  "/internal/payment-entry/reservations",
-  "requireInternalToken",
-  "ReservationBatchPrepareRequest"
+Assert-TextContains "reservation-service/src/main/java/com/ticketwar/reservationservice/reservation/controller/InternalReservationController.java" @(
+  "/payment-entry/prepare",
+  "/payment-entry/prepare/batch",
+  "/payment-entry/release"
+)
+Assert-TextContains "reservation-service/src/main/java/com/ticketwar/reservationservice/reservation/service/PaymentEntryReservationService.java" @(
+  "ReservationHoldService",
+  "findGamePaymentPolicy",
+  "releaseHoldForUser"
+)
+Assert-TextContains "reservation-service/src/main/resources/db/migration/V4__add_game_payment_policy_snapshot.sql" @(
+  "reservation_game_payment_policies",
+  "cancellation_deadline_minutes_before_game"
+)
+Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/payment/entry/PaymentEntryReservationClient.java" @(
+  "/internal/reservations/payment-entry",
+  "/prepare/batch"
 )
 Assert-TextNotContains "gateway/nginx.cutover.conf.template" @(
   "location ^~ /api/v1/reservations/ {"

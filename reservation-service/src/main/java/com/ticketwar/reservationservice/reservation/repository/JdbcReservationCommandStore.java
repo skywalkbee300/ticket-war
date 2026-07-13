@@ -85,6 +85,28 @@ public class JdbcReservationCommandStore implements ReservationCommandStore {
   }
 
   @Override
+  public Optional<ReservationGamePaymentPolicy> findGamePaymentPolicy(Long gameId) {
+    try {
+      return Optional.of(
+          jdbcTemplate.queryForObject(
+              """
+              SELECT game_id, starts_at, cancellation_deadline_minutes_before_game, settlement_closed
+              FROM reservation_game_payment_policies
+              WHERE game_id = :gameId
+              """,
+              Map.of("gameId", gameId),
+              (rs, rowNum) ->
+                  new ReservationGamePaymentPolicy(
+                      rs.getLong("game_id"),
+                      rs.getObject("starts_at", OffsetDateTime.class),
+                      rs.getLong("cancellation_deadline_minutes_before_game"),
+                      rs.getBoolean("settlement_closed"))));
+    } catch (EmptyResultDataAccessException exception) {
+      return Optional.empty();
+    }
+  }
+
+  @Override
   public Optional<ReservationRecord> findActiveBySeatForUpdate(Long seatId, OffsetDateTime now) {
     try {
       return Optional.of(

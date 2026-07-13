@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -44,15 +45,16 @@ public class ReservationHoldService {
     requireUser(userId);
     validateGameHeader(request.gameId(), gatewayGameId);
     ReservationHoldBatchResponseDto batch =
-        holdInternal(
+        holdItems(
             userId,
-            new ReservationHoldBatchRequestDto(
-                request.gameId(),
-                List.of(request.seatId()),
-                request.ticketType(),
-                request.promotionCode(),
-                request.deliveryMethod(),
-                request.expectedPriceSnapshot()));
+            request.gameId(),
+            List.of(
+                new HoldItem(
+                    request.seatId(),
+                    request.ticketType(),
+                    request.promotionCode(),
+                    request.deliveryMethod(),
+                    request.expectedPriceSnapshot())));
     return batch.holds().getFirst();
   }
 
@@ -61,22 +63,45 @@ public class ReservationHoldService {
       Long userId, ReservationHoldBatchRequestDto request, Long gatewayGameId) {
     requireUser(userId);
     validateGameHeader(request.gameId(), gatewayGameId);
-    return holdInternal(userId, request);
+    return holdItems(
+        userId,
+        request.gameId(),
+        request.seatIds().stream()
+            .map(
+                seatId ->
+                    new HoldItem(
+                        seatId,
+                        request.ticketType(),
+                        request.promotionCode(),
+                        request.deliveryMethod(),
+                        request.expectedPriceSnapshot()))
+            .toList());
   }
 
-  private ReservationHoldBatchResponseDto holdInternal(
-      Long userId, ReservationHoldBatchRequestDto request) {
-    List<Long> seatIds = normalizeSeatIds(request.seatIds());
+  @Transactional
+  public ReservationHoldBatchResponseDto holdBatchItems(
+      Long userId, Long gameId, List<HoldItem> items, Long gatewayGameId) {
+    requireUser(userId);
+    validateGameHeader(gameId, gatewayGameId);
+    return holdItems(userId, gameId, items);
+  }
+
+  private ReservationHoldBatchResponseDto holdItems(
+      Long userId, Long gameId, List<HoldItem> items) {
+    List<Long> seatIds = normalizeSeatIds(items.stream().map(HoldItem::seatId).toList());
+    LinkedHashMap<Long, HoldItem> itemBySeatId = new LinkedHashMap<>();
+    for (HoldItem item : items) {
+      itemBySeatId.put(item.seatId(), item);
+    }
     OffsetDateTime now = OffsetDateTime.now(clock);
-    List<SeatCatalogRecord> seats =
-        commandStore.findSeatCatalogForUpdate(request.gameId(), seatIds);
+    List<SeatCatalogRecord> seats = commandStore.findSeatCatalogForUpdate(gameId, seatIds);
     if (seats.size() != seatIds.size()) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Seat projection not found.");
     }
 
     List<ReservationRecord> existing = new ArrayList<>();
     for (SeatCatalogRecord seat : seats) {
-      validateSeat(seat, request.expectedPriceSnapshot(), now);
+      validateSeat(seat, itemBySeatId.get(seat.seatId()).expectedPriceSnapshot(), now);
       commandStore
           .findActiveBySeatForUpdate(seat.seatId(), now)
           .ifPresent(
@@ -113,13 +138,13 @@ public class ReservationHoldService {
           reservation =
               commandStore.insertHold(
                   userId,
-                  request.gameId(),
+                  gameId,
                   seat.seatId(),
                   expiresAt,
                   seat.price(),
-                  defaultText(request.ticketType(), "ADULT"),
-                  normalize(request.promotionCode()),
-                  defaultText(request.deliveryMethod(), "MOBILE_QR"),
+                  defaultText(itemBySeatId.get(seat.seatId()).ticketType(), "ADULT"),
+                  normalize(itemBySeatId.get(seat.seatId()).promotionCode()),
+                  defaultText(itemBySeatId.get(seat.seatId()).deliveryMethod(), "MOBILE_QR"),
                   now);
         }
         result.add(reservation);
@@ -128,7 +153,7 @@ public class ReservationHoldService {
           (left, right) ->
               Integer.compare(seatIds.indexOf(left.seatId()), seatIds.indexOf(right.seatId())));
       return new ReservationHoldBatchResponseDto(
-          request.gameId(), result.stream().map(this::toResponse).toList());
+          gameId, result.stream().map(this::toResponse).toList());
     } catch (RuntimeException exception) {
       lockService.release(newlyOwnedSeatIds, userId);
       throw exception;
@@ -214,4 +239,11 @@ public class ReservationHoldService {
   private String normalize(String value) {
     return value == null || value.isBlank() ? null : value.trim();
   }
+
+  public record HoldItem(
+      Long seatId,
+      String ticketType,
+      String promotionCode,
+      String deliveryMethod,
+      Integer expectedPriceSnapshot) {}
 }

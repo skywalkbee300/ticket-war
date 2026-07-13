@@ -13,7 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 public class PaymentEntryReservationClient {
 
-  private static final String BASE_PATH = "/internal/payment-entry/reservations";
+  private static final String BASE_PATH = "/internal/reservations/payment-entry";
 
   private final PaymentEntryReservationClientProperties properties;
   private final RestClient restClient;
@@ -28,7 +28,7 @@ public class PaymentEntryReservationClient {
     try {
       return restClient
           .post()
-          .uri(BASE_PATH)
+          .uri(BASE_PATH + "/prepare")
           .headers(this::addHeaders)
           .body(request)
           .retrieve()
@@ -44,7 +44,7 @@ public class PaymentEntryReservationClient {
     try {
       return restClient
           .post()
-          .uri(BASE_PATH + "/batch")
+          .uri(BASE_PATH + "/prepare/batch")
           .headers(this::addHeaders)
           .body(request)
           .retrieve()

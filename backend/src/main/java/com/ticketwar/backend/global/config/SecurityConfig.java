@@ -76,7 +76,6 @@ public class SecurityConfig {
                         "/api/v1/account/password-reset/**",
                         "/api/v1/games/**",
                         "/api/v1/payments/webhook",
-                        "/internal/payment-entry/**",
                         "/internal/user-directory/**",
                         "/ws",
                         "/ws/**",

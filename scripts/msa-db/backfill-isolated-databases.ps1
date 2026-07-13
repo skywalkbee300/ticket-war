@@ -223,7 +223,7 @@ Invoke-ServiceBackfill `
   -Container "ticket-war-reservation-db" `
   -Database $(if ($env:RESERVATION_ISOLATED_DB_NAME) { $env:RESERVATION_ISOLATED_DB_NAME } else { "ticket_reservation" }) `
   -Username $(if ($env:RESERVATION_ISOLATED_DB_USERNAME) { $env:RESERVATION_ISOLATED_DB_USERNAME } else { "ticket_reservation_user" }) `
-  -SourceTables @("reservations", "seats") `
+  -SourceTables @("reservations", "seats", "games", "stadium_reservation_policies", "game_settlements") `
   -PreflightBody @'
 DO $$
 BEGIN
@@ -248,6 +248,24 @@ ON CONFLICT (seat_id) DO UPDATE SET
   game_id = EXCLUDED.game_id,
   status = EXCLUDED.status,
   price = EXCLUDED.price,
+  updated_at = EXCLUDED.updated_at;
+
+INSERT INTO reservation_game_payment_policies (
+  game_id, starts_at, cancellation_deadline_minutes_before_game, settlement_closed, updated_at
+)
+SELECT
+  g.id,
+  g.starts_at,
+  COALESCE(policy.cancellation_deadline_minutes_before_game, 30),
+  COALESCE(settlement.status = 'CLOSED', FALSE),
+  g.updated_at
+FROM backfill_source.games g
+LEFT JOIN backfill_source.stadium_reservation_policies policy ON policy.stadium_name = g.stadium_name
+LEFT JOIN backfill_source.game_settlements settlement ON settlement.game_id = g.id
+ON CONFLICT (game_id) DO UPDATE SET
+  starts_at = EXCLUDED.starts_at,
+  cancellation_deadline_minutes_before_game = EXCLUDED.cancellation_deadline_minutes_before_game,
+  settlement_closed = EXCLUDED.settlement_closed,
   updated_at = EXCLUDED.updated_at;
 
 INSERT INTO reservations (

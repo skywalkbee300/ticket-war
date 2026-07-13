@@ -11,6 +11,10 @@ public interface ReservationCommandStore {
 
   Optional<ReservationRecord> findByIdForUpdate(Long reservationId);
 
+  default Optional<ReservationGamePaymentPolicy> findGamePaymentPolicy(Long gameId) {
+    return Optional.empty();
+  }
+
   default Optional<ReservationRecord> findActiveBySeatForUpdate(Long seatId, OffsetDateTime now) {
     throw new UnsupportedOperationException("Seat hold storage is not available.");
   }

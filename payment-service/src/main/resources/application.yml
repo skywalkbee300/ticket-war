@@ -59,9 +59,9 @@ app:
       secret: ${PAYMENT_WEBHOOK_SECRET:change-this-payment-webhook-secret}
     entry:
       reservation-client:
-        base-url: ${PAYMENT_ENTRY_RESERVATION_BASE_URL:http://localhost:8080}
-        token: ${PAYMENT_INTERNAL_API_TOKEN:}
-        token-header: ${PAYMENT_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
+        base-url: ${PAYMENT_ENTRY_RESERVATION_BASE_URL:http://localhost:18084}
+        token: ${PAYMENT_ENTRY_RESERVATION_TOKEN:}
+        token-header: ${PAYMENT_ENTRY_RESERVATION_TOKEN_HEADER:X-Internal-Service-Token}
     checkout:
       ttl-seconds: ${PAYMENT_CHECKOUT_TTL_SECONDS:480}
       token-secret: ${PAYMENT_CHECKOUT_TOKEN_SECRET:change-this-payment-checkout-token-secret}
