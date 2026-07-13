@@ -44,4 +44,23 @@ class GatewayIdentityFilterTest {
 
     assertThat(response.getStatus()).isEqualTo(401);
   }
+
+  @Test
+  void filter_shouldProtectSagaOperationsWithGatewayIdentity() throws Exception {
+    InternalApiTokenProperties properties = new InternalApiTokenProperties();
+    properties.setToken("payment-token");
+    GatewayIdentityFilter filter = new GatewayIdentityFilter(properties);
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/admin/msa/sagas");
+    request.addHeader(GatewayIdentityFilter.GATEWAY_TOKEN_HEADER, "payment-token");
+    request.addHeader(GatewayIdentityFilter.USER_ID_HEADER, "7");
+    request.addHeader(GatewayIdentityFilter.USER_ROLE_HEADER, "OPS_ADMIN");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    MockFilterChain chain = new MockFilterChain();
+
+    filter.doFilter(request, response, chain);
+
+    assertThat(chain.getRequest()).isNotNull();
+    assertThat(request.getAttribute(GatewayIdentityFilter.USER_ROLE_ATTRIBUTE))
+        .isEqualTo("OPS_ADMIN");
+  }
 }

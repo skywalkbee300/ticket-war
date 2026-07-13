@@ -1,6 +1,7 @@
 package com.ticketwar.paymentservice.saga;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketwar.paymentservice.msa.kafka.KafkaDomainEventEnvelope;
 import com.ticketwar.paymentservice.payment.dto.PaymentOperationRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentOperationResponseDto;
@@ -15,12 +16,17 @@ public class PaymentSagaCoordinator {
 
   private final PaymentSagaStore sagaStore;
   private final PaymentOperationService paymentOperationService;
+  private final ObjectMapper objectMapper;
   private final Clock clock;
 
   public PaymentSagaCoordinator(
-      PaymentSagaStore sagaStore, PaymentOperationService paymentOperationService, Clock clock) {
+      PaymentSagaStore sagaStore,
+      PaymentOperationService paymentOperationService,
+      ObjectMapper objectMapper,
+      Clock clock) {
     this.sagaStore = sagaStore;
     this.paymentOperationService = paymentOperationService;
+    this.objectMapper = objectMapper;
     this.clock = clock;
   }
 
@@ -53,7 +59,6 @@ public class PaymentSagaCoordinator {
     return saga.paymentRequestId();
   }
 
-  @Transactional
   public void retry(String paymentRequestId) {
     PaymentSagaRecord saga = requireSaga(paymentRequestId);
     if (saga.status() != PaymentSagaStatus.MANUAL_REQUIRED) {
@@ -65,9 +70,19 @@ public class PaymentSagaCoordinator {
     if (!sagaStore.claimRetry(saga.lastEventId(), OffsetDateTime.now(clock))) {
       throw new IllegalStateException("Saga recovery event cannot be claimed.");
     }
+    try {
+      KafkaDomainEventEnvelope event =
+          objectMapper.readValue(saga.lastEventPayload(), KafkaDomainEventEnvelope.class);
+      String resolvedPaymentRequestId = process(event, saga.lastEventPayload());
+      sagaStore.markEventProcessed(
+          event.eventId(), resolvedPaymentRequestId, OffsetDateTime.now(clock));
+    } catch (Exception exception) {
+      sagaStore.markEventFailed(
+          saga.lastEventId(), paymentRequestId, exception.getMessage(), OffsetDateTime.now(clock));
+      throw new IllegalStateException("Saga event retry failed.", exception);
+    }
   }
 
-  @Transactional
   public void compensateManually(String paymentRequestId, String reason, String traceId) {
     PaymentSagaRecord saga = requireSaga(paymentRequestId);
     if (saga.status() == PaymentSagaStatus.COMPLETED
@@ -77,11 +92,17 @@ public class PaymentSagaCoordinator {
     OffsetDateTime now = OffsetDateTime.now(clock);
     sagaStore.markCompensating(
         paymentRequestId, "OPERATOR", reason, null, "manual.compensation.v1", null, now);
-    PaymentOperationResponseDto response =
-        paymentOperationService.cancel(
-            paymentRequestId, new PaymentOperationRequestDto(null, reason, null), traceId);
-    if ("CANCELLED".equals(response.status())) {
-      sagaStore.markCompensated(paymentRequestId, now);
+    try {
+      PaymentOperationResponseDto response =
+          paymentOperationService.cancel(
+              paymentRequestId, new PaymentOperationRequestDto(null, reason, null), traceId);
+      if ("CANCELLED".equals(response.status())) {
+        sagaStore.markCompensated(paymentRequestId, now);
+      }
+    } catch (RuntimeException exception) {
+      sagaStore.markManualRequired(
+          paymentRequestId, "payment-service", exception.getMessage(), now);
+      throw exception;
     }
   }
 

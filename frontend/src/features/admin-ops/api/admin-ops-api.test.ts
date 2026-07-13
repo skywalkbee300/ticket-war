@@ -6,6 +6,9 @@ import {
   adminForceReleaseReservationApi,
   getAdminAuditLogsApi,
   getAdminMsaKafkaOpsApi,
+  getAdminPaymentSagasApi,
+  retryAdminPaymentSagaApi,
+  compensateAdminPaymentSagaApi,
   retryAdminMsaKafkaFailedEventApi,
 } from "./admin-ops-api";
 
@@ -139,6 +142,32 @@ describe("admin ops api", () => {
       2,
       "/api/v1/admin/msa/kafka/failed-events/ticket%2Fservice/3/retry",
       { method: "POST", auth: true }
+    );
+  });
+
+  it("calls payment Saga operations endpoints", async () => {
+    requestMock.mockResolvedValueOnce({ items: [], observedAt: "2026-07-13T00:00:00Z" });
+    requestMock.mockResolvedValueOnce(undefined);
+    requestMock.mockResolvedValueOnce(undefined);
+
+    await getAdminPaymentSagasApi("MANUAL_REQUIRED", 25);
+    await retryAdminPaymentSagaApi("pay/1");
+    await compensateAdminPaymentSagaApi("pay/1", "reservation failed");
+
+    expect(requestMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/v1/admin/msa/sagas?limit=25&status=MANUAL_REQUIRED",
+      { auth: true }
+    );
+    expect(requestMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/v1/admin/msa/sagas/pay%2F1/retry",
+      { method: "POST", auth: true }
+    );
+    expect(requestMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/v1/admin/msa/sagas/pay%2F1/compensate",
+      { method: "POST", body: { reason: "reservation failed" }, auth: true }
     );
   });
 });

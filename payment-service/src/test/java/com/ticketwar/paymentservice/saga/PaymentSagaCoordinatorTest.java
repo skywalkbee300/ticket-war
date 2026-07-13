@@ -34,7 +34,8 @@ class PaymentSagaCoordinatorTest {
 
   @BeforeEach
   void setUp() {
-    coordinator = new PaymentSagaCoordinator(sagaStore, paymentOperationService, CLOCK);
+    coordinator =
+        new PaymentSagaCoordinator(sagaStore, paymentOperationService, OBJECT_MAPPER, CLOCK);
   }
 
   @Test

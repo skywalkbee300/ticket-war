@@ -10,6 +10,8 @@ import type {
   AdminPaymentCancelResponse,
   AdminMsaKafkaOpsOverview,
   KafkaFailedEventRetryResponse,
+  PaymentSagaListResponse,
+  PaymentSagaStatus,
 } from "@/features/admin-ops/model/types";
 
 function toAuditLogQuery(params: AdminAuditLogSearchParams = {}): string {
@@ -62,6 +64,34 @@ export function getAdminAuditLogsApi(
   return request<AdminAuditLogListResponse>(`/api/v1/admin/audit-logs${toAuditLogQuery(params)}`, {
     auth: true,
   });
+}
+
+export function getAdminPaymentSagasApi(
+  status: PaymentSagaStatus | "" = "MANUAL_REQUIRED",
+  limit = 50
+): Promise<PaymentSagaListResponse> {
+  const query = new URLSearchParams({ limit: String(limit) });
+  if (status) query.set("status", status);
+  return request<PaymentSagaListResponse>(`/api/v1/admin/msa/sagas?${query.toString()}`, {
+    auth: true,
+  });
+}
+
+export function retryAdminPaymentSagaApi(paymentRequestId: string): Promise<void> {
+  return request<void>(
+    `/api/v1/admin/msa/sagas/${encodeURIComponent(paymentRequestId)}/retry`,
+    { method: "POST", auth: true }
+  );
+}
+
+export function compensateAdminPaymentSagaApi(
+  paymentRequestId: string,
+  reason: string
+): Promise<void> {
+  return request<void>(
+    `/api/v1/admin/msa/sagas/${encodeURIComponent(paymentRequestId)}/compensate`,
+    { method: "POST", body: { reason }, auth: true }
+  );
 }
 
 export function getAdminMsaKafkaOpsApi(limit = 50): Promise<AdminMsaKafkaOpsOverview> {

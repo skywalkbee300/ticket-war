@@ -161,7 +161,7 @@ public class JdbcPaymentSagaStore implements PaymentSagaStore {
           last_event_payload = :payload, failure_service = NULL, failure_reason = NULL,
           completed_at = :now, updated_at = :now
         WHERE payment_request_id = :paymentRequestId
-          AND status IN ('WAITING_RESERVATION', 'WAITING_TICKET')
+          AND status IN ('WAITING_RESERVATION', 'WAITING_TICKET', 'MANUAL_REQUIRED')
         """,
         new MapSqlParameterSource()
             .addValue("paymentRequestId", paymentRequestId)
@@ -236,7 +236,7 @@ public class JdbcPaymentSagaStore implements PaymentSagaStore {
     String condition =
         includeCompleted
             ? "status NOT IN ('COMPENSATING', 'COMPENSATED')"
-            : "status = 'WAITING_RESERVATION'";
+            : "status IN ('WAITING_RESERVATION', 'MANUAL_REQUIRED')";
     jdbcTemplate.update(
         "UPDATE payment_sagas SET status = :status, current_step = :step, last_event_id = :eventId, "
             + "last_event_type = :eventType, last_event_payload = :payload, failure_service = :failureService, "

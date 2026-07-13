@@ -118,3 +118,38 @@ export interface KafkaFailedEventRetryResponse {
   processed: boolean;
   message: string;
 }
+
+export type PaymentSagaStatus =
+  | "WAITING_RESERVATION"
+  | "WAITING_TICKET"
+  | "COMPLETED"
+  | "COMPENSATING"
+  | "COMPENSATED"
+  | "MANUAL_REQUIRED";
+
+export interface PaymentSagaItem {
+  id: number;
+  paymentRequestId: string;
+  reservationId: number;
+  userId: number;
+  gameId: number;
+  seatId: number;
+  ticketNumber: string | null;
+  status: PaymentSagaStatus;
+  currentStep: string;
+  lastEventId: string | null;
+  lastEventType: string | null;
+  failureService: string | null;
+  failureReason: string | null;
+  retryCount: number;
+  compensationCount: number;
+  startedAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+  compensatedAt: string | null;
+}
+
+export interface PaymentSagaListResponse {
+  items: PaymentSagaItem[];
+  observedAt: string;
+}

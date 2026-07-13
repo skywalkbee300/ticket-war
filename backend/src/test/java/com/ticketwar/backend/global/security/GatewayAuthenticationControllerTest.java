@@ -53,4 +53,20 @@ class GatewayAuthenticationControllerTest {
     assertEquals("9", response.getHeaders().getFirst("X-Authenticated-User-Id"));
     assertEquals("USER", response.getHeaders().getFirst("X-Authenticated-User-Role"));
   }
+
+  @Test
+  void authenticate_shouldForwardRoleThatMatchedRouteConstraint() {
+    UsernamePasswordAuthenticationToken authentication =
+        new UsernamePasswordAuthenticationToken(
+            7L,
+            null,
+            List.of(
+                new SimpleGrantedAuthority("ROLE_USER"),
+                new SimpleGrantedAuthority("ROLE_PAYMENT_ADMIN")));
+
+    ResponseEntity<Void> response =
+        controller.authenticate(7L, authentication, "OPS_ADMIN,PAYMENT_ADMIN");
+
+    assertEquals("PAYMENT_ADMIN", response.getHeaders().getFirst("X-Authenticated-User-Role"));
+  }
 }

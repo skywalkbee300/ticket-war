@@ -17,7 +17,8 @@ public class GatewayIdentityFilter extends OncePerRequestFilter {
   public static final String GATEWAY_TOKEN_HEADER = "X-Gateway-Service-Token";
   public static final String USER_ID_ATTRIBUTE = "gateway.authenticatedUserId";
   public static final String USER_ROLE_ATTRIBUTE = "gateway.authenticatedUserRole";
-  private static final String PUBLIC_API_PREFIX = "/api/v1/payments/";
+  private static final String PAYMENT_API_PREFIX = "/api/v1/payments/";
+  private static final String SAGA_API_PREFIX = "/api/v1/admin/msa/sagas";
 
   private final InternalApiTokenProperties tokenProperties;
 
@@ -27,7 +28,8 @@ public class GatewayIdentityFilter extends OncePerRequestFilter {
 
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {
-    return !request.getRequestURI().startsWith(PUBLIC_API_PREFIX);
+    String requestUri = request.getRequestURI();
+    return !requestUri.startsWith(PAYMENT_API_PREFIX) && !requestUri.startsWith(SAGA_API_PREFIX);
   }
 
   @Override

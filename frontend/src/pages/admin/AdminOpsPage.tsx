@@ -12,6 +12,7 @@ import type { PaymentResultResponse } from "@/features/payment/model/types";
 import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card, FormField, Input } from "@/shared/ui";
 import { KafkaOperationsPanel } from "@/pages/admin/components/KafkaOperationsPanel";
+import { PaymentSagaOperationsPanel } from "@/pages/admin/components/PaymentSagaOperationsPanel";
 
 function parseReservationId(value: string): number | null {
   const parsed = Number(value);
@@ -340,6 +341,10 @@ export function AdminOpsPage() {
 
       <section className="mt-6">
         <KafkaOperationsPanel />
+      </section>
+
+      <section className="mt-6">
+        <PaymentSagaOperationsPanel />
       </section>
 
       <section className="mt-6 grid gap-4">

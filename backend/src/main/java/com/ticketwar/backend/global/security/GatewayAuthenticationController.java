@@ -31,7 +31,7 @@ public class GatewayAuthenticationController {
       adminAuthorizationService.requireAny(authentication, roles);
     }
 
-    String role = resolveRole(authentication);
+    String role = resolveRole(authentication, roles);
     return ResponseEntity.noContent()
         .header(AUTHENTICATED_USER_ID_HEADER, String.valueOf(userId))
         .header(AUTHENTICATED_USER_ROLE_HEADER, role)
@@ -54,12 +54,25 @@ public class GatewayAuthenticationController {
     }
   }
 
-  private String resolveRole(Authentication authentication) {
+  private String resolveRole(Authentication authentication, Role[] requiredRoles) {
+    if (requiredRoles.length > 0) {
+      return Arrays.stream(requiredRoles)
+          .filter(role -> hasRole(authentication, role))
+          .map(Role::name)
+          .findFirst()
+          .orElseThrow(() -> new IllegalStateException("Verified gateway role is unavailable."));
+    }
     return authentication.getAuthorities().stream()
         .map(authority -> authority.getAuthority())
         .filter(authority -> authority.startsWith("ROLE_"))
         .map(authority -> authority.substring("ROLE_".length()))
         .findFirst()
         .orElse(Role.USER.name());
+  }
+
+  private boolean hasRole(Authentication authentication, Role role) {
+    String authorityName = "ROLE_" + role.name();
+    return authentication.getAuthorities().stream()
+        .anyMatch(authority -> authorityName.equals(authority.getAuthority()));
   }
 }
