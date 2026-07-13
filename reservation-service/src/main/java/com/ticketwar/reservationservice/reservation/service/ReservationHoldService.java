@@ -95,7 +95,14 @@ public class ReservationHoldService {
     }
 
     lockService.acquireOrThrow(seatIds, userId, properties.getSeconds());
-    List<Long> insertedSeatIds = new ArrayList<>();
+    List<Long> newlyOwnedSeatIds =
+        seats.stream()
+            .filter(
+                seat ->
+                    existing.stream()
+                        .noneMatch(reservation -> reservation.seatId().equals(seat.seatId())))
+            .map(SeatCatalogRecord::seatId)
+            .toList();
     try {
       OffsetDateTime expiresAt = now.plusSeconds(properties.getSeconds());
       List<ReservationRecord> result = new ArrayList<>();
@@ -114,7 +121,6 @@ public class ReservationHoldService {
                   normalize(request.promotionCode()),
                   defaultText(request.deliveryMethod(), "MOBILE_QR"),
                   now);
-          insertedSeatIds.add(seat.seatId());
         }
         result.add(reservation);
       }
@@ -124,7 +130,7 @@ public class ReservationHoldService {
       return new ReservationHoldBatchResponseDto(
           request.gameId(), result.stream().map(this::toResponse).toList());
     } catch (RuntimeException exception) {
-      lockService.release(insertedSeatIds, userId);
+      lockService.release(newlyOwnedSeatIds, userId);
       throw exception;
     }
   }
