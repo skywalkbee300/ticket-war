@@ -35,6 +35,20 @@ function Assert-TextNotContains {
   }
 }
 
+function Assert-TextOccurrenceCount {
+  param([string]$Path, [string]$Term, [int]$ExpectedCount)
+  $resolved = Join-Path $RepoRoot $Path
+  if (-not (Test-Path $resolved)) {
+    $Failures.Add("Missing required file: $Path")
+    return
+  }
+  $content = Get-Content -Raw $resolved
+  $actualCount = ([regex]::Matches($content, [regex]::Escape($Term))).Count
+  if ($actualCount -ne $ExpectedCount) {
+    $Failures.Add("$Path must contain '$Term' exactly $ExpectedCount time(s), found $actualCount")
+  }
+}
+
 Write-Host "MSA full runtime cutover contract check" -ForegroundColor Cyan
 Assert-TextContains "payment-service/src/main/java/com/ticketwar/paymentservice/payment/controller/PublicPaymentController.java" @(
   "succeedForUser",
@@ -102,8 +116,24 @@ Assert-TextContains "ticket-service/src/main/java/com/ticketwar/ticketservice/ti
   "COALESCE(:stadiumName, stadium_name)"
 )
 Assert-TextContains "gateway/nginx.cutover.conf.template" @(
-  "ticket-service-via-bff"
+  "location = /api/v1/tickets",
+  "X-MSA-Route-Owner ticket-service",
+  "proxy_pass http://ticket_upstream"
 )
+Assert-TextNotContains "backend/src/main/java/com/ticketwar/backend/groupbooking/service/GroupBookingService.java" @(
+  "TicketService"
+)
+Assert-TextOccurrenceCount `
+  "backend/src/main/java/com/ticketwar/backend/integration/payment/PaymentTicketRuntimeAdapter.java" `
+  "localAdapter.issueForPaymentSuccess(payment)" `
+  1
+Assert-TextContains "backend/src/main/java/com/ticketwar/backend/ticket/service/TicketGiftExpireScheduler.java" @(
+  "isTicketEnabled"
+)
+Assert-TextOccurrenceCount `
+  "backend/src/main/java/com/ticketwar/backend/integration/payment/PaymentTicketRuntimeAdapter.java" `
+  "localAdapter.cancelIssuedTicketByPayment(payment, reason, actorType, actorId)" `
+  1
 Assert-TextContains "ticket-service/src/main/resources/application.yml" @(
   "TICKET_QR_SECRET:change-this-ticket-qr-secret"
 )

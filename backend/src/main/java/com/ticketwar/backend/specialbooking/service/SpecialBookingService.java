@@ -12,6 +12,7 @@ import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.global.security.Role;
 import com.ticketwar.backend.integration.payment.PaymentTicketPort;
+import com.ticketwar.backend.integration.payment.PaymentTicketResult;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
@@ -23,7 +24,6 @@ import com.ticketwar.backend.specialbooking.dto.AdminSpecialBookingCreateRequest
 import com.ticketwar.backend.specialbooking.dto.AdminSpecialBookingListResponseDto;
 import com.ticketwar.backend.specialbooking.dto.AdminSpecialBookingResponseDto;
 import com.ticketwar.backend.specialbooking.exception.SpecialBookingErrorCode;
-import com.ticketwar.backend.ticket.entity.Ticket;
 import com.ticketwar.backend.ticket.service.TicketHistoryProjection;
 import com.ticketwar.backend.ticket.service.TicketHistoryProjectionPort;
 import com.ticketwar.backend.user.repository.UserRepository;
@@ -235,18 +235,13 @@ public class SpecialBookingService {
                 generateIdempotencyKey(channel),
                 resolveAmount(request, seat, channel)));
     payment.markSuccess();
-    Ticket ticket = paymentTicketPort.issueForPaymentSuccess(payment);
+    PaymentTicketResult ticket = paymentTicketPort.issueForPaymentSuccess(payment);
     recordAudit(adminId, actorRole, "SPECIAL_BOOKING_ISSUED", reservation, reason);
     return toResponse(
         reservation,
         payment,
         new TicketHistoryProjection(
-            reservation.getId(),
-            ticket.getTicketNumber(),
-            ticket.getStatus().name(),
-            ticket.getIssuedAt(),
-            ticket.getCheckedInAt(),
-            ticket.getCancelledAt()));
+            reservation.getId(), ticket.ticketNumber(), ticket.status(), now(), null, null));
   }
 
   private void validateSeatAssignable(Seat seat) {

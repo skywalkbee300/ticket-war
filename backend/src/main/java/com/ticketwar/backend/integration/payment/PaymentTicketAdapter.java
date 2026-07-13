@@ -1,7 +1,6 @@
 package com.ticketwar.backend.integration.payment;
 
 import com.ticketwar.backend.payment.entity.Payment;
-import com.ticketwar.backend.ticket.entity.Ticket;
 import com.ticketwar.backend.ticket.service.TicketService;
 import org.springframework.stereotype.Component;
 
@@ -15,8 +14,13 @@ public class PaymentTicketAdapter implements PaymentTicketPort {
   }
 
   @Override
-  public Ticket issueForPaymentSuccess(Payment payment) {
-    return ticketService.issueForPaymentSuccess(payment);
+  public PaymentTicketResult issueForPaymentSuccess(Payment payment) {
+    var ticket = ticketService.issueForPaymentSuccess(payment);
+    return new PaymentTicketResult(
+        ticket.getId(),
+        ticket.getTicketNumber(),
+        ticket.getReservation().getId(),
+        ticket.getStatus().name());
   }
 
   @Override

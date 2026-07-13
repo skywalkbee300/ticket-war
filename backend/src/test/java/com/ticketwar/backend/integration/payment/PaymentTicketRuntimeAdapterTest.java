@@ -4,6 +4,7 @@ import static com.ticketwar.backend.support.DomainFixtures.game;
 import static com.ticketwar.backend.support.DomainFixtures.payment;
 import static com.ticketwar.backend.support.DomainFixtures.reservation;
 import static com.ticketwar.backend.support.DomainFixtures.seat;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -61,7 +62,7 @@ class PaymentTicketRuntimeAdapterTest {
     Payment payment = paymentFixture();
     when(externalTicketServiceClient.issue(any())).thenReturn(issuedTicketResponse());
 
-    adapter.issueForPaymentSuccess(payment);
+    PaymentTicketResult result = adapter.issueForPaymentSuccess(payment);
 
     verify(externalTicketServiceClient)
         .issue(
@@ -72,7 +73,24 @@ class PaymentTicketRuntimeAdapterTest {
                         && request.stadiumName() != null
                         && request.section() != null
                         && request.paymentAmount() == 100000));
-    verify(localAdapter).issueForPaymentSuccess(payment);
+    verify(localAdapter, never()).issueForPaymentSuccess(payment);
+    assertThat(result.ticketNumber()).isEqualTo("TW-1");
+    assertThat(result.status()).isEqualTo("ISSUED");
+  }
+
+  @Test
+  void issueForPaymentSuccess_shouldRejectIncompleteTicketServiceResponse() {
+    properties.setTicketEnabled(true);
+    Payment payment = paymentFixture();
+    when(externalTicketServiceClient.issue(any()))
+        .thenReturn(
+            new ExternalTicketOperationResponse(
+                1L, null, 1001L, 1L, "ISSUED", true, false, null, now()));
+
+    assertThatThrownBy(() -> adapter.issueForPaymentSuccess(payment))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("incomplete ticket data");
+    verify(localAdapter, never()).issueForPaymentSuccess(payment);
   }
 
   @Test
@@ -101,7 +119,7 @@ class PaymentTicketRuntimeAdapterTest {
                 request ->
                     "refund".equals(request.reason())
                         && Long.valueOf(99L).equals(request.actorId())));
-    verify(localAdapter).cancelIssuedTicketByPayment(payment, "refund", "ADMIN", 99L);
+    verify(localAdapter, never()).cancelIssuedTicketByPayment(payment, "refund", "ADMIN", 99L);
   }
 
   @Test
@@ -115,7 +133,7 @@ class PaymentTicketRuntimeAdapterTest {
 
     adapter.cancelIssuedTicketByPayment(payment, "refund", "ADMIN", 99L);
 
-    verify(localAdapter).cancelIssuedTicketByPayment(payment, "refund", "ADMIN", 99L);
+    verify(localAdapter, never()).cancelIssuedTicketByPayment(payment, "refund", "ADMIN", 99L);
   }
 
   @Test

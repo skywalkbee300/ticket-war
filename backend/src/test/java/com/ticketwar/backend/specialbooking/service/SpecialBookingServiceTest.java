@@ -19,6 +19,7 @@ import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.integration.payment.PaymentTicketPort;
+import com.ticketwar.backend.integration.payment.PaymentTicketResult;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
@@ -100,17 +101,7 @@ class SpecialBookingServiceTest {
               return payment;
             });
     when(paymentTicketPort.issueForPaymentSuccess(any(Payment.class)))
-        .thenAnswer(
-            invocation -> {
-              Payment payment = invocation.getArgument(0);
-              return DomainFixtures.ticket(
-                  300L,
-                  payment.getReservation(),
-                  payment,
-                  "tk_special",
-                  "nonce",
-                  TicketStatus.ISSUED);
-            });
+        .thenReturn(new PaymentTicketResult(300L, "tk_special", 100L, "ISSUED"));
 
     var response = service.createSpecialBooking(1L, "SEAT_ADMIN", request);
 
@@ -187,17 +178,7 @@ class SpecialBookingServiceTest {
               return payment;
             });
     when(paymentTicketPort.issueForPaymentSuccess(any(Payment.class)))
-        .thenAnswer(
-            invocation -> {
-              Payment payment = invocation.getArgument(0);
-              return DomainFixtures.ticket(
-                  302L,
-                  payment.getReservation(),
-                  payment,
-                  "tk_season",
-                  "nonce",
-                  TicketStatus.ISSUED);
-            });
+        .thenReturn(new PaymentTicketResult(302L, "tk_season", 102L, "ISSUED"));
 
     var response = service.createSpecialBooking(1L, "POLICY_ADMIN", request);
 

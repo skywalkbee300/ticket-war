@@ -68,12 +68,12 @@ live provider의 complete는 브라우저 결과를 신뢰하지 않고 거부�
   `paymentRequestId`의 REST 발권 요청은 중복 발권 없이 비어 있는 projection만 보강한다.
 - ticket-service와 backend 검표기가 같은 QR 서명 토큰을 해석하도록 `TICKET_QR_SECRET`을
   동일하게 주입해야 한다.
-- 선물 수락/거절/회수와 관리자 검표 계약이 ticket-service에 구현되어도 사용자 티켓을 읽는
-  backend compatibility 경로가 남아 있는 동안에는
-  Gateway의 `/api/v1/tickets/**` 경로를 backend BFF에 유지한다. 조회 API만 먼저 직접
-  전환하면 선물 상태와 QR nonce가 서로 달라질 수 있으므로 금지한다.
-- MSA 모드에서도 backend의 선물/검표 호환 projection은 당분간 함께 갱신한다. Ticket Public
-  명령 이관이 완료된 뒤에만 이 dual-write를 제거한다.
+- Ticket Public 조회·선물 명령은 ticket-service가 모두 소유하며 Gateway cutover profile의
+  `/api/v1/tickets`와 `/api/v1/tickets/**`는 인증된 사용자 정보를 전달해 ticket-service로
+  직접 라우팅한다.
+- `MSA_TICKET_ENABLED=true`이면 발권·취소 명령은 ticket-service에만 반영한다. backend 로컬
+  티켓 projection dual-write는 수행하지 않으며, flag가 꺼진 monolith 모드에서만 기존
+  `TicketService` adapter를 사용한다.
 - 선물 요청·수락·거절·회수·만료 상태는 ticket-service의 `ticket_gifts` 테이블이 소유한다.
   수신자 이메일 해석은 계정 DB를 직접 조회하지 않고 전용 토큰으로 보호된 backend 사용자
   디렉터리 계약을 호출한다.
@@ -104,6 +104,5 @@ live provider의 complete는 브라우저 결과를 신뢰하지 않고 거부�
   표시될 수 있지만 시즌권 보유 projection에는 포함하지 않는다.
 - reservation ID 배치 projection은 티켓 번호, 상태, 발급·검표·취소 시각만 제공한다. QR,
   선물 참여자와 소유자 정보는 예매 이력 계약에 노출하지 않는다.
-- 남은 Ticket compatibility 부채는 MSA 모드에서도 외부 발권·취소 성공 뒤 backend 로컬
-  projection을 함께 갱신하는 `PaymentTicketRuntimeAdapter` dual-write다. 모든 사용자·운영
-  조회와 검표 통계 소유권이 ticket-service로 이관된 뒤 제거한다.
+- 단체·특수 예매 발권도 `PaymentTicketPort`를 통과하므로 MSA flag가 켜진 상태에서 backend
+  `TicketService`를 우회 호출하지 않는다.

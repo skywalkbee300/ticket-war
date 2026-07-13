@@ -31,7 +31,8 @@ Assert-TextContains "gateway/nginx.cutover.conf.template" @(
   "/api/v1/payments/[^/]+/receipt",
   "/api/v1/admin/msa/sagas",
   "payment-service-via-bff",
-  "ticket-service-via-bff",
+  "X-MSA-Route-Owner ticket-service",
+  "proxy_pass http://ticket_upstream",
   "reservation-service-via-bff",
   "X-Gateway-Service-Token"
 )

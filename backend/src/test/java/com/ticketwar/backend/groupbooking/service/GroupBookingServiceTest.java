@@ -25,6 +25,7 @@ import com.ticketwar.backend.groupbooking.entity.GroupBookingRequest;
 import com.ticketwar.backend.groupbooking.entity.GroupBookingRequestStatus;
 import com.ticketwar.backend.groupbooking.exception.GroupBookingErrorCode;
 import com.ticketwar.backend.groupbooking.repository.GroupBookingRequestRepository;
+import com.ticketwar.backend.integration.payment.PaymentTicketPort;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
 import com.ticketwar.backend.reservation.entity.Reservation;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
@@ -32,7 +33,6 @@ import com.ticketwar.backend.specialbooking.dto.AdminSpecialBookingCreateRequest
 import com.ticketwar.backend.specialbooking.dto.AdminSpecialBookingResponseDto;
 import com.ticketwar.backend.specialbooking.service.SpecialBookingService;
 import com.ticketwar.backend.support.DomainFixtures;
-import com.ticketwar.backend.ticket.service.TicketService;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -60,7 +60,7 @@ class GroupBookingServiceTest {
   @Mock private ReservationRepository reservationRepository;
   @Mock private PaymentRepository paymentRepository;
   @Mock private SpecialBookingService specialBookingService;
-  @Mock private TicketService ticketService;
+  @Mock private PaymentTicketPort paymentTicketPort;
   @Mock private AdminAuditLogService adminAuditLogService;
 
   private GroupBookingService service;
@@ -76,7 +76,7 @@ class GroupBookingServiceTest {
             reservationRepository,
             paymentRepository,
             specialBookingService,
-            ticketService,
+            paymentTicketPort,
             adminAuditLogService,
             FIXED_CLOCK);
   }

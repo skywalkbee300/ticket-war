@@ -8,7 +8,6 @@ import com.ticketwar.backend.integration.ticketservice.ExternalTicketOperationRe
 import com.ticketwar.backend.integration.ticketservice.ExternalTicketOperationResponse;
 import com.ticketwar.backend.integration.ticketservice.ExternalTicketServiceClient;
 import com.ticketwar.backend.payment.entity.Payment;
-import com.ticketwar.backend.ticket.entity.Ticket;
 import java.util.UUID;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
@@ -32,7 +31,7 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
   }
 
   @Override
-  public Ticket issueForPaymentSuccess(Payment payment) {
+  public PaymentTicketResult issueForPaymentSuccess(Payment payment) {
     if (!msaRuntimeProperties.isTicketEnabled()) {
       return localAdapter.issueForPaymentSuccess(payment);
     }
@@ -70,8 +69,7 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
                   payment.getAmount(),
                   "Payment succeeded"));
       requireAccepted(response, "ticket-service issue");
-      // Compatibility projection remains until gift/check-in Public APIs move to ticket-service.
-      return localAdapter.issueForPaymentSuccess(payment);
+      return toIssueResult(response);
     } catch (RestClientException exception) {
       throw upstreamUnavailable("ticket-service issue failed", exception);
     }
@@ -93,7 +91,6 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
               payment.getPaymentRequestId(),
               new ExternalTicketOperationRequest(eventId("ticket-cancel"), reason, actorId, null));
       requireAccepted(response, "ticket-service cancel", "TICKET_NOT_ISSUED");
-      localAdapter.cancelIssuedTicketByPayment(payment, reason, actorType, actorId);
     } catch (RestClientException exception) {
       throw upstreamUnavailable("ticket-service cancel failed", exception);
     }
@@ -126,6 +123,20 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
       }
     }
     return false;
+  }
+
+  private PaymentTicketResult toIssueResult(ExternalTicketOperationResponse response) {
+    if (response.ticketNumber() == null
+        || response.ticketNumber().isBlank()
+        || response.reservationId() == null
+        || response.status() == null
+        || response.status().isBlank()) {
+      throw new BusinessException(
+          CommonErrorCode.UPSTREAM_SERVICE_UNAVAILABLE,
+          "ticket-service issue returned incomplete ticket data");
+    }
+    return new PaymentTicketResult(
+        response.ticketId(), response.ticketNumber(), response.reservationId(), response.status());
   }
 
   private String safeIgnoredReason(String ignoredReason) {
