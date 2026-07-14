@@ -339,6 +339,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Validate infrastructure handoff entrypoint
+        shell: pwsh
+        run: ./scripts/infra/stack.ps1 config -EnvFile compose.ecr.env.example
+
       - name: Check API DTO sync map
         shell: pwsh
         run: ./scripts/spec/check-api-dto-sync.ps1

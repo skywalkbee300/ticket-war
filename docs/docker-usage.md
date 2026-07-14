@@ -2,6 +2,10 @@
 
 `ticket-war`를 Docker 중심으로 실행하는 방법을 정리한 문서입니다.
 
+이미지 빌드, 레지스트리 push, 인프라 담당자 인수인계가 목적이면 먼저 [인프라 이미지 전달 및 테스트 배포 가이드](infra-image-handoff.md)를 참고하세요.
+
+인프라 담당자의 원격 이미지 통합 테스트는 `docker-compose.yml`과 `compose.ecr.env`를 공식 실행점으로 사용합니다. PowerShell 환경에서는 `.\scripts\infra\stack.ps1 up` 한 명령으로 설정 검증, 이미지 pull, 기동과 상태 확인을 수행할 수 있습니다.
+
 ## 개요
 
 기본 서비스:
@@ -118,7 +122,7 @@ docker compose --env-file compose.local.env -f docker-compose.yml stop postgres 
 ### 3) 원격 이미지(ECR) + 로컬 인프라 실행
 
 `compose.ecr.env.example`을 복사해 실제 이미지 값을 넣고 실행합니다.
-이 모드는 backend/frontend 이미지만 원격 이미지를 사용하고, PostgreSQL/Redis는 로컬 compose 컨테이너를 사용합니다.
+이 모드는 backend/frontend와 5개 MSA 서비스의 원격 이미지를 사용하고, PostgreSQL/Redis/Kafka는 로컬 Compose 컨테이너를 사용합니다.
 외부 RDS/Redis를 붙이는 운영 유사 실행은 별도 override 또는 인프라 작업 범위로 분리합니다.
 
 ```bash
