@@ -70,41 +70,11 @@ npm ci
 npm run dev
 ```
 
-## 인프라 담당자에게 전달할 때
+## 인프라 테스트 및 이미지 전달
 
-인프라 테스트의 공식 단일 실행점은 `docker-compose.yml`입니다. 이 파일은 서비스들을 하나의 컨테이너로 합치지 않고 각각 독립적으로 실행합니다. `compose.ecr.env`에 레지스트리 이미지와 테스트 환경 값을 설정한 뒤 다음 한 명령으로 전체 스택을 실행할 수 있습니다.
+인프라 담당자의 원격 이미지 통합 테스트는 `docker-compose.yml`을 기준으로 합니다.
 
-```powershell
-Copy-Item compose.ecr.env.example compose.ecr.env
-.\scripts\infra\stack.ps1 up
-```
-
-상태 확인, 특정 서비스 로그, 재시작과 종료도 같은 스크립트에서 수행합니다.
-
-```powershell
-.\scripts\infra\stack.ps1 check
-.\scripts\infra\stack.ps1 logs -Service payment-service
-.\scripts\infra\stack.ps1 restart -Service payment-service
-.\scripts\infra\stack.ps1 down
-```
-
-PowerShell을 사용하지 않는 환경에서는 동일한 기준 파일로 직접 실행할 수 있습니다.
-
-```bash
-docker compose --env-file compose.ecr.env -f docker-compose.yml up -d
-```
-
-Dockerfile 하나만 보내면 `COPY` 대상 소스와 실행 환경 계약이 빠져 재현이 어렵습니다. 다음을 한 묶음으로 전달합니다.
-
-1. Git 커밋 SHA 또는 릴리스 태그
-2. 이미지 이름과 변경되지 않는 태그(커밋 SHA 권장)
-3. Dockerfile 경로와 정확한 빌드 컨텍스트
-4. 필요한 환경 변수, 컨테이너 포트, health endpoint
-5. 이미지 digest와 롤백할 이전 이미지
-
-첫 이미지 업로드 테스트는 `backend/Dockerfile`부터 시작할 수 있고, 전체 통합 검증은 위 단일 실행점을 사용합니다. 실제 빌드·레지스트리 push·Compose 검증 절차와 그대로 복사해 보낼 요청문은 [인프라 이미지 전달 및 테스트 배포 가이드](docs/infra-image-handoff.md)에 정리되어 있습니다.
-
-상세한 로컬 Docker 사용법과 장애 대응은 [Docker 실행 가이드](docs/docker-usage.md)를 참고합니다.
+이미지 설정, 환경 변수, 실행, healthcheck와 롤백 방법은 [인프라 이미지 전달 및 테스트 배포 가이드](docs/infra-image-handoff.md)를 참고하세요. 로컬 Docker 실행과 문제 해결은 [Docker 실행 가이드](docs/docker-usage.md)에 정리되어 있습니다.
 
 ## 환경 파일 원칙
 
