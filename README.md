@@ -1,166 +1,121 @@
-# ticket-war
+# Ticket War
 
-실시간 야구장 좌석 예매 시스템 프로젝트입니다.
+실시간 야구장 좌석 예매를 다루는 웹 애플리케이션입니다. React 프론트엔드, Spring Boot 백엔드, 도메인별 MSA 서비스, Nginx 게이트웨이와 로컬 인프라(PostgreSQL, Redis, Kafka)를 Docker Compose로 함께 실행할 수 있습니다.
 
-## 문서
+## 현재 구성
 
-- [도메인/API 초안](docs/domain-contract-v1.md)
-- [트래픽 방어 정책 v1](docs/traffic-defense-v1.md)
-- [예매 오픈 정책 v1](docs/booking-policy-v1.md)
-- [오픈 안정성 검증 v1](docs/open-stability-validation-v1.md)
-- [오픈 안정성 병목 분석 리포트 템플릿](docs/open-stability-bottleneck-report-template.md)
-- [운영 수동복구 Runbook v1](docs/ops-manual-recovery-v1.md)
-- [오픈 운영 체크리스트 v1](docs/open-operations-checklist-v1.md)
-- [보안/운영 거버넌스 v1](docs/security-ops-governance-v1.md)
-- [k6 오픈 안정성 검증 가이드](loadtest/k6/README.md)
-- [Docker 실행 가이드](docs/docker-usage.md)
-- [MSA 로컬 실행 / Docker Compose 정리 v1](docs/msa-local-docker-compose-v1.md)
-- [MSA 데이터/라우팅/보안 운영 완성 v1](docs/msa-data-routing-security-ops-v1.md)
-- [프론트 런타임 최소 계약](docs/frontend-runtime-minimum.md)
-- [커버리지 상향 로드맵](docs/coverage-roadmap.md)
-- [릴리즈 후보 통합 검증 v1](docs/release-candidate-integration-hardening-v1.md)
-- [기여 가이드](CONTRIBUTING.md)
+| 구성 요소 | 역할 | 로컬 포트 |
+| --- | --- | ---: |
+| `gateway` | 프론트/API/WebSocket 통합 진입점 | `18080` |
+| `frontend` | React 정적 웹 | `5173` |
+| `backend` | 기존 통합 API 및 사용자 디렉터리 | `8080` |
+| `notification-service` | 알림 | `18081` |
+| `reporting-service` | 운영 리포트/조회 | `18082` |
+| `payment-service` | 결제 | `18083` |
+| `reservation-service` | 좌석 선점/예매 | `18084` |
+| `ticket-service` | 티켓 | `18085` |
+| `postgres`, `redis`, `kafka` | 로컬 공용 인프라 | `5432`, `6379`, `9092` |
 
-## CI 품질 게이트
+현재 로컬 기준 진입점은 `http://localhost:18080`입니다. 개별 서비스 포트는 진단과 개발 편의를 위한 것이며, 외부 공개 경로로 간주하지 않습니다.
 
-- 백엔드: `spotlessCheck`, `spotbugsMain`, `test`, `jacocoTestCoverageVerification`
-- 프론트엔드: `lint`, `typecheck`, `test:coverage`, `build`
-- 릴리즈 후보 점검: 문서/환경 예시/API 계약/MSA 준비 기준 preflight
-- 보안: `gitleaks` 시크릿 스캔
-- 커버리지 단계 상향: 최종 목표는 전체 60%이며 현재 게이트는 백엔드 라인 22%, 프론트 라인/구문 8%(함수 30%, 분기 40%)입니다.
-- 커버리지 감소 금지: PR 기준 브랜치 대비 라인 커버리지가 낮아지면 머지를 차단합니다.
-- 제외 경로: `config`, `migrations` 계층은 커버리지 계산에서 제외합니다.
+## 가장 빠른 실행
 
-## 환경 변수 파일
-
-- Docker Compose 로컬 실행용: `compose.local.env`, `compose.local.env.example`
-- 백엔드 로컬 실행용: `backend/.env`, `backend/.env.example`
-- 프론트엔드 로컬 실행용: `frontend/.env`, `frontend/.env.example`
-- 원격 이미지(ECR) + 로컬 인프라 실행용: `compose.ecr.env`(로컬 생성), `compose.ecr.env.example`
-
-### 파일 역할
-
-1. `compose.local.env`
-- `docker compose`로 컨테이너를 띄울 때 사용하는 기준 파일입니다.
-- 이 모드에서는 `DB_HOST=postgres`, `REDIS_HOST=redis`처럼 컨테이너 서비스명을 사용합니다.
-- 최초 생성 시 `compose.local.env.example`을 복사해 사용합니다.
-
-2. `backend/.env`
-- IntelliJ/터미널에서 백엔드를 직접 실행할 때 사용합니다.
-- 이 모드에서는 `DB_HOST=localhost`, `REDIS_HOST=localhost`를 사용합니다.
-- `backend/src/main/resources/application.yml`에서 `optional:file:.env[.properties]`를 import하도록 설정되어 있습니다.
-
-3. `frontend/.env`
-- Vite 개발 서버(`npm run dev`) 실행 시 사용합니다.
-
-## 로컬 실행
-
-### Makefile 사용 (선택)
-
-긴 명령어 대신 `make` 타겟으로 실행할 수 있습니다.
-
-```bash
-make up
-make ps
-make logs
-make down
-```
-
-인프라(DB/Redis)만 실행:
-
-```bash
-make infra-up
-make infra-logs
-make infra-down
-```
-
-Compose 설정과 MSA 로컬 실행 계약 검증:
-
-```bash
-make compose-config
-make msa-local-check
-```
-
-실행 중인 컨테이너 상태까지 확인:
-
-```bash
-make msa-local-running-check
-```
-
-원격 이미지(ECR) + 로컬 인프라 실행:
-
-```bash
-make ecr-up
-make ecr-logs
-make ecr-down
-```
-
-Windows에서 `make` 명령이 없다면 기존 `docker compose ...` 명령을 그대로 사용하면 됩니다.
-
-### 1) Docker로 전체 실행 (권장)
-
-```bash
-docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml up -d --build
-```
-
-Compose 설정만 검증:
-
-```bash
-docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml config --quiet
-```
-
-MSA 로컬 실행 계약 검증:
+필수 도구는 Git과 Docker Desktop(Docker Compose v2 포함)입니다.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/msa-local/check-compose-local.ps1
-```
-
-### 2) 상태 확인
-
-```bash
+Copy-Item compose.local.env.example compose.local.env
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml config --quiet
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml up -d --build
 docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml ps
-docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml logs -f
 ```
 
-### 3) 중지
+기동 후 다음 주소를 확인합니다.
 
-```bash
+- 애플리케이션: `http://localhost:18080`
+- Gateway health: `http://localhost:18080/health`
+- Backend health: `http://localhost:8080/api/v1/health`
+- Swagger UI: `http://localhost:8080/swagger-ui/index.html`
+
+로그와 종료 명령은 다음과 같습니다.
+
+```powershell
+docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml logs -f
 docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml down
 ```
 
-### 4) 인프라(DB/Redis)만 Docker로 실행
+데이터까지 초기화할 때만 마지막 명령에 `-v`를 추가합니다. 이 옵션은 PostgreSQL과 Redis 볼륨을 삭제합니다.
 
-```bash
+## 필요한 부분만 실행
+
+DB와 Redis만 Docker로 실행하고 애플리케이션은 IDE에서 실행할 수 있습니다.
+
+```powershell
 docker compose --env-file compose.local.env -f docker-compose.yml up -d postgres redis
 ```
 
-중지:
+백엔드 직접 실행:
 
-```bash
-docker compose --env-file compose.local.env -f docker-compose.yml stop postgres redis
-```
-
-## 백엔드 직접 실행 (선택)
-
-```bash
-cd backend
+```powershell
+Set-Location backend
+Copy-Item .env.example .env
 .\gradlew.bat bootRun --args="--spring.profiles.active=local"
 ```
 
-## 프론트엔드 직접 실행 (선택)
+프론트엔드 직접 실행:
 
-```bash
-cd frontend
-npm install
+```powershell
+Set-Location frontend
+Copy-Item .env.example .env
+npm ci
 npm run dev
 ```
 
-## 원격 이미지(ECR) + 로컬 인프라 실행
+## 인프라 테스트 및 이미지 전달
 
-`compose.ecr.env.example`을 `compose.ecr.env`로 복사해 실제 이미지 값을 입력한 뒤 실행합니다.
-이 모드는 ECR 등 원격 이미지로 backend/frontend를 실행하되, PostgreSQL/Redis는 이 Compose 파일의 로컬 컨테이너를 사용합니다.
-외부 RDS/Redis를 붙이는 운영 유사 실행은 별도 override 또는 인프라 작업 범위로 분리합니다.
+인프라 담당자의 원격 이미지 통합 테스트는 `docker-compose.yml`을 기준으로 합니다.
 
-```bash
-docker compose --env-file compose.ecr.env -f docker-compose.yml up -d
+이미지 설정, 환경 변수, 실행, healthcheck와 롤백 방법은 [인프라 이미지 전달 및 테스트 배포 가이드](docs/infra-image-handoff.md)를 참고하세요. 로컬 Docker 실행과 문제 해결은 [Docker 실행 가이드](docs/docker-usage.md)에 정리되어 있습니다.
+
+## 환경 파일 원칙
+
+| 파일 | 용도 | Git 커밋 |
+| --- | --- | --- |
+| `compose.local.env.example` | 로컬 Compose 템플릿 | 가능 |
+| `compose.local.env` | 로컬 Compose 실제 값 | 금지 |
+| `compose.ecr.env.example` | 원격 이미지 실행 템플릿 | 가능 |
+| `compose.ecr.env` | 원격 이미지와 실제 설정 | 금지 |
+| `backend/.env`, `frontend/.env` | 애플리케이션 직접 실행 | 금지 |
+
+`.example`의 기본 비밀번호와 `change-this-*` 값은 개발 편의용입니다. 공유 테스트 또는 운영 환경에서는 Secret Manager 등으로 별도 주입하고 저장소나 이미지에 포함하지 않습니다.
+
+## 품질 검증
+
+PR CI는 백엔드/프론트엔드 검사, MSA 서비스 테스트와 Docker 빌드, API·운영 계약 검사, 시크릿 스캔을 수행합니다. 로컬의 대표 명령은 다음과 같습니다.
+
+```powershell
+.\backend\gradlew.bat -p backend spotlessCheck spotbugsMain test jacocoTestCoverageVerification
+Set-Location frontend
+npm ci
+npm run lint
+npm run typecheck
+npm run test:coverage
+npm run build
 ```
+
+Compose 및 MSA 로컬 계약 확인:
+
+```powershell
+docker compose --env-file compose.local.env.example -f docker-compose.yml -f docker-compose.local.yml config --quiet
+powershell -ExecutionPolicy Bypass -File scripts/msa-local/check-compose-local.ps1 -EnvFile compose.local.env.example
+```
+
+## 주요 문서
+
+- [인프라 이미지 전달 및 테스트 배포](docs/infra-image-handoff.md)
+- [Docker 실행 및 문제 해결](docs/docker-usage.md)
+- [MSA 로컬 Compose 구성](docs/msa-local-docker-compose-v1.md)
+- [도메인/API 계약](docs/domain-contract-v1.md)
+- [프론트엔드 런타임 최소 계약](docs/frontend-runtime-minimum.md)
+- [운영 체크리스트](docs/open-operations-checklist-v1.md)
+- [수동 복구 Runbook](docs/ops-manual-recovery-v1.md)
+- [기여 가이드](CONTRIBUTING.md)
