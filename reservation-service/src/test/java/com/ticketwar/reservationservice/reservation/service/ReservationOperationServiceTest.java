@@ -128,6 +128,66 @@ class ReservationOperationServiceTest {
     assertThat(store.events).isEmpty();
   }
 
+  @Test
+  void releaseHoldForUser_shouldReleaseOwnedHoldAndPublishEvent() {
+    store.reservation = reservation(10L, ReservationStatus.HOLDING, "HELD", null);
+
+    var response = service.releaseHoldForUser(100L, 10L, "trace-release");
+
+    assertThat(response.applied()).isTrue();
+    assertThat(response.status()).isEqualTo("CANCELLED");
+    assertThat(response.seatStatus()).isEqualTo("AVAILABLE");
+    assertThat(store.events).singleElement().asString().contains("reservation.cancelled.v1");
+  }
+
+  @Test
+  void releaseHoldForUser_shouldHideReservationOwnedByAnotherUser() {
+    store.reservation = reservation(10L, ReservationStatus.HOLDING, "HELD", null);
+
+    assertThatThrownBy(() -> service.releaseHoldForUser(999L, 10L, "trace-release"))
+        .isInstanceOf(ResponseStatusException.class)
+        .hasMessageContaining("404 NOT_FOUND");
+
+    assertThat(store.reservation.status()).isEqualTo(ReservationStatus.HOLDING);
+    assertThat(store.events).isEmpty();
+  }
+
+  @Test
+  void releaseHoldForUser_shouldRejectConfirmedReservation() {
+    store.reservation = reservation(10L, ReservationStatus.CONFIRMED, "BOOKED", null);
+
+    assertThatThrownBy(() -> service.releaseHoldForUser(100L, 10L, "trace-release"))
+        .isInstanceOf(ResponseStatusException.class)
+        .hasMessageContaining("409 CONFLICT");
+
+    assertThat(store.reservation.status()).isEqualTo(ReservationStatus.CONFIRMED);
+    assertThat(store.events).isEmpty();
+  }
+
+  @Test
+  void markPaymentPendingForUser_shouldTransitionOwnedHoldWithoutPublishingEvent() {
+    store.reservation = reservation(10L, ReservationStatus.HOLDING, "HELD", null);
+
+    var response = service.markPaymentPendingForUser(100L, 10L);
+
+    assertThat(response.applied()).isTrue();
+    assertThat(response.status()).isEqualTo("PAYMENT_PENDING");
+    assertThat(response.seatStatus()).isEqualTo("HELD");
+    assertThat(store.reservation.status()).isEqualTo(ReservationStatus.PAYMENT_PENDING);
+    assertThat(store.events).isEmpty();
+  }
+
+  @Test
+  void markPaymentPendingForUser_shouldHideReservationOwnedByAnotherUser() {
+    store.reservation = reservation(10L, ReservationStatus.HOLDING, "HELD", null);
+
+    assertThatThrownBy(() -> service.markPaymentPendingForUser(999L, 10L))
+        .isInstanceOf(ResponseStatusException.class)
+        .hasMessageContaining("404 NOT_FOUND");
+
+    assertThat(store.reservation.status()).isEqualTo(ReservationStatus.HOLDING);
+  }
+
   private ReservationRecord reservation(
       Long reservationId, ReservationStatus status, String seatStatus, OffsetDateTime confirmedAt) {
     return new ReservationRecord(

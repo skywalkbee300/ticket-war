@@ -14,6 +14,8 @@ public interface PaymentSagaStore {
 
   List<PaymentSagaRecord> findRecent(PaymentSagaStatus status, int limit);
 
+  List<PaymentSagaRecord> findStaleActive(OffsetDateTime staleBefore, int limit);
+
   boolean claimEvent(String eventId, String eventType, String payloadJson, OffsetDateTime now);
 
   boolean claimRetry(String eventId, OffsetDateTime now);

@@ -296,6 +296,20 @@
 - [ ] 서비스별 소유 DB 테이블과 read-only projection 테이블 확정
 - [ ] 배포 순서와 rollback 전략 확정
 
+## 런타임 책임 이관 호환 경계
+
+Payment entry의 Hold 준비, 조회, 보상 해제는
+`reservation-service /internal/reservations/payment-entry/**`가 직접 소유한다. Payment는
+이 토큰 보호 internal contract만 호출하고, backend 내부 Reservation 유스케이스 또는
+Reservation 테이블을 직접 참조하지 않는다.
+
+Reservation DB는 `reservation_game_payment_policies` projection으로 경기 시작 시각, 환불
+마감 정책, 정산 마감 상태를 함께 보관한다. 따라서 payment-service는 Hold 결과에 포함된
+환불 정책 snapshot을 결제 데이터에 저장하며, 기존 backend compatibility endpoint는 제거한다.
+
+이 경계는 서비스 간 DB 소유권을 허용하는 예외가 아니다. 서비스 런타임 코드의
+cross-service JOIN과 schema 직접 접근은 별도 ownership 검사에서 계속 금지한다.
+
 ## 자동 점검
 
 MSA 준비 문서와 이벤트 계약 JSON이 최소 필수 항목을 유지하는지 아래 명령으로 확인한다.

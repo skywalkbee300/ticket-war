@@ -13,9 +13,8 @@ import com.ticketwar.backend.reservation.entity.ReservationStatus;
 import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import com.ticketwar.backend.reservation.service.ReservationPolicyService;
 import com.ticketwar.backend.reservation.service.ReservationPolicySnapshot;
-import com.ticketwar.backend.ticket.entity.Ticket;
-import com.ticketwar.backend.ticket.entity.TicketStatus;
-import com.ticketwar.backend.ticket.repository.TicketRepository;
+import com.ticketwar.backend.ticket.service.TicketHistoryProjection;
+import com.ticketwar.backend.ticket.service.TicketHistoryProjectionPort;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.temporal.TemporalAccessor;
@@ -37,19 +36,19 @@ public class BookingHistoryService {
 
   private final ReservationRepository reservationRepository;
   private final PaymentRepository paymentRepository;
-  private final TicketRepository ticketRepository;
+  private final TicketHistoryProjectionPort ticketHistoryProjectionPort;
   private final ReservationPolicyService reservationPolicyService;
   private final Clock clock;
 
   public BookingHistoryService(
       ReservationRepository reservationRepository,
       PaymentRepository paymentRepository,
-      TicketRepository ticketRepository,
+      TicketHistoryProjectionPort ticketHistoryProjectionPort,
       ReservationPolicyService reservationPolicyService,
       Clock clock) {
     this.reservationRepository = reservationRepository;
     this.paymentRepository = paymentRepository;
-    this.ticketRepository = ticketRepository;
+    this.ticketHistoryProjectionPort = ticketHistoryProjectionPort;
     this.reservationPolicyService = reservationPolicyService;
     this.clock = clock;
   }
@@ -68,7 +67,8 @@ public class BookingHistoryService {
 
     List<Long> reservationIds = reservations.stream().map(Reservation::getId).toList();
     Map<Long, Payment> latestPaymentByReservationId = latestPaymentByReservationId(reservationIds);
-    Map<Long, Ticket> ticketByReservationId = ticketByReservationId(reservationIds);
+    Map<Long, TicketHistoryProjection> ticketByReservationId =
+        ticketByReservationId(reservationIds);
     Map<Long, ReservationPolicySnapshot> policyByGameId = new LinkedHashMap<>();
     OffsetDateTime now = OffsetDateTime.now(clock);
 
@@ -77,7 +77,7 @@ public class BookingHistoryService {
             .map(
                 reservation -> {
                   Payment payment = latestPaymentByReservationId.get(reservation.getId());
-                  Ticket ticket = ticketByReservationId.get(reservation.getId());
+                  TicketHistoryProjection ticket = ticketByReservationId.get(reservation.getId());
                   String bookingStatus = deriveBookingStatus(reservation, payment, ticket);
                   if (normalizedStatus != null && !normalizedStatus.equals(bookingStatus)) {
                     return null;
@@ -107,11 +107,11 @@ public class BookingHistoryService {
                 LinkedHashMap::new));
   }
 
-  private Map<Long, Ticket> ticketByReservationId(List<Long> reservationIds) {
-    return ticketRepository.findHistoryByReservationIds(reservationIds).stream()
+  private Map<Long, TicketHistoryProjection> ticketByReservationId(List<Long> reservationIds) {
+    return ticketHistoryProjectionPort.findByReservationIds(reservationIds).stream()
         .collect(
             Collectors.toMap(
-                ticket -> ticket.getReservation().getId(),
+                TicketHistoryProjection::reservationId,
                 ticket -> ticket,
                 (first, ignored) -> first,
                 LinkedHashMap::new));
@@ -120,7 +120,7 @@ public class BookingHistoryService {
   private BookingHistoryItemResponseDto toItem(
       Reservation reservation,
       Payment payment,
-      Ticket ticket,
+      TicketHistoryProjection ticket,
       String bookingStatus,
       ReservationPolicySnapshot policy,
       OffsetDateTime now) {
@@ -134,7 +134,7 @@ public class BookingHistoryService {
               .minusMinutes(policy.cancellationDeadlineMinutesBeforeGame());
       refundable =
           reservation.getStatus() == ReservationStatus.CONFIRMED
-              && (ticket == null || ticket.getStatus() != TicketStatus.CANCELLED)
+              && (ticket == null || !"CANCELLED".equals(ticket.status()))
               && now.isBefore(refundableUntil);
     }
 
@@ -176,19 +176,20 @@ public class BookingHistoryService {
         payment == null ? null : payment.getVatAmount(),
         payment == null ? null : payment.isCashReceiptRequested(),
         payment == null ? null : payment.isTaxInvoiceRequested(),
-        ticket == null ? null : ticket.getTicketNumber(),
-        ticket == null ? null : ticket.getStatus().name(),
-        ticket == null ? null : ticket.getIssuedAt(),
-        ticket == null ? null : ticket.getCheckedInAt(),
+        ticket == null ? null : ticket.ticketNumber(),
+        ticket == null ? null : ticket.status(),
+        ticket == null ? null : ticket.issuedAt(),
+        ticket == null ? null : ticket.checkedInAt(),
         refundable,
         refundableUntil,
         actionMessage(bookingStatus, refundable),
         timeline(reservation, payment, ticket));
   }
 
-  private String deriveBookingStatus(Reservation reservation, Payment payment, Ticket ticket) {
+  private String deriveBookingStatus(
+      Reservation reservation, Payment payment, TicketHistoryProjection ticket) {
     if (ticket != null
-        && ticket.getStatus() == TicketStatus.CANCELLED
+        && "CANCELLED".equals(ticket.status())
         && payment != null
         && payment.getStatus() == PaymentStatus.CANCELLED) {
       return "REFUNDED";
@@ -227,7 +228,7 @@ public class BookingHistoryService {
   }
 
   private List<BookingHistoryTimelineItemDto> timeline(
-      Reservation reservation, Payment payment, Ticket ticket) {
+      Reservation reservation, Payment payment, TicketHistoryProjection ticket) {
     List<BookingHistoryTimelineItemDto> items = new ArrayList<>();
     addTimeline(items, "RESERVATION_CREATED", "예매가 생성되었습니다.", reservation.getCreatedAt());
     addTimeline(items, "HOLD_EXPIRES", "좌석 선점 만료 예정 시각입니다.", reservation.getHoldExpiresAt());
@@ -242,9 +243,9 @@ public class BookingHistoryService {
       }
     }
     if (ticket != null) {
-      addTimeline(items, "TICKET_ISSUED", "티켓이 발급되었습니다.", ticket.getIssuedAt());
-      addTimeline(items, "TICKET_CHECKED_IN", "티켓 검표가 완료되었습니다.", ticket.getCheckedInAt());
-      addTimeline(items, "TICKET_CANCELLED", "티켓이 취소되었습니다.", ticket.getCancelledAt());
+      addTimeline(items, "TICKET_ISSUED", "티켓이 발급되었습니다.", ticket.issuedAt());
+      addTimeline(items, "TICKET_CHECKED_IN", "티켓 검표가 완료되었습니다.", ticket.checkedInAt());
+      addTimeline(items, "TICKET_CANCELLED", "티켓이 취소되었습니다.", ticket.cancelledAt());
     }
     addTimeline(items, "RESERVATION_CONFIRMED", "예약이 확정되었습니다.", reservation.getConfirmedAt());
     addTimeline(items, "RESERVATION_CANCELLED", "예약이 취소되었습니다.", reservation.getCancelledAt());

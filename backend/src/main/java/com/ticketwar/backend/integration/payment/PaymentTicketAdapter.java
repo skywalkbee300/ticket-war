@@ -14,8 +14,13 @@ public class PaymentTicketAdapter implements PaymentTicketPort {
   }
 
   @Override
-  public void issueForPaymentSuccess(Payment payment) {
-    ticketService.issueForPaymentSuccess(payment);
+  public PaymentTicketResult issueForPaymentSuccess(Payment payment) {
+    var ticket = ticketService.issueForPaymentSuccess(payment);
+    return new PaymentTicketResult(
+        ticket.getId(),
+        ticket.getTicketNumber(),
+        ticket.getReservation().getId(),
+        ticket.getStatus().name());
   }
 
   @Override

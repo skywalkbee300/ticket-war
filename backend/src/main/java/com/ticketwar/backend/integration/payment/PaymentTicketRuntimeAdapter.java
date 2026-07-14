@@ -31,10 +31,9 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
   }
 
   @Override
-  public void issueForPaymentSuccess(Payment payment) {
+  public PaymentTicketResult issueForPaymentSuccess(Payment payment) {
     if (!msaRuntimeProperties.isTicketEnabled()) {
-      localAdapter.issueForPaymentSuccess(payment);
-      return;
+      return localAdapter.issueForPaymentSuccess(payment);
     }
     try {
       ExternalTicketOperationResponse response =
@@ -52,8 +51,25 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
                   payment.getReservation().getDeliveryMethod().name(),
                   payment.getBookingChannel().name(),
                   payment.getBookingAudienceType().name(),
+                  payment.getReservation().getGame().getStadiumName(),
+                  payment.getReservation().getGame().getHomeTeam(),
+                  payment.getReservation().getGame().getAwayTeam(),
+                  payment.getReservation().getGame().getStartsAt(),
+                  payment.getReservation().getGame().getStatus().name(),
+                  payment.getReservation().getGame().getStatusReason(),
+                  payment.getReservation().getSeat().getSection(),
+                  payment.getReservation().getSeat().getRowLabel(),
+                  payment.getReservation().getSeat().getSeatNumber(),
+                  payment.getReservation().getTicketType().name(),
+                  payment.getReservation().getPriceSnapshot(),
+                  payment.getReservation().getBasePriceSnapshot(),
+                  payment.getReservation().getDiscountAmountSnapshot(),
+                  payment.getReservation().getPromotionCode(),
+                  payment.getReservation().getPromotionDiscountAmountSnapshot(),
+                  payment.getAmount(),
                   "Payment succeeded"));
       requireAccepted(response, "ticket-service issue");
+      return toIssueResult(response);
     } catch (RestClientException exception) {
       throw upstreamUnavailable("ticket-service issue failed", exception);
     }
@@ -107,6 +123,20 @@ public class PaymentTicketRuntimeAdapter implements PaymentTicketPort {
       }
     }
     return false;
+  }
+
+  private PaymentTicketResult toIssueResult(ExternalTicketOperationResponse response) {
+    if (response.ticketNumber() == null
+        || response.ticketNumber().isBlank()
+        || response.reservationId() == null
+        || response.status() == null
+        || response.status().isBlank()) {
+      throw new BusinessException(
+          CommonErrorCode.UPSTREAM_SERVICE_UNAVAILABLE,
+          "ticket-service issue returned incomplete ticket data");
+    }
+    return new PaymentTicketResult(
+        response.ticketId(), response.ticketNumber(), response.reservationId(), response.status());
   }
 
   private String safeIgnoredReason(String ignoredReason) {

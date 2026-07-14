@@ -100,6 +100,34 @@ describe("PaymentCompletePage", () => {
     expect(screen.getByText("최근 결제 결과를 찾지 못했습니다")).toBeTruthy();
   });
 
+  it("guides the user to booking status while reservation confirmation is pending", () => {
+    storeCheckoutResult({
+      gameId: 1,
+      checkoutResult: "SUCCESS",
+      allApplied: true,
+      appliedCount: 1,
+      payments: [
+        {
+          paymentRequestId: "pay-1",
+          seatId: 101,
+          paymentStatus: "SUCCESS",
+          reservationStatus: "PAYMENT_PENDING",
+          seatStatus: "HELD",
+          reservationStatePending: true,
+          applied: true,
+          ignoredReason: null,
+        },
+      ],
+    });
+
+    renderPage();
+
+    expect(screen.getByText("결제가 접수되었습니다")).toBeTruthy();
+    expect(screen.getByText(/예매 확정 처리 중/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "예매 상태 확인" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "내 티켓 확인" })).toBeNull();
+  });
+
   it("shows recovery actions when stored result is missing", () => {
     renderPage();
 

@@ -125,6 +125,9 @@ class PaymentServiceTest {
             FIXED_CLOCK);
     lenient().when(gameSettlementRepository.findByGameId(anyLong())).thenReturn(Optional.empty());
     lenient()
+        .when(reservationPolicyService.resolveForGame(any(Game.class)))
+        .thenReturn(new ReservationPolicySnapshot(2, 10080, 10, 30));
+    lenient()
         .when(externalPaymentServiceClient.syncSnapshot(any()))
         .thenAnswer(
             invocation -> {
@@ -286,6 +289,45 @@ class PaymentServiceTest {
     ArgumentCaptor<Payment> paymentCaptor = ArgumentCaptor.forClass(Payment.class);
     verify(paymentRepository).save(paymentCaptor.capture());
     assertEquals(100000, paymentCaptor.getValue().getAmount());
+  }
+
+  @Test
+  void entry_shouldCreatePaymentServiceSnapshotWhenMsaPaymentIsEnabled() {
+    Long userId = 10L;
+    Game game = game(1L);
+    OffsetDateTime startsAt = OffsetDateTime.now(FIXED_CLOCK).plusDays(1);
+    ReflectionTestUtils.setField(game, "startsAt", startsAt);
+    Seat seat = seat(101L, game, SeatStatus.HELD);
+    Reservation reservation =
+        reservation(
+            501L,
+            userId,
+            game,
+            seat,
+            ReservationStatus.PAYMENT_PENDING,
+            OffsetDateTime.now(FIXED_CLOCK).plusMinutes(5));
+    msaRuntimeProperties.setPaymentEnabled(true);
+    when(reservationPolicyService.resolveForGame(game))
+        .thenReturn(new ReservationPolicySnapshot(2, 10080, 30, 45));
+    when(paymentRepository.findByIdempotencyKey("idem-msa")).thenReturn(Optional.empty());
+    when(reservationService.holdForPayment(
+            eq(userId), eq(1L), eq(101L), eq(100000), isNull(), isNull(), isNull()))
+        .thenReturn(reservation);
+    when(paymentRepository.save(any(Payment.class)))
+        .thenAnswer(
+            invocation -> {
+              Payment saved = invocation.getArgument(0);
+              ReflectionTestUtils.setField(saved, "id", 900L);
+              return saved;
+            });
+
+    paymentService.entry(userId, new PaymentEntryRequestDto(1L, 101L, 100000, "idem-msa"));
+
+    ArgumentCaptor<ExternalPaymentSnapshotUpsertRequest> snapshotCaptor =
+        ArgumentCaptor.forClass(ExternalPaymentSnapshotUpsertRequest.class);
+    verify(externalPaymentServiceClient).syncSnapshot(snapshotCaptor.capture());
+    assertEquals(startsAt.minusMinutes(45), snapshotCaptor.getValue().refundableUntil());
+    assertEquals(false, snapshotCaptor.getValue().settlementClosed());
   }
 
   @Test

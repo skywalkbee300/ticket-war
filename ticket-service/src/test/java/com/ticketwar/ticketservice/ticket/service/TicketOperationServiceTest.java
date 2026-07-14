@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.ticketwar.ticketservice.ticket.config.TicketQrProperties;
 import com.ticketwar.ticketservice.ticket.domain.TicketStatus;
+import com.ticketwar.ticketservice.ticket.dto.PublicTicketVerifyResponseDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketIssueRequestDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketOperationRequestDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketOperationResponseDto;
@@ -27,9 +29,10 @@ class TicketOperationServiceTest {
 
   private final Clock clock = Clock.fixed(Instant.parse("2026-07-06T10:00:00Z"), ZoneOffset.UTC);
   private final InMemoryTicketCommandStore store = new InMemoryTicketCommandStore();
+  private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+  private final TicketQrEncoder ticketQrEncoder = new TicketQrEncoder(qrProperties(), objectMapper);
   private final TicketOperationService service =
-      new TicketOperationService(
-          store, new ObjectMapper().registerModule(new JavaTimeModule()), clock);
+      new TicketOperationService(store, objectMapper, clock, ticketQrEncoder);
 
   @Test
   void issue_shouldCreateTicketAndPublishEvent() {
@@ -59,6 +62,8 @@ class TicketOperationServiceTest {
     assertThat(response.applied()).isFalse();
     assertThat(response.duplicate()).isTrue();
     assertThat(response.ignoredReason()).isEqualTo("ALREADY_ISSUED");
+    assertThat(store.ticket.stadiumName()).isEqualTo("가상 야구장");
+    assertThat(store.ticket.paymentAmount()).isEqualTo(24000);
   }
 
   @Test
@@ -138,6 +143,52 @@ class TicketOperationServiceTest {
     assertThat(response.applied()).isTrue();
     assertThat(response.status()).isEqualTo("CHECKED_IN");
     assertThat(store.ticket.checkedInGate()).isEqualTo("GATE-A");
+  }
+
+  @Test
+  void verifyAndCheckIn_shouldValidateSignedQrAndMarkTicketCheckedIn() {
+    store.ticket = ticket("TW-1", TicketStatus.ISSUED);
+    String qrToken = ticketQrEncoder.encode("TW-1", "nonce");
+
+    PublicTicketVerifyResponseDto response =
+        service.verifyAndCheckIn(qrToken, 99L, " GATE-A ", "trace-1");
+
+    assertThat(response.verified()).isTrue();
+    assertThat(response.status()).isEqualTo("CHECKED_IN");
+    assertThat(response.gate()).isEqualTo("GATE-A");
+    assertThat(response.gameId()).isEqualTo(40L);
+    assertThat(response.seatId()).isEqualTo(50L);
+    assertThat(store.events).singleElement().asString().contains("ticket.checked-in.v1");
+  }
+
+  @Test
+  void verifyAndCheckIn_shouldRejectRotatedQrNonce() {
+    store.ticket = ticket("TW-1", TicketStatus.ISSUED);
+    String staleQrToken = ticketQrEncoder.encode("TW-1", "previous-nonce");
+
+    assertThatThrownBy(() -> service.verifyAndCheckIn(staleQrToken, 99L, "GATE-A", "trace-1"))
+        .isInstanceOf(ResponseStatusException.class)
+        .satisfies(
+            throwable ->
+                assertThat(((ResponseStatusException) throwable).getStatusCode().value())
+                    .isEqualTo(400));
+
+    assertThat(store.ticket.status()).isEqualTo(TicketStatus.ISSUED);
+  }
+
+  @Test
+  void verifyAndCheckIn_shouldRejectAlreadyCheckedInTicket() {
+    store.ticket = ticket("TW-1", TicketStatus.CHECKED_IN);
+    String qrToken = ticketQrEncoder.encode("TW-1", "nonce");
+
+    assertThatThrownBy(() -> service.verifyAndCheckIn(qrToken, 99L, "GATE-A", "trace-1"))
+        .isInstanceOf(ResponseStatusException.class)
+        .satisfies(
+            throwable ->
+                assertThat(((ResponseStatusException) throwable).getStatusCode().value())
+                    .isEqualTo(409));
+
+    assertThat(store.events).isEmpty();
   }
 
   @Test
@@ -231,7 +282,29 @@ class TicketOperationServiceTest {
         "MOBILE_QR",
         "ONLINE",
         "GENERAL",
+        "가상 야구장",
+        "홈팀",
+        "원정팀",
+        OffsetDateTime.parse("2026-07-20T18:30:00+09:00"),
+        "SCHEDULED",
+        null,
+        "1루 스카이존",
+        "A",
+        12,
+        "ADULT",
+        24000,
+        24000,
+        0,
+        null,
+        0,
+        24000,
         null);
+  }
+
+  private static TicketQrProperties qrProperties() {
+    TicketQrProperties properties = new TicketQrProperties();
+    properties.setSecret("test-ticket-qr-secret");
+    return properties;
   }
 
   private TicketRecord ticket(String ticketNumber, TicketStatus status) {
@@ -271,6 +344,22 @@ class TicketOperationServiceTest {
     @Override
     public Optional<TicketRecord> findByTicketNumberForUpdate(String ticketNumber) {
       return findByTicketNumber(ticketNumber);
+    }
+
+    @Override
+    public List<TicketRecord> findByOwnerUserId(Long userId) {
+      return Optional.ofNullable(ticket)
+          .filter(value -> userId.equals(value.ownerUserId()))
+          .stream()
+          .toList();
+    }
+
+    @Override
+    public List<TicketRecord> findByReservationIds(java.util.Collection<Long> reservationIds) {
+      return Optional.ofNullable(ticket)
+          .filter(value -> reservationIds.contains(value.reservationId()))
+          .stream()
+          .toList();
     }
 
     @Override
@@ -320,6 +409,56 @@ class TicketOperationServiceTest {
     }
 
     @Override
+    public TicketRecord enrichTicketProjection(
+        String paymentRequestId, TicketIssueCandidate candidate, OffsetDateTime updatedAt) {
+      ticket = withProjection(ticket, candidate);
+      return ticket;
+    }
+
+    @Override
+    public TicketRecord transferOwnership(
+        String ticketNumber, Long ownerUserId, String qrNonce, OffsetDateTime updatedAt) {
+      ticket =
+          new TicketRecord(
+              ticket.ticketId(),
+              ticket.reservationId(),
+              ticket.paymentId(),
+              ticket.paymentRequestId(),
+              ticket.ticketNumber(),
+              qrNonce,
+              ticket.status(),
+              ticket.userId(),
+              ownerUserId,
+              ticket.gameId(),
+              ticket.seatId(),
+              ticket.deliveryMethod(),
+              ticket.bookingChannel(),
+              ticket.bookingAudienceType(),
+              ticket.stadiumName(),
+              ticket.homeTeam(),
+              ticket.awayTeam(),
+              ticket.startsAt(),
+              ticket.gameStatus(),
+              ticket.gameStatusReason(),
+              ticket.section(),
+              ticket.rowLabel(),
+              ticket.seatNumber(),
+              ticket.ticketType(),
+              ticket.priceSnapshot(),
+              ticket.basePriceSnapshot(),
+              ticket.discountAmountSnapshot(),
+              ticket.promotionCode(),
+              ticket.promotionDiscountAmount(),
+              ticket.paymentAmount(),
+              ticket.issuedAt(),
+              ticket.checkedInAt(),
+              ticket.checkedInGate(),
+              ticket.checkedInByAdminId(),
+              ticket.cancelledAt());
+      return ticket;
+    }
+
+    @Override
     public TicketRecord updateTicket(String ticketNumber, TicketUpdateCommand command) {
       ticket =
           new TicketRecord(
@@ -356,6 +495,53 @@ class TicketOperationServiceTest {
         OffsetDateTime createdAt) {
       events.add(eventType + ":" + dedupeKey);
       payloads.add(payloadJson);
+    }
+
+    private TicketRecord withProjection(TicketRecord current, TicketIssueCandidate candidate) {
+      return new TicketRecord(
+          current.ticketId(),
+          current.reservationId(),
+          current.paymentId(),
+          current.paymentRequestId(),
+          current.ticketNumber(),
+          current.qrNonce(),
+          current.status(),
+          current.userId(),
+          current.ownerUserId(),
+          current.gameId(),
+          current.seatId(),
+          current.deliveryMethod(),
+          current.bookingChannel(),
+          current.bookingAudienceType(),
+          candidate.stadiumName() == null ? current.stadiumName() : candidate.stadiumName(),
+          candidate.homeTeam() == null ? current.homeTeam() : candidate.homeTeam(),
+          candidate.awayTeam() == null ? current.awayTeam() : candidate.awayTeam(),
+          candidate.startsAt() == null ? current.startsAt() : candidate.startsAt(),
+          candidate.gameStatus() == null ? current.gameStatus() : candidate.gameStatus(),
+          candidate.gameStatusReason() == null
+              ? current.gameStatusReason()
+              : candidate.gameStatusReason(),
+          candidate.section() == null ? current.section() : candidate.section(),
+          candidate.rowLabel() == null ? current.rowLabel() : candidate.rowLabel(),
+          candidate.seatNumber() == null ? current.seatNumber() : candidate.seatNumber(),
+          candidate.ticketType() == null ? current.ticketType() : candidate.ticketType(),
+          candidate.priceSnapshot() == null ? current.priceSnapshot() : candidate.priceSnapshot(),
+          candidate.basePriceSnapshot() == null
+              ? current.basePriceSnapshot()
+              : candidate.basePriceSnapshot(),
+          candidate.discountAmountSnapshot() == null
+              ? current.discountAmountSnapshot()
+              : candidate.discountAmountSnapshot(),
+          candidate.promotionCode() == null ? current.promotionCode() : candidate.promotionCode(),
+          candidate.promotionDiscountAmount() == null
+              ? current.promotionDiscountAmount()
+              : candidate.promotionDiscountAmount(),
+          candidate.paymentAmount() == null ? current.paymentAmount() : candidate.paymentAmount(),
+          current.issuedAt(),
+          current.checkedInAt(),
+          current.checkedInGate(),
+          current.checkedInByAdminId(),
+          current.cancelledAt());
     }
   }
 }

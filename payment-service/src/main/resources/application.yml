@@ -45,7 +45,33 @@ app:
         enabled: ${PAYMENT_SAGA_CONSUMER_ENABLED:false}
         group-id: ${PAYMENT_SAGA_CONSUMER_GROUP_ID:payment-saga-service}
         topics: ${PAYMENT_SAGA_CONSUMER_TOPICS:reservation.events.v1,ticket.events.v1}
+      watchdog:
+        enabled: ${PAYMENT_SAGA_WATCHDOG_ENABLED:false}
+        poll-ms: ${PAYMENT_SAGA_WATCHDOG_POLL_MS:30000}
+        stale-after-seconds: ${PAYMENT_SAGA_WATCHDOG_STALE_AFTER_SECONDS:300}
+        batch-size: ${PAYMENT_SAGA_WATCHDOG_BATCH_SIZE:100}
   payment:
+    webhook:
+      enabled: ${PAYMENT_WEBHOOK_ENABLED:true}
+      signature-header: ${PAYMENT_WEBHOOK_SIGNATURE_HEADER:X-Payment-Webhook-Signature}
+      timestamp-header: ${PAYMENT_WEBHOOK_TIMESTAMP_HEADER:X-Payment-Webhook-Timestamp}
+      timestamp-tolerance-seconds: ${PAYMENT_WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS:300}
+      secret: ${PAYMENT_WEBHOOK_SECRET:change-this-payment-webhook-secret}
+    entry:
+      reservation-client:
+        base-url: ${PAYMENT_ENTRY_RESERVATION_BASE_URL:http://localhost:18084}
+        token: ${PAYMENT_ENTRY_RESERVATION_TOKEN:}
+        token-header: ${PAYMENT_ENTRY_RESERVATION_TOKEN_HEADER:X-Internal-Service-Token}
+    checkout:
+      ttl-seconds: ${PAYMENT_CHECKOUT_TTL_SECONDS:480}
+      token-secret: ${PAYMENT_CHECKOUT_TOKEN_SECRET:change-this-payment-checkout-token-secret}
+      provider: ${PAYMENT_PROVIDER:TICKET_WAR_SANDBOX}
+      frontend-base-url: ${PAYMENT_FRONTEND_BASE_URL:http://localhost:5173}
+      sandbox-path: ${PAYMENT_SANDBOX_PATH:/payments/checkout/sandbox}
+      callback-path: ${PAYMENT_CALLBACK_PATH:/payments/checkout}
+      live-checkout-base-url: ${PAYMENT_LIVE_CHECKOUT_BASE_URL:http://localhost:5173/payments/checkout}
+    public-api:
+      sandbox-actions-enabled: ${PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED:false}
     internal-api:
       token: ${PAYMENT_INTERNAL_API_TOKEN:}
       previous-token: ${PAYMENT_INTERNAL_API_PREVIOUS_TOKEN:}

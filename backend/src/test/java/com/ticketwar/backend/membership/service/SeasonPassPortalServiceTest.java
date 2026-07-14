@@ -1,51 +1,43 @@
 package com.ticketwar.backend.membership.service;
 
-import static com.ticketwar.backend.support.DomainFixtures.game;
-import static com.ticketwar.backend.support.DomainFixtures.payment;
-import static com.ticketwar.backend.support.DomainFixtures.reservation;
-import static com.ticketwar.backend.support.DomainFixtures.seat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 
-import com.ticketwar.backend.booking.entity.BookingChannel;
-import com.ticketwar.backend.game.entity.Game;
-import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.global.exception.BusinessException;
-import com.ticketwar.backend.payment.entity.PaymentStatus;
-import com.ticketwar.backend.reservation.entity.Reservation;
-import com.ticketwar.backend.reservation.entity.ReservationStatus;
-import com.ticketwar.backend.ticket.entity.Ticket;
-import com.ticketwar.backend.ticket.repository.TicketRepository;
+import java.time.OffsetDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class SeasonPassPortalServiceTest {
 
-  @Mock private TicketRepository ticketRepository;
+  @Mock private SeasonPassTicketProjectionPort ticketProjectionPort;
 
   @InjectMocks private SeasonPassPortalService service;
 
   @Test
   void getMySeasonPassPortal_shouldReturnSeasonTicketSummary() {
-    Game game = game(1L);
-    Reservation reservation =
-        reservation(
-            1L, 10L, game, seat(1L, game, SeatStatus.BOOKED), ReservationStatus.CONFIRMED, null);
-    ReflectionTestUtils.setField(reservation, "bookingChannel", BookingChannel.SEASON_TICKET);
-    Ticket ticket =
-        new Ticket(
-            reservation,
-            payment(1L, reservation, "pay_1", "idem_1", 0, PaymentStatus.SUCCESS),
+    SeasonPassTicketProjection ticket =
+        new SeasonPassTicketProjection(
             "tk_1",
-            "nonce_1");
-    when(ticketRepository.findSeasonPassTicketsByUserId(10L)).thenReturn(List.of(ticket));
+            1L,
+            "홈팀",
+            "원정팀",
+            "가상 야구장",
+            OffsetDateTime.parse("2026-07-20T18:30:00+09:00"),
+            "SCHEDULED",
+            1L,
+            "1루 스카이존",
+            "A",
+            1,
+            "ISSUED",
+            true);
+    when(ticketProjectionPort.findByOwnerUserId(10L)).thenReturn(List.of(ticket));
 
     var response = service.getMySeasonPassPortal(10L);
 

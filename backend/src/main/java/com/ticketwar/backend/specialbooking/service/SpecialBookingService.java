@@ -11,6 +11,8 @@ import com.ticketwar.backend.game.repository.SeatRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.global.security.Role;
+import com.ticketwar.backend.integration.payment.PaymentTicketPort;
+import com.ticketwar.backend.integration.payment.PaymentTicketResult;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
@@ -22,10 +24,8 @@ import com.ticketwar.backend.specialbooking.dto.AdminSpecialBookingCreateRequest
 import com.ticketwar.backend.specialbooking.dto.AdminSpecialBookingListResponseDto;
 import com.ticketwar.backend.specialbooking.dto.AdminSpecialBookingResponseDto;
 import com.ticketwar.backend.specialbooking.exception.SpecialBookingErrorCode;
-import com.ticketwar.backend.ticket.entity.Ticket;
-import com.ticketwar.backend.ticket.entity.TicketStatus;
-import com.ticketwar.backend.ticket.repository.TicketRepository;
-import com.ticketwar.backend.ticket.service.TicketService;
+import com.ticketwar.backend.ticket.service.TicketHistoryProjection;
+import com.ticketwar.backend.ticket.service.TicketHistoryProjectionPort;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -59,8 +59,8 @@ public class SpecialBookingService {
   private final UserRepository userRepository;
   private final ReservationRepository reservationRepository;
   private final PaymentRepository paymentRepository;
-  private final TicketRepository ticketRepository;
-  private final TicketService ticketService;
+  private final TicketHistoryProjectionPort ticketHistoryProjectionPort;
+  private final PaymentTicketPort paymentTicketPort;
   private final AdminAuditLogService adminAuditLogService;
   private final Clock clock;
 
@@ -69,16 +69,16 @@ public class SpecialBookingService {
       UserRepository userRepository,
       ReservationRepository reservationRepository,
       PaymentRepository paymentRepository,
-      TicketRepository ticketRepository,
-      TicketService ticketService,
+      TicketHistoryProjectionPort ticketHistoryProjectionPort,
+      PaymentTicketPort paymentTicketPort,
       AdminAuditLogService adminAuditLogService,
       Clock clock) {
     this.seatRepository = seatRepository;
     this.userRepository = userRepository;
     this.reservationRepository = reservationRepository;
     this.paymentRepository = paymentRepository;
-    this.ticketRepository = ticketRepository;
-    this.ticketService = ticketService;
+    this.ticketHistoryProjectionPort = ticketHistoryProjectionPort;
+    this.paymentTicketPort = paymentTicketPort;
     this.adminAuditLogService = adminAuditLogService;
     this.clock = clock;
   }
@@ -118,7 +118,7 @@ public class SpecialBookingService {
         reservationRepository.findSpecialBookings(
             SPECIAL_CHANNELS, gameId, channel, status, userId);
     Map<Long, Payment> payments = findLatestPaymentsByReservationId(reservations);
-    Map<Long, Ticket> tickets = findLatestTicketsByReservationId(reservations);
+    Map<Long, TicketHistoryProjection> tickets = findLatestTicketsByReservationId(reservations);
 
     return new AdminSpecialBookingListResponseDto(
         reservations.stream()
@@ -140,7 +140,7 @@ public class SpecialBookingService {
                 () -> new BusinessException(SpecialBookingErrorCode.SPECIAL_BOOKING_NOT_FOUND));
     validateExistingSpecialBooking(reservation);
     Payment payment = findLatestPayment(reservation.getId()).orElse(null);
-    Ticket ticket = findLatestTicket(reservation.getId()).orElse(null);
+    TicketHistoryProjection ticket = findLatestTicket(reservation.getId()).orElse(null);
     return toResponse(reservation, payment, ticket);
   }
 
@@ -157,12 +157,12 @@ public class SpecialBookingService {
     validateActorCanCancel(actorRole, reservation.getBookingChannel());
 
     Payment payment = findLatestPayment(reservation.getId()).orElse(null);
-    Ticket ticket = findLatestTicket(reservation.getId()).orElse(null);
+    TicketHistoryProjection ticket = findLatestTicket(reservation.getId()).orElse(null);
 
     if (reservation.getStatus() == ReservationStatus.CANCELLED) {
       return toResponse(reservation, payment, ticket);
     }
-    if (ticket != null && ticket.getStatus() == TicketStatus.CHECKED_IN) {
+    if (ticket != null && "CHECKED_IN".equals(ticket.status())) {
       throw new BusinessException(SpecialBookingErrorCode.SPECIAL_BOOKING_INVALID_STATE);
     }
     if (reservation.getStatus() == ReservationStatus.EXPIRED
@@ -171,7 +171,7 @@ public class SpecialBookingService {
     }
 
     if (payment != null) {
-      ticketService.cancelIssuedTicketByPayment(payment, normalizedReason, "ADMIN", adminId);
+      paymentTicketPort.cancelIssuedTicketByPayment(payment, normalizedReason, "ADMIN", adminId);
       if (payment.getStatus() != PaymentStatus.CANCELLED) {
         payment.markCancelled(normalizedReason);
       }
@@ -235,9 +235,13 @@ public class SpecialBookingService {
                 generateIdempotencyKey(channel),
                 resolveAmount(request, seat, channel)));
     payment.markSuccess();
-    Ticket ticket = ticketService.issueForPaymentSuccess(payment);
+    PaymentTicketResult ticket = paymentTicketPort.issueForPaymentSuccess(payment);
     recordAudit(adminId, actorRole, "SPECIAL_BOOKING_ISSUED", reservation, reason);
-    return toResponse(reservation, payment, ticket);
+    return toResponse(
+        reservation,
+        payment,
+        new TicketHistoryProjection(
+            reservation.getId(), ticket.ticketNumber(), ticket.status(), now(), null, null));
   }
 
   private void validateSeatAssignable(Seat seat) {
@@ -358,14 +362,15 @@ public class SpecialBookingService {
     return payments;
   }
 
-  private Map<Long, Ticket> findLatestTicketsByReservationId(List<Reservation> reservations) {
+  private Map<Long, TicketHistoryProjection> findLatestTicketsByReservationId(
+      List<Reservation> reservations) {
     if (reservations.isEmpty()) {
       return Map.of();
     }
     List<Long> reservationIds = reservations.stream().map(Reservation::getId).toList();
-    Map<Long, Ticket> tickets = new LinkedHashMap<>();
-    ticketRepository.findHistoryByReservationIds(reservationIds).stream()
-        .forEach(ticket -> tickets.putIfAbsent(ticket.getReservation().getId(), ticket));
+    Map<Long, TicketHistoryProjection> tickets = new LinkedHashMap<>();
+    ticketHistoryProjectionPort.findByReservationIds(reservationIds).stream()
+        .forEach(ticket -> tickets.putIfAbsent(ticket.reservationId(), ticket));
     return tickets;
   }
 
@@ -374,13 +379,13 @@ public class SpecialBookingService {
         .findFirst();
   }
 
-  private Optional<Ticket> findLatestTicket(Long reservationId) {
-    return ticketRepository.findHistoryByReservationIds(List.of(reservationId)).stream()
+  private Optional<TicketHistoryProjection> findLatestTicket(Long reservationId) {
+    return ticketHistoryProjectionPort.findByReservationIds(List.of(reservationId)).stream()
         .findFirst();
   }
 
   private AdminSpecialBookingResponseDto toResponse(
-      Reservation reservation, Payment payment, Ticket ticket) {
+      Reservation reservation, Payment payment, TicketHistoryProjection ticket) {
     Seat seat = reservation.getSeat();
     return new AdminSpecialBookingResponseDto(
         reservation.getId(),
@@ -388,8 +393,8 @@ public class SpecialBookingService {
         payment == null ? null : payment.getId(),
         payment == null ? null : payment.getPaymentRequestId(),
         payment == null ? null : payment.getStatus().name(),
-        ticket == null ? null : ticket.getTicketNumber(),
-        ticket == null ? null : ticket.getStatus().name(),
+        ticket == null ? null : ticket.ticketNumber(),
+        ticket == null ? null : ticket.status(),
         reservation.getGame().getId(),
         seat.getId(),
         reservation.getUserId(),

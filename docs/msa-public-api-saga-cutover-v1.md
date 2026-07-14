@@ -7,7 +7,14 @@
 
 ## 직접 라우팅
 
-- `GET /api/v1/payments/{paymentRequestId}/receipt` -> payment-service
+- `POST /api/v1/payments/entry`, `POST /api/v1/payments/entry/batch` -> payment-service
+- `POST /api/v1/payments/checkout/prepare`, `POST /api/v1/payments/checkout/complete` -> payment-service
+- `POST /api/v1/payments/webhook` 및 결제 성공/실패/취소 명령 -> payment-service
+- `GET /api/v1/payments/refundable`, `GET /api/v1/payments/{paymentRequestId}/receipt` -> payment-service
+- `POST /api/v1/reservations/hold`, `POST /api/v1/reservations/hold/batch` -> reservation-service
+- `DELETE /api/v1/reservations/{reservationId}/hold` -> reservation-service
+- `GET /api/v1/tickets`, `GET /api/v1/tickets/{ticketNumber}` -> ticket-service
+- `POST /api/v1/tickets/{ticketNumber}/gift/**` -> ticket-service
 - `GET /api/v1/admin/msa/sagas` -> payment-service
 - `POST /api/v1/admin/msa/sagas/{paymentRequestId}/retry` -> payment-service
 - `POST /api/v1/admin/msa/sagas/{paymentRequestId}/compensate` -> payment-service
@@ -16,16 +23,14 @@
 
 ## BFF fallback
 
-다음 API는 독립 서비스가 Public 계약과 필요한 데이터를 모두 소유하기 전까지 backend BFF에
-남긴다.
+사용자-facing Payment, Reservation Hold, Ticket 조회/선물 경로는 독립 서비스가 직접 소유한다.
+backend BFF는 JWT 인증 subrequest, 좌석 선택방 입장 검증, 관리자 검표 통계처럼 아직 조합이
+필요한 경계와 독립 서비스가 호출하는 내부 compatibility 계약만 유지한다.
 
-- Payment entry, checkout prepare/complete, webhook, refundable payment 조회
-- Reservation Hold, Batch Hold, Hold release
-- Ticket 목록, 상세, 선물 수락/거절/회수
-
-reservation-service에는 Redis Hold와 좌석 선택방 정책이 없고, payment-service에는 전체 PG
-checkout 계약이 없으며, ticket-service에는 사용자 목록과 선물 projection이 없다. 따라서 이
-경로를 Nginx 설정만으로 직접 전환하면 기능이 깨진다.
+Payment entry는 payment-service가 멱등 키와 결제 상태를 소유하고, 필요한 기존 예약 데이터는
+token으로 보호된 backend compatibility 계약으로 조회한다. Reservation Hold는 Gateway가 대기열
+입장만 검증한 뒤 reservation-service가 Redis 선점과 TTL을 소유한다. Ticket 조회와 선물은
+ticket-service projection과 `ticket_gifts`가 소유한다.
 
 ## Saga 상태
 

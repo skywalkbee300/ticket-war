@@ -150,6 +150,21 @@ public class ReservationService {
         deliveryMethod);
   }
 
+  @Transactional(readOnly = true)
+  public Reservation getOwnedReservation(Long userId, Long reservationId) {
+    if (userId == null) {
+      throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
+    }
+    Reservation reservation =
+        reservationRepository
+            .findByIdWithGameAndSeat(reservationId)
+            .orElseThrow(() -> new BusinessException(ReservationErrorCode.RESERVATION_NOT_FOUND));
+    if (!reservation.getUserId().equals(userId)) {
+      throw new BusinessException(ReservationErrorCode.RESERVATION_NOT_OWNED);
+    }
+    return reservation;
+  }
+
   @Transactional
   public HoldSeatBatchResponseDto holdBatch(Long userId, HoldSeatBatchRequestDto request) {
     try {

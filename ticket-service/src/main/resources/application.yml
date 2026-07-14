@@ -48,7 +48,16 @@ app:
         retry-delay-seconds: ${MSA_KAFKA_RELAY_RETRY_DELAY_SECONDS:60}
         processing-timeout-seconds: ${MSA_KAFKA_RELAY_PROCESSING_TIMEOUT_SECONDS:300}
   ticket:
+    qr:
+      secret: ${TICKET_QR_SECRET:change-this-ticket-qr-secret}
+    gift:
+      expire-scan-ms: ${TICKET_GIFT_EXPIRE_SCAN_MS:60000}
     internal-api:
       token: ${TICKET_INTERNAL_API_TOKEN:}
       previous-token: ${TICKET_INTERNAL_API_PREVIOUS_TOKEN:}
       token-header: ${TICKET_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
+    user-directory:
+      base-url: ${USER_DIRECTORY_BASE_URL:http://backend:8080}
+      token: ${USER_DIRECTORY_INTERNAL_API_TOKEN:}
+      token-header: ${USER_DIRECTORY_INTERNAL_API_TOKEN_HEADER:X-Internal-Service-Token}
+      timeout: ${USER_DIRECTORY_TIMEOUT:3s}

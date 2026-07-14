@@ -22,5 +22,7 @@ public record PaymentRecord(
     Boolean cashReceiptRequested,
     Boolean taxInvoiceRequested,
     String bookingChannel,
+    OffsetDateTime refundableUntil,
+    Boolean settlementClosed,
     OffsetDateTime requestedAt,
     OffsetDateTime respondedAt) {}

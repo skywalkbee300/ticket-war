@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketwar.ticketservice.ticket.domain.TicketDomainEventType;
 import com.ticketwar.ticketservice.ticket.domain.TicketStatus;
+import com.ticketwar.ticketservice.ticket.dto.PublicTicketVerifyResponseDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketDomainEventPayload;
 import com.ticketwar.ticketservice.ticket.dto.TicketIssueRequestDto;
 import com.ticketwar.ticketservice.ticket.dto.TicketOperationRequestDto;
@@ -13,6 +14,8 @@ import com.ticketwar.ticketservice.ticket.repository.TicketCommandStore;
 import com.ticketwar.ticketservice.ticket.repository.TicketIssueCandidate;
 import com.ticketwar.ticketservice.ticket.repository.TicketRecord;
 import com.ticketwar.ticketservice.ticket.repository.TicketUpdateCommand;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Locale;
@@ -28,12 +31,17 @@ public class TicketOperationService {
   private final TicketCommandStore ticketCommandStore;
   private final ObjectMapper objectMapper;
   private final Clock clock;
+  private final TicketQrEncoder ticketQrEncoder;
 
   public TicketOperationService(
-      TicketCommandStore ticketCommandStore, ObjectMapper objectMapper, Clock clock) {
+      TicketCommandStore ticketCommandStore,
+      ObjectMapper objectMapper,
+      Clock clock,
+      TicketQrEncoder ticketQrEncoder) {
     this.ticketCommandStore = ticketCommandStore;
     this.objectMapper = objectMapper;
     this.clock = clock;
+    this.ticketQrEncoder = ticketQrEncoder;
   }
 
   @Transactional(readOnly = true)
@@ -59,22 +67,14 @@ public class TicketOperationService {
     }
     String paymentRequestId = request.paymentRequestId().trim();
     validateIssueState(request);
+    TicketIssueCandidate candidate = toIssueCandidate(request, paymentRequestId);
     TicketRecord existing =
         ticketCommandStore.findByPaymentRequestId(paymentRequestId).orElse(null);
     if (existing != null) {
-      return ignored(existing, "ALREADY_ISSUED", true);
+      TicketRecord enriched =
+          ticketCommandStore.enrichTicketProjection(paymentRequestId, candidate, now());
+      return ignored(enriched, "ALREADY_ISSUED", true);
     }
-    TicketIssueCandidate candidate =
-        new TicketIssueCandidate(
-            request.reservationId(),
-            request.paymentId(),
-            paymentRequestId,
-            request.userId(),
-            request.gameId(),
-            request.seatId(),
-            firstText(request.deliveryMethod(), "MOBILE_QR"),
-            firstText(request.bookingChannel(), "ONLINE"),
-            firstText(request.bookingAudienceType(), "GENERAL"));
     OffsetDateTime issuedAt = now();
     TicketRecord ticket =
         ticketCommandStore.insertTicket(
@@ -187,6 +187,54 @@ public class TicketOperationService {
         request == null ? null : request.actorId(),
         traceId);
     return response(updated, true, false, null, now);
+  }
+
+  @Transactional
+  public PublicTicketVerifyResponseDto verifyAndCheckIn(
+      String qrToken, Long actorId, String gate, String traceId) {
+    if (actorId == null) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication is required.");
+    }
+    TicketQrEncoder.TicketQrPayload payload = ticketQrEncoder.decodeAndValidate(qrToken);
+    TicketRecord ticket = findTicketForUpdate(payload.ticketNumber());
+    validateQrPayload(ticket, payload);
+    if (ticket.status() == TicketStatus.CANCELLED) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Cancelled ticket cannot be used.");
+    }
+    if (ticket.status() == TicketStatus.CHECKED_IN) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Ticket is already checked in.");
+    }
+
+    OffsetDateTime now = now();
+    String normalizedGate = normalizeText(gate);
+    TicketRecord updated =
+        ticketCommandStore.updateTicket(
+            ticket.ticketNumber(),
+            new TicketUpdateCommand(
+                TicketStatus.CHECKED_IN, now, normalizedGate, actorId, ticket.cancelledAt(), now));
+    publishDomainEvent(
+        updated, TicketDomainEventType.TICKET_CHECKED_IN, null, null, actorId, traceId);
+    return new PublicTicketVerifyResponseDto(
+        updated.ticketNumber(),
+        true,
+        updated.status().name(),
+        updated.gameId(),
+        updated.seatId(),
+        updated.checkedInGate(),
+        updated.checkedInAt());
+  }
+
+  private void validateQrPayload(TicketRecord ticket, TicketQrEncoder.TicketQrPayload payload) {
+    boolean currentNonce =
+        ticket.qrNonce() != null
+            && MessageDigest.isEqual(
+                ticket.qrNonce().getBytes(StandardCharsets.UTF_8),
+                payload.qrNonce().getBytes(StandardCharsets.UTF_8));
+    if (payload.version() != 1
+        || !currentNonce
+        || !"MOBILE_QR".equals(normalizeText(ticket.deliveryMethod()))) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ticket QR token is invalid.");
+    }
   }
 
   private TicketRecord findTicketForUpdate(String ticketNumber) {
@@ -322,6 +370,36 @@ public class TicketOperationService {
     if (!"SUCCESS".equals(normalizeStatus(request.paymentStatus()))) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Successful payment is required.");
     }
+  }
+
+  private TicketIssueCandidate toIssueCandidate(
+      TicketIssueRequestDto request, String paymentRequestId) {
+    return new TicketIssueCandidate(
+        request.reservationId(),
+        request.paymentId(),
+        paymentRequestId,
+        request.userId(),
+        request.gameId(),
+        request.seatId(),
+        firstText(request.deliveryMethod(), "MOBILE_QR"),
+        firstText(request.bookingChannel(), "ONLINE"),
+        firstText(request.bookingAudienceType(), "GENERAL"),
+        request.stadiumName(),
+        request.homeTeam(),
+        request.awayTeam(),
+        request.startsAt(),
+        firstText(request.gameStatus(), "SCHEDULED"),
+        request.gameStatusReason(),
+        request.section(),
+        request.rowLabel(),
+        request.seatNumber(),
+        firstText(request.ticketType(), "ADULT"),
+        request.priceSnapshot(),
+        request.basePriceSnapshot(),
+        request.discountAmountSnapshot(),
+        request.promotionCode(),
+        request.promotionDiscountAmount(),
+        request.paymentAmount());
   }
 
   private String normalizeStatus(String value) {

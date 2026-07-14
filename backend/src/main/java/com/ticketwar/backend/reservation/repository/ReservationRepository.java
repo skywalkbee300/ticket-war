@@ -28,6 +28,16 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
   @Query(
       """
+            select r
+            from Reservation r
+            join fetch r.game g
+            join fetch r.seat s
+            where r.id = :reservationId
+            """)
+  Optional<Reservation> findByIdWithGameAndSeat(@Param("reservationId") Long reservationId);
+
+  @Query(
+      """
             select distinct r.userId
             from Reservation r
             where r.game.id = :gameId

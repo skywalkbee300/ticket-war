@@ -104,18 +104,11 @@ Assert-TextContains "gateway/nginx.conf" @(
   "listen 8080",
   "frontend_upstream",
   "backend_upstream",
-  "notification_upstream",
-  "reporting_upstream",
-  "payment_upstream",
-  "reservation_upstream",
-  "ticket_upstream",
   "/api/",
   "/ws/",
-  "/internal/notifications/",
-  "/internal/reports/",
-  "/internal/payments/",
-  "/internal/reservations/",
-  "/internal/tickets/"
+  "location = /internal",
+  "location /internal/",
+  "return 404"
 )
 
 Assert-TextContains "docker-compose.yml" @(

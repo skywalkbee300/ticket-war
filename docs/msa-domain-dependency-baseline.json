@@ -176,18 +176,6 @@
                                   ]
                   },
                   {
-                      "edge":  "groupbooking->ticket",
-                      "fileCount":  1,
-                      "importCount":  1,
-                      "uniqueImportCount":  1,
-                      "files":  [
-                                    "groupbooking\\service\\GroupBookingService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.ticket.service.TicketService;"
-                                  ]
-                  },
-                  {
                       "edge":  "membership->game",
                       "fileCount":  1,
                       "importCount":  1,
@@ -200,40 +188,14 @@
                                   ]
                   },
                   {
-                      "edge":  "membership->ticket",
-                      "fileCount":  1,
-                      "importCount":  3,
-                      "uniqueImportCount":  3,
-                      "files":  [
-                                    "membership\\service\\SeasonPassPortalService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.ticket.entity.Ticket;",
-                                      "import com.ticketwar.backend.ticket.entity.TicketStatus;",
-                                      "import com.ticketwar.backend.ticket.repository.TicketRepository;"
-                                  ]
-                  },
-                  {
-                      "edge":  "payment->game",
-                      "fileCount":  1,
-                      "importCount":  2,
-                      "uniqueImportCount":  2,
-                      "files":  [
-                                    "payment\\service\\PaymentService.java"
-                                ],
-                      "imports":  [
-                                      "import com.ticketwar.backend.game.entity.Seat;",
-                                      "import com.ticketwar.backend.game.entity.SeatStatus;"
-                                  ]
-                  },
-                  {
                       "edge":  "payment->pricing",
-                      "fileCount":  3,
-                      "importCount":  3,
+                      "fileCount":  4,
+                      "importCount":  4,
                       "uniqueImportCount":  1,
                       "files":  [
                                     "payment\\dto\\PaymentBatchEntryItemRequestDto.java",
                                     "payment\\dto\\PaymentEntryRequestDto.java",
+                                    "payment\\internal\\PaymentEntryReservationCompatibilityService.java",
                                     "payment\\service\\PaymentService.java"
                                 ],
                       "imports":  [
@@ -242,10 +204,11 @@
                   },
                   {
                       "edge":  "payment->reporting",
-                      "fileCount":  1,
-                      "importCount":  2,
+                      "fileCount":  2,
+                      "importCount":  4,
                       "uniqueImportCount":  2,
                       "files":  [
+                                    "payment\\internal\\PaymentEntryReservationCompatibilityService.java",
                                     "payment\\service\\PaymentService.java"
                                 ],
                       "imports":  [
@@ -255,11 +218,12 @@
                   },
                   {
                       "edge":  "payment->reservation",
-                      "fileCount":  3,
-                      "importCount":  8,
+                      "fileCount":  4,
+                      "importCount":  12,
                       "uniqueImportCount":  6,
                       "files":  [
                                     "payment\\entity\\Payment.java",
+                                    "payment\\internal\\PaymentEntryReservationCompatibilityService.java",
                                     "payment\\repository\\PaymentRepository.java",
                                     "payment\\service\\PaymentService.java"
                                 ],
@@ -274,12 +238,13 @@
                   },
                   {
                       "edge":  "payment->ticket",
-                      "fileCount":  3,
-                      "importCount":  3,
+                      "fileCount":  4,
+                      "importCount":  4,
                       "uniqueImportCount":  1,
                       "files":  [
                                     "payment\\dto\\PaymentBatchEntryItemRequestDto.java",
                                     "payment\\dto\\PaymentEntryRequestDto.java",
+                                    "payment\\internal\\PaymentEntryReservationCompatibilityService.java",
                                     "payment\\service\\PaymentService.java"
                                 ],
                       "imports":  [
@@ -521,16 +486,14 @@
                   {
                       "edge":  "specialbooking->ticket",
                       "fileCount":  1,
-                      "importCount":  4,
-                      "uniqueImportCount":  4,
+                      "importCount":  2,
+                      "uniqueImportCount":  2,
                       "files":  [
                                     "specialbooking\\service\\SpecialBookingService.java"
                                 ],
                       "imports":  [
-                                      "import com.ticketwar.backend.ticket.entity.Ticket;",
-                                      "import com.ticketwar.backend.ticket.entity.TicketStatus;",
-                                      "import com.ticketwar.backend.ticket.repository.TicketRepository;",
-                                      "import com.ticketwar.backend.ticket.service.TicketService;"
+                                      "import com.ticketwar.backend.ticket.service.TicketHistoryProjection;",
+                                      "import com.ticketwar.backend.ticket.service.TicketHistoryProjectionPort;"
                                   ]
                   },
                   {

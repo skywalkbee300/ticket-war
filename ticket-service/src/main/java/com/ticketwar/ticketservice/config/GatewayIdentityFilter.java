@@ -13,7 +13,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class GatewayIdentityFilter extends OncePerRequestFilter {
   public static final String USER_ID_ATTRIBUTE = "gateway.authenticatedUserId";
   public static final String USER_ROLE_ATTRIBUTE = "gateway.authenticatedUserRole";
-  private static final String PUBLIC_API_PREFIX = "/api/v1/tickets/";
+  private static final String PUBLIC_TICKET_API_PREFIX = "/api/v1/tickets";
+  private static final String ADMIN_TICKET_API_PREFIX = "/api/v1/admin/tickets";
   private final InternalApiTokenProperties tokenProperties;
 
   public GatewayIdentityFilter(InternalApiTokenProperties tokenProperties) {
@@ -22,7 +23,9 @@ public class GatewayIdentityFilter extends OncePerRequestFilter {
 
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {
-    return !request.getRequestURI().startsWith(PUBLIC_API_PREFIX);
+    String requestUri = request.getRequestURI();
+    return !matchesPrefix(requestUri, PUBLIC_TICKET_API_PREFIX)
+        && !matchesPrefix(requestUri, ADMIN_TICKET_API_PREFIX);
   }
 
   @Override
@@ -60,5 +63,9 @@ public class GatewayIdentityFilter extends OncePerRequestFilter {
 
   private String normalizeRole(String role) {
     return role == null || role.isBlank() ? null : role.trim();
+  }
+
+  private boolean matchesPrefix(String requestUri, String prefix) {
+    return requestUri.equals(prefix) || requestUri.startsWith(prefix + "/");
   }
 }

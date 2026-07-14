@@ -6,6 +6,7 @@ import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.integration.reporting.ReportingReadPort;
+import com.ticketwar.backend.integration.reporting.SettlementPaymentProjectionPort;
 import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentMethodType;
 import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentSnapshot;
 import com.ticketwar.backend.reporting.dto.AdminSettlementActionRequestDto;
@@ -29,6 +30,7 @@ public class AdminSettlementService {
   private final ReportingReadPort reportingReadPort;
   private final GameSettlementRepository gameSettlementRepository;
   private final AdminAuditLogService adminAuditLogService;
+  private final SettlementPaymentProjectionPort settlementPaymentProjectionPort;
   private final Clock clock;
 
   public AdminSettlementService(
@@ -36,11 +38,13 @@ public class AdminSettlementService {
       ReportingReadPort reportingReadPort,
       GameSettlementRepository gameSettlementRepository,
       AdminAuditLogService adminAuditLogService,
+      SettlementPaymentProjectionPort settlementPaymentProjectionPort,
       Clock clock) {
     this.gameRepository = gameRepository;
     this.reportingReadPort = reportingReadPort;
     this.gameSettlementRepository = gameSettlementRepository;
     this.adminAuditLogService = adminAuditLogService;
+    this.settlementPaymentProjectionPort = settlementPaymentProjectionPort;
     this.clock = clock;
   }
 
@@ -87,6 +91,7 @@ public class AdminSettlementService {
             .findByGameId(gameId)
             .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
     settlement.close(adminId, request == null ? null : request.reason(), now());
+    settlementPaymentProjectionPort.syncGamePayments(gameId);
     adminAuditLogService.record(
         adminId,
         "PAYMENT_ADMIN",
@@ -103,6 +108,7 @@ public class AdminSettlementService {
     Game game = findGame(gameId);
     GameSettlement settlement = getOrCreate(game);
     settlement.reopen(adminId, request == null ? null : request.reason(), now());
+    settlementPaymentProjectionPort.syncGamePayments(gameId);
     adminAuditLogService.record(
         adminId,
         "PAYMENT_ADMIN",

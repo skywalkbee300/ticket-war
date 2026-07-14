@@ -84,7 +84,7 @@ describe("MyBookingsPage", () => {
     await waitFor(() => {
       expect(getMyBookingsApiMock).toHaveBeenCalledWith("ALL");
     });
-    expect(screen.getByText("두산 vs LG")).toBeTruthy();
+    expect(await screen.findByText("두산 vs LG")).toBeTruthy();
     expect(screen.getAllByText("예매 확정").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "취소/환불" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "티켓 상세" })).toBeTruthy();

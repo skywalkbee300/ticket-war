@@ -23,5 +23,7 @@ public record ExternalPaymentSnapshotUpsertRequest(
     Boolean taxInvoiceRequested,
     String bookingChannel,
     String bookingAudienceType,
+    OffsetDateTime refundableUntil,
+    Boolean settlementClosed,
     OffsetDateTime requestedAt,
     OffsetDateTime respondedAt) {}

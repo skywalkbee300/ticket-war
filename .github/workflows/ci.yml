@@ -383,6 +383,10 @@ jobs:
         shell: pwsh
         run: ./scripts/msa/check-public-api-saga-cutover.ps1
 
+      - name: Check MSA full runtime cutover contract
+        shell: pwsh
+        run: ./scripts/msa/check-full-runtime-cutover.ps1
+
       - name: Check MSA data routing security operations contract
         shell: pwsh
         run: ./scripts/msa/check-msa-data-routing-security-ops.ps1

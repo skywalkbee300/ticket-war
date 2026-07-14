@@ -25,6 +25,7 @@ import com.ticketwar.backend.groupbooking.entity.GroupBookingRequest;
 import com.ticketwar.backend.groupbooking.entity.GroupBookingRequestStatus;
 import com.ticketwar.backend.groupbooking.exception.GroupBookingErrorCode;
 import com.ticketwar.backend.groupbooking.repository.GroupBookingRequestRepository;
+import com.ticketwar.backend.integration.payment.PaymentTicketPort;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
 import com.ticketwar.backend.reservation.entity.Reservation;
@@ -33,7 +34,6 @@ import com.ticketwar.backend.reservation.repository.ReservationRepository;
 import com.ticketwar.backend.specialbooking.dto.AdminSpecialBookingCreateRequestDto;
 import com.ticketwar.backend.specialbooking.dto.AdminSpecialBookingResponseDto;
 import com.ticketwar.backend.specialbooking.service.SpecialBookingService;
-import com.ticketwar.backend.ticket.service.TicketService;
 import com.ticketwar.backend.user.repository.UserRepository;
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -69,7 +69,7 @@ public class GroupBookingService {
   private final ReservationRepository reservationRepository;
   private final PaymentRepository paymentRepository;
   private final SpecialBookingService specialBookingService;
-  private final TicketService ticketService;
+  private final PaymentTicketPort paymentTicketPort;
   private final AdminAuditLogService adminAuditLogService;
   private final Clock clock;
 
@@ -81,7 +81,7 @@ public class GroupBookingService {
       ReservationRepository reservationRepository,
       PaymentRepository paymentRepository,
       SpecialBookingService specialBookingService,
-      TicketService ticketService,
+      PaymentTicketPort paymentTicketPort,
       AdminAuditLogService adminAuditLogService,
       Clock clock) {
     this.groupBookingRequestRepository = groupBookingRequestRepository;
@@ -91,7 +91,7 @@ public class GroupBookingService {
     this.reservationRepository = reservationRepository;
     this.paymentRepository = paymentRepository;
     this.specialBookingService = specialBookingService;
-    this.ticketService = ticketService;
+    this.paymentTicketPort = paymentTicketPort;
     this.adminAuditLogService = adminAuditLogService;
     this.clock = clock;
   }
@@ -352,7 +352,7 @@ public class GroupBookingService {
                   generateIdempotencyKey(reservation),
                   reservation.getPriceSnapshot()));
       payment.markSuccess();
-      ticketService.issueForPaymentSuccess(payment);
+      paymentTicketPort.issueForPaymentSuccess(payment);
       reservationIds.add(reservation.getId());
     }
     request.confirmAssignment(adminId, reservationIds, now);

@@ -26,6 +26,26 @@ public class ExternalTicketServiceClient {
         .body(ExternalTicketSnapshotResponse.class);
   }
 
+  public ExternalTicketOwnerProjectionList getTicketsByOwner(Long userId) {
+    return restClient
+        .get()
+        .uri("/internal/tickets/by-owner/{userId}", userId)
+        .headers(this::addInternalHeaders)
+        .retrieve()
+        .body(ExternalTicketOwnerProjectionList.class);
+  }
+
+  public ExternalTicketHistoryProjectionList getTicketsByReservationIds(
+      java.util.List<Long> reservationIds) {
+    return restClient
+        .post()
+        .uri("/internal/tickets/by-reservations")
+        .headers(this::addInternalHeaders)
+        .body(new ExternalTicketProjectionQueryRequest(reservationIds))
+        .retrieve()
+        .body(ExternalTicketHistoryProjectionList.class);
+  }
+
   public ExternalTicketOperationResponse issue(ExternalTicketIssueRequest request) {
     return restClient
         .post()
@@ -56,6 +76,16 @@ public class ExternalTicketServiceClient {
   public ExternalTicketOperationResponse checkIn(
       String ticketNumber, ExternalTicketOperationRequest request) {
     return operation(ticketNumber, "check-in", request);
+  }
+
+  public ExternalTicketVerifyResponse verifyAndCheckIn(ExternalTicketVerifyRequest request) {
+    return restClient
+        .post()
+        .uri("/internal/tickets/verify")
+        .headers(this::addInternalHeaders)
+        .body(request)
+        .retrieve()
+        .body(ExternalTicketVerifyResponse.class);
   }
 
   private ExternalTicketOperationResponse operation(

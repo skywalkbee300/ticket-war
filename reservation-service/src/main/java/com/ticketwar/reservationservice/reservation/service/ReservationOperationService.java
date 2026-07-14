@@ -18,9 +18,12 @@ import com.ticketwar.reservationservice.reservation.repository.ReservationUpdate
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -32,12 +35,23 @@ public class ReservationOperationService {
   private final ReservationCommandStore reservationCommandStore;
   private final ObjectMapper objectMapper;
   private final Clock clock;
+  private final ReservationHoldLockService holdLockService;
 
   public ReservationOperationService(
       ReservationCommandStore reservationCommandStore, ObjectMapper objectMapper, Clock clock) {
+    this(reservationCommandStore, objectMapper, clock, null);
+  }
+
+  @Autowired
+  public ReservationOperationService(
+      ReservationCommandStore reservationCommandStore,
+      ObjectMapper objectMapper,
+      Clock clock,
+      ReservationHoldLockService holdLockService) {
     this.reservationCommandStore = reservationCommandStore;
     this.objectMapper = objectMapper;
     this.clock = clock;
+    this.holdLockService = holdLockService;
   }
 
   @Transactional(readOnly = true)
@@ -99,6 +113,82 @@ public class ReservationOperationService {
   }
 
   @Transactional
+  public ReservationOperationResponseDto releaseHoldForUser(
+      Long userId, Long reservationId, String traceId) {
+    if (userId == null) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user is required.");
+    }
+    ReservationRecord reservation = findReservationForUpdate(reservationId);
+    if (!userId.equals(reservation.userId())) {
+      // Do not disclose another user's reservation identifier.
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Reservation not found.");
+    }
+    if (reservation.status() != ReservationStatus.HOLDING
+        && reservation.status() != ReservationStatus.PAYMENT_PENDING) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Active hold is required.");
+    }
+    ReservationOperationResponseDto response =
+        transitionLocked(
+            reservation,
+            ReservationStatus.CANCELLED,
+            SeatStatus.AVAILABLE,
+            "Hold released by user",
+            "USER",
+            traceId,
+            null,
+            null);
+    releaseHoldLockAfterCommit(reservation);
+    return response;
+  }
+
+  @Transactional
+  public ReservationOperationResponseDto markPaymentPendingForUser(
+      Long userId, Long reservationId) {
+    if (userId == null) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user is required.");
+    }
+    ReservationRecord reservation = findReservationForUpdate(reservationId);
+    if (!userId.equals(reservation.userId())) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Reservation not found.");
+    }
+    if (reservation.status() == ReservationStatus.PAYMENT_PENDING) {
+      return new ReservationOperationResponseDto(
+          reservation.reservationId(),
+          reservation.seatId(),
+          reservation.status().name(),
+          reservation.seatStatus(),
+          false,
+          true,
+          null,
+          now());
+    }
+    if (reservation.status() != ReservationStatus.HOLDING) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Active hold is required.");
+    }
+    OffsetDateTime now = now();
+    ReservationRecord updated =
+        reservationCommandStore.updateReservation(
+            reservation.reservationId(),
+            new ReservationUpdateCommand(
+                ReservationStatus.PAYMENT_PENDING,
+                SeatStatus.HELD.name(),
+                reservation.holdExpiresAt(),
+                reservation.confirmedAt(),
+                reservation.cancelledAt(),
+                reservation.failureReason(),
+                now));
+    return new ReservationOperationResponseDto(
+        updated.reservationId(),
+        updated.seatId(),
+        updated.status().name(),
+        updated.seatStatus(),
+        true,
+        false,
+        null,
+        now);
+  }
+
+  @Transactional
   public ReservationPaymentEventResponseDto handlePaymentEvent(
       ReservationPaymentEventRequestDto request, String traceId) {
     if (request == null || request.reservationId() == null) {
@@ -137,6 +227,31 @@ public class ReservationOperationService {
       String sourcePaymentRequestId,
       Long sourcePaymentId) {
     ReservationRecord reservation = findReservationForUpdate(reservationId);
+    ReservationOperationResponseDto response =
+        transitionLocked(
+            reservation,
+            nextStatus,
+            nextSeatStatus,
+            reason,
+            actorType,
+            traceId,
+            sourcePaymentRequestId,
+            sourcePaymentId);
+    if (nextSeatStatus == SeatStatus.AVAILABLE && response.applied()) {
+      releaseHoldLockAfterCommit(reservation);
+    }
+    return response;
+  }
+
+  private ReservationOperationResponseDto transitionLocked(
+      ReservationRecord reservation,
+      ReservationStatus nextStatus,
+      SeatStatus nextSeatStatus,
+      String reason,
+      String actorType,
+      String traceId,
+      String sourcePaymentRequestId,
+      Long sourcePaymentId) {
     if (!canTransition(reservation.status(), nextStatus)) {
       return ignored(reservation, "FINALIZED_" + reservation.status().name());
     }
@@ -338,12 +453,37 @@ public class ReservationOperationService {
         reservation.bookingChannel(),
         reservation.bookingAudienceType(),
         reservation.priceSnapshot(),
+        reservation.basePriceSnapshot(),
+        reservation.discountAmountSnapshot(),
+        reservation.pricingPolicyName(),
+        reservation.promotionCode(),
+        reservation.promotionDiscountAmountSnapshot(),
         reservation.ticketType(),
         reservation.deliveryMethod());
   }
 
   private OffsetDateTime now() {
     return OffsetDateTime.now(clock);
+  }
+
+  private void releaseHoldLockAfterCommit(ReservationRecord reservation) {
+    if (holdLockService == null) {
+      return;
+    }
+    Runnable release =
+        () ->
+            holdLockService.release(java.util.List.of(reservation.seatId()), reservation.userId());
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+              release.run();
+            }
+          });
+    } else {
+      release.run();
+    }
   }
 
   private record PaymentEventOutcome(

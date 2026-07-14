@@ -14,6 +14,7 @@ import com.ticketwar.backend.game.entity.SeatGrade;
 import com.ticketwar.backend.game.repository.GameRepository;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.integration.reporting.ReportingReadPort;
+import com.ticketwar.backend.integration.reporting.SettlementPaymentProjectionPort;
 import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentMethodType;
 import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentSnapshot;
 import com.ticketwar.backend.integration.reporting.projection.ReportingPaymentStatus;
@@ -38,6 +39,7 @@ class AdminSettlementServiceTest {
   @Mock private ReportingReadPort reportingReadPort;
   @Mock private GameSettlementRepository gameSettlementRepository;
   @Mock private AdminAuditLogService adminAuditLogService;
+  @Mock private SettlementPaymentProjectionPort settlementPaymentProjectionPort;
 
   private AdminSettlementService service;
 
@@ -49,6 +51,7 @@ class AdminSettlementServiceTest {
             reportingReadPort,
             gameSettlementRepository,
             adminAuditLogService,
+            settlementPaymentProjectionPort,
             Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneOffset.UTC));
   }
 
@@ -85,6 +88,7 @@ class AdminSettlementServiceTest {
     assertThat(response.status()).isEqualTo("CLOSED");
     verify(adminAuditLogService)
         .record(99L, "PAYMENT_ADMIN", "SETTLEMENT_CLOSED", "GAME", "1", "정산 확인 완료");
+    verify(settlementPaymentProjectionPort).syncGamePayments(1L);
   }
 
   @Test

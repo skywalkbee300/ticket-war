@@ -51,6 +51,71 @@ class ExternalTicketServiceClientTest {
   }
 
   @Test
+  void getTicketsByOwner_shouldCallTicketOwnerProjectionEndpoint() {
+    RestClient.Builder builder = RestClient.builder();
+    MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    ExternalTicketServiceClient client = new ExternalTicketServiceClient(properties(), builder);
+
+    server
+        .expect(once(), requestTo("http://ticket-service:18085/internal/tickets/by-owner/30"))
+        .andExpect(method(HttpMethod.GET))
+        .andExpect(header("X-Internal-Service-Token", "ticket-token"))
+        .andRespond(
+            withSuccess(
+                """
+                {
+                  "tickets":[{
+                    "ticketNumber":"TW-1",
+                    "gameId":40,
+                    "bookingChannel":"SEASON_TICKET",
+                    "deliveryMethod":"MOBILE_QR",
+                    "status":"ISSUED"
+                  }]
+                }
+                """,
+                MediaType.APPLICATION_JSON));
+
+    ExternalTicketOwnerProjectionList response = client.getTicketsByOwner(30L);
+
+    assertThat(response.tickets())
+        .singleElement()
+        .satisfies(ticket -> assertThat(ticket.bookingChannel()).isEqualTo("SEASON_TICKET"));
+    server.verify();
+  }
+
+  @Test
+  void getTicketsByReservationIds_shouldPostBatchProjectionRequest() {
+    RestClient.Builder builder = RestClient.builder();
+    MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    ExternalTicketServiceClient client = new ExternalTicketServiceClient(properties(), builder);
+
+    server
+        .expect(once(), requestTo("http://ticket-service:18085/internal/tickets/by-reservations"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(header("X-Internal-Service-Token", "ticket-token"))
+        .andRespond(
+            withSuccess(
+                """
+                {
+                  "tickets":[{
+                    "reservationId":10,
+                    "ticketNumber":"TW-1",
+                    "status":"ISSUED"
+                  }]
+                }
+                """,
+                MediaType.APPLICATION_JSON));
+
+    ExternalTicketHistoryProjectionList response =
+        client.getTicketsByReservationIds(java.util.List.of(10L));
+
+    assertThat(response.tickets())
+        .singleElement()
+        .satisfies(ticket -> assertThat(ticket.reservationId()).isEqualTo(10L));
+    server.verify();
+  }
+
+  @Test
   void issue_shouldPostIssueRequest() {
     RestClient.Builder builder = RestClient.builder();
     MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
@@ -130,6 +195,39 @@ class ExternalTicketServiceClientTest {
 
     assertThat(response.applied()).isTrue();
     assertThat(response.status()).isEqualTo("CANCELLED");
+    server.verify();
+  }
+
+  @Test
+  void verifyAndCheckIn_shouldPostSignedQrToTicketService() {
+    RestClient.Builder builder = RestClient.builder();
+    MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    ExternalTicketServiceClient client = new ExternalTicketServiceClient(properties(), builder);
+
+    server
+        .expect(once(), requestTo("http://ticket-service:18085/internal/tickets/verify"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(header("X-Internal-Service-Token", "ticket-token"))
+        .andRespond(
+            withSuccess(
+                """
+                {
+                  "ticketNumber":"TW-1",
+                  "verified":true,
+                  "status":"CHECKED_IN",
+                  "gameId":40,
+                  "seatId":50,
+                  "gate":"GATE-A",
+                  "checkedInAt":"2026-07-13T10:00:00+09:00"
+                }
+                """,
+                MediaType.APPLICATION_JSON));
+
+    ExternalTicketVerifyResponse response =
+        client.verifyAndCheckIn(new ExternalTicketVerifyRequest("qr-token", 99L, "GATE-A"));
+
+    assertThat(response.verified()).isTrue();
+    assertThat(response.status()).isEqualTo("CHECKED_IN");
     server.verify();
   }
 

@@ -25,8 +25,12 @@ services:
       RESERVATION_DB_USERNAME: ${RESERVATION_ISOLATED_DB_USERNAME:-ticket_reservation_user}
       RESERVATION_DB_PASSWORD: ${RESERVATION_ISOLATED_DB_PASSWORD:-ticket_reservation_pass}
       RESERVATION_FLYWAY_ENABLED: "true"
+      RESERVATION_REDIS_HOST: redis
+      RESERVATION_REDIS_PORT: 6379
     depends_on:
       reservation-db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   ticket-service:

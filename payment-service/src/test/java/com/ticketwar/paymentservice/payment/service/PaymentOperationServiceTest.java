@@ -99,6 +99,35 @@ class PaymentOperationServiceTest {
   }
 
   @Test
+  void succeedForUser_shouldRequireOwnerAndReturnPublicContract() {
+    PaymentRecord ready = payment(PaymentStatus.READY, null);
+    PaymentRecord success = payment(PaymentStatus.SUCCESS, now());
+    when(paymentCommandStore.findByPaymentRequestId("pay_1")).thenReturn(Optional.of(ready));
+    when(paymentCommandStore.findByPaymentRequestIdForUpdate("pay_1"))
+        .thenReturn(Optional.of(ready));
+    when(paymentCommandStore.updatePayment(eq("pay_1"), any(PaymentUpdateCommand.class)))
+        .thenReturn(success);
+
+    var response = service.succeedForUser(50L, "pay_1", "trace-public");
+
+    assertThat(response.paymentStatus()).isEqualTo("SUCCESS");
+    assertThat(response.reservationStatus()).isEqualTo("CONFIRMED");
+    assertThat(response.seatStatus()).isEqualTo("BOOKED");
+  }
+
+  @Test
+  void succeedForUser_shouldHidePaymentOwnedByAnotherUser() {
+    when(paymentCommandStore.findByPaymentRequestId("pay_1"))
+        .thenReturn(Optional.of(payment(PaymentStatus.READY, null)));
+
+    assertThatThrownBy(() -> service.succeedForUser(999L, "pay_1", "trace-public"))
+        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+        .hasMessageContaining("Payment not found");
+
+    verify(paymentCommandStore, never()).findByPaymentRequestIdForUpdate(any());
+  }
+
+  @Test
   void syncSnapshot_shouldCreateIndependentPaymentProjection() {
     PaymentRecord ready = payment(PaymentStatus.READY, null);
     PaymentSnapshotUpsertRequestDto request =
@@ -123,6 +152,8 @@ class PaymentOperationServiceTest {
             false,
             "ONLINE",
             "GENERAL",
+            now().plusHours(1),
+            false,
             now().minusMinutes(1),
             null);
     when(paymentCommandStore.upsertSnapshot(request, now())).thenReturn(ready);
@@ -158,6 +189,8 @@ class PaymentOperationServiceTest {
             false,
             "ONLINE",
             "GENERAL",
+            now().plusHours(1),
+            false,
             now().minusMinutes(1),
             null);
 
@@ -225,6 +258,41 @@ class PaymentOperationServiceTest {
   }
 
   @Test
+  void cancelForUser_shouldRejectSuccessfulPaymentAfterRefundDeadline() {
+    PaymentRecord expired = payment(PaymentStatus.SUCCESS, now(), now().minusSeconds(1), false);
+    when(paymentCommandStore.findByPaymentRequestId("pay_1")).thenReturn(Optional.of(expired));
+
+    assertThatThrownBy(() -> service.cancelForUser(50L, "pay_1", "환불", "trace-2"))
+        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+        .hasMessageContaining("refund deadline passed");
+
+    verify(paymentCommandStore, never()).findByPaymentRequestIdForUpdate(any());
+  }
+
+  @Test
+  void cancelForUser_shouldRejectSettledSuccessfulPayment() {
+    PaymentRecord settled = payment(PaymentStatus.SUCCESS, now(), now().plusHours(1), true);
+    when(paymentCommandStore.findByPaymentRequestId("pay_1")).thenReturn(Optional.of(settled));
+
+    assertThatThrownBy(() -> service.cancelForUser(50L, "pay_1", "환불", "trace-2"))
+        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+        .hasMessageContaining("settled payment");
+  }
+
+  @Test
+  void getRefundablePayments_shouldReturnOnlyStoreApprovedPayments() {
+    PaymentRecord refundable = payment(PaymentStatus.SUCCESS, now());
+    when(paymentCommandStore.findRefundableByUser(50L, 30L, now()))
+        .thenReturn(java.util.List.of(refundable));
+
+    var response = service.getRefundablePayments(50L, 30L);
+
+    assertThat(response.payments()).hasSize(1);
+    assertThat(response.payments().getFirst().paymentRequestId()).isEqualTo("pay_1");
+    assertThat(response.payments().getFirst().refundableUntil()).isEqualTo(now().plusHours(1));
+  }
+
+  @Test
   void handleWebhook_shouldReturnDuplicateWhenEventAlreadyExists() {
     PaymentRecord success = payment(PaymentStatus.SUCCESS, now());
     when(paymentCommandStore.insertWebhookProcessingEvent(
@@ -283,6 +351,25 @@ class PaymentOperationServiceTest {
       OffsetDateTime respondedAt,
       String providerTransactionId,
       String paymentMethodType) {
+    return payment(
+        status, respondedAt, now().plusHours(1), false, providerTransactionId, paymentMethodType);
+  }
+
+  private PaymentRecord payment(
+      PaymentStatus status,
+      OffsetDateTime respondedAt,
+      OffsetDateTime refundableUntil,
+      boolean settlementClosed) {
+    return payment(status, respondedAt, refundableUntil, settlementClosed, null, "UNKNOWN");
+  }
+
+  private PaymentRecord payment(
+      PaymentStatus status,
+      OffsetDateTime respondedAt,
+      OffsetDateTime refundableUntil,
+      boolean settlementClosed,
+      String providerTransactionId,
+      String paymentMethodType) {
     return new PaymentRecord(
         10L,
         "pay_1",
@@ -302,6 +389,8 @@ class PaymentOperationServiceTest {
         false,
         false,
         "ONLINE",
+        refundableUntil,
+        settlementClosed,
         now().minusMinutes(1),
         respondedAt);
   }

@@ -5,6 +5,8 @@ import com.ticketwar.paymentservice.payment.dto.PaymentSnapshotUpsertRequestDto;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -36,6 +38,8 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
         p.cash_receipt_requested,
         p.tax_invoice_requested,
         p.booking_channel,
+        p.refundable_until,
+        p.settlement_closed,
         p.requested_at,
         p.responded_at
       FROM payments p
@@ -73,6 +77,63 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
   }
 
   @Override
+  public Optional<PaymentRecord> findByIdempotencyKey(String idempotencyKey) {
+    try {
+      return Optional.of(
+          jdbcTemplate.queryForObject(
+              PAYMENT_SELECT.replace(
+                  "WHERE p.payment_request_id = :paymentRequestId",
+                  "WHERE p.idempotency_key = :idempotencyKey"),
+              Map.of("idempotencyKey", idempotencyKey),
+              this::mapPayment));
+    } catch (EmptyResultDataAccessException exception) {
+      return Optional.empty();
+    }
+  }
+
+  @Override
+  public void lockIdempotencyKey(String idempotencyKey) {
+    jdbcTemplate.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(:idempotencyKey, 0))",
+        Map.of("idempotencyKey", idempotencyKey),
+        resultSet -> null);
+  }
+
+  @Override
+  public List<PaymentRecord> findByPaymentRequestIds(Collection<String> paymentRequestIds) {
+    if (paymentRequestIds == null || paymentRequestIds.isEmpty()) {
+      return List.of();
+    }
+    return jdbcTemplate.query(
+        PAYMENT_SELECT.replace(
+            "WHERE p.payment_request_id = :paymentRequestId",
+            "WHERE p.payment_request_id IN (:paymentRequestIds)"),
+        Map.of("paymentRequestIds", paymentRequestIds),
+        this::mapPayment);
+  }
+
+  @Override
+  public List<PaymentRecord> findRefundableByUser(Long userId, Long gameId, OffsetDateTime now) {
+    String gameFilter = gameId == null ? "" : " AND p.game_id = :gameId";
+    MapSqlParameterSource parameters =
+        new MapSqlParameterSource().addValue("userId", userId).addValue("now", now);
+    if (gameId != null) {
+      parameters.addValue("gameId", gameId);
+    }
+    return jdbcTemplate.query(
+        PAYMENT_SELECT.replace(
+                "WHERE p.payment_request_id = :paymentRequestId",
+                "WHERE p.user_id = :userId"
+                    + " AND p.status = 'SUCCESS'"
+                    + " AND p.settlement_closed = FALSE"
+                    + " AND p.refundable_until > :now"
+                    + gameFilter)
+            + " ORDER BY p.responded_at DESC, p.id DESC",
+        parameters,
+        this::mapPayment);
+  }
+
+  @Override
   public PaymentRecord upsertSnapshot(
       PaymentSnapshotUpsertRequestDto request, OffsetDateTime syncedAt) {
     jdbcTemplate.update(
@@ -82,14 +143,14 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
           fail_reason, provider_code, provider_transaction_id, payment_method_type,
           payment_method_label, receipt_number, supply_amount, vat_amount,
           cash_receipt_requested, tax_invoice_requested, booking_channel, booking_audience_type,
-          requested_at, responded_at, created_at, updated_at
+          refundable_until, settlement_closed, requested_at, responded_at, created_at, updated_at
         )
         VALUES (
           :paymentId, :paymentRequestId, :reservationId, :gameId, :seatId, :userId, :amount,
           :status, :failReason, :providerCode, :providerTransactionId, :paymentMethodType,
           :paymentMethodLabel, :receiptNumber, :supplyAmount, :vatAmount,
           :cashReceiptRequested, :taxInvoiceRequested, :bookingChannel, :bookingAudienceType,
-          :requestedAt, :respondedAt, :requestedAt, :syncedAt
+          :refundableUntil, :settlementClosed, :requestedAt, :respondedAt, :requestedAt, :syncedAt
         )
         ON CONFLICT (payment_request_id) DO UPDATE SET
           reservation_id = EXCLUDED.reservation_id,
@@ -115,6 +176,8 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
           vat_amount = COALESCE(payments.vat_amount, EXCLUDED.vat_amount),
           booking_channel = EXCLUDED.booking_channel,
           booking_audience_type = EXCLUDED.booking_audience_type,
+          refundable_until = EXCLUDED.refundable_until,
+          settlement_closed = EXCLUDED.settlement_closed,
           updated_at = :syncedAt
         """,
         new MapSqlParameterSource()
@@ -138,10 +201,51 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
             .addValue("taxInvoiceRequested", Boolean.TRUE.equals(request.taxInvoiceRequested()))
             .addValue("bookingChannel", defaultText(request.bookingChannel(), "ONLINE"))
             .addValue("bookingAudienceType", defaultText(request.bookingAudienceType(), "GENERAL"))
+            .addValue("refundableUntil", request.refundableUntil())
+            .addValue("settlementClosed", request.settlementClosed())
             .addValue("requestedAt", request.requestedAt())
             .addValue("respondedAt", request.respondedAt())
             .addValue("syncedAt", syncedAt));
     return findByPaymentRequestId(request.paymentRequestId()).orElseThrow();
+  }
+
+  @Override
+  public PaymentRecord insertEntry(PaymentEntryCreateCommand command) {
+    Long paymentId =
+        jdbcTemplate.queryForObject(
+            """
+            INSERT INTO payments (
+              payment_request_id, idempotency_key, reservation_id, game_id, seat_id, user_id,
+              amount, status, provider_code, payment_method_type, booking_channel,
+              booking_audience_type, refundable_until, settlement_closed, requested_at,
+              created_at, updated_at
+            )
+            VALUES (
+              :paymentRequestId, :idempotencyKey, :reservationId, :gameId, :seatId, :userId,
+              :amount, 'READY', 'TICKET_WAR_SANDBOX', 'UNKNOWN', :bookingChannel,
+              :bookingAudienceType, :refundableUntil, :settlementClosed, :requestedAt,
+              :requestedAt, :requestedAt
+            )
+            RETURNING id
+            """,
+            new MapSqlParameterSource()
+                .addValue("paymentRequestId", command.paymentRequestId())
+                .addValue("idempotencyKey", command.idempotencyKey())
+                .addValue("reservationId", command.reservationId())
+                .addValue("gameId", command.gameId())
+                .addValue("seatId", command.seatId())
+                .addValue("userId", command.userId())
+                .addValue("amount", command.amount())
+                .addValue("bookingChannel", command.bookingChannel())
+                .addValue("bookingAudienceType", command.bookingAudienceType())
+                .addValue("refundableUntil", command.refundableUntil())
+                .addValue("settlementClosed", command.settlementClosed())
+                .addValue("requestedAt", command.requestedAt()),
+            Long.class);
+    if (paymentId == null) {
+      throw new IllegalStateException("Payment entry insert did not return an ID.");
+    }
+    return findByPaymentRequestId(command.paymentRequestId()).orElseThrow();
   }
 
   @Override
@@ -284,6 +388,8 @@ public class JdbcPaymentCommandStore implements PaymentCommandStore {
         nullableBoolean(rs, "cash_receipt_requested"),
         nullableBoolean(rs, "tax_invoice_requested"),
         rs.getString("booking_channel"),
+        rs.getObject("refundable_until", OffsetDateTime.class),
+        rs.getBoolean("settlement_closed"),
         rs.getObject("requested_at", OffsetDateTime.class),
         rs.getObject("responded_at", OffsetDateTime.class));
   }
