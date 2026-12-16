@@ -1,121 +1,85 @@
 # Ticket War
 
-실시간 야구장 좌석 예매를 다루는 웹 애플리케이션입니다. React 프론트엔드, Spring Boot 백엔드, 도메인별 MSA 서비스, Nginx 게이트웨이와 로컬 인프라(PostgreSQL, Redis, Kafka)를 Docker Compose로 함께 실행할 수 있습니다.
+**경기 탐색부터 대기열 입장, 좌석 선택, 결제, 모바일 QR 발권까지 이어지는 야구장 예매 서비스**
 
-## 현재 구성
+## 한눈에 보기
 
-| 구성 요소 | 역할 | 로컬 포트 |
-| --- | --- | ---: |
-| `gateway` | 프론트/API/WebSocket 통합 진입점 | `18080` |
-| `frontend` | React 정적 웹 | `5173` |
-| `backend` | 기존 통합 API 및 사용자 디렉터리 | `8080` |
-| `notification-service` | 알림 | `18081` |
-| `reporting-service` | 운영 리포트/조회 | `18082` |
-| `payment-service` | 결제 | `18083` |
-| `reservation-service` | 좌석 선점/예매 | `18084` |
-| `ticket-service` | 티켓 | `18085` |
-| `postgres`, `redis`, `kafka` | 로컬 공용 인프라 | `5432`, `6379`, `9092` |
+| 항목 | 내용 |
+| --- | --- |
+| 서비스 | Ticket War |
+| 예매 흐름 | 홈팀 선택 → 경기 선택 → 대기열 입장 → 좌석 선택 → 결제 → 발권 |
+| 기술적 초점 | 한정된 좌석에 요청이 몰릴 때의 선점 정합성과 결제 이후 잘못된 상태의 복구 |
+| 데모 범위 | 가상 경기·좌석 데이터, 자체 샌드박스 또는 토스페이먼츠 테스트 결제 |
 
-현재 로컬 기준 진입점은 `http://localhost:18080`입니다. 개별 서비스 포트는 진단과 개발 편의를 위한 것이며, 외부 공개 경로로 간주하지 않습니다.
+## 기획 배경
 
-## 가장 빠른 실행
+인기 경기의 예매가 열리면 여러 사람이 같은 좌석을 고릅니다. 화면에 빈자리로 보여도 결제로 넘어가기 전 다른 사람이 먼저 선점할 수 있고, 두 자리를 함께 골랐는데 한 자리만 잡히면 사용자가 다시 처음부터 선택해야 합니다.
 
-필수 도구는 Git과 Docker Desktop(Docker Compose v2 포함)입니다.
+Ticket War는 이 문제를 **누가 좌석 선택에 입장할 수 있는지**, **고른 좌석을 한 묶음으로 선점할 수 있는지**, **결제 이후에도 예매와 발권 상태를 맞출 수 있는지**로 나눠 구현했습니다. 사용자는 다음 행동을 판단할 수 있고, 운영자는 예매가 어느 단계에서 멈췄는지 확인하고 복구할 수 있도록 했습니다.
 
-```powershell
-Copy-Item compose.local.env.example compose.local.env
-docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml config --quiet
-docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml up -d --build
-docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml ps
-```
+## 주요 기능
 
-기동 후 다음 주소를 확인합니다.
+### 1. 경기 탐색과 대기열
 
-- 애플리케이션: `http://localhost:18080`
-- Gateway health: `http://localhost:18080/health`
-- Backend health: `http://localhost:8080/api/v1/health`
-- Swagger UI: `http://localhost:8080/swagger-ui/index.html`
+홈팀별 일정과 예매 상태를 확인하고, 입장 순서가 오면 전용 좌석 선택 창으로 이동합니다.
 
-로그와 종료 명령은 다음과 같습니다.
+### 2. 실시간 좌석 선택과 일괄 선점
 
-```powershell
-docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml logs -f
-docker compose --env-file compose.local.env -f docker-compose.yml -f docker-compose.local.yml down
-```
+좌석 현황을 보며 최대 두 자리를 고를 수 있습니다. 좌석을 클릭하는 것만으로는 선점되지 않고, 다음 단계로 넘어갈 때 선택한 좌석을 한 묶음으로 선점합니다.
 
-데이터까지 초기화할 때만 마지막 명령에 `-v`를 추가합니다. 이 옵션은 PostgreSQL과 Redis 볼륨을 삭제합니다.
+### 3. 할인·수령·결제
 
-## 필요한 부분만 실행
+권종과 쿠폰을 적용하고 티켓 수령 방식을 고른 뒤 테스트 결제를 진행합니다. 예매 내역에서 취소와 환불 상태를 확인할 수 있습니다.
 
-DB와 Redis만 Docker로 실행하고 애플리케이션은 IDE에서 실행할 수 있습니다.
+### 4. 모바일 QR 티켓과 운영
 
-```powershell
-docker compose --env-file compose.local.env -f docker-compose.yml up -d postgres redis
-```
+발급된 티켓을 조회하거나 선물할 수 있고, 현장에서는 모바일 QR로 검표합니다. 관리자는 경기·좌석·예매 정책을 관리하고 운영 리포트와 복구가 필요한 결제 건을 확인할 수 있습니다.
 
-백엔드 직접 실행:
+## 예매 화면
 
-```powershell
-Set-Location backend
-Copy-Item .env.example .env
-.\gradlew.bat bootRun --args="--spring.profiles.active=local"
-```
+LG 트윈스와 두산 베어스의 가상 경기를 예시로, 경기 선택부터 두 좌석의 발권까지 보여줍니다. 대기 순번과 결제 결과는 화면 설명을 위한 데모 값입니다.
 
-프론트엔드 직접 실행:
+| ① 홈팀별 경기 목록 | ② 대기열 대기 |
+| --- | --- |
+| ![LG 트윈스 홈 경기 목록과 좌석 선택 버튼](docs/assets/screenshots/games.png) | ![가상 대기 순번과 예상 대기 시간이 표시된 예매 대기열](docs/assets/screenshots/queue.png) |
 
-```powershell
-Set-Location frontend
-Copy-Item .env.example .env
-npm ci
-npm run dev
-```
+| ③ 두 좌석 선택 | ④ 권종·할인 |
+| --- | --- |
+| ![1루 스카이존에서 인접한 두 좌석을 선택한 화면](docs/assets/screenshots/seats.png) | ![선점 좌석과 결제 가능 시간을 확인하며 권종과 쿠폰을 고르는 화면](docs/assets/screenshots/discount.png) |
 
-## 인프라 테스트 및 이미지 전달
+| ⑤ 예매 완료 | ⑥ 내 티켓 |
+| --- | --- |
+| ![두 좌석의 예매 결과와 총 금액이 표시된 완료 화면](docs/assets/screenshots/result.png) | ![같은 경기의 두 좌석이 각각 발권된 티켓 목록](docs/assets/screenshots/tickets.png) |
 
-인프라 담당자의 원격 이미지 통합 테스트는 `docker-compose.yml`을 기준으로 합니다.
+<details>
+<summary>가상 경기의 데모 입장 QR</summary>
 
-이미지 설정, 환경 변수, 실행, healthcheck와 롤백 방법은 [인프라 이미지 전달 및 테스트 배포 가이드](docs/infra-image-handoff.md)를 참고하세요. 로컬 Docker 실행과 문제 해결은 [Docker 실행 가이드](docs/docker-usage.md)에 정리되어 있습니다.
+![입장에 사용할 수 없는 데모 QR이 표시된 모바일 입장 티켓](docs/assets/screenshots/ticket-qr.png)
 
-## 환경 파일 원칙
+</details>
 
-| 파일 | 용도 | Git 커밋 |
-| --- | --- | --- |
-| `compose.local.env.example` | 로컬 Compose 템플릿 | 가능 |
-| `compose.local.env` | 로컬 Compose 실제 값 | 금지 |
-| `compose.ecr.env.example` | 원격 이미지 실행 템플릿 | 가능 |
-| `compose.ecr.env` | 원격 이미지와 실제 설정 | 금지 |
-| `backend/.env`, `frontend/.env` | 애플리케이션 직접 실행 | 금지 |
+## 시스템 아키텍처
 
-`.example`의 기본 비밀번호와 `change-this-*` 값은 개발 편의용입니다. 공유 테스트 또는 운영 환경에서는 Secret Manager 등으로 별도 주입하고 저장소나 이미지에 포함하지 않습니다.
+Gateway 직접 라우팅과 Kafka 이벤트를 사용하는 예매·결제·발권의 핵심 흐름입니다. 알림과 운영 리포트는 이 그림에서 생략했습니다.
 
-## 품질 검증
+![Ticket War 핵심 예매 아키텍처: Nginx에서 예약·결제·발권 서비스로 연결하고 Kafka로 결제 및 예약 이벤트를 전달](docs/assets/ticket-war-architecture.png)
 
-PR CI는 백엔드/프론트엔드 검사, MSA 서비스 테스트와 Docker 빌드, API·운영 계약 검사, 시크릿 스캔을 수행합니다. 로컬의 대표 명령은 다음과 같습니다.
+| 설계 포인트 | 적용 방식 |
+| --- | --- |
+| 요청이 몰릴 때 | Redis 대기열로 좌석 선택방 진입을 제어합니다. |
+| 좌석이 겹칠 때 | PostgreSQL 행 잠금으로 좌석 상태를 검증하고 Redis 선점 키를 관리합니다. 좌석 묶음 중 하나라도 선점할 수 없으면 요청 전체를 거절합니다. |
+| 결제 이후 실패할 때 | Kafka 이벤트로 결제·예약·발권 결과를 전달합니다. Saga는 예약 실패 시 결제 취소를 시도하고, 자동 보상에 실패하면 운영자가 재처리할 수 있도록 기록을 남깁니다. |
 
-```powershell
-.\backend\gradlew.bat -p backend spotlessCheck spotbugsMain test jacocoTestCoverageVerification
-Set-Location frontend
-npm ci
-npm run lint
-npm run typecheck
-npm run test:coverage
-npm run build
-```
+## 개발 환경
 
-Compose 및 MSA 로컬 계약 확인:
+| 구분 | 기술 |
+| --- | --- |
+| 프론트엔드 | React 19, TypeScript 5.9, Vite 8, Node.js 22 |
+| 백엔드 | Java 21, Spring Boot 4.0.5, Gradle Wrapper, Flyway |
+| 데이터·메시징 | PostgreSQL 16, Redis 7, Kafka 3.9 |
+| 로컬 인프라·CI | Docker Compose v2, Nginx, GitHub Actions |
+| 테스트 | JUnit, Vitest, Playwright |
 
-```powershell
-docker compose --env-file compose.local.env.example -f docker-compose.yml -f docker-compose.local.yml config --quiet
-powershell -ExecutionPolicy Bypass -File scripts/msa-local/check-compose-local.ps1 -EnvFile compose.local.env.example
-```
+## 실행하기
 
-## 주요 문서
-
-- [인프라 이미지 전달 및 테스트 배포](docs/infra-image-handoff.md)
-- [Docker 실행 및 문제 해결](docs/docker-usage.md)
-- [MSA 로컬 Compose 구성](docs/msa-local-docker-compose-v1.md)
-- [도메인/API 계약](docs/domain-contract-v1.md)
-- [프론트엔드 런타임 최소 계약](docs/frontend-runtime-minimum.md)
-- [운영 체크리스트](docs/open-operations-checklist-v1.md)
-- [수동 복구 Runbook](docs/ops-manual-recovery-v1.md)
-- [기여 가이드](CONTRIBUTING.md)
+[실행 가이드](docs/getting-started.md)에서 Docker Compose로 서비스를 시작하고 접속하는 방법을 확인할 수 있습니다.
