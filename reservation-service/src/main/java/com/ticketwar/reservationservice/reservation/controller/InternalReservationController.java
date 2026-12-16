@@ -91,6 +91,12 @@ public class InternalReservationController {
     return paymentEntryReservationService.prepareBatch(request);
   }
 
+  @PostMapping("/payment-entry/prepare/held/batch")
+  public PaymentEntryReservationBatchResponseDto prepareHeldPaymentEntryBatch(
+      @Valid @RequestBody PaymentEntryReservationBatchRequestDto request) {
+    return paymentEntryReservationService.prepareHeldBatch(request);
+  }
+
   @GetMapping("/payment-entry/{reservationId}")
   public PaymentEntryReservationResponseDto getPaymentEntryReservation(
       @PathVariable Long reservationId, @RequestParam Long userId) {

@@ -14,6 +14,33 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class JdbcTicketCommandStore implements TicketCommandStore {
+  @Override
+  public void lockIssuanceKey(String key) {
+    jdbcTemplate.queryForObject(
+        "SELECT pg_advisory_xact_lock(hashtextextended(:key,0))",
+        Map.of("key", key),
+        (rs, row) -> 1);
+  }
+
+  @Override
+  public void rememberCancellation(String key, OffsetDateTime now) {
+    jdbcTemplate.update(
+        "INSERT INTO ticket_cancellation_ledger(cancellation_key,cancelled_at) VALUES (:key,:now) ON CONFLICT DO NOTHING",
+        Map.of("key", key, "now", now));
+  }
+
+  @Override
+  public boolean wasCancelled(String paymentRequestId, Long reservationId) {
+    return Boolean.TRUE.equals(
+        jdbcTemplate.queryForObject(
+            "SELECT EXISTS(SELECT 1 FROM ticket_cancellation_ledger WHERE cancellation_key IN (:payment,:reservation))",
+            Map.of(
+                "payment",
+                "payment:" + paymentRequestId,
+                "reservation",
+                "reservation:" + reservationId),
+            Boolean.class));
+  }
 
   private static final String TICKET_SELECT =
       """

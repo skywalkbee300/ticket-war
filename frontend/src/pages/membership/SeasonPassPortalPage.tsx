@@ -1,3 +1,4 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { getSeasonPassPortalApi } from "@/features/membership/api/membership-api";
@@ -13,13 +14,22 @@ const TICKET_STATUS_LABEL: Record<string, string> = {
 
 function formatDateTime(value: string): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? value : formatKoreaDateTime(date);
+}
+
+function seasonYear(value: string): number {
+  return Number(new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "Asia/Seoul" }).format(new Date(value)));
 }
 
 export function SeasonPassPortalPage() {
   const [portal, setPortal] = useState<SeasonPassPortalResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [currentYear] = useState(() => seasonYear(new Date().toISOString()));
+  const [year, setYear] = useState(currentYear);
+  const years = [...new Set([currentYear, ...(portal?.tickets.map((ticket) => seasonYear(ticket.startsAt)) ?? [])])].sort((a, b) => b - a);
+  const tickets = portal?.tickets.filter((ticket) => seasonYear(ticket.startsAt) === year) ?? [];
+  const usedCount = tickets.filter((ticket) => ticket.used).length;
 
   useEffect(() => {
     let mounted = true;
@@ -48,12 +58,9 @@ export function SeasonPassPortalPage() {
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
-          season pass
-        </p>
-        <h1 className="section-title mt-3">시즌권 포털</h1>
+        <h1 className="section-title">시즌권 포털</h1>
         <p className="section-desc">
-          시즌권으로 발급된 경기별 티켓의 사용 상태와 양도 가능 여부를 확인합니다.
+          시즌권은 연도별로 구분됩니다. 선택한 시즌의 경기별 티켓과 사용 상태를 확인하세요.
         </p>
       </header>
 
@@ -77,19 +84,20 @@ export function SeasonPassPortalPage() {
       ) : null}
 
       <section className="space-y-4">
+        <label className="flex items-center gap-3 text-sm font-bold">시즌 연도<select className="rounded-lg border border-line-200 bg-white px-4 py-3" value={year} onChange={(event) => setYear(Number(event.target.value))}>{years.map((item) => <option key={item} value={item}>{item} 시즌</option>)}</select></label>
         <div className="grid gap-3 md:grid-cols-3">
-          <SummaryCard label="전체 시즌권 티켓" value={portal?.totalTicketCount ?? 0} />
-          <SummaryCard label="사용 전" value={portal?.unusedTicketCount ?? 0} />
-          <SummaryCard label="사용 완료" value={portal?.usedTicketCount ?? 0} />
+          <SummaryCard label="전체 시즌권 티켓" value={tickets.length} />
+          <SummaryCard label="사용 전" value={tickets.length - usedCount} />
+          <SummaryCard label="사용 완료" value={usedCount} />
         </div>
 
         <Card title="경기별 시즌권 티켓" description="경기별 사용/미사용 상태와 양도 정책을 확인합니다.">
           {loading ? <p className="text-sm text-ink-600">시즌권 티켓을 불러오는 중입니다.</p> : null}
-          {!loading && portal?.tickets.length === 0 ? (
+          {!loading && tickets.length === 0 ? (
             <p className="text-sm text-ink-600">아직 시즌권으로 발급된 티켓이 없습니다.</p>
           ) : null}
           <ul className="space-y-3">
-            {portal?.tickets.map((ticket) => (
+            {tickets.map((ticket) => (
               <li key={ticket.ticketNumber} className="rounded-2xl border border-line-200 bg-slate-50 p-4">
                 <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                   <div>

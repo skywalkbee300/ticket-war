@@ -84,7 +84,7 @@ describe("critical booking flow e2e smoke", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "11" }));
     fireEvent.click(screen.getByRole("button", { name: "12" }));
-    fireEvent.click(screen.getByRole("button", { name: "결제하기 (2석)" }));
+    fireEvent.click(screen.getByRole("button", { name: "다음 단계 (2석)" }));
 
     expect(paymentBatchEntryApiMock).not.toHaveBeenCalled();
 
@@ -104,7 +104,7 @@ describe("critical booking flow e2e smoke", () => {
       expect(screen.getByRole("heading", { name: "티켓종류, 할인, 매수 선택" })).toBeTruthy();
     });
     fireEvent.click(screen.getByRole("button", { name: "다음단계" }));
-    fireEvent.click(screen.getByRole("button", { name: "결제하기" }));
+    fireEvent.click(screen.getByRole("button", { name: "결제창으로 이동" }));
 
     await waitFor(() => {
       expect(paymentBatchEntryApiMock).toHaveBeenCalledTimes(1);
@@ -112,10 +112,8 @@ describe("critical booking flow e2e smoke", () => {
     expect(paymentCheckoutPrepareApiMock).toHaveBeenCalledWith({
       gameId: 1,
       paymentRequestIds: ["pay-1", "pay-2"],
-      paymentMethodType: "CARD",
-      paymentMethodLabel: "신용/체크카드",
     });
-    expect(releaseQueueSessionApiMock).toHaveBeenCalledWith(1);
+    expect(releaseQueueSessionApiMock).toHaveBeenCalledWith(1, "queue-token-1");
     await waitFor(() => {
       expect(screen.getByText("샌드박스 결제창 화면")).toBeTruthy();
     });
@@ -159,7 +157,7 @@ describe("critical booking flow e2e smoke", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "다음단계" }));
-    fireEvent.click(screen.getByRole("button", { name: "결제하기" }));
+    fireEvent.click(screen.getByRole("button", { name: "결제창으로 이동" }));
 
     await waitFor(() => {
       expect(paymentBatchEntryApiMock).toHaveBeenCalledTimes(1);
@@ -167,10 +165,8 @@ describe("critical booking flow e2e smoke", () => {
     expect(paymentCheckoutPrepareApiMock).toHaveBeenCalledWith({
       gameId: 1,
       paymentRequestIds: ["pay-1"],
-      paymentMethodType: "CARD",
-      paymentMethodLabel: "신용/체크카드",
     });
-    expect(releaseQueueSessionApiMock).toHaveBeenCalledWith(1);
+    expect(releaseQueueSessionApiMock).toHaveBeenCalledWith(1, "queue-token-1");
     await waitFor(() => {
       expect(screen.getByText("샌드박스 결제창 화면")).toBeTruthy();
     });

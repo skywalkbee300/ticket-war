@@ -50,6 +50,8 @@ class GameQueryServiceTest {
   @Mock private ReservationRepository reservationRepository;
   @Mock private ReservationPolicyService reservationPolicyService;
   @Mock private PricingPolicyService pricingPolicyService;
+  @Mock private SeasonSeatProtectionPort seasonSeats;
+  @Mock private SeatOccupancyPort seatOccupancy;
 
   private GameQueryService gameQueryService;
 
@@ -62,7 +64,9 @@ class GameQueryServiceTest {
             reservationRepository,
             reservationPolicyService,
             pricingPolicyService,
-            FIXED_CLOCK);
+            FIXED_CLOCK,
+            seasonSeats,
+            seatOccupancy);
   }
 
   @Test
@@ -108,6 +112,30 @@ class GameQueryServiceTest {
     assertEquals(true, seatResponse.heldByMe());
     assertEquals(1001L, seatResponse.holdReservationId());
     assertEquals(holdExpiresAt, seatResponse.holdExpiresAt());
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"AVAILABLE,BOOKED", "ADMIN_HELD,ADMIN_HELD"})
+  void msaOccupancyOverridesLegacySeatAndDoesNotReadLegacyReservations(
+      SeatStatus legacyStatus, String expectedStatus) {
+    var game = DomainFixtures.game(1L);
+    var seat = DomainFixtures.seat(101L, game, legacyStatus);
+    when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+    when(reservationPolicyService.resolveForGame(game))
+        .thenReturn(new ReservationPolicySnapshot(2, 10080, 10, 45));
+    when(seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(1L))
+        .thenReturn(List.of(seat));
+    when(pricingPolicyService.getActivePolicies()).thenReturn(List.of());
+    when(pricingPolicyService.quoteDefaultWithPolicies(game, seat, List.of()))
+        .thenReturn(
+            new PricingQuote(12000, 0, 12000, TicketType.ADULT, DiscountType.NONE, null, null));
+    when(seatOccupancy.find(1L, 7L))
+        .thenReturn(
+            Optional.of(
+                java.util.Map.of(
+                    101L, new SeatOccupancyPort.Occupancy(101L, "BOOKED", false, null, null))));
+    assertEquals(expectedStatus, gameQueryService.getSeats(1L, 7L).seats().getFirst().status());
+    verifyNoInteractions(reservationRepository);
   }
 
   @Test

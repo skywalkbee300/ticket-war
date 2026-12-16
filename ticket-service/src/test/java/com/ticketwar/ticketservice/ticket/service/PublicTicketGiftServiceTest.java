@@ -123,6 +123,71 @@ class PublicTicketGiftServiceTest {
   }
 
   @Test
+  void returnGift_shouldOnlyAllowRecipientAndRotateNonceWithoutResettingTransfer() {
+    var accepted = acceptedGift();
+    when(ticketCommandStore.findByTicketNumberForUpdate("TW-1"))
+        .thenReturn(Optional.of(ticket(31L, "recipient-nonce")));
+    when(ticketGiftStore.findByTicketNumberForUpdate("TW-1")).thenReturn(Optional.of(accepted));
+
+    assertThatThrownBy(() -> service.returnGift(30L, "TW-1"))
+        .isInstanceOf(ResponseStatusException.class)
+        .hasMessageContaining("403");
+    verify(ticketCommandStore, never()).transferOwnership(any(), any(), any(), any());
+
+    service.returnGift(31L, "TW-1");
+    verify(ticketCommandStore)
+        .transferOwnership(
+            org.mockito.ArgumentMatchers.eq("TW-1"),
+            org.mockito.ArgumentMatchers.eq(30L),
+            argThat(nonce -> !"recipient-nonce".equals(nonce) && nonce.length() == 32),
+            org.mockito.ArgumentMatchers.eq(now()));
+    verify(ticketGiftStore)
+        .updateStatus("TW-1", TicketGiftStatus.RETURNED, now(), accepted.giftedAt());
+  }
+
+  @Test
+  void returnGift_shouldRejectCheckedInTickets() {
+    TicketRecord checkedIn = mock(TicketRecord.class);
+    when(checkedIn.ticketNumber()).thenReturn("TW-1");
+    when(checkedIn.ownerUserId()).thenReturn(31L);
+    when(checkedIn.status()).thenReturn(TicketStatus.CHECKED_IN);
+    when(ticketCommandStore.findByTicketNumberForUpdate("TW-1")).thenReturn(Optional.of(checkedIn));
+    when(ticketGiftStore.findByTicketNumberForUpdate("TW-1"))
+        .thenReturn(Optional.of(acceptedGift()));
+
+    assertThatThrownBy(() -> service.returnGift(31L, "TW-1"))
+        .isInstanceOf(ResponseStatusException.class)
+        .hasMessageContaining("409");
+    verify(ticketCommandStore, never()).transferOwnership(any(), any(), any(), any());
+  }
+
+  @Test
+  void requestGift_shouldRejectBothReceivedAndReturnedTickets() {
+    var returned =
+        new TicketGiftRecord(
+            "TW-1",
+            30L,
+            31L,
+            TicketGiftStatus.RETURNED,
+            now().minusMinutes(1),
+            now(),
+            null,
+            now().minusSeconds(5),
+            null);
+    when(userDirectoryClient.resolveActiveUserId("other@example.com")).thenReturn(32L);
+    when(ticketCommandStore.findByTicketNumberForUpdate("TW-1"))
+        .thenReturn(Optional.of(ticket(31L, "received")), Optional.of(ticket(30L, "returned")));
+    when(ticketGiftStore.findByTicketNumberForUpdate("TW-1"))
+        .thenReturn(Optional.of(acceptedGift()), Optional.of(returned));
+    var request = new PublicTicketGiftRequestDto("other@example.com", null);
+    assertThatThrownBy(() -> service.requestGift(31L, "TW-1", request))
+        .hasMessageContaining("already been transferred");
+    assertThatThrownBy(() -> service.requestGift(30L, "TW-1", request))
+        .hasMessageContaining("already been transferred");
+    verify(ticketGiftStore, never()).requestGift(any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
   void expireGiftRequests_shouldExpirePendingGiftAndPublishEvent() {
     TicketGiftRecord expiredGift = expiredGift();
     when(ticketGiftStore.findExpiredTicketNumbers(now(), 200)).thenReturn(List.of("TW-1"));

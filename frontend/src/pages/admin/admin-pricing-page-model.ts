@@ -1,3 +1,4 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import type {
   AdminPricingPolicy,
   AdminPromotionCode,
@@ -149,7 +150,7 @@ export function formatDateTime(value: string): string {
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleString();
+  return formatKoreaDateTime(parsed);
 }
 
 export function toPricingForm(policy: AdminPricingPolicy): PricingFormState {

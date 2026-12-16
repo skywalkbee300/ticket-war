@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearCheckoutResult,
   clearCheckoutSummary,
@@ -93,5 +93,19 @@ describe("checkout result storage", () => {
     clearCheckoutSummary();
 
     expect(readCheckoutSummary(1)).toBeNull();
+  });
+  it.each([null, [], { gameId: 1 }, { gameId: 1, checkoutResult: "SUCCESS", allApplied: true, appliedCount: 0, payments: [null] },
+    { gameId: 1, checkoutResult: "UNKNOWN", allApplied: true, appliedCount: 0, payments: [] }])("rejects incompatible persisted results: %j", (value) => {
+    sessionStorage.setItem("ticket-war:last-payment-checkout-result", JSON.stringify(value));
+    expect(readCheckoutResult(1)).toBeNull();
+    expect(sessionStorage.getItem("ticket-war:last-payment-checkout-result")).toBeNull();
+  });
+  it("rejects incomplete summaries and safely handles unavailable storage", () => {
+    sessionStorage.setItem("ticket-war:last-payment-checkout-summary", JSON.stringify({ gameId: 1, seats: null }));
+    expect(readCheckoutSummary(1)).toBeNull();
+    const blocked = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new DOMException("blocked", "SecurityError"); });
+    expect(readCheckoutResult(1)).toBeNull();
+    expect(readCheckoutSummary(1)).toBeNull();
+    blocked.mockRestore();
   });
 });

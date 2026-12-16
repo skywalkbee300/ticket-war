@@ -66,8 +66,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
           body: options.body ? JSON.stringify(options.body) : undefined,
           signal: options.signal ?? controller.signal,
         });
+        if (response.status === 401 && getAccessToken() === refreshedToken) {
+          notifyAuthFailure();
+        }
       } else {
-        notifyAuthFailure();
+        if (getAccessToken() === accessToken) notifyAuthFailure();
       }
     }
 

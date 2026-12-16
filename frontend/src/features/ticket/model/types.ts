@@ -3,6 +3,7 @@ export type TicketGiftStatus =
   | "NONE"
   | "PENDING"
   | "ACCEPTED"
+  | "RETURNED"
   | "DECLINED"
   | "REVOKED"
   | "EXPIRED"
@@ -50,6 +51,8 @@ export interface TicketSummary {
   canAcceptGift: boolean;
   canDeclineGift: boolean;
   canRevokeGift: boolean;
+  giftTransferUsed?: boolean;
+  canReturnGift?: boolean;
   qrToken: string | null;
 }
 

@@ -1,3 +1,4 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import {
@@ -20,7 +21,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 function toStatusLabel(status: string): string {
-  return STATUS_LABEL[status] ?? status;
+  return STATUS_LABEL[status] ?? "상태 확인 필요";
 }
 
 function formatDate(value: string | null): string {
@@ -31,7 +32,7 @@ function formatDate(value: string | null): string {
   if (Number.isNaN(date.getTime())) {
     return value;
   }
-  return date.toLocaleString();
+  return formatKoreaDateTime(date);
 }
 
 function toOptionalNumber(value: string): number | null {
@@ -148,10 +149,7 @@ export function GroupBookingPage() {
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
-          group booking
-        </p>
-        <h1 className="section-title mt-3">단체 관람 신청</h1>
+        <h1 className="section-title">단체 관람 신청</h1>
         <p className="section-desc">
           단체 관람은 운영자가 신청 내용을 확인한 뒤 좌석을 배정하고 발권합니다.
         </p>
@@ -297,7 +295,7 @@ export function GroupBookingPage() {
                 </p>
                 {request.assignedReservationIds.length > 0 ? (
                   <p className="mt-2 text-xs text-green-700">
-                    배정 예약 ID: {request.assignedReservationIds.join(", ")}
+                    좌석 {request.assignedReservationIds.length}석 배정 완료
                   </p>
                 ) : null}
                 {request.rejectionReason ? (

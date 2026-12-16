@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LoginPage } from "./LoginPage";
 
 const requestPasswordResetApiMock = vi.fn();
 const confirmPasswordResetApiMock = vi.fn();
 const loginMock = vi.fn();
+const auth = vi.hoisted(() => ({ isAuthenticated: false }));
 
 vi.mock("@/features/account/api/account-api", () => ({
   requestPasswordResetApi: (...args: unknown[]) => requestPasswordResetApiMock(...args),
@@ -14,16 +15,24 @@ vi.mock("@/features/account/api/account-api", () => ({
 
 vi.mock("@/features/auth/model", () => ({
   useAuth: () => ({
-    isAuthenticated: false,
+    isAuthenticated: auth.isAuthenticated,
     login: loginMock,
   }),
 }));
 
-function renderPage() {
+function Destination() {
+  const location = useLocation();
+  return <output data-testid="destination">{location.pathname}{location.search}|{JSON.stringify(location.state)}</output>;
+}
+
+function renderPage(state: unknown = null) {
   render(
-    <MemoryRouter initialEntries={["/login"]}>
+    <MemoryRouter initialEntries={[{ pathname: "/login", state }]}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/sports" element={<Destination />} />
+        <Route path="/seat-window/games/:id" element={<Destination />} />
+        <Route path="/" element={<Destination />} />
       </Routes>
     </MemoryRouter>
   );
@@ -31,6 +40,7 @@ function renderPage() {
 
 describe("LoginPage", () => {
   beforeEach(() => {
+    auth.isAuthenticated = false;
     requestPasswordResetApiMock.mockReset();
     confirmPasswordResetApiMock.mockReset();
     loginMock.mockReset();
@@ -39,6 +49,27 @@ describe("LoginPage", () => {
       expiresInSeconds: 900,
     });
     confirmPasswordResetApiMock.mockResolvedValue(undefined);
+  });
+
+  it("returns to the original team schedule after successful login", async () => {
+    loginMock.mockResolvedValue(undefined);
+    renderPage({ from: "/sports?homeTeam=LG", bookingGameId: 7 });
+    fireEvent.change(screen.getByLabelText("이메일"), { target: { value: "fan@example.com" } });
+    fireEvent.change(screen.getByLabelText("비밀번호"), { target: { value: "password" } });
+    fireEvent.click(screen.getByRole("button", { name: "로그인" }));
+    expect((await screen.findByTestId("destination")).textContent).toBe('/sports?homeTeam=LG|{"bookingGameId":7}');
+  });
+
+  it("honors the protected seat destination when authentication changes during login", () => {
+    auth.isAuthenticated = true;
+    renderPage({ from: "/seat-window/games/7?reenter=1" });
+    expect(screen.getByTestId("destination").textContent).toBe("/seat-window/games/7?reenter=1|null");
+  });
+
+  it("rejects protocol-relative redirect destinations", () => {
+    auth.isAuthenticated = true;
+    renderPage({ from: "//example.test" });
+    expect(screen.getByTestId("destination").textContent).toBe("/|null");
   });
 
   it("requests and confirms password reset", async () => {

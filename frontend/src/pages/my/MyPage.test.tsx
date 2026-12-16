@@ -127,6 +127,8 @@ describe("MyPage", () => {
         {
           id: 1,
           planCode: "PRESALE",
+          teamCode: "LG",
+          teamName: "LG 트윈스",
           planName: "선예매 멤버십",
           startsAt: "2026-07-01T00:00:00+09:00",
           endsAt: "2027-07-01T00:00:00+09:00",
@@ -142,9 +144,10 @@ describe("MyPage", () => {
     renderPage();
 
     expect(await screen.findByText("fan@example.com")).toBeTruthy();
-    expect(screen.getByText("일반 사용자")).toBeTruthy();
+    expect(screen.queryByText("일반 사용자")).toBeNull();
+    expect(screen.queryByText("사용자 ID")).toBeNull();
     expect(screen.getAllByText(/선예매 멤버십/).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "내 알림 (3)" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "내 알림 (3)" })).toBeTruthy();
     expect(screen.getByText("서비스 이용약관")).toBeTruthy();
   });
 
@@ -152,6 +155,7 @@ describe("MyPage", () => {
     renderPage();
     await screen.findByText("fan@example.com");
 
+    fireEvent.click(screen.getByText("개인정보 수정"));
     fireEvent.change(screen.getByLabelText("표시 이름"), {
       target: { value: "외야 응원 팬" },
     });
@@ -173,6 +177,7 @@ describe("MyPage", () => {
     renderPage();
     await screen.findByText("마케팅 정보 수신");
 
+    fireEvent.click(screen.getByText("약관 및 수신 동의"));
     fireEvent.click(screen.getByLabelText(/마케팅 정보 수신/));
     await waitFor(() => {
       expect(updateAgreementApiMock).toHaveBeenCalledWith({
@@ -181,6 +186,7 @@ describe("MyPage", () => {
       });
     });
 
+    fireEvent.click(screen.getByText("비밀번호 및 로그인 관리"));
     fireEvent.click(screen.getByRole("button", { name: "모든 세션 로그아웃" }));
     await waitFor(() => {
       expect(logoutAllSessionsApiMock).toHaveBeenCalled();
@@ -192,6 +198,7 @@ describe("MyPage", () => {
     renderPage();
     await screen.findByText("fan@example.com");
 
+    fireEvent.click(screen.getByText("계정 비활성화 및 탈퇴"));
     fireEvent.change(screen.getByPlaceholderText("예: 사용자 요청"), {
       target: { value: "사용자 요청" },
     });
@@ -212,6 +219,7 @@ describe("MyPage", () => {
     renderPage();
     await screen.findByText("fan@example.com");
 
+    fireEvent.click(screen.getByText("계정 비활성화 및 탈퇴"));
     fireEvent.click(screen.getByRole("button", { name: "계정 비활성화" }));
 
     expect(confirmMock).toHaveBeenCalled();

@@ -1,3 +1,4 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import {
@@ -40,7 +41,7 @@ function formatUpdatedAt(updatedAt: string | null): string {
   if (Number.isNaN(parsed.getTime())) {
     return updatedAt;
   }
-  return parsed.toLocaleString();
+  return formatKoreaDateTime(parsed);
 }
 
 function toPositiveInteger(value: string): number | null {
@@ -266,10 +267,7 @@ export function AdminPolicyPage() {
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
-          admin
-        </p>
-        <h1 className="section-title mt-3">경기장 예매 정책 관리</h1>
+        <h1 className="section-title">경기장 예매 정책 관리</h1>
         <p className="section-desc">
           경기장별 예매 정책을 조회/수정합니다. 관리자 권한이 없는 경우 저장이 거절됩니다.
         </p>

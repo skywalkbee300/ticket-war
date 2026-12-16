@@ -74,8 +74,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class BookingOpsGovernanceService {
 
-  private static final long PRESALE_OPEN_LEAD_DAYS = 1;
-  private static final long EARLY_PRESALE_OPEN_LEAD_DAYS = 2;
   private static final int MAX_CSV_PREVIEW_ROWS = 50;
   private static final TypeReference<CsvPreviewPayload> CSV_PREVIEW_TYPE = new TypeReference<>() {};
 
@@ -536,7 +534,9 @@ public class BookingOpsGovernanceService {
 
   private AdminBookingCalendarItemResponseDto toCalendarItem(Game game) {
     ReservationPolicySnapshot policy = reservationPolicyService.resolveForGame(game);
-    OffsetDateTime generalOpenAt = game.getStartsAt().minusMinutes(policy.openMinutesBeforeGame());
+    OffsetDateTime generalOpenAt =
+        com.ticketwar.backend.reservation.service.BaseballBookingSchedule.generalOpenAt(
+            game.getStartsAt(), policy.openMinutesBeforeGame());
     OffsetDateTime closeAt = game.getStartsAt().minusMinutes(policy.closeMinutesBeforeGame());
     return new AdminBookingCalendarItemResponseDto(
         game.getId(),
@@ -546,8 +546,8 @@ public class BookingOpsGovernanceService {
         game.getStartsAt(),
         game.getStatus().name(),
         game.getStatusReason(),
-        generalOpenAt.minusDays(EARLY_PRESALE_OPEN_LEAD_DAYS),
-        generalOpenAt.minusDays(PRESALE_OPEN_LEAD_DAYS),
+        generalOpenAt.minusHours(1),
+        generalOpenAt.minusHours(1),
         generalOpenAt,
         closeAt,
         resolveOpenStatus(game, generalOpenAt, closeAt));

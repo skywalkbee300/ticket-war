@@ -282,11 +282,9 @@ export function AdminPricingPage() {
 
   return (
     <main className="app-shell">
+      <p className="mb-6 rounded-xl border border-line-200 bg-white p-4 text-sm leading-6">현재 MSA 예매에 적용할 쿠폰과 할인 대상별 할인율은 <Link to="/admin/coupons" className="font-bold text-brand-700 underline">쿠폰·할인 관리</Link>에서 설정합니다. 이 화면의 기존 프로모션 항목은 backend 호환 모드 전용입니다.</p>
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
-          pricing
-        </p>
-        <h1 className="section-title mt-3">가격/권종/우선예매 정책 관리</h1>
+        <h1 className="section-title">가격/권종/우선예매 정책 관리</h1>
         <p className="section-desc">
           경기별, 구역별, 등급별 가격 정책과 선예매/시즌권 대상자 자격을 관리합니다.
         </p>

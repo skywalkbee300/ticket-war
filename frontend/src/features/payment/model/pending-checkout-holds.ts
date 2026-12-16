@@ -65,6 +65,12 @@ export function clearPendingCheckoutHoldReservationIds(gameId: number): void {
 }
 
 export function consumePendingCheckoutHoldReservationIds(gameId: number): number[] {
+  const ids = readPendingCheckoutHoldReservationIds(gameId);
+  clearPendingCheckoutHoldReservationIds(gameId);
+  return ids;
+}
+
+export function readPendingCheckoutHoldReservationIds(gameId: number): number[] {
   if (!Number.isFinite(gameId) || gameId <= 0) {
     return [];
   }
@@ -74,8 +80,6 @@ export function consumePendingCheckoutHoldReservationIds(gameId: number): number
   if (!raw) {
     return [];
   }
-
-  removeStorageItem(storageKey);
 
   try {
     const parsed = JSON.parse(raw) as PendingCheckoutHoldsPayload;

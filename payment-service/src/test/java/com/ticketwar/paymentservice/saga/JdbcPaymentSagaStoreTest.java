@@ -14,7 +14,7 @@ import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 class JdbcPaymentSagaStoreTest {
 
   @Test
-  void claimEvent_shouldReclaimOnlyPreviouslyFailedEvent() {
+  void claimEventReclaimsFailedAndExpiredProcessingWithNewLease() {
     NamedParameterJdbcTemplate jdbcTemplate =
         org.mockito.Mockito.mock(NamedParameterJdbcTemplate.class);
     JdbcPaymentSagaStore store = new JdbcPaymentSagaStore(jdbcTemplate);
@@ -25,13 +25,16 @@ class JdbcPaymentSagaStoreTest {
             "event-1",
             "reservation.confirmed.v1",
             "{}",
-            OffsetDateTime.parse("2026-07-13T00:00:00Z"));
+            OffsetDateTime.parse("2026-07-13T00:00:00Z"),
+            "lease-1");
 
     assertThat(claimed).isTrue();
     ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
     verify(jdbcTemplate).update(sqlCaptor.capture(), any(SqlParameterSource.class));
     assertThat(sqlCaptor.getValue())
         .contains("ON CONFLICT (event_id) DO UPDATE")
-        .contains("payment_saga_events.status = 'FAILED'");
+        .contains("payment_saga_events.status = 'FAILED'")
+        .contains("payment_saga_events.updated_at <= :staleBefore")
+        .contains("lease_token = EXCLUDED.lease_token");
   }
 }

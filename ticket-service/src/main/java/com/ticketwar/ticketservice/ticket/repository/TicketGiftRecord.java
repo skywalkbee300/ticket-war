@@ -14,6 +14,12 @@ public record TicketGiftRecord(
     OffsetDateTime giftedAt,
     String message) {
 
+  public boolean hasCompletedTransfer() {
+    return giftedAt != null
+        || status == TicketGiftStatus.ACCEPTED
+        || status == TicketGiftStatus.RETURNED;
+  }
+
   public boolean isPendingAt(OffsetDateTime now) {
     return status == TicketGiftStatus.PENDING && (expiresAt == null || expiresAt.isAfter(now));
   }

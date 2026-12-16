@@ -7,164 +7,166 @@ import com.ticketwar.backend.traffic.dto.QueueStatusResponseDto;
 import com.ticketwar.backend.traffic.dto.QueueTokenResponseDto;
 import com.ticketwar.backend.traffic.exception.TrafficErrorCode;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.Set;
+import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
 @Service
 public class QueueTokenService {
-
-  private static final String TOKEN_KEY_PREFIX = "traffic:queue:token:";
-  private static final String USER_ACTIVE_TOKEN_KEY_PREFIX = "traffic:queue:user:";
-  private static final String GAME_ACTIVE_ZSET_KEY_PREFIX = "traffic:queue:game:active:";
-  private static final String GAME_WAITING_ZSET_KEY_PREFIX = "traffic:queue:game:waiting:";
-  private static final String GAME_WAITING_SEQ_KEY_PREFIX = "traffic:queue:game:waiting:seq:";
-  private static final int WAITING_CAPACITY_MULTIPLIER = 20;
-  private static final String TOKEN_VERSION = "v2";
-
-  private final StringRedisTemplate redisTemplate;
+  private static final String TOKEN_PREFIX = "traffic:queue:token:";
+  private static final String USER_PREFIX = "traffic:queue:user:";
+  private static final String ACTIVE_PREFIX = "traffic:queue:game:active:";
+  private static final String WAITING_PREFIX = "traffic:queue:game:waiting:";
+  private static final String SEQUENCE_PREFIX = "traffic:queue:game:waiting:seq:";
+  private static final DefaultRedisScript<List> ADMIT = script("queue-admit.lua", List.class);
+  private static final DefaultRedisScript<Long> PROMOTE = script("queue-promote.lua", Long.class);
+  private static final DefaultRedisScript<Long> RELEASE = script("queue-release.lua", Long.class);
+  private static final DefaultRedisScript<String> VERIFY = script("queue-verify.lua", String.class);
+  private final StringRedisTemplate redis;
   private final TrafficGuardProperties properties;
-  private final QueueTokenCodec queueTokenCodec;
+  private final QueueTokenCodec codec;
   private final Clock clock;
 
   public QueueTokenService(
-      StringRedisTemplate redisTemplate,
+      StringRedisTemplate redis,
       TrafficGuardProperties properties,
-      QueueTokenCodec queueTokenCodec,
+      QueueTokenCodec codec,
       Clock clock) {
-    this.redisTemplate = redisTemplate;
+    this.redis = redis;
     this.properties = properties;
-    this.queueTokenCodec = queueTokenCodec;
+    this.codec = codec;
     this.clock = clock;
   }
 
+  private static <T> DefaultRedisScript<T> script(String name, Class<T> type) {
+    var script = new DefaultRedisScript<T>();
+    script.setLocation(new ClassPathResource("redis/" + name));
+    script.setResultType(type);
+    return script;
+  }
+
   public QueueTokenResponseDto issueToken(Long userId, Long gameId) {
-    if (userId == null) {
-      throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
-    }
-    if (gameId == null || gameId <= 0) {
-      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
-    }
-
-    refreshQueue(gameId);
-
-    String userActiveTokenKey = toUserActiveTokenKey(userId, gameId);
-    String existingToken = redisTemplate.opsForValue().get(userActiveTokenKey);
-    if (existingToken != null) {
-      QueueTokenPayload payload = decodeExistingToken(existingToken);
-      if (payload != null) {
-        String tokenKey = toTokenKey(payload.jti());
-        if (Boolean.TRUE.equals(redisTemplate.hasKey(tokenKey))) {
-          QueueSnapshot snapshot = resolveQueueSnapshot(gameId, payload.jti());
-          if (snapshot != null) {
-            return toResponse(
-                existingToken, payload, snapshot.activePermits(), snapshot.queuePosition());
+    requireUser(userId);
+    requireGame(gameId);
+    return withRedis(
+        () -> {
+          refresh(gameId);
+          for (int attempt = 0; attempt < 8; attempt++) {
+            String existing = redis.opsForValue().get(userKey(userId, gameId));
+            QueueTokenPayload previous = existingPayload(existing, userId, gameId);
+            long now = Instant.now(clock).getEpochSecond();
+            var candidate =
+                new QueueTokenPayload(
+                    UUID.randomUUID().toString().replace("-", ""),
+                    userId,
+                    gameId,
+                    now + properties.getQueueTokenTtlSeconds(),
+                    "v2");
+            String encoded = codec.encode(candidate);
+            List<?> result =
+                redis.execute(
+                    ADMIT,
+                    List.of(
+                        userKey(userId, gameId),
+                        TOKEN_PREFIX + candidate.jti(),
+                        ACTIVE_PREFIX + gameId,
+                        WAITING_PREFIX + gameId,
+                        SEQUENCE_PREFIX + gameId),
+                    existing == null ? "" : existing,
+                    candidate.jti(),
+                    encoded,
+                    userId + ":" + gameId + ":" + candidate.expiresAtEpochSeconds(),
+                    String.valueOf(properties.getQueueTokenTtlSeconds()),
+                    String.valueOf(properties.getMaxConcurrentPerGame()),
+                    String.valueOf(candidate.expiresAtEpochSeconds()),
+                    String.valueOf(now),
+                    previous == null ? "" : previous.jti(),
+                    String.valueOf(userId),
+                    String.valueOf(gameId),
+                    TOKEN_PREFIX,
+                    previous == null ? "0" : String.valueOf(previous.expiresAtEpochSeconds()));
+            if (result == null || result.isEmpty()) throw unavailable();
+            String status = result.getFirst().toString();
+            if ("RETRY".equals(status)) continue;
+            if ("FULL".equals(status))
+              throw new BusinessException(TrafficErrorCode.QUEUE_CAPACITY_EXCEEDED);
+            if (!"OK".equals(status) || result.size() != 4) throw unavailable();
+            String token = result.get(1).toString();
+            QueueTokenPayload payload =
+                token.equals(encoded) ? candidate : codec.decodeAndValidate(token);
+            return response(
+                token,
+                payload,
+                ((Number) result.get(2)).longValue(),
+                ((Number) result.get(3)).longValue());
           }
-        }
-        cleanupTokenMembership(gameId, payload.jti());
-      }
-      redisTemplate.delete(userActiveTokenKey);
-    }
-
-    long activePermits = activePermits(gameId);
-    long waitingPermits = waitingPermits(gameId);
-    long waitingCapacity =
-        (long) properties.getMaxConcurrentPerGame() * WAITING_CAPACITY_MULTIPLIER;
-    if (waitingPermits >= waitingCapacity) {
-      throw new BusinessException(TrafficErrorCode.QUEUE_CAPACITY_EXCEEDED);
-    }
-
-    long expiresAtEpochSeconds =
-        nowInstant().plusSeconds(properties.getQueueTokenTtlSeconds()).getEpochSecond();
-    String jti = UUID.randomUUID().toString().replace("-", "");
-    QueueTokenPayload payload =
-        new QueueTokenPayload(jti, userId, gameId, expiresAtEpochSeconds, TOKEN_VERSION);
-    String encodedToken = queueTokenCodec.encode(payload);
-
-    Duration ttl = Duration.ofSeconds(properties.getQueueTokenTtlSeconds());
-    redisTemplate
-        .opsForValue()
-        .set(toTokenKey(jti), toTokenBindingValue(userId, gameId, expiresAtEpochSeconds), ttl);
-    redisTemplate.opsForValue().set(userActiveTokenKey, encodedToken, ttl);
-    long queuePosition;
-    if (activePermits < properties.getMaxConcurrentPerGame()) {
-      redisTemplate.opsForZSet().add(toGameActiveZsetKey(gameId), jti, expiresAtEpochSeconds);
-      queuePosition = 0L;
-    } else {
-      Long waitingSequence =
-          redisTemplate.opsForValue().increment(toGameWaitingSequenceKey(gameId));
-      long waitingScore = waitingSequence != null ? waitingSequence : nowInstant().toEpochMilli();
-      redisTemplate.opsForZSet().add(toGameWaitingZsetKey(gameId), jti, waitingScore);
-      queuePosition = resolveWaitingQueuePosition(gameId, jti);
-    }
-    redisTemplate.expire(toGameActiveZsetKey(gameId), ttl.multipliedBy(2));
-    redisTemplate.expire(toGameWaitingZsetKey(gameId), ttl.multipliedBy(2));
-
-    return toResponse(encodedToken, payload, activePermits(gameId), queuePosition);
+          throw unavailable();
+        });
   }
 
   public QueueStatusResponseDto getStatus(Long gameId) {
-    if (gameId == null || gameId <= 0) {
-      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
-    }
-
-    refreshQueue(gameId);
-    long activePermits = activePermits(gameId);
-    long waitingPermits = waitingPermits(gameId);
-    int maxConcurrentPermits = properties.getMaxConcurrentPerGame();
-    long queuePosition = activePermits < maxConcurrentPermits ? 0L : waitingPermits + 1L;
-    long estimatedWaitSeconds = estimateWaitSeconds(queuePosition, maxConcurrentPermits);
-    long availablePermits = Math.max(0L, maxConcurrentPermits - activePermits);
-
-    return new QueueStatusResponseDto(
-        gameId,
-        activePermits,
-        maxConcurrentPermits,
-        availablePermits,
-        queuePosition,
-        estimatedWaitSeconds,
-        properties.getQueueTokenHeader());
+    requireGame(gameId);
+    return withRedis(
+        () -> {
+          refresh(gameId);
+          long active = activePermits(gameId), waiting = waitingPermits(gameId);
+          int max = properties.getMaxConcurrentPerGame();
+          long position = active < max && waiting == 0 ? 0 : waiting + 1;
+          return new QueueStatusResponseDto(
+              gameId,
+              active,
+              max,
+              Math.max(0, max - active),
+              position,
+              estimateWaitSeconds(position, max),
+              properties.getQueueTokenHeader());
+        });
   }
 
   public QueueTokenPayload verifyActiveSession(Long userId, String token) {
-    if (userId == null) {
-      throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
-    }
-
-    QueueTokenPayload payload = queueTokenCodec.decodeAndValidate(token);
-    refreshQueue(payload.gameId());
-    if (!payload.userId().equals(userId)) {
+    requireUser(userId);
+    QueueTokenPayload payload = codec.decodeAndValidate(token);
+    if (!payload.userId().equals(userId))
       throw new BusinessException(TrafficErrorCode.QUEUE_TOKEN_INVALID);
-    }
-
-    String tokenValue = redisTemplate.opsForValue().get(toTokenKey(payload.jti()));
-    if (tokenValue == null) {
-      throw new BusinessException(TrafficErrorCode.QUEUE_TOKEN_REUSED);
-    }
-    TokenBinding binding = parseTokenBinding(tokenValue);
-    if (binding == null
-        || !binding.userId().equals(payload.userId())
-        || !binding.gameId().equals(payload.gameId())) {
-      throw new BusinessException(TrafficErrorCode.QUEUE_TOKEN_INVALID);
-    }
-
-    Double activeScore =
-        redisTemplate.opsForZSet().score(toGameActiveZsetKey(payload.gameId()), payload.jti());
-    if (activeScore == null) {
-      Double waitingScore =
-          redisTemplate.opsForZSet().score(toGameWaitingZsetKey(payload.gameId()), payload.jti());
-      if (waitingScore != null) {
-        throw new BusinessException(TrafficErrorCode.QUEUE_REQUIRED);
-      }
-      throw new BusinessException(TrafficErrorCode.QUEUE_TOKEN_EXPIRED);
-    }
-
-    return payload;
+    return withRedis(
+        () -> {
+          refresh(payload.gameId());
+          String state =
+              redis.execute(
+                  VERIFY,
+                  List.of(
+                      TOKEN_PREFIX + payload.jti(),
+                      userKey(userId, payload.gameId()),
+                      ACTIVE_PREFIX + payload.gameId(),
+                      WAITING_PREFIX + payload.gameId()),
+                  token,
+                  payload.jti(),
+                  String.valueOf(userId),
+                  String.valueOf(payload.gameId()),
+                  String.valueOf(payload.expiresAtEpochSeconds()),
+                  String.valueOf(Instant.now(clock).getEpochSecond()));
+          if (state == null) throw unavailable();
+          switch (state) {
+            case "ACTIVE":
+              return payload;
+            case "WAITING":
+              throw new BusinessException(TrafficErrorCode.QUEUE_REQUIRED);
+            case "MISSING":
+              throw new BusinessException(TrafficErrorCode.QUEUE_TOKEN_REUSED);
+            case "INVALID":
+              throw new BusinessException(TrafficErrorCode.QUEUE_TOKEN_INVALID);
+            default:
+              throw new BusinessException(TrafficErrorCode.QUEUE_TOKEN_EXPIRED);
+          }
+        });
   }
 
   public QueueTokenPayload consumeToken(Long userId, String token) {
@@ -172,251 +174,120 @@ public class QueueTokenService {
   }
 
   public void releaseSession(Long userId, Long gameId) {
-    if (userId == null) {
-      throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
-    }
-    if (gameId == null || gameId <= 0) {
-      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
-    }
+    releaseSession(userId, gameId, null);
+  }
 
-    refreshQueue(gameId);
-    String userActiveTokenKey = toUserActiveTokenKey(userId, gameId);
-    String token = redisTemplate.opsForValue().get(userActiveTokenKey);
-    if (token == null) {
-      return;
-    }
-
-    QueueTokenPayload payload = decodeExistingToken(token);
-    if (payload == null || !payload.userId().equals(userId) || !payload.gameId().equals(gameId)) {
-      redisTemplate.delete(userActiveTokenKey);
-      return;
-    }
-
-    cleanupTokenArtifacts(
-        payload.jti(),
-        new TokenBinding(payload.userId(), payload.gameId(), payload.expiresAtEpochSeconds()));
-    cleanupTokenMembership(payload.gameId(), payload.jti());
-    promoteWaitingTokens(payload.gameId());
+  public void releaseSession(Long userId, Long gameId, String expectedToken) {
+    requireUser(userId);
+    requireGame(gameId);
+    if (expectedToken != null && existingPayload(expectedToken, userId, gameId) == null) return;
+    withRedis(
+        () -> {
+          String token =
+              expectedToken != null
+                  ? expectedToken
+                  : redis.opsForValue().get(userKey(userId, gameId));
+          if (token != null) {
+            QueueTokenPayload payload = existingPayload(token, userId, gameId);
+            String jti = payload == null ? "" : payload.jti();
+            Long released =
+                redis.execute(
+                    RELEASE,
+                    List.of(
+                        userKey(userId, gameId),
+                        TOKEN_PREFIX + jti,
+                        ACTIVE_PREFIX + gameId,
+                        WAITING_PREFIX + gameId),
+                    token,
+                    jti);
+            if (released == null) throw unavailable();
+          }
+          refresh(gameId);
+          return null;
+        });
   }
 
   public long activePermits(Long gameId) {
-    Long count = redisTemplate.opsForZSet().zCard(toGameActiveZsetKey(gameId));
-    return count != null ? count : 0L;
+    return withRedis(
+        () -> {
+          Long count = redis.opsForZSet().zCard(ACTIVE_PREFIX + gameId);
+          return count == null ? 0L : count;
+        });
   }
 
   public long waitingPermits(Long gameId) {
-    Long count = redisTemplate.opsForZSet().zCard(toGameWaitingZsetKey(gameId));
-    return count != null ? count : 0L;
+    return withRedis(
+        () -> {
+          Long count = redis.opsForZSet().zCard(WAITING_PREFIX + gameId);
+          return count == null ? 0L : count;
+        });
   }
 
-  private void refreshQueue(Long gameId) {
-    cleanupExpiredActivePermits(gameId);
-    cleanupStaleEntries(gameId, toGameActiveZsetKey(gameId));
-    cleanupStaleEntries(gameId, toGameWaitingZsetKey(gameId));
-    promoteWaitingTokens(gameId);
+  private void refresh(Long gameId) {
+    Long promoted =
+        redis.execute(
+            PROMOTE,
+            List.of(ACTIVE_PREFIX + gameId, WAITING_PREFIX + gameId),
+            String.valueOf(Instant.now(clock).getEpochSecond()),
+            String.valueOf(properties.getMaxConcurrentPerGame()),
+            TOKEN_PREFIX,
+            String.valueOf(gameId),
+            String.valueOf(properties.getQueueTokenTtlSeconds()));
+    if (promoted == null) throw unavailable();
   }
 
-  private void cleanupExpiredActivePermits(Long gameId) {
-    String activeKey = toGameActiveZsetKey(gameId);
-    Set<String> expiredJtis =
-        redisTemplate
-            .opsForZSet()
-            .rangeByScore(activeKey, Double.NEGATIVE_INFINITY, nowInstant().getEpochSecond());
-    if (expiredJtis == null || expiredJtis.isEmpty()) {
-      return;
-    }
-
-    for (String jti : expiredJtis) {
-      TokenBinding binding = parseTokenBinding(redisTemplate.opsForValue().get(toTokenKey(jti)));
-      cleanupTokenArtifacts(jti, binding);
-      redisTemplate.opsForZSet().remove(activeKey, jti);
-    }
-  }
-
-  private void cleanupStaleEntries(Long gameId, String queueKey) {
-    Set<String> entries = redisTemplate.opsForZSet().range(queueKey, 0, -1);
-    if (entries == null || entries.isEmpty()) {
-      return;
-    }
-
-    long nowEpochSeconds = nowInstant().getEpochSecond();
-    for (String jti : entries) {
-      String tokenValue = redisTemplate.opsForValue().get(toTokenKey(jti));
-      if (tokenValue == null) {
-        redisTemplate.opsForZSet().remove(queueKey, jti);
-        continue;
-      }
-
-      TokenBinding binding = parseTokenBinding(tokenValue);
-      if (binding == null
-          || !binding.gameId().equals(gameId)
-          || (binding.expiresAtEpochSeconds() > 0
-              && binding.expiresAtEpochSeconds() <= nowEpochSeconds)) {
-        cleanupTokenArtifacts(jti, binding);
-        redisTemplate.opsForZSet().remove(queueKey, jti);
-      }
-    }
-  }
-
-  private void promoteWaitingTokens(Long gameId) {
-    int maxConcurrentPermits = properties.getMaxConcurrentPerGame();
-    long active = activePermits(gameId);
-    if (active >= maxConcurrentPermits) {
-      return;
-    }
-
-    while (active < maxConcurrentPermits) {
-      Set<String> firstWaiting =
-          redisTemplate.opsForZSet().range(toGameWaitingZsetKey(gameId), 0, 0);
-      if (firstWaiting == null || firstWaiting.isEmpty()) {
-        return;
-      }
-
-      String jti = firstWaiting.iterator().next();
-      String tokenValue = redisTemplate.opsForValue().get(toTokenKey(jti));
-      TokenBinding binding = parseTokenBinding(tokenValue);
-      if (binding == null
-          || !binding.gameId().equals(gameId)
-          || (binding.expiresAtEpochSeconds() > 0
-              && binding.expiresAtEpochSeconds() <= nowInstant().getEpochSecond())) {
-        cleanupTokenArtifacts(jti, binding);
-        redisTemplate.opsForZSet().remove(toGameWaitingZsetKey(gameId), jti);
-        continue;
-      }
-
-      redisTemplate.opsForZSet().remove(toGameWaitingZsetKey(gameId), jti);
-      redisTemplate
-          .opsForZSet()
-          .add(
-              toGameActiveZsetKey(gameId),
-              jti,
-              resolveTokenExpiryEpoch(binding, nowInstant().getEpochSecond()));
-      active += 1;
-    }
-  }
-
-  private QueueSnapshot resolveQueueSnapshot(Long gameId, String jti) {
-    long activePermits = activePermits(gameId);
-    Double activeScore = redisTemplate.opsForZSet().score(toGameActiveZsetKey(gameId), jti);
-    if (activeScore != null) {
-      return new QueueSnapshot(activePermits, 0L);
-    }
-
-    Long waitingRank = redisTemplate.opsForZSet().rank(toGameWaitingZsetKey(gameId), jti);
-    if (waitingRank == null) {
-      return null;
-    }
-    return new QueueSnapshot(activePermits, waitingRank + 1L);
-  }
-
-  private long resolveWaitingQueuePosition(Long gameId, String jti) {
-    Long waitingRank = redisTemplate.opsForZSet().rank(toGameWaitingZsetKey(gameId), jti);
-    if (waitingRank != null) {
-      return waitingRank + 1L;
-    }
-    return Math.max(1L, waitingPermits(gameId));
-  }
-
-  private QueueTokenPayload decodeExistingToken(String existingToken) {
+  private QueueTokenPayload existingPayload(String token, Long user, Long game) {
+    if (token == null) return null;
     try {
-      return queueTokenCodec.decodeAndValidate(existingToken);
-    } catch (BusinessException exception) {
+      var payload = codec.decodeAndValidate(token);
+      return payload.userId().equals(user) && payload.gameId().equals(game) ? payload : null;
+    } catch (BusinessException invalid) {
       return null;
     }
   }
 
-  private void cleanupTokenMembership(Long gameId, String jti) {
-    redisTemplate.opsForZSet().remove(toGameActiveZsetKey(gameId), jti);
-    redisTemplate.opsForZSet().remove(toGameWaitingZsetKey(gameId), jti);
-  }
-
-  private void cleanupTokenArtifacts(String jti, TokenBinding binding) {
-    redisTemplate.delete(toTokenKey(jti));
-    if (binding != null) {
-      redisTemplate.delete(toUserActiveTokenKey(binding.userId(), binding.gameId()));
-    }
-  }
-
-  private QueueTokenResponseDto toResponse(
-      String token, QueueTokenPayload payload, long activePermits, long queuePosition) {
-    long estimatedWaitSeconds =
-        estimateWaitSeconds(queuePosition, properties.getMaxConcurrentPerGame());
+  private QueueTokenResponseDto response(
+      String token, QueueTokenPayload payload, long active, long position) {
     return new QueueTokenResponseDto(
         token,
         payload.gameId(),
         OffsetDateTime.ofInstant(
             Instant.ofEpochSecond(payload.expiresAtEpochSeconds()), ZoneOffset.UTC),
-        activePermits,
+        active,
         properties.getMaxConcurrentPerGame(),
-        queuePosition,
-        estimatedWaitSeconds,
+        position,
+        estimateWaitSeconds(position, properties.getMaxConcurrentPerGame()),
         properties.getQueueTokenHeader());
   }
 
-  private long estimateWaitSeconds(long queuePosition, int maxConcurrentPermits) {
-    if (queuePosition <= 0) {
-      return 0L;
-    }
-    long slotsPerWindow = Math.max(1L, maxConcurrentPermits);
-    long processingWindowSeconds = Math.max(1L, properties.getQueueTokenTtlSeconds() / 2L);
-    long rounds = ((queuePosition - 1L) / slotsPerWindow) + 1L;
-    return rounds * processingWindowSeconds;
+  private long estimateWaitSeconds(long position, int max) {
+    return position <= 0
+        ? 0
+        : ((position - 1) / Math.max(1, max) + 1)
+            * Math.max(1, properties.getQueueTokenTtlSeconds() / 2);
   }
 
-  private long resolveTokenExpiryEpoch(TokenBinding binding, long nowEpochSeconds) {
-    if (binding.expiresAtEpochSeconds() > 0) {
-      return binding.expiresAtEpochSeconds();
-    }
-    return nowEpochSeconds + properties.getQueueTokenTtlSeconds();
+  private String userKey(Long user, Long game) {
+    return USER_PREFIX + game + ":" + user;
   }
 
-  private Instant nowInstant() {
-    return Instant.now(clock);
+  private void requireUser(Long user) {
+    if (user == null || user <= 0) throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
   }
 
-  private TokenBinding parseTokenBinding(String tokenValue) {
-    if (tokenValue == null || tokenValue.isBlank()) {
-      return null;
-    }
-    String[] parts = tokenValue.split(":");
-    if (parts.length < 2) {
-      return null;
-    }
+  private void requireGame(Long game) {
+    if (game == null || game <= 0) throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+  }
+
+  private BusinessException unavailable() {
+    return new BusinessException(TrafficErrorCode.QUEUE_UNAVAILABLE);
+  }
+
+  private <T> T withRedis(Supplier<T> action) {
     try {
-      long userId = Long.parseLong(parts[0]);
-      long gameId = Long.parseLong(parts[1]);
-      long expiresAt = parts.length >= 3 ? Long.parseLong(parts[2]) : 0L;
-      return new TokenBinding(userId, gameId, expiresAt);
-    } catch (NumberFormatException exception) {
-      return null;
+      return action.get();
+    } catch (DataAccessException failure) {
+      throw unavailable();
     }
   }
-
-  private String toTokenBindingValue(Long userId, Long gameId, long expiresAtEpochSeconds) {
-    return userId + ":" + gameId + ":" + expiresAtEpochSeconds;
-  }
-
-  private String toTokenKey(String jti) {
-    return TOKEN_KEY_PREFIX + jti;
-  }
-
-  private String toUserActiveTokenKey(Long userId, Long gameId) {
-    return USER_ACTIVE_TOKEN_KEY_PREFIX + gameId + ":" + userId;
-  }
-
-  private String toGameActiveZsetKey(Long gameId) {
-    return GAME_ACTIVE_ZSET_KEY_PREFIX + gameId;
-  }
-
-  private String toGameWaitingZsetKey(Long gameId) {
-    return GAME_WAITING_ZSET_KEY_PREFIX + gameId;
-  }
-
-  private String toGameWaitingSequenceKey(Long gameId) {
-    return GAME_WAITING_SEQ_KEY_PREFIX + gameId;
-  }
-
-  private record QueueSnapshot(long activePermits, long queuePosition) {}
-
-  private record TokenBinding(Long userId, Long gameId, long expiresAtEpochSeconds) {}
 }

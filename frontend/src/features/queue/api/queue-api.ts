@@ -32,19 +32,21 @@ export function getQueueStatusApi(gameId: number): Promise<QueueStatusResponse> 
   });
 }
 
-export function releaseQueueSessionApi(gameId: number): Promise<void> {
+export function releaseQueueSessionApi(gameId: number, queueToken?: string): Promise<void> {
   return request<void>(`/api/v1/queue/session?gameId=${gameId}`, {
     method: "DELETE",
+    ...(queueToken ? { headers: { "X-Queue-Session": queueToken } } : {}),
     auth: true,
   });
 }
 
-export function releaseQueueSessionOnPageExitApi(gameId: number): void {
+export function releaseQueueSessionOnPageExitApi(gameId: number, queueToken?: string): void {
   const accessToken = getAccessToken();
   const headers: Record<string, string> = {};
   if (accessToken) {
     headers.Authorization = `Bearer ${accessToken}`;
   }
+  if (queueToken) headers["X-Queue-Session"] = queueToken;
 
   void fetch(`${env.apiBaseUrl}/api/v1/queue/session?gameId=${gameId}`, {
     method: "DELETE",

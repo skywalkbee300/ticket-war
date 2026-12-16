@@ -6,6 +6,11 @@ import java.util.List;
 import java.util.Optional;
 
 public interface TicketCommandStore {
+  void lockIssuanceKey(String key);
+
+  void rememberCancellation(String key, OffsetDateTime now);
+
+  boolean wasCancelled(String paymentRequestId, Long reservationId);
 
   Optional<TicketRecord> findByTicketNumber(String ticketNumber);
 

@@ -83,6 +83,22 @@ public class PaymentEntryService {
   @Transactional
   public PublicPaymentBatchEntryResponseDto entryBatch(
       Long userId, PublicPaymentBatchEntryRequestDto request) {
+    return entryBatch(userId, request, false);
+  }
+
+  @Transactional
+  public PublicPaymentBatchEntryResponseDto entryHeldBatch(
+      Long userId, PublicPaymentBatchEntryRequestDto request) {
+    if (request.items().stream()
+        .anyMatch(item -> item.reservationId() == null || item.reservationId() <= 0)) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Existing reservation ids are required.");
+    }
+    return entryBatch(userId, request, true);
+  }
+
+  private PublicPaymentBatchEntryResponseDto entryBatch(
+      Long userId, PublicPaymentBatchEntryRequestDto request, boolean heldOnly) {
     validateBatch(request);
 
     List<NormalizedItem> items =
@@ -102,8 +118,17 @@ public class PaymentEntryService {
       if (existing == null) {
         missing.add(item);
       } else {
+        if (heldOnly && !existing.reservationId().equals(item.request().reservationId())) {
+          throw new ResponseStatusException(
+              HttpStatus.CONFLICT, "Reservation does not match payment.");
+        }
         validateIdempotentRequest(
             userId, request.gameId(), item.request().seatId(), item.request().amount(), existing);
+        if (heldOnly
+            && existing.status()
+                != com.ticketwar.paymentservice.payment.domain.PaymentStatus.READY) {
+          throw new ResponseStatusException(HttpStatus.CONFLICT, "Payment is no longer editable.");
+        }
         paymentByKey.put(item.idempotencyKey(), existing);
       }
     }
@@ -111,26 +136,38 @@ public class PaymentEntryService {
     Map<String, ReservationPrepareResponse> reservationByKey = new HashMap<>();
     List<Long> preparedReservationIds = new ArrayList<>();
     try {
-      if (!missing.isEmpty()) {
+      // Revalidate and save options for existing READY payments without creating new holds.
+      List<NormalizedItem> preparationItems = heldOnly ? items : missing;
+      if (!preparationItems.isEmpty()) {
+        var prepareRequest =
+            new ReservationBatchPrepareRequest(
+                userId,
+                request.gameId(),
+                preparationItems.stream().map(this::toPrepareItem).toList());
         var prepared =
-            reservationClient.prepareBatch(
-                new ReservationBatchPrepareRequest(
-                    userId, request.gameId(), missing.stream().map(this::toPrepareItem).toList()));
+            heldOnly
+                ? reservationClient.prepareHeldBatch(prepareRequest)
+                : reservationClient.prepareBatch(prepareRequest);
         if (prepared != null && prepared.reservations() != null) {
           prepared.reservations().stream()
               .filter(java.util.Objects::nonNull)
               .map(ReservationPrepareResponse::reservationId)
               .filter(java.util.Objects::nonNull)
+              .filter(
+                  id ->
+                      !heldOnly
+                          || missing.stream()
+                              .anyMatch(item -> id.equals(item.request().reservationId())))
               .forEach(preparedReservationIds::add);
         }
         if (prepared == null
             || prepared.reservations() == null
-            || prepared.reservations().size() != missing.size()) {
+            || prepared.reservations().size() != preparationItems.size()) {
           throw new ResponseStatusException(
               HttpStatus.BAD_GATEWAY, "Reservation batch preparation returned an invalid result.");
         }
-        for (int index = 0; index < missing.size(); index++) {
-          NormalizedItem item = missing.get(index);
+        for (int index = 0; index < preparationItems.size(); index++) {
+          NormalizedItem item = preparationItems.get(index);
           ReservationPrepareResponse reservation =
               requireReservation(prepared.reservations().get(index));
           validatePreparedReservation(
@@ -140,8 +177,13 @@ public class PaymentEntryService {
               item.request().amount(),
               reservation);
           reservationByKey.put(item.idempotencyKey(), reservation);
-          paymentByKey.put(
-              item.idempotencyKey(), insertPayment(item.idempotencyKey(), reservation));
+          if (heldOnly && !item.request().reservationId().equals(reservation.reservationId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Reservation identity changed.");
+          }
+          if (!paymentByKey.containsKey(item.idempotencyKey())) {
+            paymentByKey.put(
+                item.idempotencyKey(), insertPayment(item.idempotencyKey(), reservation));
+          }
         }
       }
 
@@ -153,6 +195,12 @@ public class PaymentEntryService {
           reservation = reservationClient.get(userId, payment.reservationId());
         }
         responses.add(toResponse(payment, requireReservation(reservation)));
+        if (heldOnly
+            && (reservation.holdExpiresAt() == null
+                || !OffsetDateTime.now(clock).isBefore(reservation.holdExpiresAt())
+                || !"PAYMENT_PENDING".equals(reservation.reservationStatus()))) {
+          throw new ResponseStatusException(HttpStatus.CONFLICT, "Payment hold expired.");
+        }
       }
       return new PublicPaymentBatchEntryResponseDto(responses);
     } catch (RuntimeException exception) {
@@ -187,7 +235,8 @@ public class PaymentEntryService {
         request.amount(),
         request.ticketType(),
         request.promotionCode(),
-        request.deliveryMethod());
+        request.deliveryMethod(),
+        request.reservationId());
   }
 
   private void validateBatch(PublicPaymentBatchEntryRequestDto request) {

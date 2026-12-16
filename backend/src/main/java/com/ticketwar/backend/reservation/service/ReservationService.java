@@ -6,6 +6,7 @@ import com.ticketwar.backend.booking.entity.BookingChannel;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.repository.SeatRepository;
+import com.ticketwar.backend.game.service.SeasonSeatProtectionPort;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.integration.reporting.OperationalMetricsPort;
@@ -68,6 +69,7 @@ public class ReservationService {
   private final BookingAccessGrantService bookingAccessGrantService;
   private final OperationalMetricsPort operationalMetricsPort;
   private final Clock clock;
+  private final SeasonSeatProtectionPort seasonSeats;
 
   public ReservationService(
       SeatRepository seatRepository,
@@ -82,7 +84,8 @@ public class ReservationService {
       PromotionCodeService promotionCodeService,
       BookingAccessGrantService bookingAccessGrantService,
       OperationalMetricsPort operationalMetricsPort,
-      Clock clock) {
+      Clock clock,
+      SeasonSeatProtectionPort seasonSeats) {
     this.seatRepository = seatRepository;
     this.reservationRepository = reservationRepository;
     this.userRepository = userRepository;
@@ -96,6 +99,7 @@ public class ReservationService {
     this.bookingAccessGrantService = bookingAccessGrantService;
     this.operationalMetricsPort = operationalMetricsPort;
     this.clock = clock;
+    this.seasonSeats = seasonSeats;
   }
 
   @Transactional
@@ -200,6 +204,8 @@ public class ReservationService {
 
     List<Seat> lockedSeats = lockSeatsForBatchHold(seatIds);
     validateBatchSeatGameMatch(request.gameId(), lockedSeats);
+    if (!seasonSeats.syncAndFindOwners(lockedSeats).isEmpty())
+      throw new BusinessException(ReservationErrorCode.SEAT_ALREADY_HELD);
 
     OffsetDateTime now = now();
     Seat firstSeat = lockedSeats.getFirst();
@@ -458,6 +464,8 @@ public class ReservationService {
     if (!seat.getGame().getId().equals(gameId)) {
       throw new BusinessException(ReservationErrorCode.SEAT_GAME_MISMATCH);
     }
+    if (!seasonSeats.syncAndFindOwners(List.of(seat)).isEmpty())
+      throw new BusinessException(ReservationErrorCode.SEAT_ALREADY_HELD);
 
     OffsetDateTime now = now();
     BookingAudienceType audienceType =
@@ -683,11 +691,13 @@ public class ReservationService {
       OffsetDateTime now,
       ReservationPolicySnapshot policy,
       BookingAudienceType audienceType) {
-    OffsetDateTime openAt = gameStartsAt.minusMinutes(policy.openMinutesBeforeGame());
+    OffsetDateTime openAt =
+        BaseballBookingSchedule.generalOpenAt(gameStartsAt, policy.openMinutesBeforeGame());
     OffsetDateTime closeAt = gameStartsAt.minusMinutes(policy.closeMinutesBeforeGame());
 
     boolean hasPriorityAccess = audienceType != null && audienceType != BookingAudienceType.GENERAL;
-    if (now.isBefore(openAt) && !hasPriorityAccess) {
+    if (hasPriorityAccess) openAt = openAt.minusHours(1);
+    if (now.isBefore(openAt)) {
       throw new BusinessException(ReservationErrorCode.RESERVATION_BOOKING_NOT_OPEN);
     }
     if (!now.isBefore(closeAt)) {

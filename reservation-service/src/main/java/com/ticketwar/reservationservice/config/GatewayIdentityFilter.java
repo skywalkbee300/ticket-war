@@ -22,7 +22,12 @@ public class GatewayIdentityFilter extends OncePerRequestFilter {
 
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {
-    return !request.getRequestURI().startsWith(PUBLIC_API_PREFIX);
+    String path = request.getRequestURI();
+    return !(path.startsWith(PUBLIC_API_PREFIX)
+        || path.equals("/api/v1/coupons")
+        || path.startsWith("/api/v1/coupons/")
+        || path.equals("/api/v1/admin/coupons")
+        || path.startsWith("/api/v1/admin/coupons/"));
   }
 
   @Override

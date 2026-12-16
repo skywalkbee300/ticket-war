@@ -26,6 +26,21 @@ public class ExternalReservationServiceClient {
         .body(ExternalReservationSnapshotResponse.class);
   }
 
+  public com.ticketwar.backend.game.service.SeatOccupancyPort.Occupancy[] getSeatOccupancy(
+      Long gameId, Long userId) {
+    return restClient
+        .get()
+        .uri(
+            builder -> {
+              var uri = builder.path("/internal/reservations/games/{id}/seats");
+              if (userId != null) uri.queryParam("userId", userId);
+              return uri.build(gameId);
+            })
+        .headers(this::addInternalHeaders)
+        .retrieve()
+        .body(com.ticketwar.backend.game.service.SeatOccupancyPort.Occupancy[].class);
+  }
+
   public ExternalReservationSnapshotResponse syncSnapshot(
       ExternalReservationSnapshotUpsertRequest request) {
     return restClient
@@ -82,5 +97,34 @@ public class ExternalReservationServiceClient {
     if (traceId != null && !traceId.isBlank()) {
       headers.set("X-Trace-Id", traceId);
     }
+  }
+
+  public SeasonSeatContract.Owner[] syncSeasonCatalog(SeasonSeatContract.Catalog request) {
+    return restClient
+        .post()
+        .uri("/internal/season-seats/catalog")
+        .headers(this::addInternalHeaders)
+        .body(request)
+        .retrieve()
+        .body(SeasonSeatContract.Owner[].class);
+  }
+
+  public SeasonSeatContract.Assignment seasonSeat(Long subscriptionId, Long userId) {
+    return restClient
+        .get()
+        .uri("/internal/season-seats/{id}?userId={user}", subscriptionId, userId)
+        .headers(this::addInternalHeaders)
+        .retrieve()
+        .body(SeasonSeatContract.Assignment.class);
+  }
+
+  public SeasonSeatContract.Assignment assignSeasonSeat(SeasonSeatContract.FixedSeat request) {
+    return restClient
+        .post()
+        .uri("/internal/season-seats")
+        .headers(this::addInternalHeaders)
+        .body(request)
+        .retrieve()
+        .body(SeasonSeatContract.Assignment.class);
   }
 }

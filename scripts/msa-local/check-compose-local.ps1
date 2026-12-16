@@ -96,6 +96,21 @@ function Test-EnvFileDrift {
   }
 }
 
+function Assert-UserDirectoryToken {
+  param([string]$SelectedEnvFile)
+  $token = $env:USER_DIRECTORY_INTERNAL_API_TOKEN
+  if ([string]::IsNullOrWhiteSpace($token)) {
+    $path = Resolve-RepoPath $SelectedEnvFile
+    if (Test-Path $path) {
+      $line = Get-Content $path | Where-Object { $_ -match '^USER_DIRECTORY_INTERNAL_API_TOKEN=' } | Select-Object -Last 1
+      if ($line) { $token = ($line -split '=', 2)[1].Trim().Trim('"').Trim("'") }
+    }
+  }
+  if ([string]::IsNullOrWhiteSpace($token)) {
+    Add-Failure "USER_DIRECTORY_INTERNAL_API_TOKEN must be nonempty for ticket recipient lookup; configure the same dedicated token in backend and ticket-service."
+  }
+}
+
 function Invoke-WithSafeDockerConfig {
   param([Parameter(Mandatory = $true)][scriptblock]$Command)
 
@@ -215,6 +230,10 @@ $requiredEnvKeys = @(
   "RESERVATION_INTERNAL_API_TOKEN_HEADER",
   "TICKET_INTERNAL_API_TOKEN",
   "TICKET_INTERNAL_API_TOKEN_HEADER",
+  "USER_DIRECTORY_BASE_URL",
+  "USER_DIRECTORY_INTERNAL_API_TOKEN",
+  "USER_DIRECTORY_INTERNAL_API_TOKEN_HEADER",
+  "USER_DIRECTORY_TIMEOUT",
   "DB_HOST",
   "REDIS_HOST",
   "REDIS_SSL_ENABLED",
@@ -294,6 +313,7 @@ Assert-TextContains "Makefile" @(
 )
 
 if ($ValidateConfig -or $RequireDocker -or $CheckRunning) {
+  Assert-UserDirectoryToken $EnvFile
   Invoke-DockerComposeConfig $EnvFile
 }
 Invoke-DockerComposeRunningCheck $EnvFile

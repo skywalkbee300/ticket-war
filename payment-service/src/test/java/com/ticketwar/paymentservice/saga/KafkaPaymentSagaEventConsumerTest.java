@@ -1,87 +1,67 @@
 package com.ticketwar.paymentservice.saga;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.time.OffsetDateTime;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import java.time.*;
+import org.junit.jupiter.api.*;
 
-@ExtendWith(MockitoExtension.class)
 class KafkaPaymentSagaEventConsumerTest {
+  private final PaymentSagaStore store = mock(PaymentSagaStore.class);
+  private final PaymentSagaCoordinator coordinator = mock(PaymentSagaCoordinator.class);
+  private final OffsetDateTime now = OffsetDateTime.parse("2026-12-01T00:00:00Z");
+  private final KafkaPaymentSagaEventConsumer consumer =
+      new KafkaPaymentSagaEventConsumer(
+          new ObjectMapper().findAndRegisterModules(),
+          store,
+          coordinator,
+          Clock.fixed(now.toInstant(), ZoneOffset.UTC));
 
-  @Mock private PaymentSagaStore sagaStore;
-  @Mock private PaymentSagaCoordinator coordinator;
-
-  private KafkaPaymentSagaEventConsumer consumer;
-
-  @BeforeEach
-  void setUp() {
-    consumer =
-        new KafkaPaymentSagaEventConsumer(
-            new ObjectMapper().findAndRegisterModules(), sagaStore, coordinator);
+  private String message(String type) {
+    return "{\"eventId\":\"evt\",\"eventType\":\""
+        + type
+        + "\",\"occurredAt\":\"2026-07-01T00:00:00Z\",\"payload\":{}}";
   }
 
   @Test
-  void consume_shouldProcessSupportedEventOnce() throws Exception {
-    String message = message("reservation.confirmed.v1");
-    when(sagaStore.claimEvent("event-1", "reservation.confirmed.v1", message, occurredAt()))
+  void processesWithLocalClockNotOldEventTimestamp() throws Exception {
+    when(store.claimEvent(eq("evt"), anyString(), anyString(), eq(now), anyString()))
         .thenReturn(true);
-    when(coordinator.process(
-            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(message)))
-        .thenReturn("pay-1");
-
-    assertThat(consumer.consume(message)).isTrue();
-
-    verify(sagaStore).markEventProcessed("event-1", "pay-1", occurredAt());
+    when(coordinator.process(any(), any())).thenReturn("pay");
+    assertThat(consumer.consume(message("ticket.issued.v1"))).isTrue();
+    verify(store).markEventProcessed(eq("evt"), eq("pay"), eq(now), anyString());
   }
 
   @Test
-  void consume_shouldIgnoreUnrelatedEventWithoutClaimingIt() throws Exception {
+  void busyLeaseIsNotAcknowledgedAsDuplicate() {
+    assertThatThrownBy(() -> consumer.consume(message("ticket.issued.v1")))
+        .hasMessageContaining("still being processed");
+    verifyNoInteractions(coordinator);
+  }
+
+  @Test
+  void completedEventIsSkipped() throws Exception {
+    when(store.isEventProcessed("evt")).thenReturn(true);
+    assertThat(consumer.consume(message("ticket.issued.v1"))).isFalse();
+    verifyNoInteractions(coordinator);
+  }
+
+  @Test
+  void failuresRetainTheClaimToken() {
+    when(store.claimEvent(eq("evt"), anyString(), anyString(), eq(now), anyString()))
+        .thenReturn(true);
+    when(coordinator.process(any(), any())).thenThrow(new IllegalStateException("down"));
+    assertThatThrownBy(() -> consumer.consume(message("ticket.issued.v1"))).hasMessage("down");
+    var lease = org.mockito.ArgumentCaptor.forClass(String.class);
+    verify(store).claimEvent(eq("evt"), anyString(), anyString(), eq(now), lease.capture());
+    verify(store).markEventFailed("evt", null, "down", now, lease.getValue());
+  }
+
+  @Test
+  void unrelatedEventDoesNotAcquireLease() throws Exception {
     assertThat(consumer.consume(message("notification.sent.v1"))).isFalse();
-
-    verify(sagaStore, never())
-        .claimEvent(
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any());
-  }
-
-  @Test
-  void consume_shouldKeepFailedEventForRetry() throws Exception {
-    String message = message("ticket.issued.v1");
-    when(sagaStore.claimEvent("event-1", "ticket.issued.v1", message, occurredAt()))
-        .thenReturn(true);
-    when(coordinator.process(
-            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(message)))
-        .thenThrow(new IllegalStateException("ticket projection unavailable"));
-
-    assertThatThrownBy(() -> consumer.consume(message))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("ticket projection unavailable");
-
-    verify(sagaStore)
-        .markEventFailed("event-1", null, "ticket projection unavailable", occurredAt());
-  }
-
-  private String message(String eventType) {
-    return "{\"eventId\":\"event-1\",\"eventType\":\""
-        + eventType
-        + "\",\"eventVersion\":1,\"occurredAt\":\"2026-07-13T00:00:00Z\","
-        + "\"producer\":\"reservation-service\",\"aggregateType\":\"RESERVATION\","
-        + "\"aggregateId\":\"20\",\"dedupeKey\":\"dedupe-1\",\"traceId\":\"trace-1\","
-        + "\"payload\":{\"sourcePaymentRequestId\":\"pay-1\"}}";
-  }
-
-  private OffsetDateTime occurredAt() {
-    return OffsetDateTime.parse("2026-07-13T00:00:00Z");
+    verifyNoInteractions(store, coordinator);
   }
 }

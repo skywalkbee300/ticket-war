@@ -70,6 +70,9 @@ app:
       sandbox-path: ${PAYMENT_SANDBOX_PATH:/payments/checkout/sandbox}
       callback-path: ${PAYMENT_CALLBACK_PATH:/payments/checkout}
       live-checkout-base-url: ${PAYMENT_LIVE_CHECKOUT_BASE_URL:http://localhost:5173/payments/checkout}
+    toss:
+      client-key: ${TOSS_CLIENT_KEY:}
+      secret-key: ${TOSS_SECRET_KEY:}
     public-api:
       sandbox-actions-enabled: ${PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED:false}
     internal-api:

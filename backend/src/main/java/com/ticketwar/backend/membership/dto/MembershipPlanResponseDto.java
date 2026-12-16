@@ -14,4 +14,9 @@ public record MembershipPlanResponseDto(
     Boolean active,
     List<BookingAudienceType> benefits,
     Boolean subscribed,
-    OffsetDateTime subscriptionEndsAt) {}
+    OffsetDateTime subscriptionEndsAt,
+    Integer seasonYear,
+    OffsetDateTime seasonStartsAt,
+    OffsetDateTime seasonEndsAt,
+    String teamCode,
+    String teamName) {}

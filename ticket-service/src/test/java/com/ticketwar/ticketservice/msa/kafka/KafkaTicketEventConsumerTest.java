@@ -62,6 +62,43 @@ class KafkaTicketEventConsumerTest {
   }
 
   @Test
+  void confirmedEventCarriesDisplayAndDiscountSnapshotsToIssuance() throws Exception {
+    when(inboxStore.start(org.mockito.ArgumentMatchers.any(), eq("ticket-service")))
+        .thenReturn(true);
+    var mapper = new ObjectMapper();
+    var event =
+        (com.fasterxml.jackson.databind.node.ObjectNode)
+            mapper.readTree(reservationConfirmedMessage());
+    var payload = (com.fasterxml.jackson.databind.node.ObjectNode) event.get("payload");
+    payload
+        .put("homeTeam", "LG")
+        .put("awayTeam", "DOOSAN")
+        .put("stadiumName", "Jamsil")
+        .put("startsAt", "2026-12-04T18:30:00+09:00")
+        .put("section", "101")
+        .put("rowLabel", "A")
+        .put("seatNumber", 8)
+        .put("ticketType", "ADULT")
+        .put("priceSnapshot", 11000)
+        .put("basePriceSnapshot", 12000)
+        .put("discountAmountSnapshot", 1000)
+        .put("promotionCode", "WELCOME")
+        .put("promotionDiscountAmount", 1000)
+        .put("paymentAmount", 11000);
+    consumer.consume(mapper.writeValueAsString(event));
+    var captor = ArgumentCaptor.forClass(TicketIssueRequestDto.class);
+    verify(ticketOperationService).issue(captor.capture(), eq("trace-1"));
+    var issued = captor.getValue();
+    org.assertj.core.api.Assertions.assertThat(issued.homeTeam()).isEqualTo("LG");
+    org.assertj.core.api.Assertions.assertThat(issued.awayTeam()).isEqualTo("DOOSAN");
+    org.assertj.core.api.Assertions.assertThat(issued.seatNumber()).isEqualTo(8);
+    org.assertj.core.api.Assertions.assertThat(issued.priceSnapshot()).isEqualTo(11000);
+    org.assertj.core.api.Assertions.assertThat(issued.promotionCode()).isEqualTo("WELCOME");
+    org.assertj.core.api.Assertions.assertThat(issued.startsAt())
+        .isEqualTo(java.time.OffsetDateTime.parse("2026-12-04T18:30:00+09:00"));
+  }
+
+  @Test
   void consume_shouldCancelTicketWhenReservationCancelled() throws Exception {
     when(inboxStore.start(
             org.mockito.ArgumentMatchers.any(KafkaDomainEventEnvelope.class), eq("ticket-service")))

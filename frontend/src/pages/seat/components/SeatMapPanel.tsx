@@ -1,7 +1,7 @@
 import type { SeatGroup } from "@/features/seat/model/seat-selection";
 import type { SeatItem } from "@/features/seat/model/types";
 import { Card } from "@/shared/ui";
-import { formatCurrency, gradeDotColor, toSeatStatusLabel } from "../seat-display";
+import { formatCurrency, toSeatStatusLabel } from "../seat-display";
 
 interface SeatMapPanelProps {
   allSeats: SeatItem[];
@@ -69,22 +69,20 @@ function getSeatDotClass(seat: SeatItem, isMine: boolean, isSelected: boolean): 
   if (seat.status !== "AVAILABLE") {
     return "bg-slate-300";
   }
-  return gradeDotColor(seat.grade);
+  return "bg-emerald-600";
 }
 
 function SectionSelectionEmptyState({ totalSeatCount }: { totalSeatCount: number }) {
   return (
-    <div className="grid min-h-[28rem] place-items-center rounded-2xl border border-dashed border-line-200 bg-white px-6 py-10 text-center">
+    <div className="grid min-h-72 place-items-center px-6 py-10 text-center md:min-h-[30rem]">
       <div className="max-w-md">
-        <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">구역 선택 필요</p>
-        <h3 className="mt-2 text-2xl font-black tracking-[-0.04em] text-ink-900">
-          오른쪽에서 구역을 선택해 주세요
+        <h3 className="text-2xl font-black tracking-[-0.04em] text-ink-900">
+          구역을 선택해 주세요
         </h3>
         <p className="mt-3 text-sm leading-6 text-ink-700">
-          구역을 선택하면 이 영역에 해당 위치의 포도알 좌석만 표시됩니다. 처음 화면에서는 전체 구역
-          목록을 반복해서 보여주지 않습니다.
+          구역별 잔여석에서 원하는 위치를 고르면<br />이곳에 해당 구역의 좌석이 표시됩니다.
         </p>
-        <div className="mt-5 rounded-2xl border border-line-200 bg-slate-50 px-4 py-3 text-sm font-bold text-ink-700">
+        <div className="mt-6 text-xs font-semibold text-ink-600">
           전체 좌석 {totalSeatCount.toLocaleString()}석
         </div>
       </div>
@@ -100,9 +98,9 @@ function SeatDetailHeader({
   onSectionSelect: (section: string) => void;
 }) {
   return (
-    <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-line-200 bg-white px-4 py-3 shadow-sm">
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-line-200 pb-4">
       <div>
-        <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">좌석 상세</p>
+
         <p className="mt-1 text-sm font-bold text-ink-800">
           {selectedSection === "ALL" ? "전체 구역 좌석을 표시 중입니다." : `${selectedSection} 좌석을 표시 중입니다.`}
         </p>
@@ -141,14 +139,13 @@ export function SeatMapPanel({
   const shouldShowSeatDetail = selectedSection !== "ALL" || allSeats.length <= 80;
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-line-200 bg-white shadow-sm">
-      <div className="border-b border-line-200 bg-slate-50 px-4 py-3">
-        <p className="text-xs font-black uppercase tracking-[0.18em] text-brand-700">좌석 안내</p>
+    <section className="seat-canvas">
+      <div className="border-b border-line-200 px-5 py-5">
         <div className="mt-1 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="text-xl font-black tracking-[-0.04em] text-ink-900">좌석 배치도</h2>
             <p className="mt-1 text-sm text-ink-700">
-              오른쪽 구역별 잔여석에서 위치를 고른 뒤 포도알 좌석을 선택해 주세요.
+              구역을 선택한 뒤 원하는 좌석을 눌러 주세요. 선택만으로는 선점되지 않습니다.
             </p>
           </div>
           <p className="rounded-full bg-white px-3 py-1 text-xs font-bold text-ink-700 shadow-sm">
@@ -168,16 +165,16 @@ export function SeatMapPanel({
       ) : null}
 
       {!shouldShowSeatDetail ? (
-        <div className="overflow-x-auto bg-gradient-to-b from-slate-100 to-white p-4">
-          <div className="min-w-[46rem]">
+        <div className="seat-canvas-surface">
+          <div>
             <SectionSelectionEmptyState totalSeatCount={allSeats.length} />
           </div>
         </div>
       ) : null}
 
       {filteredSeatCount > 0 && shouldShowSeatDetail ? (
-        <div className="overflow-x-auto bg-gradient-to-b from-slate-100 to-white p-4">
-          <div className="min-w-[46rem]">
+        <div className="seat-canvas-surface p-4 md:p-5">
+          <div className="min-w-0">
             <SeatDetailHeader selectedSection={selectedSection} onSectionSelect={onSectionSelect} />
 
             <div className="grid gap-4">
@@ -186,8 +183,8 @@ export function SeatMapPanel({
                 const columnCount = getGridColumnCount(group.seats.length);
 
                 return (
-                  <article key={group.key} className="rounded-2xl border border-line-200 bg-white/90 p-3">
-                    <div className="mb-3 flex items-center justify-between gap-3">
+                  <article key={group.key} className="min-w-0 rounded-lg border border-line-200 bg-white p-4">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <h3 className="text-base font-black text-ink-900">{group.key}</h3>
                         <p className="mt-1 text-xs text-ink-700">
@@ -203,8 +200,9 @@ export function SeatMapPanel({
                       </div>
                     </div>
 
+                    <div className="max-w-full overflow-x-auto pb-2" tabIndex={0} aria-label={`${group.key} 좌석 영역`}>
                     <div
-                      className="grid w-fit gap-1"
+                      className="grid w-max gap-1.5"
                       style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))` }}
                     >
                       {group.seats.map((seat) => {
@@ -266,7 +264,8 @@ export function SeatMapPanel({
                           <button
                             key={seat.seatId}
                             type="button"
-                            className={`h-4 w-4 rounded-[0.22rem] border border-white/70 shadow-sm transition-transform ${
+                            aria-pressed={isSelected}
+                            className={`h-7 w-7 rounded-[0.25rem] border border-white/70 transition-transform sm:h-5 sm:w-5 ${
                               getSeatDotClass(seat, isMine, isSelected)
                             } ${isActiveSeat ? "outline outline-2 outline-blue-600 outline-offset-1" : ""} ${
                               isDisabled ? "cursor-not-allowed opacity-70" : "hover:scale-125"
@@ -283,6 +282,7 @@ export function SeatMapPanel({
                           </button>
                         );
                       })}
+                    </div>
                     </div>
                   </article>
                 );

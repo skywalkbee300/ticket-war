@@ -56,3 +56,7 @@ export function releaseHoldApi(reservationId: number): Promise<void> {
     auth: true,
   });
 }
+
+export function getOwnedHoldApi(reservationId: number): Promise<HoldSeatResponse> {
+  return request<HoldSeatResponse>(`/api/v1/reservations/${reservationId}/hold`, { auth: true });
+}

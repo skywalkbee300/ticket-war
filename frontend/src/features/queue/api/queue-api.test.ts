@@ -107,6 +107,27 @@ describe("queue api", () => {
     });
   });
 
+  it("binds normal release to the originating queue session", async () => {
+    requestMock.mockResolvedValueOnce(undefined);
+    await releaseQueueSessionApi(1, "original-session");
+    expect(requestMock).toHaveBeenCalledWith("/api/v1/queue/session?gameId=1", {
+      method: "DELETE",
+      auth: true,
+      headers: { "X-Queue-Session": "original-session" },
+    });
+  });
+
+  it("binds keepalive release to the originating queue session", () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    getAccessTokenMock.mockReturnValue("access-token-1");
+    releaseQueueSessionOnPageExitApi(1, "original-session");
+    expect(fetchMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      headers: { Authorization: "Bearer access-token-1", "X-Queue-Session": "original-session" },
+      keepalive: true,
+    }));
+  });
+
   it("releases queue session with keepalive on page exit", () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);

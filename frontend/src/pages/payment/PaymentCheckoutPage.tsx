@@ -1,5 +1,6 @@
+import { BookingLink as Link } from "@/features/seat/ui/BookingLink";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { paymentCheckoutCompleteApi } from "@/features/payment/api/payment-api";
 import { storeCheckoutResult } from "@/features/payment/model/checkout-result-storage";
 import { clearPendingCheckoutHoldReservationIds } from "@/features/payment/model/pending-checkout-holds";
@@ -156,8 +157,7 @@ export function PaymentCheckoutPage() {
       <NoticeBanner screen="PAYMENT" />
 
       <header className="mb-6 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">payment callback</p>
-        <h1 className="section-title mt-3">결제 콜백 처리</h1>
+        <h1 className="section-title">결제 콜백 처리</h1>
         <p className="section-desc">
           PG 콜백 파라미터를 받아 결제 상태를 서버에 반영합니다. 처리 후 좌석 화면에서 결과와
           다음 행동을 안내합니다.

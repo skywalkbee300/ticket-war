@@ -1,14 +1,17 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import type { ChangeEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { NoticeBanner } from "@/features/booking-ops/ui/NoticeBanner";
 import { useAuth } from "@/features/auth/model";
 import { getUnreadNotificationCountApi } from "@/features/notification/api/notification-api";
 import { getGamesApi } from "@/features/seat/api/seat-api";
 import type { GameSummary } from "@/features/seat/model/types";
-import { openSeatSelectionWindow } from "@/features/seat/ui/open-seat-selection-window";
+import { bookingPhase, bookingTimes, inUpcomingFortnight, koreaDate } from "@/features/seat/model/booking-schedule";
+import { useSeatSelectionEntry } from "@/features/seat/ui/use-seat-selection-entry";
+import { HomeTeamChoice } from "@/features/seat/ui/HomeTeamChoice";
 import { getApiErrorMessage } from "@/shared/api";
-import { Button, Card } from "@/shared/ui";
+import { Button } from "@/shared/ui";
 
 const GAME_STATUS_LABEL: Record<string, string> = {
   SCHEDULED: "예매 가능",
@@ -16,10 +19,10 @@ const GAME_STATUS_LABEL: Record<string, string> = {
   CANCELED: "예매 중단",
 };
 
-const sportTabs = ["야구", "축구", "농구", "배구"];
+
 
 function toGameStatusLabel(status: string): string {
-  return GAME_STATUS_LABEL[status] ?? status;
+  return GAME_STATUS_LABEL[status] ?? "상태 확인 필요";
 }
 
 function statusBadgeClass(status: string): string {
@@ -37,7 +40,8 @@ function formatGameDate(value: string): string {
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleString(undefined, {
+  return formatKoreaDateTime(parsed, {
+    timeZone: "Asia/Seoul",
     month: "long",
     day: "numeric",
     weekday: "short",
@@ -48,14 +52,20 @@ function formatGameDate(value: string): string {
 
 export function SportsPage() {
   const { isAuthenticated } = useAuth();
+  const { enterSeats, pendingGameId } = useSeatSelectionEntry();
   const [games, setGames] = useState<GameSummary[]>([]);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30000); return () => window.clearInterval(timer); }, []);
   const [gamesError, setGamesError] = useState<string | null>(null);
+  const [gamesLoading, setGamesLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [gameSearch, setGameSearch] = useState("");
   const [gameStatusFilter, setGameStatusFilter] = useState("ALL");
   const [stadiumFilter, setStadiumFilter] = useState("ALL");
-  const [teamFilter, setTeamFilter] = useState("ALL");
+  const [searchParams, setSearchParams] = useSearchParams();
   const [dateFilter, setDateFilter] = useState("");
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -70,13 +80,15 @@ export function SportsPage() {
       } catch (error) {
         if (!mounted) return;
         setGamesError(getApiErrorMessage(error, "경기 목록 조회 중 오류가 발생했습니다."));
+      } finally {
+        if (mounted) setGamesLoading(false);
       }
     })();
 
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [loadAttempt]);
 
   useEffect(() => {
     let mounted = true;
@@ -108,25 +120,44 @@ export function SportsPage() {
 
   const teamOptions = useMemo(
     () =>
-      Array.from(new Set(games.flatMap((game) => [game.homeTeam, game.awayTeam]))).sort(),
+      Array.from(new Set(games.map((game) => game.homeTeam))).sort(),
     [games]
   );
 
+  const requestedTeam = searchParams.get("homeTeam") ?? "";
+  const teamFilter = teamOptions.includes(requestedTeam) ? requestedTeam : "";
+
+  function setTeamFilter(team: string) {
+    resetDetailFilters();
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (team) next.set("homeTeam", team);
+      else next.delete("homeTeam");
+      return next;
+    });
+  }
+
+  const upcomingGames = useMemo(() => games.filter((game) => game.homeTeam === teamFilter && inUpcomingFortnight(game, now) && bookingPhase(game, now) !== "CLOSED"), [games, now, teamFilter]);
+
   const filteredGames = useMemo(() => {
+    if (!teamFilter) return [];
     const normalizedSearch = gameSearch.trim().toLowerCase();
     return games.filter((game) => {
-      const gameDate = game.startsAt.slice(0, 10);
+      if (!inUpcomingFortnight(game, now) || bookingPhase(game, now) === "CLOSED") return false;
+      const gameDate = koreaDate(Date.parse(game.startsAt));
       const searchableText = `${game.homeTeam} ${game.awayTeam} ${game.stadiumName}`.toLowerCase();
       if (normalizedSearch && !searchableText.includes(normalizedSearch)) {
         return false;
       }
-      if (gameStatusFilter !== "ALL" && game.status !== gameStatusFilter) {
+      if (["OPEN", "UPCOMING", "PRESALE"].includes(gameStatusFilter)
+        ? game.status !== "SCHEDULED" || bookingPhase(game, now) !== gameStatusFilter
+        : gameStatusFilter !== "ALL" && game.status !== gameStatusFilter) {
         return false;
       }
       if (stadiumFilter !== "ALL" && game.stadiumName !== stadiumFilter) {
         return false;
       }
-      if (teamFilter !== "ALL" && game.homeTeam !== teamFilter && game.awayTeam !== teamFilter) {
+      if (game.homeTeam !== teamFilter) {
         return false;
       }
       if (dateFilter && gameDate !== dateFilter) {
@@ -134,17 +165,18 @@ export function SportsPage() {
       }
       return true;
     });
-  }, [dateFilter, gameSearch, gameStatusFilter, games, stadiumFilter, teamFilter]);
+  }, [dateFilter, gameSearch, gameStatusFilter, games, stadiumFilter, teamFilter, now]);
 
-  const nextAvailableGame = filteredGames.find((game) => game.status === "SCHEDULED");
-  const scheduledCount = games.filter((game) => game.status === "SCHEDULED").length;
 
-  function resetGameFilters() {
+  function resetDetailFilters() {
     setGameSearch("");
     setGameStatusFilter("ALL");
     setStadiumFilter("ALL");
-    setTeamFilter("ALL");
     setDateFilter("");
+  }
+
+  function resetGameFilters() {
+    setTeamFilter("");
   }
 
   function handleStatusFilterChange(event: ChangeEvent<HTMLSelectElement>) {
@@ -152,107 +184,45 @@ export function SportsPage() {
   }
 
   return (
-    <main className="app-shell">
+    <main className="app-shell schedule-shell">
       <NoticeBanner screen="HOME" />
-
-      <section className="service-hero">
-        <div className="grid gap-6 lg:grid-cols-[1.35fr_0.65fr] lg:items-end">
-          <div>
-            <p className="eyebrow">sports ticket</p>
-            <h1 className="section-title mt-3">스포츠</h1>
-            <p className="section-desc">
-              종목을 선택하고 경기 일정에서 원하는 경기를 예매하세요. 지금은 야구 예매 흐름을
-              중심으로 제공합니다.
-            </p>
-            <div className="mt-5 flex flex-wrap gap-2">
-              {sportTabs.map((sport) => {
-                const active = sport === "야구";
-                return (
-                  <button
-                    key={sport}
-                    type="button"
-                    disabled={!active}
-                    className={[
-                      "min-h-10 rounded-lg border px-5 text-sm font-black transition",
-                      active
-                        ? "border-brand-700 bg-brand-700 text-white"
-                        : "border-line-200 bg-white text-ink-500",
-                    ].join(" ")}
-                  >
-                    {sport}
-                    {!active ? <span className="ml-2 text-[11px] font-bold">준비중</span> : null}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-5 flex flex-wrap gap-2">
-              {nextAvailableGame ? (
-                <Button
-                  type="button"
-                  onClick={() => openSeatSelectionWindow(nextAvailableGame.gameId)}
-                >
-                  가장 빠른 경기 예매
-                </Button>
-              ) : null}
-              <Link to="/bookings">
-                <Button type="button" variant="ghost">
-                  내 예매 확인
-                </Button>
-              </Link>
-              <Link to="/tickets">
-                <Button type="button" variant="ghost">
-                  내 티켓 보기
-                </Button>
-              </Link>
-            </div>
-          </div>
-
-          <div className="overflow-hidden rounded-2xl border border-line-200 bg-white">
-            <div className="border-b border-line-200 p-4">
-              <p className="text-xs font-bold text-ink-600">예매 가능 경기</p>
-              <p className="mt-2 text-4xl font-black tracking-[-0.06em] text-brand-700">
-                {scheduledCount}
-              </p>
-            </div>
-            <Link
-              to={isAuthenticated ? "/notifications" : "/login"}
-              className="block border-b border-line-200 px-4 py-3 text-sm font-extrabold text-ink-900 hover:bg-brand-50"
-            >
-              {isAuthenticated
-                ? `새 알림 ${unreadNotificationCount > 0 ? `${unreadNotificationCount}건 확인` : "없음"}`
-                : "로그인 후 알림 확인"}
-            </Link>
-            <Link
-              to="/memberships"
-              className="block px-4 py-3 text-sm font-extrabold text-ink-900 hover:bg-brand-50"
-            >
-              선예매/멤버십 혜택 보기
-            </Link>
-          </div>
+      <header className="schedule-heading schedule-heading-compact">
+        <div className="schedule-heading-copy">
+          <h1 className="text-3xl font-black leading-tight tracking-tight">스포츠</h1>
+          <p className="schedule-heading-description text-sm text-ink-600">홈팀을 고르면 오늘부터 2주 이내 일정을 확인할 수 있습니다.</p>
         </div>
-      </section>
-
-      <section className="mt-6 grid gap-4 md:grid-cols-3">
-        <Card title="단체 관람" description="단체 좌석 배정과 운영자 검토가 필요한 예매를 신청합니다.">
-          <Link to="/group-bookings" className="text-sm font-black text-brand-700 hover:text-brand-500">
-            신청하기
+        {teamFilter ? <p className="schedule-heading-summary"><span>{teamFilter} 홈 경기</span><strong className="text-brand-700">{upcomingGames.length}경기</strong></p> : null}
+      </header>
+      {pendingGameId && games.some((game) => game.gameId === pendingGameId) ? <p role="status" className="mt-5 rounded-xl border border-line-200 bg-white px-5 py-4 text-sm leading-7 text-ink-700">로그인되었습니다. 선택한 경기의 ‘좌석 선택’을 누르면 예매 전용 창이 열립니다.</p> : null}
+      <div className="schedule-utility">
+        <span className="text-xs font-semibold text-ink-600">일정은 로그인 없이 확인할 수 있습니다.</span>
+        <nav aria-label="예매 바로가기" className="flex flex-wrap gap-5 text-xs font-bold text-ink-700">
+          <Link to="/bookings">내 예매 확인</Link>
+          <Link to="/tickets">내 티켓 보기</Link>
+          <Link to={isAuthenticated ? "/notifications" : "/login"}>
+            {isAuthenticated ? `새 알림 ${unreadNotificationCount > 0 ? `${unreadNotificationCount}건 확인` : "없음"}` : "로그인 후 알림 확인"}
           </Link>
-        </Card>
-        <Card title="거래내역/영수증" description="결제 수단, 환불 상태, 증빙 정보를 확인합니다.">
-          <Link to="/transactions" className="text-sm font-black text-brand-700 hover:text-brand-500">
-            거래내역 보기
-          </Link>
-        </Card>
-        <Card title="고객지원" description="예매번호나 티켓번호를 기준으로 문의를 등록합니다.">
-          <Link to="/support" className="text-sm font-black text-brand-700 hover:text-brand-500">
-            문의하기
-          </Link>
-        </Card>
-      </section>
-
-      <section className="mt-6">
-        <Card title="경기 찾기" description="팀, 구장, 날짜, 예매 상태로 원하는 경기를 좁혀보세요.">
-          <div className="mb-5 grid gap-3 rounded-xl border border-line-200 bg-surface-50 p-4 md:grid-cols-5">
+        </nav>
+      </div>
+      <section className="schedule-board" aria-labelledby="schedule-heading">
+        <fieldset className="mb-5 min-w-0"><legend className="mb-3 text-sm font-bold">홈팀 선택</legend>
+          <div className="team-picker" aria-label="홈팀 선택">
+            {teamOptions.map((team) => <HomeTeamChoice key={team} team={team} selected={teamFilter === team} onSelect={() => setTeamFilter(team)} />)}
+          </div>
+        </fieldset>
+        <div className="flex flex-wrap items-end justify-between gap-3 pb-5">
+          <div><h2 id="schedule-heading" className="text-2xl font-black tracking-tight">경기 찾기</h2></div>
+          <span className="text-xs text-ink-600">구장 · 날짜 · 팀별 일정</span>
+        </div>
+          <div className="schedule-status-tabs" aria-label="빠른 예매 상태 선택">
+            {[{ value: "ALL", label: "전체" }, { value: "OPEN", label: "일반 예매 중" }, { value: "PRESALE", label: "선예매 중" }, { value: "UPCOMING", label: "오픈 예정" }].map((item) => <button key={item.value} type="button" aria-pressed={gameStatusFilter === item.value} onClick={() => setGameStatusFilter(item.value)}>{item.label}</button>)}
+          </div>
+          <button type="button" className="min-h-11 text-xs font-bold text-ink-700"
+            aria-expanded={filtersExpanded} aria-controls="schedule-filters"
+            onClick={() => setFiltersExpanded((value) => !value)}>
+            {filtersExpanded ? "상세 조건 접기" : "상세 조건 펼치기"}
+          </button>
+          <div id="schedule-filters" data-expanded={filtersExpanded} className="schedule-filters grid gap-3 md:grid-cols-5">
             <label className="text-sm font-extrabold text-ink-800 md:col-span-2">
               경기 검색
               <input
@@ -270,7 +240,10 @@ export function SportsPage() {
                 onChange={handleStatusFilterChange}
               >
                 <option value="ALL">전체</option>
-                <option value="SCHEDULED">예매 가능</option>
+                <option value="OPEN">일반 예매 중</option>
+                <option value="PRESALE">선예매 중</option>
+                <option value="UPCOMING">오픈 예정</option>
+                <option value="SCHEDULED">정상 진행</option>
                 <option value="POSTPONED">일정 변경</option>
                 <option value="CANCELED">예매 중단</option>
               </select>
@@ -291,21 +264,6 @@ export function SportsPage() {
               </select>
             </label>
             <label className="text-sm font-extrabold text-ink-800">
-              팀
-              <select
-                className="mt-2 min-h-11 w-full rounded-lg border border-line-200 bg-white px-4 text-sm font-medium text-ink-900"
-                value={teamFilter}
-                onChange={(event) => setTeamFilter(event.target.value)}
-              >
-                <option value="ALL">전체 팀</option>
-                {teamOptions.map((team) => (
-                  <option key={team} value={team}>
-                    {team}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="text-sm font-extrabold text-ink-800">
               날짜
               <input
                 type="date"
@@ -319,71 +277,45 @@ export function SportsPage() {
                 필터 초기화
               </Button>
               <p className="pb-3 text-xs font-bold text-ink-600">
-                표시 {filteredGames.length}경기 / 전체 {games.length}경기
+                표시 {filteredGames.length}경기 / 2주 일정 {upcomingGames.length}경기
               </p>
             </div>
           </div>
 
-          {gamesError ? <p className="mb-3 text-sm font-bold text-red-600">{gamesError}</p> : null}
-          {!gamesError && filteredGames.length === 0 ? (
-            <p className="text-sm text-ink-700">조건에 맞는 경기가 없습니다.</p>
-          ) : null}
 
-          <ul className="divide-y divide-line-200 overflow-hidden rounded-xl border border-line-200">
-            {filteredGames.map((game) => (
-              <li
-                key={game.gameId}
-                className="grid gap-3 bg-white p-4 transition hover:bg-surface-50 md:grid-cols-[1fr_auto] md:items-center"
-              >
-                <div className="flex items-start gap-4">
-                  <time className="min-w-16 rounded-lg border border-line-200 bg-surface-50 px-3 py-2 text-center">
-                    <span className="block text-xs font-bold text-ink-600">
-                      {new Date(game.startsAt).toLocaleDateString(undefined, { month: "short" })}
-                    </span>
-                    <span className="block text-2xl font-black text-ink-900">
-                      {new Date(game.startsAt).getDate()}
-                    </span>
-                  </time>
-                  <div>
-                    <p className="text-lg font-black tracking-[-0.04em] text-ink-900">
-                      {game.homeTeam} vs {game.awayTeam}
-                    </p>
-                    <p className="mt-1 text-sm font-medium text-ink-600">
-                      {game.stadiumName} · {formatGameDate(game.startsAt)}
-                    </p>
-                    {game.status !== "SCHEDULED" ? (
-                      <p className="mt-2 text-xs font-bold text-brand-700">
-                        {game.statusReason ?? "경기 운영 상태가 변경되었습니다."}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 md:justify-end">
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-black ${statusBadgeClass(game.status)}`}
-                  >
-                    {toGameStatusLabel(game.status)}
-                  </span>
-                  {game.status === "SCHEDULED" ? (
-                    <Button
-                      type="button"
-                      onClick={() => openSeatSelectionWindow(game.gameId)}
-                    >
-                      좌석 선택
-                    </Button>
-                  ) : (
-                    <Link to={`/games/${game.gameId}/seats`}>
-                      <Button type="button" variant="ghost">
-                        상세 확인
-                      </Button>
-                    </Link>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Card>
+        {gamesLoading ? <p role="status" className="py-12 text-center text-sm text-ink-600">경기 일정을 불러오는 중입니다.</p> : null}
+        {gamesError ? <div role="alert" className="my-4 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-700"><p>{gamesError}</p><Button type="button" variant="ghost" className="mt-3" onClick={() => { setGamesError(null); setGamesLoading(true); setLoadAttempt((value) => value + 1); }}>다시 불러오기</Button></div> : null}
+        {!gamesLoading && !gamesError && filteredGames.length === 0 ? <div className="my-5 rounded-xl border border-dashed border-line-200 bg-surface-100 px-5 py-12 text-center"><p className="text-sm font-bold text-ink-700">{!teamFilter ? "먼저 홈팀을 선택해 주세요. 선택한 팀의 2주 이내 홈 경기만 표시됩니다." : upcomingGames.length === 0 ? `${teamFilter}의 2주 이내 예매 가능한 홈 경기 일정이 없습니다.` : "선택한 상세 조건에 맞는 홈 경기가 없습니다."}</p>{teamFilter && upcomingGames.length > 0 ? <><p className="mt-3 text-sm leading-6 text-ink-600">팀 일정은 있지만 검색어나 날짜 등의 조건으로 숨겨졌습니다.</p><Button type="button" variant="ghost" className="mt-4" onClick={resetDetailFilters}>상세 조건만 초기화</Button></> : teamFilter ? <p className="mt-3 text-sm leading-6 text-ink-600">다른 홈팀을 선택해 보세요. 이미 시작했거나 예매가 마감된 경기는 표시하지 않습니다.</p> : null}</div> : null}
+        <ul className="match-list">
+          {filteredGames.map((game, index) => (
+            <li key={game.gameId} className="match-row" style={{ animationDelay: `${Math.min(index, 6) * 45}ms` }}>
+              <time dateTime={game.startsAt} className="match-date">
+                <span className="text-xs font-semibold text-ink-600">{new Date(game.startsAt).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "short" })}</span>
+                <span className="match-day">{koreaDate(Date.parse(game.startsAt)).slice(-2)}</span>
+                <span className="text-xs text-ink-600">{new Date(game.startsAt).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", weekday: "short" })}</span>
+              </time>
+              <div className="min-w-0">
+                <p className="mb-2 text-xs font-semibold text-ink-600">{game.stadiumName}</p>
+                <h3 className="match-teams">{game.homeTeam} <span className="match-versus">vs</span> {game.awayTeam}</h3>
+                <p className="mt-2 text-xs text-ink-600">{formatGameDate(game.startsAt)}</p>
+                {game.status !== "SCHEDULED" ? <p className="mt-2 text-xs text-brand-700">{game.statusReason ?? "경기 운영 상태가 변경되었습니다."}</p> : null}
+              </div>
+              <div className="match-action">
+                <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${statusBadgeClass(game.status)}`}>{game.status === "SCHEDULED" ? ({ UPCOMING: "오픈 예정", PRESALE: "선예매 진행", OPEN: "예매 가능", CLOSED: "예매 마감" }[bookingPhase(game, now)]) : toGameStatusLabel(game.status)}</span>
+                {game.status === "SCHEDULED" ? (
+                  <><p className="text-xs text-ink-600">일반 오픈 {new Date(bookingTimes(game).general).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })}</p><Button className="min-w-28" type="button" disabled={bookingPhase(game, now) === "UPCOMING" || bookingPhase(game, now) === "CLOSED"} onClick={() => enterSeats(game.gameId)}>{bookingPhase(game, now) === "PRESALE" ? "선예매 좌석 선택" : bookingPhase(game, now) === "UPCOMING" ? "오픈 예정" : "좌석 선택"}<span aria-hidden="true"> →</span></Button></>
+                ) : <Link className="inline-flex min-h-10 items-center justify-center rounded-lg border border-line-200 px-5 text-sm font-bold" to={`/games/${game.gameId}/seats`}>상세 확인</Link>}
+              </div>
+            </li>
+          ))}
+        </ul>
       </section>
+      <footer className="schedule-help">
+
+        <nav aria-label="관람 도움말" className="flex flex-wrap gap-x-7 gap-y-3 text-sm font-semibold">
+          <Link to="/group-bookings">단체 관람 신청</Link><Link to="/transactions">거래내역/영수증</Link><Link to="/memberships">선예매/멤버십 혜택 보기</Link><Link to="/support">고객지원</Link>
+        </nav>
+      </footer>
     </main>
   );
 }

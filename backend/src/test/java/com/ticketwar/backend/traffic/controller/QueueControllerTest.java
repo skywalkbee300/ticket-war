@@ -25,7 +25,11 @@ class QueueControllerTest {
 
   @BeforeEach
   void setUp() {
-    controller = new QueueController(queueTokenService);
+    controller =
+        new QueueController(
+            queueTokenService,
+            org.mockito.Mockito.mock(
+                com.ticketwar.backend.reservation.service.BookingAdmissionService.class));
   }
 
   @Test
@@ -65,8 +69,15 @@ class QueueControllerTest {
   }
 
   @Test
+  void releaseSession_shouldForwardExpectedSession() {
+    assertEquals(
+        204, controller.releaseSession(7L, 3L, "original-session").getStatusCode().value());
+    verify(queueTokenService).releaseSession(7L, 3L, "original-session");
+  }
+
+  @Test
   void releaseSession_shouldReturnNoContent() {
-    ResponseEntity<Void> response = controller.releaseSession(7L, 3L);
+    ResponseEntity<Void> response = controller.releaseSession(7L, 3L, null);
 
     assertEquals(204, response.getStatusCode().value());
     verify(queueTokenService).releaseSession(7L, 3L);

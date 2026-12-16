@@ -79,6 +79,22 @@ class TrafficGuardFilterTest {
   }
 
   @Test
+  void redisOutageFailsClosedWithQueueUnavailable() throws Exception {
+    when(trafficRiskService.inspectAndRecord(any(), any(), any(), any()))
+        .thenThrow(
+            new org.springframework.data.redis.RedisConnectionFailureException("unavailable"));
+    var request = new MockHttpServletRequest("POST", "/api/v1/queue/token");
+    var response = new MockHttpServletResponse();
+    filter.doFilterInternal(request, response, filterChain);
+    var error = org.mockito.ArgumentCaptor.forClass(BusinessException.class);
+    verify(handlerExceptionResolver)
+        .resolveException(eq(request), eq(response), isNull(), error.capture());
+    org.junit.jupiter.api.Assertions.assertEquals(
+        TrafficErrorCode.QUEUE_UNAVAILABLE, error.getValue().getErrorCode());
+    verify(filterChain, never()).doFilter(any(), any());
+  }
+
+  @Test
   void shouldNotFilter_shouldReturnTrue_whenGuardDisabled() {
     properties.setEnabled(false);
     MockHttpServletRequest request =

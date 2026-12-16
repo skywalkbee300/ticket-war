@@ -12,4 +12,7 @@ public record MembershipSubscriptionResponseDto(
     OffsetDateTime startsAt,
     OffsetDateTime endsAt,
     MembershipSubscriptionStatus status,
-    List<BookingAudienceType> benefits) {}
+    List<BookingAudienceType> benefits,
+    String teamCode,
+    String teamName,
+    Integer seasonYear) {}

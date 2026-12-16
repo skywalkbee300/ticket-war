@@ -10,4 +10,15 @@ public record PublicPaymentBatchEntryItemRequestDto(
     @NotBlank String idempotencyKey,
     String ticketType,
     String promotionCode,
-    String deliveryMethod) {}
+    String deliveryMethod,
+    Long reservationId) {
+  public PublicPaymentBatchEntryItemRequestDto(
+      Long seatId,
+      Integer amount,
+      String idempotencyKey,
+      String ticketType,
+      String promotionCode,
+      String deliveryMethod) {
+    this(seatId, amount, idempotencyKey, ticketType, promotionCode, deliveryMethod, null);
+  }
+}

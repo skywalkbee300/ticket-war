@@ -61,9 +61,19 @@ describe("PaymentCompletePage", () => {
     expect(screen.getByText("예매가 완료되었습니다")).toBeTruthy();
     expect(screen.getByText("총 금액: 120,000원")).toBeTruthy();
     expect(screen.getByText("A-1-1 · 120,000원")).toBeTruthy();
+    expect(screen.queryByText(/TICKET_WAR_SANDBOX|pay-1|SUCCESS|CONFIRMED|BOOKED/)).toBeNull();
+    expect(screen.queryByText(/처리 상세/)).toBeNull();
+    expect(screen.getByText("총 금액: 120,000원").closest("details")).toBeNull();
     expect(screen.getAllByRole("button", { name: "내 티켓 확인" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: "마이 예매 확인" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: "알림 확인" }).length).toBeGreaterThan(0);
+  });
+  it("renders the server-confirmed response from navigation state if local persistence failed", () => {
+    render(<MemoryRouter initialEntries={[{ pathname: "/payments/complete", search: "?gameId=1", state: {
+      storageUnavailable: true, checkoutResult: { gameId: 1, checkoutResult: "SUCCESS", allApplied: true, appliedCount: 0, payments: [] },
+    } }]}><Routes><Route path="/payments/complete" element={<PaymentCompletePage />} /></Routes></MemoryRouter>);
+    expect(screen.getByText("예매가 완료되었습니다")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("다시 결제하지 말고");
   });
 
   it("keeps result available after rerender until user dismisses it", () => {
@@ -123,7 +133,7 @@ describe("PaymentCompletePage", () => {
     renderPage();
 
     expect(screen.getByText("결제가 접수되었습니다")).toBeTruthy();
-    expect(screen.getByText(/예매 확정 처리 중/)).toBeTruthy();
+    expect(screen.getByText(/예매 확정 처리를 진행 중/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "예매 상태 확인" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "내 티켓 확인" })).toBeNull();
   });
@@ -134,6 +144,14 @@ describe("PaymentCompletePage", () => {
     expect(screen.getByText("최근 결제 결과를 찾지 못했습니다")).toBeTruthy();
     expect(screen.getByRole("button", { name: "마이 예매 확인" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "좌석 화면으로 이동" })).toBeTruthy();
+  });
+
+  it("does not suggest retrying payment when a successful result is partially applied", () => {
+    storeCheckoutResult({ gameId: 1, checkoutResult: "SUCCESS", allApplied: false, appliedCount: 0, payments: [] });
+    renderPage();
+    expect(screen.getByRole("button", { name: "예매 상태 확인" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "좌석 다시 선택" })).toBeNull();
+    expect(screen.getByText(/다시 결제하지 마세요/)).toBeTruthy();
   });
 
   it("clears stored result before retrying seat selection", () => {

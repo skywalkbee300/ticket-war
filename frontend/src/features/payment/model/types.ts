@@ -9,6 +9,7 @@ export interface PaymentEntryRequest {
 }
 
 export interface PaymentBatchEntryItemRequest {
+  reservationId?: number;
   seatId: number;
   amount: number;
   idempotencyKey: string;

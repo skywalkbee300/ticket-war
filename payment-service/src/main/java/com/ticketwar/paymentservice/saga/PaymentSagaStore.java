@@ -16,13 +16,18 @@ public interface PaymentSagaStore {
 
   List<PaymentSagaRecord> findStaleActive(OffsetDateTime staleBefore, int limit);
 
-  boolean claimEvent(String eventId, String eventType, String payloadJson, OffsetDateTime now);
+  boolean claimEvent(
+      String eventId, String eventType, String payloadJson, OffsetDateTime now, String leaseToken);
 
-  boolean claimRetry(String eventId, OffsetDateTime now);
+  boolean claimRetry(String eventId, OffsetDateTime now, String leaseToken);
 
-  void markEventProcessed(String eventId, String paymentRequestId, OffsetDateTime now);
+  boolean isEventProcessed(String eventId);
 
-  void markEventFailed(String eventId, String paymentRequestId, String error, OffsetDateTime now);
+  void markEventProcessed(
+      String eventId, String paymentRequestId, OffsetDateTime now, String leaseToken);
+
+  void markEventFailed(
+      String eventId, String paymentRequestId, String error, OffsetDateTime now, String leaseToken);
 
   void markWaitingTicket(
       String paymentRequestId,

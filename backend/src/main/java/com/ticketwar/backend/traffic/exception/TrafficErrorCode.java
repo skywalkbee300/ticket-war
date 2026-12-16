@@ -4,6 +4,10 @@ import com.ticketwar.backend.global.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 public enum TrafficErrorCode implements ErrorCode {
+  QUEUE_UNAVAILABLE(
+      "QUEUE_UNAVAILABLE",
+      HttpStatus.SERVICE_UNAVAILABLE,
+      "대기열에 일시적으로 연결할 수 없습니다. 잠시 후 다시 시도해 주세요."),
   QUEUE_REQUIRED("QUEUE_REQUIRED", HttpStatus.TOO_MANY_REQUESTS, "입장 토큰이 필요합니다. 대기열 토큰을 먼저 발급하세요."),
   QUEUE_CAPACITY_EXCEEDED(
       "QUEUE_CAPACITY_EXCEEDED",

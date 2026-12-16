@@ -33,6 +33,20 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
   List<Seat> findAllByGameIds(@Param("gameIds") Collection<Long> gameIds);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      """
+      select s from Seat s join s.game g where g.id in :gameIds and g.stadiumName = :stadium
+        and s.section = :section and s.rowLabel = :rowLabel and s.seatNumber = :number
+      order by s.id
+      """)
+  List<Seat> lockSeasonSeatTargets(
+      @Param("gameIds") Collection<Long> gameIds,
+      @Param("stadium") String stadium,
+      @Param("section") String section,
+      @Param("rowLabel") String rowLabel,
+      @Param("number") Integer number);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select s from Seat s join fetch s.game where s.id = :seatId")
   Optional<Seat> findByIdForUpdate(@Param("seatId") Long seatId);
 }

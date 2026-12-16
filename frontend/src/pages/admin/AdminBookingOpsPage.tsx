@@ -1,3 +1,4 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import {
@@ -145,7 +146,7 @@ function formatDateTime(value: string | null): string {
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleString();
+  return formatKoreaDateTime(parsed);
 }
 
 function openStatusLabel(status: string): string {
@@ -468,9 +469,6 @@ export function AdminBookingOpsPage() {
     <main className="app-shell">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
-            booking ops governance
-          </p>
           <h1 className="section-title mt-2">예매 운영/관리자 거버넌스</h1>
           <p className="section-desc">
             예매 오픈 일정, 공지/배너, 승인 워크플로우, CSV 대량 작업을 한 화면에서 관리합니다.

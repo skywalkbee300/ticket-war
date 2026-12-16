@@ -10,6 +10,8 @@ export type BookingAudienceType =
 export type MembershipSubscriptionStatus = "ACTIVE" | "EXPIRED" | "CANCELED";
 
 export interface MembershipPlan {
+  teamCode: string;
+  teamName: string;
   id: number;
   code: string;
   name: string;
@@ -20,6 +22,9 @@ export interface MembershipPlan {
   benefits: BookingAudienceType[];
   subscribed: boolean;
   subscriptionEndsAt: string | null;
+  seasonYear?: number;
+  seasonStartsAt?: string;
+  seasonEndsAt?: string;
 }
 
 export interface MembershipPlanListResponse {
@@ -27,6 +32,9 @@ export interface MembershipPlanListResponse {
 }
 
 export interface MembershipSubscription {
+  teamCode: string;
+  teamName: string;
+  seasonYear?: number;
   id: number | null;
   planCode: string;
   planName: string;

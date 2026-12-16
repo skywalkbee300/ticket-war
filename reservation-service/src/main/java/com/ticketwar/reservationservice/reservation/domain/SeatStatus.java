@@ -3,7 +3,8 @@ package com.ticketwar.reservationservice.reservation.domain;
 public enum SeatStatus {
   AVAILABLE,
   HELD,
-  BOOKED;
+  BOOKED,
+  ADMIN_HELD;
 
   public static SeatStatus from(String value) {
     for (SeatStatus status : values()) {

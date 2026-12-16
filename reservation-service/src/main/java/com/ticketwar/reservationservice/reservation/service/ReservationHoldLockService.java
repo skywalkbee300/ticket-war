@@ -20,7 +20,7 @@ public class ReservationHoldLockService {
             end
           end
           for _, key in ipairs(KEYS) do
-            if not redis.call('EXISTS', key) then
+            if redis.call('EXISTS', key) == 0 then
               redis.call('SET', key, ARGV[1], 'EX', ARGV[2])
             end
           end

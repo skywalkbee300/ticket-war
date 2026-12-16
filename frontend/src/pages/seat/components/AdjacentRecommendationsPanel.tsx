@@ -40,7 +40,7 @@ export function AdjacentRecommendationsPanel({
     >
       {!hasSelectedSection ? (
         <p className="rounded-xl border border-line-200 bg-slate-50 px-3 py-2 text-sm text-ink-700">
-          오른쪽 구역별 잔여석에서 원하는 구역을 먼저 선택해 주세요. 연석 추천은 선택한 구역 안에서만
+          구역별 잔여석에서 원하는 구역을 먼저 선택해 주세요. 연석 추천은 선택한 구역 안에서만
           표시됩니다.
         </p>
       ) : null}

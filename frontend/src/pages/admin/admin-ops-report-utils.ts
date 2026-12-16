@@ -1,3 +1,4 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import type {
   AdminPgTransaction,
   BookingChannel,
@@ -79,7 +80,7 @@ export function formatDateTime(value: string): string {
   if (Number.isNaN(date.getTime())) {
     return value;
   }
-  return date.toLocaleString();
+  return formatKoreaDateTime(date);
 }
 
 export function getStatusLabel(status: GameStatus): string {

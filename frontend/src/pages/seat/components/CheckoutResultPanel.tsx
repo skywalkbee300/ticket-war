@@ -1,4 +1,6 @@
-import { Link } from "react-router";
+import { BookingLink as Link } from "@/features/seat/ui/BookingLink";
+import { isBookingWindow } from "@/features/seat/ui/booking-window";
+
 import type { PaymentCheckoutCompleteResponse } from "@/features/payment/model/types";
 import { Button, Card } from "@/shared/ui";
 
@@ -29,7 +31,7 @@ function toResultDescription(result: PaymentCheckoutCompleteResponse): string {
     }
     return result.allApplied
       ? "결제와 예매 확정이 반영되었습니다. 내 티켓 또는 마이 예매에서 최신 상태를 확인하세요."
-      : "일부 결제 결과가 반영되지 않았습니다. 마이 예매에서 최신 상태를 확인하고 필요하면 다시 시도하세요.";
+      : "일부 결제 결과가 반영되지 않았습니다. 중복 결제를 피하려면 마이 예매에서 최신 상태를 먼저 확인해 주세요.";
   }
 
   if (result.checkoutResult === "FAIL") {
@@ -65,8 +67,7 @@ export function CheckoutResultPanel({
   const seatPath = `/games/${result.gameId}/seats`;
   const isFinalSuccess =
     result.checkoutResult === "SUCCESS" && result.allApplied && !hasReservationSyncPending(result);
-  const isConfirmationPending =
-    result.checkoutResult === "SUCCESS" && result.allApplied && hasReservationSyncPending(result);
+  const needsStatusCheck = result.checkoutResult === "SUCCESS" && !isFinalSuccess;
 
   return (
     <Card
@@ -74,64 +75,43 @@ export function CheckoutResultPanel({
       description={toResultDescription(result)}
       className={`mb-4 ${panelClass(result)}`}
     >
-      <div className="space-y-3">
-        <div className="grid gap-2 text-sm text-ink-800 sm:grid-cols-3">
-          <p>처리 결과: {result.checkoutResult}</p>
-          <p>
-            반영 완료: {result.appliedCount}/{result.payments.length}건
-          </p>
-          <p>전체 반영: {result.allApplied ? "예" : "아니오"}</p>
-        </div>
-
-        {result.payments.length > 0 ? (
-          <ul className="space-y-1 rounded-xl border border-white/70 bg-white/70 p-3 text-xs text-ink-700">
-            {result.payments.map((payment) => (
-              <li key={payment.paymentRequestId}>
-                {payment.seatId ? `${payment.seatId}번 좌석 · ` : ""}
-                {payment.paymentRequestId} · payment={payment.paymentStatus ?? "-"} · reservation=
-                {payment.reservationStatus ?? "-"} · seat={payment.seatStatus ?? "-"}
-                {payment.reservationStatePending ? " · 예매 확정 처리 중" : ""}
-                {!payment.applied && payment.ignoredReason ? ` · ${payment.ignoredReason}` : ""}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-
-        <div className="flex flex-wrap gap-2">
+      <div className="space-y-6">
+        <p className="text-lg font-black">{isFinalSuccess ? "이제 경기장에서 만나요." : needsStatusCheck ? "다시 결제하지 마세요. 예매 상태를 먼저 확인해 주세요." : "예매 상태를 확인한 후 다시 진행해 주세요."}</p>
+        <div className="flex flex-wrap gap-3">
           {isFinalSuccess ? (
             <Link to="/tickets">
               <Button type="button">내 티켓 확인</Button>
             </Link>
-          ) : isConfirmationPending ? (
+          ) : needsStatusCheck ? (
             <Link to="/bookings">
               <Button type="button">예매 상태 확인</Button>
             </Link>
           ) : (
-            <Link to={seatPath}>
-              <Button type="button" onClick={onResetForRetry}>
-                좌석 다시 선택
-              </Button>
-            </Link>
+            <Link to="/sports" className="ticket-pass-action" onClick={onResetForRetry}>경기 목록으로</Link>
           )}
+          {result.checkoutResult !== "SUCCESS" ? <Link to={seatPath}><Button type="button" variant="ghost" onClick={onResetForRetry}>좌석 다시 선택</Button></Link> : null}
+          {!needsStatusCheck ? <>
           <Link to="/bookings">
             <Button type="button" variant="ghost">
               마이 예매 확인
             </Button>
           </Link>
-          <Link to="/notifications">
+          </> : null}
+          {!isBookingWindow() ? <Link to="/notifications">
             <Button type="button" variant="ghost">
               알림 확인
             </Button>
-          </Link>
-          <Link to="/">
+          </Link> : null}
+          {!isBookingWindow() ? <Link to="/">
             <Button type="button" variant="ghost">
               홈으로
             </Button>
-          </Link>
+          </Link> : null}
           <Button type="button" variant="ghost" onClick={onDismiss}>
             안내 닫기
           </Button>
         </div>
+        {isBookingWindow() ? <p className="text-xs text-ink-600">내 티켓과 예매 내역은 원래 창에서 열립니다.</p> : null}
       </div>
     </Card>
   );

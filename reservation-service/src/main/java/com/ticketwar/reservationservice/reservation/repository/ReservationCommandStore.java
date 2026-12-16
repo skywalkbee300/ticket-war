@@ -11,6 +11,10 @@ public interface ReservationCommandStore {
 
   Optional<ReservationRecord> findByIdForUpdate(Long reservationId);
 
+  default java.util.Map<String, Object> findTicketDisplaySnapshot(Long seatId) {
+    return java.util.Map.of();
+  }
+
   default Optional<ReservationGamePaymentPolicy> findGamePaymentPolicy(Long gameId) {
     return Optional.empty();
   }
@@ -48,6 +52,11 @@ public interface ReservationCommandStore {
       ReservationSnapshotUpsertRequestDto request, OffsetDateTime syncedAt);
 
   ReservationRecord updateReservation(Long reservationId, ReservationUpdateCommand command);
+
+  default void updateCheckoutOptions(
+      Long reservationId, String ticketType, String deliveryMethod, OffsetDateTime updatedAt) {
+    throw new UnsupportedOperationException("Checkout option storage is not available.");
+  }
 
   void insertDomainEvent(
       String eventId,

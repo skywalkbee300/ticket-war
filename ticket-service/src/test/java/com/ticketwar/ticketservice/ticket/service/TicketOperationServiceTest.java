@@ -224,6 +224,25 @@ class TicketOperationServiceTest {
   }
 
   @Test
+  void refundBeforeIssuanceBlocksLateConfirmedEvent() {
+    service.cancelByPaymentRequestId(
+        "pay_1", new TicketOperationRequestDto("refund", null, null, null), "trace");
+    var response = service.issue(issueRequest(), "trace");
+    assertThat(response.status()).isEqualTo("NOT_ISSUED");
+    assertThat(response.ignoredReason()).isEqualTo("CANCELLED_BEFORE_ISSUANCE");
+    assertThat(store.ticket).isNull();
+    assertThat(store.events).isEmpty();
+  }
+
+  @Test
+  void reservationCancellationBeforeIssuanceBlocksLateConfirmedEvent() {
+    service.cancelByReservationId(
+        10L, new TicketOperationRequestDto("cancel", null, null, null), "trace");
+    assertThat(service.issue(issueRequest(), "trace").status()).isEqualTo("NOT_ISSUED");
+    assertThat(store.ticket).isNull();
+  }
+
+  @Test
   void cancelByPaymentRequestId_shouldReturnNoopWhenTicketIsNotIssuedYet() {
     TicketOperationResponseDto response =
         service.cancelByPaymentRequestId(
@@ -331,6 +350,18 @@ class TicketOperationServiceTest {
   }
 
   private class InMemoryTicketCommandStore implements TicketCommandStore {
+    private final java.util.Set<String> cancellations = new java.util.HashSet<>();
+
+    public void lockIssuanceKey(String key) {}
+
+    public void rememberCancellation(String key, OffsetDateTime now) {
+      cancellations.add(key);
+    }
+
+    public boolean wasCancelled(String paymentId, Long reservationId) {
+      return cancellations.contains("payment:" + paymentId)
+          || cancellations.contains("reservation:" + reservationId);
+    }
 
     private TicketRecord ticket;
     private final List<String> events = new ArrayList<>();

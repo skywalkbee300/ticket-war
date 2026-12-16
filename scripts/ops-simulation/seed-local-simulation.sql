@@ -3,14 +3,19 @@
 
 BEGIN;
 
+-- Upgrade the old fixture identity before its existing local-only cleanup.
+UPDATE games SET home_team = 'LG 트윈스', away_team = '두산 베어스', stadium_name = '잠실 야구장'
+WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins'
+  AND stadium_name = 'Simulation Park' AND status_reason = 'Local operations validation scenario';
+
 WITH sim_users AS (
   SELECT id FROM users WHERE email LIKE 'sim-%@example.com'
 ), sim_games AS (
   SELECT id
   FROM games
-  WHERE home_team = 'Simulation Bears'
-    AND away_team = 'Simulation Twins'
-    AND stadium_name = 'Simulation Park'
+  WHERE home_team = 'LG 트윈스'
+    AND away_team = '두산 베어스'
+    AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario'
 ), sim_reservations AS (
   SELECT r.id
   FROM reservations r
@@ -35,9 +40,9 @@ WITH sim_users AS (
 ), sim_games AS (
   SELECT id
   FROM games
-  WHERE home_team = 'Simulation Bears'
-    AND away_team = 'Simulation Twins'
-    AND stadium_name = 'Simulation Park'
+  WHERE home_team = 'LG 트윈스'
+    AND away_team = '두산 베어스'
+    AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario'
 )
 DELETE FROM resale_waitlist_entries
 WHERE user_id IN (SELECT id FROM sim_users)
@@ -59,9 +64,9 @@ WITH sim_users AS (
 ), sim_games AS (
   SELECT id
   FROM games
-  WHERE home_team = 'Simulation Bears'
-    AND away_team = 'Simulation Twins'
-    AND stadium_name = 'Simulation Park'
+  WHERE home_team = 'LG 트윈스'
+    AND away_team = '두산 베어스'
+    AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario'
 ), sim_reservations AS (
   SELECT r.id
   FROM reservations r
@@ -83,9 +88,9 @@ WITH sim_users AS (
 ), sim_games AS (
   SELECT id
   FROM games
-  WHERE home_team = 'Simulation Bears'
-    AND away_team = 'Simulation Twins'
-    AND stadium_name = 'Simulation Park'
+  WHERE home_team = 'LG 트윈스'
+    AND away_team = '두산 베어스'
+    AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario'
 ), sim_reservations AS (
   SELECT r.id
   FROM reservations r
@@ -101,9 +106,9 @@ WITH sim_users AS (
 ), sim_games AS (
   SELECT id
   FROM games
-  WHERE home_team = 'Simulation Bears'
-    AND away_team = 'Simulation Twins'
-    AND stadium_name = 'Simulation Park'
+  WHERE home_team = 'LG 트윈스'
+    AND away_team = '두산 베어스'
+    AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario'
 )
 DELETE FROM reservations
 WHERE game_id IN (SELECT id FROM sim_games)
@@ -112,17 +117,17 @@ WHERE game_id IN (SELECT id FROM sim_games)
 WITH sim_games AS (
   SELECT id
   FROM games
-  WHERE home_team = 'Simulation Bears'
-    AND away_team = 'Simulation Twins'
-    AND stadium_name = 'Simulation Park'
+  WHERE home_team = 'LG 트윈스'
+    AND away_team = '두산 베어스'
+    AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario'
 )
 DELETE FROM seats
 WHERE game_id IN (SELECT id FROM sim_games);
 
 DELETE FROM games
-WHERE home_team = 'Simulation Bears'
-  AND away_team = 'Simulation Twins'
-  AND stadium_name = 'Simulation Park';
+WHERE home_team = 'LG 트윈스'
+  AND away_team = '두산 베어스'
+  AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario';
 
 DELETE FROM users
 WHERE email LIKE 'sim-%@example.com';
@@ -147,7 +152,7 @@ VALUES
 
 WITH game_row AS (
   INSERT INTO games (home_team, away_team, starts_at, stadium_name, status, status_reason, created_at, updated_at)
-  VALUES ('Simulation Bears', 'Simulation Twins', NOW() + INTERVAL '7 days', 'Simulation Park', 'SCHEDULED', 'Local operations validation scenario', NOW(), NOW())
+  VALUES ('LG 트윈스', '두산 베어스', NOW() + INTERVAL '7 days', '잠실 야구장', 'SCHEDULED', 'Local operations validation scenario', NOW(), NOW())
   RETURNING id
 ), sections AS (
   SELECT * FROM (VALUES
@@ -164,7 +169,7 @@ CROSS JOIN LATERAL generate_series(sections.start_no, sections.end_no) AS seat_n
 
 -- Confirmed online booking.
 WITH u AS (SELECT id FROM users WHERE email = 'sim-user@example.com'),
-     g AS (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park'),
+     g AS (SELECT id FROM games WHERE home_team = 'LG 트윈스' AND away_team = '두산 베어스' AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario'),
      s AS (SELECT id, price FROM seats WHERE game_id = (SELECT id FROM g) AND section = 'SIM-R' AND row_label = 'A' AND seat_number = 1),
      r AS (
        INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, booking_channel, booking_audience_type, price_snapshot, base_price_snapshot, discount_amount_snapshot, promotion_discount_amount_snapshot, ticket_type, delivery_method, created_at, updated_at)
@@ -184,7 +189,7 @@ FROM p JOIN r ON r.id = p.reservation_id;
 
 -- Multi-seat online booking.
 WITH u AS (SELECT id FROM users WHERE email = 'sim-user@example.com'),
-     g AS (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park'),
+     g AS (SELECT id FROM games WHERE home_team = 'LG 트윈스' AND away_team = '두산 베어스' AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario'),
      selected_seats AS (
        SELECT id, price, ROW_NUMBER() OVER (ORDER BY seat_number) AS rn
        FROM seats
@@ -208,7 +213,7 @@ FROM p JOIN r ON r.id = p.reservation_id;
 
 -- Cancelled/refunded booking.
 WITH u AS (SELECT id FROM users WHERE email = 'sim-user@example.com'),
-     g AS (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park'),
+     g AS (SELECT id FROM games WHERE home_team = 'LG 트윈스' AND away_team = '두산 베어스' AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario'),
      s AS (SELECT id, price FROM seats WHERE game_id = (SELECT id FROM g) AND section = 'SIM-R' AND row_label = 'A' AND seat_number = 4),
      r AS (
        INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, cancelled_at, booking_channel, booking_audience_type, price_snapshot, base_price_snapshot, discount_amount_snapshot, promotion_discount_amount_snapshot, ticket_type, delivery_method, created_at, updated_at)
@@ -235,7 +240,7 @@ WITH scenario AS (
     ('sim-user@example.com', 'SIM-S', 'B', 4, 'GROUP_BOOKING', 'GROUP_BOOKING_MANAGER', 'sim_pay_group_1', 'sim_idem_group_1', 'sim_tk_group_1', 'sim_nonce_group_1', NULL)
   ) AS v(email, section, row_label, seat_number, channel, audience_type, payment_request_id, idempotency_key, ticket_number, qr_nonce, amount_override)
 ), g AS (
-  SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park'
+  SELECT id FROM games WHERE home_team = 'LG 트윈스' AND away_team = '두산 베어스' AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario'
 ), reservation_rows AS (
   INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, booking_channel, booking_audience_type, price_snapshot, base_price_snapshot, discount_amount_snapshot, promotion_discount_amount_snapshot, ticket_type, delivery_method, created_at, updated_at)
   SELECT u.id, g.id, s.id, 'CONFIRMED', NOW() - INTERVAL '6 hours', scenario.channel, scenario.audience_type, s.price, s.price, 0, 0, 'ADULT', CASE WHEN scenario.channel = 'BOX_OFFICE' THEN 'BOX_OFFICE_PAPER' ELSE 'MOBILE_QR' END, NOW() - INTERVAL '6 hours', NOW() - INTERVAL '6 hours'
@@ -266,7 +271,7 @@ WITH scenario AS (
     (6, 'sim_tk_gift_accepted_1', 'sim_nonce_gift_accepted_1', 'ACCEPTED', NOW() - INTERVAL '2 hours', NULL::TIMESTAMPTZ, 'sim_pay_gift_accepted_1', 'sim_idem_gift_accepted_1')
   ) AS v(seat_number, ticket_number, qr_nonce, gift_status, gift_responded_at, gift_expires_at, payment_request_id, idempotency_key)
 ), g AS (
-  SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park'
+  SELECT id FROM games WHERE home_team = 'LG 트윈스' AND away_team = '두산 베어스' AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario'
 ), sender AS (SELECT id FROM users WHERE email = 'sim-user@example.com'),
    recipient AS (SELECT id FROM users WHERE email = 'sim-gift-recipient@example.com'),
    reservation_rows AS (
@@ -297,7 +302,7 @@ CROSS JOIN recipient;
 -- Checked-in ticket.
 WITH u AS (SELECT id FROM users WHERE email = 'sim-user@example.com'),
      gate AS (SELECT id FROM users WHERE email = 'sim-gate@example.com'),
-     g AS (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park'),
+     g AS (SELECT id FROM games WHERE home_team = 'LG 트윈스' AND away_team = '두산 베어스' AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario'),
      s AS (SELECT id, price FROM seats WHERE game_id = (SELECT id FROM g) AND section = 'SIM-S' AND row_label = 'B' AND seat_number = 7),
      r AS (
        INSERT INTO reservations (user_id, game_id, seat_id, status, confirmed_at, booking_channel, booking_audience_type, price_snapshot, base_price_snapshot, discount_amount_snapshot, promotion_discount_amount_snapshot, ticket_type, delivery_method, created_at, updated_at)
@@ -317,7 +322,7 @@ FROM p JOIN r ON r.id = p.reservation_id CROSS JOIN gate;
 
 -- Active admin hold without payment/ticket.
 WITH u AS (SELECT id FROM users WHERE email = 'sim-ops@example.com'),
-     g AS (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park'),
+     g AS (SELECT id FROM games WHERE home_team = 'LG 트윈스' AND away_team = '두산 베어스' AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario'),
      s AS (SELECT id, price FROM seats WHERE game_id = (SELECT id FROM g) AND section = 'SIM-A' AND row_label = 'C' AND seat_number = 1)
 INSERT INTO reservations (user_id, game_id, seat_id, status, hold_expires_at, booking_channel, booking_audience_type, price_snapshot, base_price_snapshot, discount_amount_snapshot, promotion_discount_amount_snapshot, ticket_type, delivery_method, created_at, updated_at)
 SELECT u.id, g.id, s.id, 'HOLDING', NOW() + INTERVAL '30 minutes', 'ADMIN_HOLD', 'GENERAL', s.price, s.price, 0, 0, 'ADULT', 'MOBILE_QR', NOW(), NOW()
@@ -325,7 +330,7 @@ FROM u, g, s;
 
 -- Resale waitlist and offer.
 WITH resale_user AS (SELECT id FROM users WHERE email = 'sim-resale-user@example.com'),
-     g AS (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park'),
+     g AS (SELECT id FROM games WHERE home_team = 'LG 트윈스' AND away_team = '두산 베어스' AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario'),
      s AS (SELECT id FROM seats WHERE game_id = (SELECT id FROM g) AND section = 'SIM-A' AND row_label = 'C' AND seat_number = 2),
      w AS (
        INSERT INTO resale_waitlist_entries (user_id, game_id, seat_id, status, created_at, updated_at)
@@ -364,15 +369,15 @@ SET status = CASE
 WHERE s.game_id = (
   SELECT id
   FROM games
-  WHERE home_team = 'Simulation Bears'
-    AND away_team = 'Simulation Twins'
-    AND stadium_name = 'Simulation Park'
+  WHERE home_team = 'LG 트윈스'
+    AND away_team = '두산 베어스'
+    AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario'
 );
 
 WITH u AS (SELECT id FROM users WHERE email = 'sim-user@example.com'),
      recipient AS (SELECT id FROM users WHERE email = 'sim-gift-recipient@example.com'),
      resale_user AS (SELECT id FROM users WHERE email = 'sim-resale-user@example.com'),
-     game_row AS (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park'),
+     game_row AS (SELECT id FROM games WHERE home_team = 'LG 트윈스' AND away_team = '두산 베어스' AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario'),
      resale_offer AS (
        SELECT ro.id
        FROM resale_offers ro
@@ -381,7 +386,7 @@ WITH u AS (SELECT id FROM users WHERE email = 'sim-user@example.com'),
        LIMIT 1
      )
 INSERT INTO user_notifications (user_id, type, title, body, target_type, target_id, dedupe_key, read, created_at)
-SELECT u.id, 'PAYMENT_SUCCESS', 'Booking completed', 'Simulation Bears booking has been completed.', 'TICKET', 'sim_tk_online_1', 'sim_payment_success_1', FALSE, NOW() - INTERVAL '1 day' FROM u
+SELECT u.id, 'PAYMENT_SUCCESS', 'Booking completed', 'LG Twins booking has been completed.', 'TICKET', 'sim_tk_online_1', 'sim_payment_success_1', FALSE, NOW() - INTERVAL '1 day' FROM u
 UNION ALL
 SELECT u.id, 'REFUND_COMPLETED', 'Refund completed', 'The cancelled booking has been refunded.', 'PAYMENT', 'sim_pay_refund_1', 'sim_refund_complete_1', FALSE, NOW() - INTERVAL '3 hours' FROM u
 UNION ALL
@@ -394,17 +399,17 @@ SELECT resale_user.id, 'RESALE_OFFERED', 'Resale offer received', 'Accept the re
 WITH ops AS (SELECT id FROM users WHERE email = 'sim-ops@example.com'),
      policy AS (SELECT id FROM users WHERE email = 'sim-policy@example.com'),
      seat_admin AS (SELECT id FROM users WHERE email = 'sim-seat@example.com'),
-     game_row AS (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park')
+     game_row AS (SELECT id FROM games WHERE home_team = 'LG 트윈스' AND away_team = '두산 베어스' AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario')
 INSERT INTO admin_audit_logs (actor_id, actor_role, action, target_type, target_id, reason, trace_id, channel, scope_type, scope_id, created_at)
 SELECT ops.id, 'OPS_ADMIN', 'FORCE_RELEASE_SIMULATION', 'RESERVATION', 'sim_admin_hold', 'Simulation force release check item', 'sim-trace-force-release', 'ADMIN_HOLD', 'GAME', game_row.id::TEXT, NOW() - INTERVAL '1 hour' FROM ops, game_row
 UNION ALL
-SELECT policy.id, 'POLICY_ADMIN', 'POLICY_UPDATE_SIMULATION', 'RESERVATION_POLICY', 'sim_policy', 'Simulation policy audit item', 'sim-trace-policy', 'ONLINE', 'STADIUM', 'Simulation Park', NOW() - INTERVAL '30 minutes' FROM policy
+SELECT policy.id, 'POLICY_ADMIN', 'POLICY_UPDATE_SIMULATION', 'RESERVATION_POLICY', 'sim_policy', 'Simulation policy audit item', 'sim-trace-policy', 'ONLINE', 'STADIUM', '잠실 야구장', NOW() - INTERVAL '30 minutes' FROM policy
 UNION ALL
 SELECT seat_admin.id, 'SEAT_ADMIN', 'SEAT_TEMPLATE_GENERATE_SIMULATION', 'SEAT_TEMPLATE', 'sim_template', 'Simulation seat template audit item', 'sim-trace-seat-template', 'ONLINE', 'GAME', game_row.id::TEXT, NOW() - INTERVAL '20 minutes' FROM seat_admin, game_row;
 
 COMMIT;
 
 SELECT 'simulation seed complete' AS result,
-       (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park') AS simulation_game_id,
-       (SELECT COUNT(*) FROM seats WHERE game_id = (SELECT id FROM games WHERE home_team = 'Simulation Bears' AND away_team = 'Simulation Twins' AND stadium_name = 'Simulation Park')) AS simulation_seat_count,
+       (SELECT id FROM games WHERE home_team = 'LG 트윈스' AND away_team = '두산 베어스' AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario') AS simulation_game_id,
+       (SELECT COUNT(*) FROM seats WHERE game_id = (SELECT id FROM games WHERE home_team = 'LG 트윈스' AND away_team = '두산 베어스' AND stadium_name = '잠실 야구장' AND status_reason = 'Local operations validation scenario')) AS simulation_seat_count,
        (SELECT COUNT(*) FROM tickets WHERE ticket_number LIKE 'sim_tk_%') AS simulation_ticket_count;

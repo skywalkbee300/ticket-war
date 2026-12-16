@@ -36,6 +36,12 @@
     "pricing_policies",
     "promotion_codes",
     "reservation_domain_event_outbox",
+    "reservation_coupons",
+    "reservation_coupon_wallet",
+    "reservation_discount_policies",
+        "reservation_season_seat_lock",
+        "reservation_seat_identity",
+        "reservation_season_seats",
     "reservation_seat_inventory",
     "reservations",
     "resale_offers",
@@ -46,6 +52,7 @@
     "stadium_seat_templates",
     "support_inquiries",
     "ticket_domain_event_outbox",
+    "ticket_cancellation_ledger",
     "tickets",
     "user_agreement_consents",
     "user_notifications",
@@ -135,6 +142,12 @@
     "reservation-service": {
       "schema": "reservation_schema",
       "ownedTables": [
+        "reservation_coupons",
+        "reservation_coupon_wallet",
+        "reservation_discount_policies",
+        "reservation_season_seat_lock",
+        "reservation_seat_identity",
+        "reservation_season_seats",
         "reservation_domain_event_outbox",
         "reservation_seat_inventory",
         "reservations"
@@ -144,6 +157,12 @@
         "domain_event_failed_events"
       ],
       "writeTables": [
+        "reservation_coupons",
+        "reservation_coupon_wallet",
+        "reservation_discount_policies",
+        "reservation_season_seat_lock",
+        "reservation_seat_identity",
+        "reservation_season_seats",
         "domain_event_consumer_inbox",
         "domain_event_failed_events",
         "reservation_domain_event_outbox",
@@ -160,6 +179,7 @@
     "ticket-service": {
       "schema": "ticket_schema",
       "ownedTables": [
+        "ticket_cancellation_ledger",
         "ticket_domain_event_outbox",
         "tickets"
       ],
@@ -168,6 +188,7 @@
         "domain_event_failed_events"
       ],
       "writeTables": [
+        "ticket_cancellation_ledger",
         "domain_event_consumer_inbox",
         "domain_event_failed_events",
         "ticket_domain_event_outbox",

@@ -1,3 +1,4 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import {
@@ -74,7 +75,7 @@ function formatDateTime(value: string | null): string {
     return "-";
   }
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? value : formatKoreaDateTime(date);
 }
 
 function typeLabel(value: string): string {
@@ -194,10 +195,7 @@ export function AdminSupportPage() {
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
-          admin support
-        </p>
-        <h1 className="section-title mt-3">고객지원/알림 운영</h1>
+        <h1 className="section-title">고객지원/알림 운영</h1>
         <p className="section-desc">
           문의 처리, 답변 알림, 이메일/SMS 실패 재발송을 한 화면에서 관리합니다.
         </p>

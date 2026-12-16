@@ -1,3 +1,4 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import {
@@ -29,7 +30,7 @@ function formatDateTime(value: string | null): string {
     return "-";
   }
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? value : formatKoreaDateTime(date);
 }
 
 function getTypeLabel(type: string): string {
@@ -37,7 +38,7 @@ function getTypeLabel(type: string): string {
 }
 
 function getStatusLabel(status: string): string {
-  return STATUS_LABEL[status] ?? status;
+  return STATUS_LABEL[status] ?? "상태 확인 필요";
 }
 
 export function SupportPage() {
@@ -106,8 +107,7 @@ export function SupportPage() {
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">support</p>
-        <h1 className="section-title mt-3">고객지원 문의</h1>
+        <h1 className="section-title">고객지원 문의</h1>
         <p className="section-desc">
           예매번호나 티켓번호를 함께 남기면 결제, 환불, 티켓 문제를 더 빠르게 확인할 수 있습니다.
         </p>

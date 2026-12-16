@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { quoteCoupon } from "@/features/coupon/api";
+import { CaptchaChallenge } from "@/features/security/CaptchaChallenge";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { isBookingWindow, trackBookingWindowHolds } from "@/features/seat/ui/booking-window";
+import { readBookingWindowHolds, clearBookingWindowHolds } from "@/features/seat/ui/booking-window";
+import { clearPaymentDeadline, readPaymentDeadline, storePaymentDeadline, usePaymentRemainingSeconds } from "@/features/payment/model/payment-deadline";
+import { PaymentCountdown } from "@/features/payment/ui/PaymentCountdown";
+import { readCheckoutDraft, storeCheckoutDraft, clearCheckoutDraft } from "@/features/payment/model/checkout-draft";
 import {
   getRefundablePaymentsApi,
   paymentBatchCancelApi,
@@ -23,7 +30,7 @@ import {
   releaseQueueSessionApi,
   releaseQueueSessionOnPageExitApi,
 } from "@/features/queue/api/queue-api";
-import { getSeatsApi, holdSeatBatchApi, releaseHoldApi } from "@/features/seat/api/seat-api";
+import { getSeatsApi, getOwnedHoldApi, holdSeatBatchApi, releaseHoldApi } from "@/features/seat/api/seat-api";
 import {
   filterAndSortSeats,
   findAdjacentSeatRecommendations,
@@ -48,7 +55,6 @@ import { SeatFilterPanel } from "./components/SeatFilterPanel";
 import { SeatMapPanel } from "./components/SeatMapPanel";
 import {
   DEFAULT_PAYMENT_METHOD_TYPE,
-  PAYMENT_METHOD_LABELS,
   type CheckoutPaymentMethodType,
 } from "./seat-checkout-options";
 import {
@@ -132,20 +138,6 @@ function resolveSeatRoomExpiresAt(gameId: number, serverExpiresAt: string): stri
   return storedMs <= serverMs ? storedExpiresAt : serverExpiresAt;
 }
 
-function appendInternalCheckoutOptions(
-  checkoutUrl: string,
-  paymentMethodType: CheckoutPaymentMethodType
-): string {
-  if (/^https?:\/\//i.test(checkoutUrl)) {
-    return checkoutUrl;
-  }
-
-  const url = new URL(checkoutUrl, window.location.origin);
-  url.searchParams.set("method", paymentMethodType);
-  url.searchParams.set("methodLabel", PAYMENT_METHOD_LABELS[paymentMethodType]);
-  return `${url.pathname}${url.search}${url.hash}`;
-}
-
 function distributeCheckoutSummaryPrices(seats: SeatItem[], totalAmount: number): number[] {
   if (seats.length === 0) {
     return [];
@@ -173,11 +165,19 @@ function distributeCheckoutSummaryPrices(seats: SeatItem[], totalAmount: number)
 }
 
 export function SeatPage() {
+  const { pathname } = useLocation();
+  const dedicatedWindow = isBookingWindow(pathname);
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const parsedGameId = Number(gameId ?? "0");
   const forceSeatRoomReentry = searchParams.get("reenter") === "1";
+  const [initialDraft] = useState(() => forceSeatRoomReentry ? null : readCheckoutDraft(parsedGameId));
+  const resumeCheckoutReview = searchParams.get("review") === "1" && !forceSeatRoomReentry && initialDraft !== null;
+  const [draftGameId, setDraftGameId] = useState(parsedGameId);
+  const [paymentDeadline, setPaymentDeadline] = useState(() => forceSeatRoomReentry ? null : readPaymentDeadline(parsedGameId));
+  const [checkoutActive, setCheckoutActive] = useState(() => !forceSeatRoomReentry && readPaymentDeadline(parsedGameId) !== null);
+  const paymentRemainingSeconds = usePaymentRemainingSeconds(paymentDeadline);
 
   const [seats, setSeats] = useState<SeatItem[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -186,7 +186,8 @@ export function SeatPage() {
   const [queueStatusError, setQueueStatusError] = useState<string | null>(null);
   const [refundDeadlineMinutes, setRefundDeadlineMinutes] = useState<number | null>(null);
   const [, setLastEvent] = useState("없음");
-  const [captchaToken] = useState<string>(import.meta.env.VITE_CAPTCHA_TOKEN ?? "");
+  const [captchaToken, setCaptchaToken] = useState<string>("");
+  const [captchaRequired, setCaptchaRequired] = useState(false);
   const [queueStatus, setQueueStatus] = useState<{
     activePermits: number;
     maxConcurrentPermits: number;
@@ -214,13 +215,13 @@ export function SeatPage() {
     maxPrice: "",
   });
   const [desiredAdjacentCount, setDesiredAdjacentCount] = useState(2);
-  const [ticketType, setTicketType] = useState<TicketType>(DEFAULT_TICKET_TYPE);
-  const [promotionCode, setPromotionCode] = useState("");
+  const [ticketType, setTicketType] = useState<TicketType>(initialDraft?.ticketType ?? DEFAULT_TICKET_TYPE);
+  const [promotionCode, setPromotionCode] = useState(initialDraft?.promotionCode ?? "");
   const [deliveryMethod, setDeliveryMethod] =
-    useState<TicketDeliveryMethod>(DEFAULT_DELIVERY_METHOD);
+    useState<TicketDeliveryMethod>(initialDraft?.deliveryMethod ?? DEFAULT_DELIVERY_METHOD);
   const [paymentMethodType, setPaymentMethodType] =
-    useState<CheckoutPaymentMethodType>(DEFAULT_PAYMENT_METHOD_TYPE);
-  const [checkoutStep, setCheckoutStep] = useState<"DISCOUNT" | "DELIVERY">("DISCOUNT");
+    useState<CheckoutPaymentMethodType>(initialDraft?.paymentMethodType ?? DEFAULT_PAYMENT_METHOD_TYPE);
+  const [checkoutStep, setCheckoutStep] = useState<"DISCOUNT" | "DELIVERY">(initialDraft?.step ?? "DISCOUNT");
 
   const [activeHoldSeatId, setActiveHoldSeatId] = useState<number | null>(null);
   const [selectedSeatIds, setSelectedSeatIds] = useState<number[]>([]);
@@ -243,6 +244,7 @@ export function SeatPage() {
   const parsedGameIdRef = useRef(parsedGameId);
   const isSeatRoomAdmittedRef = useRef(false);
   const queueSessionReleasedRef = useRef(false);
+  const latestQueueTokenRef = useRef<string | undefined>(undefined);
 
   const loadSeats = useCallback(async () => {
     if (!Number.isFinite(parsedGameId) || parsedGameId <= 0) {
@@ -255,7 +257,26 @@ export function SeatPage() {
         getRefundablePaymentsApi(parsedGameId),
       ]);
 
-      setSeats(seatResponse.seats);
+      const ownedHolds = readPaymentDeadline(parsedGameId)
+        ? (await Promise.all(readBookingWindowHolds(parsedGameId).map(async (id) => {
+          try { return await getOwnedHoldApi(id); }
+          catch (exception) {
+            if (exception instanceof ApiError && (exception.status === 404 || exception.status === 409)) return null;
+            throw exception;
+          }
+        }))).filter((hold) => hold !== null) : [];
+      if (ownedHolds.length > 0) {
+        const serverDeadline = ownedHolds.map((hold) => hold.holdExpiresAt)
+          .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+        storePaymentDeadline(parsedGameId, serverDeadline);
+        setPaymentDeadline(serverDeadline);
+      }
+      setSeats(seatResponse.seats.map((seat) => {
+        const hold = ownedHolds.find((item) => item.seatId === seat.seatId);
+        return hold ? { ...seat, heldByMe: true, status: hold.seatStatus, holdReservationId: hold.reservationId,
+          holdExpiresAt: hold.holdExpiresAt, price: hold.price ?? seat.price, ticketType: hold.ticketType,
+          deliveryMethod: hold.deliveryMethod } : seat;
+      }));
       setRefundDeadlineMinutes(seatResponse.cancellationDeadlineMinutesBeforeGame ?? null);
       setGameStatus(seatResponse.gameStatus ?? "SCHEDULED");
       setGameStatusReason(seatResponse.gameStatusReason ?? null);
@@ -270,6 +291,10 @@ export function SeatPage() {
       setError(getApiErrorMessage(err, "좌석 목록 조회 중 오류가 발생했습니다."));
     }
   }, [parsedGameId]);
+
+  useEffect(() => {
+    if (!forceSeatRoomReentry && readPaymentDeadline(parsedGameId)) void loadSeats();
+  }, [forceSeatRoomReentry, loadSeats, parsedGameId]);
 
   const normalizedCaptchaToken = useMemo(() => {
     const token = captchaToken.trim();
@@ -330,8 +355,13 @@ export function SeatPage() {
     }
 
     queueSessionReleasedRef.current = true;
-    await releaseQueueSessionApi(currentGameId).catch(() => {
-      releaseQueueSessionOnPageExitApi(currentGameId);
+    const expectedToken = latestQueueTokenRef.current;
+    const release = expectedToken
+      ? releaseQueueSessionApi(currentGameId, expectedToken)
+      : releaseQueueSessionApi(currentGameId);
+    await release.catch(() => {
+      if (expectedToken) releaseQueueSessionOnPageExitApi(currentGameId, expectedToken);
+      else releaseQueueSessionOnPageExitApi(currentGameId);
     });
   }, []);
 
@@ -347,7 +377,10 @@ export function SeatPage() {
     }
 
     queueSessionReleasedRef.current = true;
-    releaseQueueSessionOnPageExitApi(currentGameId);
+    if (latestQueueTokenRef.current) {
+      releaseQueueSessionOnPageExitApi(currentGameId, latestQueueTokenRef.current);
+    }
+    else releaseQueueSessionOnPageExitApi(currentGameId);
   }, []);
 
   useEffect(() => {
@@ -359,6 +392,7 @@ export function SeatPage() {
     let cancelled = false;
     setSeatRoomReentryPending(true);
     setSeatRoomExpired(false);
+    latestQueueTokenRef.current = undefined;
     setQueueTokenState(null);
     setQueueReentryRequired(false);
     setQueueStatusError(null);
@@ -368,6 +402,10 @@ export function SeatPage() {
     setCheckoutStep("DISCOUNT");
     setActiveHoldSeatId(null);
     setSeats([]);
+    clearPaymentDeadline(parsedGameId);
+    clearCheckoutDraft(parsedGameId);
+    setPaymentDeadline(null);
+    setCheckoutActive(false);
     setRefundablePaymentRequests([]);
     clearStoredSeatRoomExpiresAt(parsedGameId);
 
@@ -406,10 +444,20 @@ export function SeatPage() {
         });
       }
 
-      const queue = await issueQueueTokenApi(
-        { gameId: parsedGameId },
-        { captchaToken: normalizedCaptchaToken }
-      );
+      let queue;
+      try {
+        queue = await issueQueueTokenApi(
+          { gameId: parsedGameId },
+          { captchaToken: normalizedCaptchaToken }
+        );
+        setCaptchaRequired(false);
+      } catch (err) {
+        if (err instanceof ApiError && err.code?.startsWith("CAPTCHA_")) {
+          setCaptchaRequired(true);
+          setCaptchaToken("");
+        }
+        throw err;
+      }
       const expiresAt =
         queue.queuePosition === 0
           ? resolveSeatRoomExpiresAt(parsedGameId, queue.expiresAt)
@@ -419,6 +467,7 @@ export function SeatPage() {
         setSeatRoomExpired(false);
       }
 
+      latestQueueTokenRef.current = queue.queueToken;
       setQueueTokenState({
         value: queue.queueToken,
         expiresAt,
@@ -608,7 +657,7 @@ export function SeatPage() {
   }, [myHeldSeats.length, queueTokenState]);
 
   useEffect(() => {
-    if (!queueTokenState) {
+    if (!queueTokenState || checkoutActive) {
       return;
     }
     if (queueTokenRemainingSeconds > 0) {
@@ -625,7 +674,7 @@ export function SeatPage() {
 
     setQueueTokenState(null);
     setQueueReentryRequired(true);
-  }, [queueTokenRemainingSeconds, queueTokenState, releaseQueueSessionOnExit]);
+  }, [queueTokenRemainingSeconds, queueTokenState, releaseQueueSessionOnExit, checkoutActive]);
 
   useEffect(() => {
     setSelectedSeatIds((prev) => {
@@ -647,6 +696,7 @@ export function SeatPage() {
   }, [maxSelectableSeatCount]);
 
   useEffect(() => {
+    if (resumeCheckoutReview) return;
     const pendingReservationIds = consumePendingCheckoutHoldReservationIds(parsedGameId);
     if (pendingReservationIds.length === 0) {
       return;
@@ -664,7 +714,7 @@ export function SeatPage() {
       }
       void loadSeats();
     });
-  }, [loadSeats, parsedGameId]);
+  }, [loadSeats, parsedGameId, resumeCheckoutReview]);
 
   const releaseHoldBySeat = useCallback(
     async (targetSeat: SeatItem) => {
@@ -823,17 +873,27 @@ export function SeatPage() {
     setPaymentAction("ENTRY");
 
     try {
+      if (paymentRemainingSeconds !== null && paymentRemainingSeconds <= 0) {
+        throw new ApiError(409, "결제 가능 시간이 만료되었습니다.");
+      }
       const invalidHoldSeat = checkoutSeats.find((seat) => seat.holdReservationId === null);
       if (invalidHoldSeat) {
         throw new Error(`좌석 ${invalidHoldSeat.seatId}번의 선점 정보가 없어 결제를 진행할 수 없습니다.`);
       }
 
+      const quote = ticketType !== "ADULT" || normalizedPromotionCode
+        ? await quoteCoupon({ reservationIds: checkoutSeats.map(seat=>seat.holdReservationId!), ticketType, code: normalizedPromotionCode, deliveryMethod }) : null;
+      if(quote && (quote.items.length!==checkoutSeats.length || checkoutSeats.some(seat=>{
+        const amount=quote.items.find(item=>item.reservationId===seat.holdReservationId)?.amount;
+        return amount===undefined || !Number.isSafeInteger(amount) || amount<=0;
+      }))) throw new Error("할인 금액을 확인하지 못했습니다. 쿠폰과 좌석을 다시 확인해 주세요.");
       const response = await paymentBatchEntryApi({
         gameId: parsedGameId,
         items: checkoutSeats.map((seat) => ({
           seatId: seat.seatId,
-          amount: seat.price,
+          amount: quote?.items.find(item=>item.reservationId===seat.holdReservationId)?.amount ?? seat.price,
           idempotencyKey: `checkout-${parsedGameId}-${seat.holdReservationId}-${seat.seatId}`,
+          reservationId: seat.holdReservationId ?? undefined,
           ticketType,
           promotionCode: normalizedPromotionCode,
           deliveryMethod,
@@ -846,8 +906,6 @@ export function SeatPage() {
       const prepareResponse = await paymentCheckoutPrepareApi({
         gameId: parsedGameId,
         paymentRequestIds: response.payments.map((entry) => entry.paymentRequestId),
-        paymentMethodType,
-        paymentMethodLabel: PAYMENT_METHOD_LABELS[paymentMethodType],
       });
       const summarySeatPrices = distributeCheckoutSummaryPrices(
         checkoutSeats,
@@ -877,10 +935,7 @@ export function SeatPage() {
       setQueueTokenState(null);
       setQueueReentryRequired(false);
 
-      const checkoutUrl = appendInternalCheckoutOptions(
-        prepareResponse.checkoutUrl,
-        paymentMethodType
-      );
+      const checkoutUrl = prepareResponse.checkoutUrl;
 
       if (/^https?:\/\//i.test(checkoutUrl)) {
         window.location.assign(checkoutUrl);
@@ -912,9 +967,9 @@ export function SeatPage() {
     normalizedPromotionCode,
     parsedGameId,
     paymentAction,
-    paymentMethodType,
     queueReentrying,
     releaseQueueSessionOnce,
+    paymentRemainingSeconds,
     refundDeadlineMinutes,
     isGameCanceled,
     ticketType,
@@ -976,6 +1031,7 @@ export function SeatPage() {
         { queueToken: queueIssue.queueToken }
       );
       createdReservationIds = holdResponse.holds.map((hold) => hold.reservationId);
+      trackBookingWindowHolds(parsedGameId, createdReservationIds);
 
       const heldSeatsForCheckout = holdResponse.holds.flatMap((hold) => {
         const currentSeat = selectedSeatSnapshot.find((seat) => seat.seatId === hold.seatId);
@@ -1007,6 +1063,17 @@ export function SeatPage() {
       if (heldSeatsForCheckout.length !== selectedSeatIds.length) {
         throw new Error("선점한 좌석 정보를 확인하지 못했습니다. 좌석을 다시 선택해 주세요.");
       }
+
+      const deadline = heldSeatsForCheckout.map((seat) => seat.holdExpiresAt).filter((value): value is string => value !== null)
+        .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+      if (!deadline) throw new Error("결제 만료 시각을 확인하지 못했습니다.");
+      await releaseQueueSessionOnce();
+      clearStoredSeatRoomExpiresAt(parsedGameId);
+      storePaymentDeadline(parsedGameId, deadline);
+      setPaymentDeadline(deadline);
+      setCheckoutActive(true);
+      setQueueTokenState(null);
+      setQueueReentryRequired(false);
 
       setSeats((prev) => {
         const holdBySeatId = new Map(heldSeatsForCheckout.map((seat) => [seat.seatId, seat]));
@@ -1042,6 +1109,7 @@ export function SeatPage() {
     batchHolding,
     cancellingHoldSeatId,
     issueQueueToken,
+    releaseQueueSessionOnce,
     isGameCanceled,
     isSeatRoomAdmitted,
     loadQueueStatus,
@@ -1060,11 +1128,11 @@ export function SeatPage() {
   }, [enterCheckoutWithSelectedSeats]);
 
   const handleReleaseAllHolds = useCallback(async () => {
-    const reservationIds = myHeldSeats
+    const reservationIds = [...new Set([...myHeldSeats
       .map((seat) => seat.holdReservationId)
-      .filter((reservationId): reservationId is number => reservationId !== null);
+      .filter((reservationId): reservationId is number => reservationId !== null), ...readBookingWindowHolds(parsedGameId)])];
     if (
-      reservationIds.length === 0 ||
+      (reservationIds.length === 0 && !checkoutActive) ||
       cancellingHoldSeatId !== null ||
       batchHolding ||
       paymentAction !== null
@@ -1077,7 +1145,11 @@ export function SeatPage() {
     setCancellingHoldSeatId(myHeldSeats[0]?.seatId ?? -1);
     try {
       const results = await Promise.allSettled(
-        reservationIds.map((reservationId) => releaseHoldApi(reservationId))
+        reservationIds.map(async (reservationId) => {
+          try { await releaseHoldApi(reservationId); } catch (err) {
+            if (!(err instanceof ApiError && err.status === 409)) throw err;
+          }
+        })
       );
       const failedCount = results.filter((result) => result.status === "rejected").length;
       if (failedCount > 0) {
@@ -1089,6 +1161,12 @@ export function SeatPage() {
       setActiveHoldSeatId(null);
       setCheckoutStep("DISCOUNT");
       if (failedCount === 0) {
+        clearPaymentDeadline(parsedGameId);
+        clearCheckoutDraft(parsedGameId);
+        clearBookingWindowHolds(parsedGameId);
+        setCheckoutActive(false);
+        setPaymentDeadline(null);
+        setSeats([]);
         await navigate({ search: "?reenter=1" }, { replace: true });
         return;
       }
@@ -1105,6 +1183,8 @@ export function SeatPage() {
     myHeldSeats,
     navigate,
     paymentAction,
+    checkoutActive,
+    parsedGameId,
   ]);
 
   const handlePaymentEntry = useCallback(async () => {
@@ -1137,7 +1217,7 @@ export function SeatPage() {
         reason: "사용자 환불 요청",
       });
       setHoldNotice(
-        `환불 처리 완료 (${result.payments.length}석) · 좌석/내 선점/결제요청 상태를 동기화했습니다.`
+        `환불 처리 완료 (${result.payments.length}석)`
       );
       await loadSeats();
     } catch (err) {
@@ -1191,12 +1271,13 @@ export function SeatPage() {
     processedEventIdsRef.current.clear();
     processedEventQueueRef.current = [];
     seatLastEventMsRef.current.clear();
-    setLastEvent("재연결 후 좌석 스냅샷 동기화 중");
+    setLastEvent("좌석 현황을 다시 확인하고 있습니다.");
     void loadSeats();
     void loadQueueStatus();
   }, [loadQueueStatus, loadSeats]);
 
   useEffect(() => {
+    if (checkoutActive) { return; }
     if (seatRoomExpired || seatRoomReentryPending) {
       return;
     }
@@ -1216,6 +1297,7 @@ export function SeatPage() {
     seatRoomExpired,
     seatRoomReentryPending,
     seatRoomReentryRevision,
+    checkoutActive,
   ]);
 
   useEffect(() => {
@@ -1273,12 +1355,17 @@ export function SeatPage() {
       maxPrice: "",
     });
     setDesiredAdjacentCount(2);
-    setTicketType(DEFAULT_TICKET_TYPE);
-    setPromotionCode("");
-    setDeliveryMethod(DEFAULT_DELIVERY_METHOD);
-    setPaymentMethodType(DEFAULT_PAYMENT_METHOD_TYPE);
+    const draft = readCheckoutDraft(parsedGameId);
+    const deadline = readPaymentDeadline(parsedGameId);
+    setPaymentDeadline(deadline);
+    setCheckoutActive(deadline !== null);
+    setDraftGameId(parsedGameId);
+    setTicketType(draft?.ticketType ?? DEFAULT_TICKET_TYPE);
+    setPromotionCode(draft?.promotionCode ?? "");
+    setDeliveryMethod(draft?.deliveryMethod ?? DEFAULT_DELIVERY_METHOD);
+    setPaymentMethodType(draft?.paymentMethodType ?? DEFAULT_PAYMENT_METHOD_TYPE);
     setSelectedSeatIds([]);
-    setCheckoutStep("DISCOUNT");
+    setCheckoutStep(draft?.step ?? "DISCOUNT");
     setBatchHolding(false);
     setCancellingHoldSeatId(null);
     setActiveHoldSeatId(null);
@@ -1287,6 +1374,13 @@ export function SeatPage() {
     setConfirmDialog(null);
     setCheckoutResultNotice(null);
   }, [parsedGameId]);
+
+  useEffect(() => {
+    if (!checkoutActive || !paymentDeadline || forceSeatRoomReentry || draftGameId !== parsedGameId) return;
+    storeCheckoutDraft(parsedGameId, { deadline: paymentDeadline, ticketType, promotionCode,
+      deliveryMethod, paymentMethodType, step: checkoutStep });
+  }, [checkoutActive, paymentDeadline, forceSeatRoomReentry, draftGameId, parsedGameId,
+    ticketType, promotionCode, deliveryMethod, paymentMethodType, checkoutStep]);
 
   useEffect(() => {
     if (!Number.isFinite(parsedGameId) || parsedGameId <= 0) {
@@ -1298,21 +1392,8 @@ export function SeatPage() {
       return;
     }
 
-    const baseMessage =
-      checkoutResult.checkoutResult === "SUCCESS"
-        ? "결제 승인 처리 완료"
-        : checkoutResult.checkoutResult === "FAIL"
-        ? "결제 실패 처리 완료"
-        : "결제 취소 처리 완료";
-
-    const partialSuffix = checkoutResult.allApplied
-      ? ""
-      : ` (일부 미반영: ${checkoutResult.payments.length - checkoutResult.appliedCount}건)`;
-
     setCheckoutResultNotice(checkoutResult);
-    setHoldNotice(
-      `${baseMessage} (${checkoutResult.appliedCount}/${checkoutResult.payments.length}건)${partialSuffix} · 좌석/결제 상태를 동기화했습니다.`
-    );
+    setHoldNotice(null);
     void loadSeats();
     void loadQueueStatus();
   }, [loadQueueStatus, loadSeats, parsedGameId]);
@@ -1408,14 +1489,19 @@ export function SeatPage() {
   const hasSeatActionBar =
     selectedSeatIds.length > 0 || refundablePaymentRequests.length > 0;
 
-  if (seatRoomExpired) {
+  if (checkoutActive && paymentRemainingSeconds === 0) {
+    return <main className="app-shell grid place-items-center"><section className="soft-panel max-w-lg p-8 text-center">
+      <h1 className="text-2xl font-black">결제 가능 시간이 만료되었습니다</h1>
+      <p className="mt-3 text-sm leading-6 text-ink-700">기존 선점은 더 이상 사용할 수 없습니다. 좌석을 다시 선택하려면 대기열에 재입장해 주세요.</p>
+      {holdError ? <p role="alert" className="mt-3 text-sm text-red-700">{holdError}</p> : null}
+      <Button className="mt-6" onClick={() => void handleReleaseAllHolds()} disabled={cancellingHoldSeatId !== null}>좌석 다시 선택</Button>
+    </section></main>;
+  }
+  if (seatRoomExpired && !checkoutActive) {
     return (
       <main className="app-shell grid min-h-[calc(100vh-4rem)] place-items-center">
         <section className="max-w-lg rounded-2xl border border-line-200 bg-white p-8 text-center shadow-sm">
-          <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-700">
-            seat selection expired
-          </p>
-          <h1 className="mt-3 text-2xl font-black tracking-[-0.04em] text-ink-900">
+          <h1 className="text-2xl font-black tracking-[-0.04em] text-ink-900">
             좌석 선택 시간이 만료되었습니다
           </h1>
           <p className="mt-3 text-sm leading-6 text-ink-700">
@@ -1431,29 +1517,35 @@ export function SeatPage() {
   }
 
   return (
-    <main className={`app-shell ${hasSeatActionBar ? "pb-36" : ""}`}>
+    <main className={`seat-workspace ${hasSeatActionBar ? "pb-48 md:pb-36" : ""}`}>
       <NoticeBanner screen="SEAT" />
       <ContentGuidePanel screen="SEAT" />
 
-      <header className="mb-5 rounded-2xl border border-line-200 bg-white p-5">
-        <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-700">seat selection</p>
-        <h1 className="section-title mt-2">좌석 선택</h1>
-        <p className="section-desc">
-          원하는 좌석을 선택한 뒤 제한 시간 안에 결제를 완료해 주세요.
-        </p>
-        {isSeatRoomAdmitted ? (
-          <div className="mt-4 flex flex-wrap gap-2 text-xs font-bold">
-            <span className="rounded-full bg-blue-50 px-3 py-1 text-blue-700">
-              좌석 선택 가능 시간{" "}
+      <header className="seat-session-header">
+        <ol aria-label="예매 진행 단계" className="seat-progress">
+          <li aria-current={myHeldSeats.length === 0 ? "step" : undefined}>01 좌석 선택</li>
+          <li aria-current={myHeldSeats.length > 0 && checkoutStep === "DISCOUNT" ? "step" : undefined}>02 권종·할인</li>
+          <li aria-current={myHeldSeats.length > 0 && checkoutStep !== "DISCOUNT" ? "step" : undefined}>03 수령·결제</li>
+        </ol>
+        <div className="seat-session-main">
+        <div>
+          <h1 className="text-3xl font-black tracking-[-0.04em]">{checkoutActive ? checkoutStep === "DISCOUNT" ? "권종과 할인 선택" : "수령과 결제 확인" : "좌석 선택"}</h1>
+          <p className="mt-2 text-sm text-ink-600">{checkoutActive ? "선점한 좌석의 예매를 결제 시간 안에 완료해 주세요." : "구역을 고르고, 함께 응원할 자리를 선택하세요."}</p>
+        </div>
+        {checkoutActive ? <PaymentCountdown deadline={paymentDeadline} /> : isSeatRoomAdmitted ? (
+          <div className="seat-clock">
+            <div>
+              <p className="text-xs font-semibold text-ink-600">좌석 선택 가능 시간</p>
+              <p className="seat-clock-value">
               {displayedSeatRoomRemainingSeconds > 0
                 ? formatDuration(displayedSeatRoomRemainingSeconds)
                 : "10분"}
-            </span>
-            <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-800">
-              좌석 선점 후 결제까지 8분
-            </span>
+              </p>
+            </div>
+            <p className="max-w-32 text-xs leading-5 text-ink-600">좌석 선점 후<br />결제까지 8분</p>
           </div>
         ) : null}
+        </div>
         {gameStatus !== "SCHEDULED" ? (
           <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
             경기 상태: {toGameStatusLabel(gameStatus)}
@@ -1480,23 +1572,17 @@ export function SeatPage() {
         />
       ) : null}
 
-      <div className="mb-4 flex gap-3">
+      {!dedicatedWindow ? <nav aria-label="좌석 화면 이동" className="mb-5 flex flex-wrap gap-6 text-xs font-semibold text-ink-600">
         <Link to="/">
-          <Button type="button" variant="ghost">
             홈으로
-          </Button>
         </Link>
         <Link to="/tickets">
-          <Button type="button" variant="ghost">
             내 티켓
-          </Button>
         </Link>
         <Link to="/bookings">
-          <Button type="button" variant="ghost">
             마이 예매
-          </Button>
         </Link>
-      </div>
+      </nav> : null}
 
       {error ? <p className="mb-2 text-sm text-red-600">{error}</p> : null}
       {batchHolding ? (
@@ -1504,6 +1590,12 @@ export function SeatPage() {
       ) : null}
       {holdNotice ? <p className="mb-2 text-sm text-blue-700">{holdNotice}</p> : null}
       {holdError ? <p className="mb-4 text-sm text-red-600">{holdError}</p> : null}
+      {captchaRequired ? (
+        <Card title="입장 전 보안 확인">
+          <p className="text-sm">인증을 완료하면 대기열 입장을 자동으로 다시 시도합니다.</p>
+          <CaptchaChallenge value={captchaToken} onChange={setCaptchaToken} />
+        </Card>
+      ) : null}
       {checkoutResultNotice ? (
         <CheckoutResultPanel
           result={checkoutResultNotice}
@@ -1518,10 +1610,9 @@ export function SeatPage() {
             {gameStatusReason ? ` 사유: ${gameStatusReason}` : ""}
           </p>
         </Card>
-      ) : !isSeatRoomAdmitted ? (
+      ) : !isSeatRoomAdmitted && !checkoutActive ? (
         <section className="mx-auto max-w-2xl rounded-2xl border border-line-200 bg-white p-8 text-center shadow-sm">
-          <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-700">waiting room</p>
-          <h2 className="mt-3 text-2xl font-black tracking-[-0.04em] text-ink-900">
+          <h2 className="text-2xl font-black tracking-[-0.04em] text-ink-900">
             입장 순서를 기다리고 있습니다
           </h2>
           <p className="mt-3 text-sm leading-6 text-ink-700">
@@ -1553,14 +1644,16 @@ export function SeatPage() {
             <p className="mt-3 text-sm text-ink-700">입장 세션을 자동으로 갱신하고 있습니다.</p>
           ) : null}
         </section>
+      ) : checkoutActive && myHeldSeats.length === 0 ? (
+        <section className="checkout-step-panel"><h2 className="text-xl font-bold">선점한 좌석 확인 중</h2><p className="mt-3 text-sm text-ink-600">서버의 좌석 상태를 확인합니다. 결제 시간은 계속 유지됩니다.</p><Button className="mt-5" onClick={() => void loadSeats()}>다시 확인</Button><Button className="mt-5 ml-3" variant="ghost" onClick={() => void handleReleaseAllHolds()}>좌석 다시 선택</Button></section>
       ) : myHeldSeats.length > 0 ? (
         <SeatCheckoutReviewPanel
+          gameId={parsedGameId}
           seats={myHeldSeats}
           step={checkoutStep}
           ticketType={ticketType}
           promotionCode={promotionCode}
           deliveryMethod={deliveryMethod}
-          paymentMethodType={paymentMethodType}
           paymentAction={paymentAction}
           cancellingHoldSeatId={cancellingHoldSeatId}
           batchHolding={batchHolding}
@@ -1568,13 +1661,12 @@ export function SeatPage() {
           onTicketTypeChange={setTicketType}
           onPromotionCodeChange={setPromotionCode}
           onDeliveryMethodChange={setDeliveryMethod}
-          onPaymentMethodTypeChange={setPaymentMethodType}
           onStepChange={setCheckoutStep}
           onReleaseAll={() => void handleReleaseAllHolds()}
           onPaymentEntry={() => void handlePaymentEntry()}
         />
       ) : (
-        <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <section className="seat-workspace-grid">
           <SeatMapPanel
             allSeats={seats}
             groups={groupedSeats}
@@ -1593,7 +1685,7 @@ export function SeatPage() {
             onSectionSelect={(section) => updateSeatFilter("section", section)}
             onSeatClick={(seat) => void handleSeatClick(seat)}
           />
-          <aside className="grid content-start gap-4">
+          <aside className="seat-region-sidebar">
             <SeatFilterPanel
               filters={seatFilters}
               sectionSummaries={sectionSummaries}

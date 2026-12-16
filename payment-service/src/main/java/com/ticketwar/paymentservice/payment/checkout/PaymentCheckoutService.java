@@ -40,6 +40,8 @@ public class PaymentCheckoutService {
   private final PaymentCheckoutSessionStore sessionStore;
   private final PaymentOperationService paymentOperationService;
   private final Clock clock;
+  private final com.ticketwar.paymentservice.payment.entry.PaymentEntryReservationClient
+      reservations;
 
   public PaymentCheckoutService(
       PaymentCheckoutProperties properties,
@@ -47,13 +49,15 @@ public class PaymentCheckoutService {
       PaymentCheckoutTokenCodec tokenCodec,
       PaymentCheckoutSessionStore sessionStore,
       PaymentOperationService paymentOperationService,
-      Clock clock) {
+      Clock clock,
+      com.ticketwar.paymentservice.payment.entry.PaymentEntryReservationClient reservations) {
     this.properties = properties;
     this.paymentStore = paymentStore;
     this.tokenCodec = tokenCodec;
     this.sessionStore = sessionStore;
     this.paymentOperationService = paymentOperationService;
     this.clock = clock;
+    this.reservations = reservations;
   }
 
   @Transactional
@@ -63,6 +67,16 @@ public class PaymentCheckoutService {
         validateTargets(userId, request.gameId(), request.paymentRequestIds());
     List<String> ids = targets.stream().map(PaymentRecord::paymentRequestId).toList();
     long expiresEpoch = Instant.now(clock).plusSeconds(properties.getTtlSeconds()).getEpochSecond();
+    for (var target : targets) {
+      var hold = reservations.get(userId, target.reservationId());
+      if (hold == null
+          || hold.holdExpiresAt() == null
+          || !"PAYMENT_PENDING".equals(hold.reservationStatus())
+          || !Instant.now(clock).isBefore(hold.holdExpiresAt().toInstant())) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Payment hold expired.");
+      }
+      expiresEpoch = Math.min(expiresEpoch, hold.holdExpiresAt().toEpochSecond());
+    }
     OffsetDateTime expiresAt =
         OffsetDateTime.ofInstant(Instant.ofEpochSecond(expiresEpoch), ZoneOffset.UTC);
     PaymentCheckoutTokenPayload payload =
@@ -185,6 +199,14 @@ public class PaymentCheckoutService {
   }
 
   private String checkoutUrl(String token, Long gameId, String provider, String callback) {
+    if ("TOSS_PAYMENTS".equalsIgnoreCase(provider)) {
+      return UriComponentsBuilder.fromUriString(properties.getFrontendBaseUrl())
+          .path("/payments/checkout/toss")
+          .queryParam("token", token)
+          .queryParam("gameId", gameId)
+          .build()
+          .toUriString();
+    }
     String base =
         "TICKET_WAR_SANDBOX".equalsIgnoreCase(provider)
             ? properties.getFrontendBaseUrl() + properties.getSandboxPath()

@@ -1,14 +1,16 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router";
 import type { TicketSummary } from "@/features/ticket/model/types";
 import { TicketDetailPage } from "./TicketDetailPage";
+import { clearRefundGuard } from "@/features/ticket/model/refund-guard";
 
 const getMyTicketApiMock = vi.fn();
 const giftTicketApiMock = vi.fn();
 const acceptTicketGiftApiMock = vi.fn();
 const declineTicketGiftApiMock = vi.fn();
 const revokeTicketGiftApiMock = vi.fn();
+const returnTicketGiftApiMock = vi.fn();
 const getRefundablePaymentsApiMock = vi.fn();
 const paymentCancelApiMock = vi.fn();
 
@@ -60,6 +62,7 @@ vi.mock("@/features/ticket/api/ticket-api", () => ({
   getMyTicketApi: (...args: unknown[]) => getMyTicketApiMock(...args),
   giftTicketApi: (...args: unknown[]) => giftTicketApiMock(...args),
   revokeTicketGiftApi: (...args: unknown[]) => revokeTicketGiftApiMock(...args),
+  returnTicketGiftApi: (...args: unknown[]) => returnTicketGiftApiMock(...args),
 }));
 
 vi.mock("@/features/payment/api/payment-api", () => ({
@@ -81,14 +84,35 @@ function renderPage(path = "/tickets/tk_1") {
 
 describe("TicketDetailPage", () => {
   beforeEach(() => {
+    clearRefundGuard();
     getMyTicketApiMock.mockReset();
     giftTicketApiMock.mockReset();
     acceptTicketGiftApiMock.mockReset();
     declineTicketGiftApiMock.mockReset();
     revokeTicketGiftApiMock.mockReset();
+    returnTicketGiftApiMock.mockReset();
     getRefundablePaymentsApiMock.mockReset();
     paymentCancelApiMock.mockReset();
     getRefundablePaymentsApiMock.mockResolvedValue({ payments: [] });
+  });
+
+  it("returns an accepted gift and removes the recipient QR without offering another transfer", async () => {
+    getMyTicketApiMock.mockResolvedValue(createTicket({giftStatus: "ACCEPTED", gifted: true, canReturnGift: true}));
+    returnTicketGiftApiMock.mockResolvedValue(undefined);
+    const confirmation = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    try {
+      renderPage();
+      const button = await screen.findByRole("button", {name: "보낸 사람에게 반환"});
+      expect(screen.queryByText("티켓 선물하기")).toBeNull();
+      fireEvent.click(button);
+      expect(returnTicketGiftApiMock).not.toHaveBeenCalled();
+      fireEvent.click(button);
+      await screen.findByText("티켓을 원래 보낸 사람에게 반환했습니다.");
+      expect(returnTicketGiftApiMock).toHaveBeenCalledWith("tk_1");
+      expect(screen.queryByRole("img", {name: /QR/})).toBeNull();
+    } finally {
+      confirmation.mockRestore();
+    }
   });
 
   it("renders ticket detail and mobile qr image", async () => {
@@ -121,24 +145,32 @@ describe("TicketDetailPage", () => {
     await waitFor(() => {
       expect(getMyTicketApiMock).toHaveBeenCalledWith("tk_1");
     });
-    expect(screen.getByText("티켓 번호:")).toBeTruthy();
+    expect(screen.getByText("티켓 번호")).toBeTruthy();
     expect(screen.getByText("시즌권")).toBeTruthy();
     expect(screen.getByText("시즌권 발급")).toBeTruthy();
     expect(screen.getByText("시즌권 혜택으로 발급된 티켓입니다.")).toBeTruthy();
     expect(screen.getAllByText(/수락 완료/).length).toBeGreaterThan(0);
     expect(screen.getByText(/좋은 경기 보고 와!/)).toBeTruthy();
     expect(screen.getByRole("img", { name: "모바일 입장 QR 코드" })).toBeTruthy();
-    expect(screen.getByText(/홈 화면에 추가해두면/)).toBeTruthy();
-    expect(screen.getByDisplayValue("signed-qr-token")).toBeTruthy();
+    expect(screen.queryByText(/홈 화면에 추가해두면/)).toBeNull();
+    expect(screen.queryByDisplayValue("signed-qr-token")).toBeNull();
+    expect(screen.queryByText("결제 요청 ID:")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "입장 모드" }));
     expect(screen.getByText("모바일 입장 QR")).toBeTruthy();
-    expect(screen.getAllByText(/화면 밝기를 높이고/).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "검표 코드 복사" })).toBeNull();
+    expect(writeTextMock).not.toHaveBeenCalled();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "검표 코드 복사" }));
-    await waitFor(() => {
-      expect(writeTextMock).toHaveBeenCalledWith("signed-qr-token");
-    });
+  it("allows retrying a failed ticket lookup without refreshing the browser", async () => {
+    getMyTicketApiMock.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(createTicket());
+    renderPage("/tickets/tk_1");
+    const retry = await screen.findByRole("button", { name: "티켓 다시 확인" });
+    expect(screen.queryByRole("img", { name: /QR/ })).toBeNull();
+    fireEvent.click(retry);
+    expect(await screen.findByRole("img", { name: /QR/ })).toBeTruthy();
+    expect(getMyTicketApiMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: "티켓 다시 확인" })).toBeNull();
   });
 
   it("shows qr unavailable message when ticket has no qr token", async () => {
@@ -262,10 +294,72 @@ describe("TicketDetailPage", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "취소/환불" }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(paymentCancelApiMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "취소·환불 확정" }));
 
     await waitFor(() => {
       expect(paymentCancelApiMock).toHaveBeenCalledWith("pay_3", { reason: "사용자 환불 요청" });
     });
+  });
+
+  it("keeps QR and gift actions unavailable when the post-refund read model is stale", async () => {
+    getMyTicketApiMock.mockResolvedValue(createTicket());
+    getRefundablePaymentsApiMock.mockResolvedValue({ payments: [{ paymentRequestId: "pay_1" }] });
+    paymentCancelApiMock.mockResolvedValue({ paymentStatus: "CANCELLED" });
+    renderPage("/tickets/tk_1");
+    fireEvent.click(await screen.findByRole("button", { name: "취소/환불" }));
+    fireEvent.click(await screen.findByRole("button", { name: "취소·환불 확정" }));
+    await waitFor(() => expect(getMyTicketApiMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("img", { name: /QR/ })).toBeNull());
+    expect(screen.queryByRole("button", { name: "취소/환불" })).toBeNull();
+    expect(screen.getAllByText(/취소 처리 중/).length).toBeGreaterThan(0);
+  });
+
+  it("blocks gift submission while refund processing is in flight", async () => {
+    getMyTicketApiMock.mockResolvedValue(createTicket());
+    getRefundablePaymentsApiMock.mockResolvedValue({ payments: [{ paymentRequestId: "pay_1" }] });
+    let finish!: (value: unknown) => void;
+    paymentCancelApiMock.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    renderPage("/tickets/tk_1");
+    fireEvent.change(await screen.findByLabelText("받는 사용자 이메일"), { target: { value: "friend@example.com" } });
+    fireEvent.click(await screen.findByRole("button", { name: "취소/환불" }));
+    fireEvent.click(await screen.findByRole("button", { name: "취소·환불 확정" }));
+    const gift = screen.getByRole("button", { name: "티켓 선물 요청" }) as HTMLButtonElement;
+    expect(gift.disabled).toBe(true);
+    fireEvent.click(gift);
+    expect(giftTicketApiMock).not.toHaveBeenCalled();
+    await act(async () => { finish({ paymentStatus: "CANCELLED" }); });
+  });
+
+  it("blocks refund submission while a gift request is in flight", async () => {
+    getMyTicketApiMock.mockResolvedValue(createTicket());
+    getRefundablePaymentsApiMock.mockResolvedValue({ payments: [{ paymentRequestId: "pay_1" }] });
+    let finish!: (value: unknown) => void;
+    giftTicketApiMock.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    renderPage("/tickets/tk_1");
+    fireEvent.change(await screen.findByLabelText("받는 사용자 이메일"), { target: { value: "friend@example.com" } });
+    const refund = await screen.findByRole("button", { name: "취소/환불" }) as HTMLButtonElement;
+    fireEvent.click(screen.getByRole("button", { name: "티켓 선물 요청" }));
+    expect(refund.disabled).toBe(true);
+    fireEvent.click(refund);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(paymentCancelApiMock).not.toHaveBeenCalled();
+    await act(async () => { finish(createTicket({ giftStatus: "PENDING", qrToken: null })); });
+  });
+
+  it("hides old QR during focus revalidation and applies cancellation from another window", async () => {
+    getMyTicketApiMock.mockResolvedValueOnce(createTicket());
+    let finish!: (value: unknown) => void;
+    getMyTicketApiMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    renderPage("/tickets/tk_1");
+    expect(await screen.findByRole("img", { name: /QR/ })).toBeTruthy();
+    fireEvent.focus(window);
+    expect(screen.queryByRole("img", { name: /QR/ })).toBeNull();
+    await act(async () => { finish(createTicket({ status: "CANCELLED", qrToken: null })); });
+    expect(getMyTicketApiMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("img", { name: /QR/ })).toBeNull();
+    expect(screen.getByText(/취소\/환불 처리된 티켓/)).toBeTruthy();
   });
 
   it("submits ticket gift request and shows completion notice", async () => {
@@ -357,7 +451,8 @@ describe("TicketDetailPage", () => {
       expect(acceptTicketGiftApiMock).toHaveBeenCalledWith("tk_gift_pending");
     });
     expect(screen.getByText("티켓 선물을 수락했습니다. 이제 입장 QR을 사용할 수 있습니다.")).toBeTruthy();
-    expect(screen.getByDisplayValue("accepted-qr-token")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "모바일 입장 QR 코드" })).toBeTruthy();
+    expect(screen.queryByDisplayValue("accepted-qr-token")).toBeNull();
   });
 
   it("revokes pending sent ticket gift", async () => {

@@ -38,6 +38,10 @@ class PaymentCheckoutServiceTest {
   @Mock private PaymentCheckoutTokenCodec tokenCodec;
   @Mock private PaymentCheckoutSessionStore sessionStore;
   @Mock private PaymentOperationService paymentOperationService;
+
+  @Mock
+  private com.ticketwar.paymentservice.payment.entry.PaymentEntryReservationClient reservations;
+
   private PaymentCheckoutProperties properties;
   private PaymentCheckoutService service;
 
@@ -46,11 +50,35 @@ class PaymentCheckoutServiceTest {
     properties = new PaymentCheckoutProperties();
     service =
         new PaymentCheckoutService(
-            properties, paymentStore, tokenCodec, sessionStore, paymentOperationService, CLOCK);
+            properties,
+            paymentStore,
+            tokenCodec,
+            sessionStore,
+            paymentOperationService,
+            CLOCK,
+            reservations);
   }
 
   @Test
   void prepare_shouldRegisterOwnedReadyPaymentsInRequestedOrder() {
+    when(reservations.get(10L, 30L))
+        .thenReturn(
+            new com.ticketwar.paymentservice.payment.entry.PaymentEntryReservationClient
+                .ReservationPrepareResponse(
+                30L,
+                10L,
+                20L,
+                40L,
+                1000,
+                "PAYMENT_PENDING",
+                "HELD",
+                OffsetDateTime.now(CLOCK).plusMinutes(3),
+                "ONLINE",
+                "GENERAL",
+                "ADULT",
+                "MOBILE_QR",
+                null,
+                false));
     PaymentRecord first = payment("pay-1", 10L, 1000);
     PaymentRecord second = payment("pay-2", 10L, 2000);
     when(paymentStore.findByPaymentRequestIds(List.of("pay-2", "pay-1")))
@@ -65,6 +93,7 @@ class PaymentCheckoutServiceTest {
     assertThat(response.checkoutToken()).isEqualTo("signed-token");
     assertThat(response.paymentRequestCount()).isEqualTo(2);
     assertThat(response.totalAmount()).isEqualTo(3000);
+    assertThat(response.expiresAt()).isEqualTo(OffsetDateTime.now(CLOCK).plusMinutes(3));
     ArgumentCaptor<PaymentCheckoutTokenPayload> payloadCaptor =
         ArgumentCaptor.forClass(PaymentCheckoutTokenPayload.class);
     verify(sessionStore).register(payloadCaptor.capture(), eq(response.expiresAt()));

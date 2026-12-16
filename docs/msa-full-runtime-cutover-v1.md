@@ -112,3 +112,43 @@ live provider의 complete는 브라우저 결과를 신뢰하지 않고 거부�
   선물 참여자와 소유자 정보는 예매 이력 계약에 노출하지 않는다.
 - 단체·특수 예매 발권도 `PaymentTicketPort`를 통과하므로 MSA flag가 켜진 상태에서 backend
   `TicketService`를 우회 호출하지 않는다.
+
+## Kafka Ticket Display Snapshot
+
+Reservation owns a local seat/game identity projection. Its confirmed event now adds stadium, teams,
+start time, game state, section/row/number and immutable ticket/price/coupon snapshots. Ticket consumes
+these additive fields and stores its own display projection; it does not join Reservation or Payment tables.
+The envelope/event name remains `reservation.confirmed.v1`; older payloads remain readable.
+
+Deploy Reservation migration V7 before a new backend catalog producer. The producer sends opponent and
+game-state fields through the authenticated catalog API. The isolated DB backfill also supplies these fields
+for a deliberate migration rehearsal. New tickets receive complete snapshots after catalog synchronization.
+
+## Consistency Recovery Boundaries
+
+- Saga compensation routes Toss orders through verified whole-order provider cancellation before marking
+  the payment/Saga compensated. A failed or unknown provider adapter requires manual recovery; it must not
+  fall back to a database-only cancellation. Compensation is a system-failure refund, not a user-deadline refund.
+- Payment migration V7 adds a lease token to the Saga event ledger. Only the current token can finalize an
+  event. PROCESSING leases expire after 300 seconds; the enabled Saga watchdog recovery worker replays their
+  stored messages independently of Kafka redelivery. Active leases are not silently treated as processed duplicates.
+- Ticket migrations V4/V5 retain cancellation tombstones for both payment and reservation identifiers,
+  including already-processed cancellation events in the service's own inbox. Issuance
+  and preissuance cancellation take transaction-scoped advisory locks on matching keys. A late confirmation
+  cannot recreate a cancelled entitlement. Do not delete tombstones while old events can still be replayed.
+- With `MSA_RESERVATION_ENABLED=true`, backend seat geometry is combined with Reservation-owned live
+  occupancy via its authenticated internal API. Incomplete/unavailable remote state fails closed, not back to
+  legacy reservation rows. Only the owner receives a hold ID and deadline. Explicit admin/season blocks remain visible.
+
+Local, non-PG verification commands:
+
+```powershell
+./scripts/msa/check-saga-postgres-recovery.ps1
+./scripts/msa/smoke-seat-occupancy.ps1
+./scripts/msa/smoke-late-ticket-cancellation.ps1
+```
+
+The PostgreSQL recovery check executes repository SQL against transaction-local temporary tables and rolls
+them back. The occupancy smoke holds/releases one seat using dedicated simulation accounts and creates no
+payment. The late-ticket smoke requires `TICKET_INTERNAL_API_TOKEN` and retains only a local-prefixed tombstone.
+Provider success/failure ordering is tested with mocked PG responses; these checks never call a real refund API.

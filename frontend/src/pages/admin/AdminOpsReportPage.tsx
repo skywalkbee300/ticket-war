@@ -181,10 +181,7 @@ export function AdminOpsReportPage() {
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
-          admin report
-        </p>
-        <h1 className="section-title mt-3">운영 통계/정산 리포트</h1>
+        <h1 className="section-title">운영 통계/정산 리포트</h1>
         <p className="section-desc">
           경기별 매출, 환불액, 채널별 판매량, 좌석 등급별 판매율을 한 번에 확인합니다.
         </p>

@@ -23,6 +23,7 @@ public interface MembershipBenefitRepository extends JpaRepository<MembershipBen
         and subscription.startsAt <= :now
         and subscription.endsAt > :now
         and benefit.active = true
+        and plan.active = true
       """)
   List<MembershipBenefit> findActiveBenefitsByUserId(
       @Param("userId") Long userId,

@@ -104,9 +104,9 @@ class BookingOpsGovernanceServiceTest {
     assertEquals(1, response.games().size());
     var item = response.games().get(0);
     assertEquals(10L, item.gameId());
-    assertEquals(OffsetDateTime.parse("2026-07-03T18:30:00+09:00"), item.generalOpenAt());
-    assertEquals(OffsetDateTime.parse("2026-07-02T18:30:00+09:00"), item.presaleOpenAt());
-    assertEquals(OffsetDateTime.parse("2026-07-01T18:30:00+09:00"), item.earlyPresaleOpenAt());
+    assertEquals(OffsetDateTime.parse("2026-07-03T11:00:00+09:00"), item.generalOpenAt());
+    assertEquals(OffsetDateTime.parse("2026-07-03T10:00:00+09:00"), item.presaleOpenAt());
+    assertEquals(OffsetDateTime.parse("2026-07-03T10:00:00+09:00"), item.earlyPresaleOpenAt());
     assertEquals("SCHEDULED", item.openStatus());
   }
 

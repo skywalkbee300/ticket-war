@@ -1,3 +1,4 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import {
@@ -14,7 +15,7 @@ function formatDateTime(value: string | null): string {
     return "-";
   }
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
+  return Number.isNaN(parsed.getTime()) ? value : formatKoreaDateTime(parsed);
 }
 
 function toTargetTypeLabel(value: string): string {
@@ -144,8 +145,7 @@ export function AdminTrafficSecurityPage() {
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">admin</p>
-        <h1 className="section-title mt-3">입장/보안/트래픽 방어 콘솔</h1>
+        <h1 className="section-title">입장/보안/트래픽 방어 콘솔</h1>
         <p className="section-desc">
           부정 예매 의심 IP/계정 차단, 쿨다운 해제, CAPTCHA 조건부 운영 상태를 관리합니다.
         </p>

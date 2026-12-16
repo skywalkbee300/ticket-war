@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
   changePasswordApi,
@@ -15,38 +16,12 @@ import { getMyMembershipsApi } from "@/features/membership/api/membership-api";
 import type { MembershipSubscription } from "@/features/membership/model/types";
 import { getUnreadNotificationCountApi } from "@/features/notification/api/notification-api";
 import { getApiErrorMessage } from "@/shared/api";
-import { Button, Card, Input } from "@/shared/ui";
-
-const ROLE_LABEL: Record<string, string> = {
-  USER: "일반 사용자",
-  ADMIN: "관리자",
-  SUPER_ADMIN: "슈퍼 관리자",
-  OPS_ADMIN: "운영 관리자",
-  POLICY_ADMIN: "정책 관리자",
-  GAME_ADMIN: "경기 관리자",
-  SEAT_ADMIN: "좌석 관리자",
-  PAYMENT_ADMIN: "결제 관리자",
-  BOX_OFFICE_ADMIN: "매표소 관리자",
-  GATE_ADMIN: "검표 관리자",
-  AUDITOR: "감사 담당자",
-};
+import { Button, Input } from "@/shared/ui";
 
 const AGREEMENT_LABEL: Record<string, string> = {
   TERMS_OF_SERVICE: "서비스 이용약관",
   PRIVACY_POLICY: "개인정보 처리방침",
   MARKETING_NOTICE: "마케팅 정보 수신",
-};
-
-const USER_STATUS_LABEL: Record<string, string> = {
-  ACTIVE: "정상 이용 중",
-  INACTIVE: "비활성화됨",
-  DELETED: "탈퇴 처리됨",
-};
-
-const MEMBERSHIP_STATUS_LABEL: Record<string, string> = {
-  ACTIVE: "이용 중",
-  EXPIRED: "만료됨",
-  CANCELED: "해지됨",
 };
 
 function formatDateTime(value: string | null): string {
@@ -57,32 +32,15 @@ function formatDateTime(value: string | null): string {
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleString();
-}
-
-function toRoleLabel(role: string | null): string {
-  if (!role) {
-    return "확인 필요";
-  }
-  return ROLE_LABEL[role] ?? role;
-}
-
-function toUserStatusLabel(status: string | null | undefined): string {
-  if (!status) {
-    return "확인 필요";
-  }
-  return USER_STATUS_LABEL[status] ?? status;
-}
-
-function toMembershipStatusLabel(status: string): string {
-  return MEMBERSHIP_STATUS_LABEL[status] ?? status;
+  return formatKoreaDateTime(parsed);
 }
 
 function membershipSummary(memberships: MembershipSubscription[]): string {
   if (memberships.length === 0) {
     return "활성 멤버십 없음";
   }
-  return memberships.map((membership) => membership.planName).join(", ");
+  const scoped = memberships.filter(membership => membership.teamCode);
+  return scoped.length > 0 ? scoped.map(membership => membership.planName).join(", ") : "활성 멤버십 없음";
 }
 
 export function MyPage() {
@@ -226,11 +184,10 @@ export function MyPage() {
 
   return (
     <main className="app-shell">
-      <header className="service-hero mb-8">
-        <p className="eyebrow">my page</p>
-        <h1 className="section-title mt-3">마이페이지</h1>
+      <header className="service-hero mx-auto mb-8 max-w-3xl">
+        <h1 className="section-title">마이페이지</h1>
         <p className="section-desc">
-          예매에 필요한 계정 정보, 보안 설정, 알림 동의, 멤버십 상태를 한 곳에서 관리합니다.
+          내 예매와 티켓을 확인하고 계정을 관리하세요.
         </p>
       </header>
 
@@ -245,89 +202,37 @@ export function MyPage() {
         </p>
       ) : null}
 
-      <section className="grid gap-4 lg:grid-cols-[1fr_1fr]">
-        <Card title="계정 요약" description="서버에 저장된 현재 계정 정보입니다.">
-          {loading ? <p className="text-sm text-ink-700">계정 정보를 불러오는 중입니다...</p> : null}
-          <dl className="grid gap-3 text-sm text-ink-700 sm:grid-cols-2">
-            <div>
-              <dt className="font-semibold text-ink-900">사용자 ID</dt>
-              <dd>{account?.userId ?? "-"}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-ink-900">이메일</dt>
-              <dd>{account?.email ?? "-"}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-ink-900">권한</dt>
-              <dd>{toRoleLabel(account?.role ?? null)}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-ink-900">계정 상태</dt>
-              <dd>{toUserStatusLabel(account?.status)}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-ink-900">표시 이름</dt>
-              <dd>{account?.displayName || "아직 등록하지 않음"}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-ink-900">연락처</dt>
-              <dd>{account?.phoneNumber || "아직 등록하지 않음"}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-ink-900">멤버십</dt>
-              <dd>{membershipSummary(memberships)}</dd>
-            </div>
-          </dl>
-          {memberships.length > 0 ? (
-            <ul className="mt-4 space-y-2 text-xs text-ink-700">
-              {memberships.map((membership) => (
-                <li key={`${membership.planCode}-${membership.endsAt}`}>
-                  {membership.planName} · {toMembershipStatusLabel(membership.status)} · 만료{" "}
-                  {formatDateTime(membership.endsAt)}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </Card>
-
-        <Card title="빠른 이동" description="예매 후 확인해야 할 사용자 기능을 모았습니다.">
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Link to="/bookings">
-              <Button type="button" variant="ghost" className="w-full">
-                내 예매
-              </Button>
+      <section className="mx-auto max-w-3xl space-y-6">
+        <div className="rounded-2xl border border-line-200 bg-white px-6 py-7 sm:px-8">
+          {loading ? <p className="text-sm text-ink-600">계정 정보를 불러오는 중입니다...</p> : (
+            <>
+              <h2 className="text-xl font-bold text-ink-900">{account?.displayName || "내 계정"}</h2>
+              <p className="mt-2 break-all text-sm text-ink-600">{account?.email ?? "-"}</p>
+              <Link to="/memberships" className="mt-5 inline-flex items-center gap-3 text-sm text-ink-700">
+                {membershipSummary(memberships)} <span aria-hidden="true">→</span>
+              </Link>
+            </>
+          )}
+        </div>
+        <nav aria-label="내 이용 내역" className="overflow-hidden rounded-2xl border border-line-200 bg-white">
+          {[
+            ["/bookings", "내 예매"],
+            ["/tickets", "내 티켓"],
+            ["/coupons", "내 쿠폰"],
+            ["/transactions", "거래내역/영수증"],
+            ["/memberships", "멤버십 센터"],
+            ["/notifications", `내 알림${unreadCount > 0 ? ` (${unreadCount})` : ""}`],
+          ].map(([to, label]) => (
+            <Link key={to} to={to} className="flex min-h-14 items-center justify-between gap-4 border-b border-line-200 px-6 py-4 text-sm font-semibold text-ink-900 transition-colors last:border-b-0 hover:bg-surface-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-700 sm:px-8">
+              {label}<span aria-hidden="true" className="text-ink-500">→</span>
             </Link>
-            <Link to="/tickets">
-              <Button type="button" variant="ghost" className="w-full">
-                내 티켓
-              </Button>
-            </Link>
-            <Link to="/transactions">
-              <Button type="button" variant="ghost" className="w-full">
-                거래내역/영수증
-              </Button>
-            </Link>
-            <Link to="/memberships">
-              <Button type="button" variant="ghost" className="w-full">
-                멤버십 센터
-              </Button>
-            </Link>
-            <Link to="/notifications">
-              <Button type="button" variant="ghost" className="w-full">
-                내 알림 {unreadCount > 0 ? `(${unreadCount})` : ""}
-              </Button>
-            </Link>
-            <Link to="/sports">
-              <Button type="button" variant="ghost" className="w-full">
-                경기 탐색
-              </Button>
-            </Link>
-          </div>
-        </Card>
+          ))}
+        </nav>
       </section>
 
-      <section className="mt-4 grid gap-4 lg:grid-cols-[1fr_1fr]">
-        <Card title="개인정보 수정" description="표시 이름과 연락처를 서버 계정 정보로 관리합니다.">
+      <section aria-label="계정 설정" className="mx-auto mt-10 max-w-3xl space-y-3">
+        <h2 className="mb-4 text-lg font-bold text-ink-900">계정 설정</h2>
+        <AccountSetting title="개인정보 수정">
           <div className="grid gap-3">
             <label className="text-sm font-medium text-ink-800">
               표시 이름
@@ -355,9 +260,9 @@ export function MyPage() {
               계정 정보 저장
             </Button>
           </div>
-        </Card>
+        </AccountSetting>
 
-        <Card title="비밀번호/세션" description="비밀번호를 변경하거나 다른 기기 세션을 만료합니다.">
+        <AccountSetting title="비밀번호 및 로그인 관리">
           <div className="grid gap-3">
             <label className="text-sm font-medium text-ink-800">
               현재 비밀번호
@@ -393,11 +298,9 @@ export function MyPage() {
               </Button>
             </div>
           </div>
-        </Card>
-      </section>
+        </AccountSetting>
 
-      <section className="mt-4 grid gap-4 lg:grid-cols-[1fr_1fr]">
-        <Card title="약관/개인정보 동의" description="필수/선택 동의 상태와 버전을 확인합니다.">
+        <AccountSetting title="약관 및 수신 동의">
           <div className="space-y-3">
             {agreements.map((agreement) => (
               <label
@@ -439,9 +342,9 @@ export function MyPage() {
               <p className="text-sm text-ink-600">등록된 약관 문서가 없습니다.</p>
             ) : null}
           </div>
-        </Card>
+        </AccountSetting>
 
-        <Card title="계정 비활성화/탈퇴" description="탈퇴 시 개인정보 마스킹 정책을 적용할 수 있습니다.">
+        <AccountSetting title="계정 비활성화 및 탈퇴">
           <div className="space-y-3">
             <label className="text-sm font-medium text-ink-800">
               사유
@@ -469,8 +372,19 @@ export function MyPage() {
               </Button>
             </div>
           </div>
-        </Card>
+        </AccountSetting>
       </section>
     </main>
+  );
+}
+
+function AccountSetting({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="group rounded-2xl border border-line-200 bg-white">
+      <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-6 py-5 text-sm font-semibold text-ink-900 focus-visible:outline-2 focus-visible:outline-brand-700 sm:px-8 [&::-webkit-details-marker]:hidden">
+        {title}<span aria-hidden="true" className="text-ink-500 transition-transform group-open:rotate-180">⌄</span>
+      </summary>
+      <div className="border-t border-line-200 px-6 py-6 sm:px-8">{children}</div>
+    </details>
   );
 }

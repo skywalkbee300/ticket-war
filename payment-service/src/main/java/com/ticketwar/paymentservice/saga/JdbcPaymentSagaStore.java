@@ -79,63 +79,94 @@ public class JdbcPaymentSagaStore implements PaymentSagaStore {
 
   @Override
   public boolean claimEvent(
-      String eventId, String eventType, String payloadJson, OffsetDateTime now) {
+      String eventId, String eventType, String payloadJson, OffsetDateTime now, String leaseToken) {
     return jdbcTemplate.update(
             """
             INSERT INTO payment_saga_events (
-              event_id, event_type, status, payload_json, received_at, updated_at
-            ) VALUES (:eventId, :eventType, 'PROCESSING', :payload, :now, :now)
+              event_id, event_type, status, payload_json, received_at, updated_at, lease_token
+            ) VALUES (:eventId, :eventType, 'PROCESSING', :payload, :now, :now, :lease)
             ON CONFLICT (event_id) DO UPDATE
-            SET status = 'PROCESSING', error_message = NULL, updated_at = EXCLUDED.updated_at
+            SET status = 'PROCESSING', error_message = NULL, updated_at = EXCLUDED.updated_at, lease_token = EXCLUDED.lease_token
             WHERE payment_saga_events.status = 'FAILED'
+               OR (payment_saga_events.status = 'PROCESSING' AND payment_saga_events.updated_at <= :staleBefore)
             """,
             new MapSqlParameterSource()
                 .addValue("eventId", eventId)
                 .addValue("eventType", eventType)
                 .addValue("payload", payloadJson)
+                .addValue("lease", leaseToken)
+                .addValue("staleBefore", now.minusSeconds(300))
                 .addValue("now", now))
         == 1;
   }
 
   @Override
-  public boolean claimRetry(String eventId, OffsetDateTime now) {
+  public boolean claimRetry(String eventId, OffsetDateTime now, String leaseToken) {
     return jdbcTemplate.update(
             """
             UPDATE payment_saga_events
-            SET status = 'PROCESSING', error_message = NULL, updated_at = :now
-            WHERE event_id = :eventId AND status = 'FAILED'
+            SET status = 'PROCESSING', error_message = NULL, updated_at = :now, lease_token = :lease
+            WHERE event_id = :eventId AND (status = 'FAILED' OR (status = 'PROCESSING' AND updated_at <= :staleBefore))
             """,
-            Map.of("eventId", eventId, "now", now))
+            Map.of(
+                "eventId",
+                eventId,
+                "now",
+                now,
+                "lease",
+                leaseToken,
+                "staleBefore",
+                now.minusSeconds(300)))
         == 1;
   }
 
   @Override
-  public void markEventProcessed(String eventId, String paymentRequestId, OffsetDateTime now) {
-    updateEvent(eventId, paymentRequestId, "PROCESSED", null, now);
+  public void markEventProcessed(
+      String eventId, String paymentRequestId, OffsetDateTime now, String leaseToken) {
+    updateEvent(eventId, paymentRequestId, "PROCESSED", null, now, leaseToken);
   }
 
   @Override
   public void markEventFailed(
-      String eventId, String paymentRequestId, String error, OffsetDateTime now) {
-    updateEvent(eventId, paymentRequestId, "FAILED", error, now);
+      String eventId,
+      String paymentRequestId,
+      String error,
+      OffsetDateTime now,
+      String leaseToken) {
+    updateEvent(eventId, paymentRequestId, "FAILED", error, now, leaseToken);
   }
 
   private void updateEvent(
-      String eventId, String paymentRequestId, String status, String error, OffsetDateTime now) {
+      String eventId,
+      String paymentRequestId,
+      String status,
+      String error,
+      OffsetDateTime now,
+      String leaseToken) {
     jdbcTemplate.update(
         """
         UPDATE payment_saga_events
         SET payment_request_id = :paymentRequestId, status = :status, error_message = :error,
             processed_at = CASE WHEN :status = 'PROCESSED' THEN :now ELSE processed_at END,
             updated_at = :now
-        WHERE event_id = :eventId
+        WHERE event_id = :eventId AND lease_token = :lease AND status = 'PROCESSING'
         """,
         new MapSqlParameterSource()
             .addValue("eventId", eventId)
+            .addValue("lease", leaseToken)
             .addValue("paymentRequestId", paymentRequestId)
             .addValue("status", status)
             .addValue("error", truncate(error))
             .addValue("now", now));
+  }
+
+  @Override
+  public boolean isEventProcessed(String eventId) {
+    return Boolean.TRUE.equals(
+        jdbcTemplate.queryForObject(
+            "SELECT EXISTS(SELECT 1 FROM payment_saga_events WHERE event_id=:event AND status='PROCESSED')",
+            Map.of("event", eventId),
+            Boolean.class));
   }
 
   @Override

@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AdminConsoleLayout } from "@/app/layout/AdminConsoleLayout";
 import { ServiceLayout } from "@/app/layout/ServiceLayout";
+import { BookingWindowLayout } from "@/app/layout/BookingWindowLayout";
 import { AdminRoute } from "@/app/router/AdminRoute";
 import { ProtectedRoute } from "@/app/router/ProtectedRoute";
 import { PublicOnlyRoute } from "@/app/router/PublicOnlyRoute";
@@ -13,6 +14,7 @@ import { AdminOpsPage } from "@/pages/admin/AdminOpsPage";
 import { AdminOpsReportPage } from "@/pages/admin/AdminOpsReportPage";
 import { AdminPolicyPage } from "@/pages/admin/AdminPolicyPage";
 import { AdminPricingPage } from "@/pages/admin/AdminPricingPage";
+import { AdminCouponsPage } from "@/pages/admin/AdminCouponsPage";
 import { AdminSalesChannelPage } from "@/pages/admin/AdminSalesChannelPage";
 import { AdminSupportPage } from "@/pages/admin/AdminSupportPage";
 import { AdminTrafficSecurityPage } from "@/pages/admin/AdminTrafficSecurityPage";
@@ -24,10 +26,12 @@ import { GroupBookingPage } from "@/pages/group-booking/GroupBookingPage";
 import { MembershipPage } from "@/pages/membership/MembershipPage";
 import { SeasonPassPortalPage } from "@/pages/membership/SeasonPassPortalPage";
 import { MyPage } from "@/pages/my/MyPage";
+import { MyCouponsPage } from "@/pages/coupon/MyCouponsPage";
 import { MyNotificationsPage } from "@/pages/notification/MyNotificationsPage";
 import { PaymentCheckoutPage } from "@/pages/payment/PaymentCheckoutPage";
 import { PaymentCompletePage } from "@/pages/payment/PaymentCompletePage";
 import { PaymentCheckoutSandboxPage } from "@/pages/payment/PaymentCheckoutSandboxPage";
+import { PaymentCheckoutTossPage } from "@/pages/payment/PaymentCheckoutTossPage";
 import { SeatPage } from "@/pages/seat/SeatPage";
 import { SportsPage } from "@/pages/SportsPage";
 import { SupportPage } from "@/pages/support/SupportPage";
@@ -50,15 +54,19 @@ export function AppRouter() {
         </Route>
 
         <Route element={<ProtectedRoute />}>
-          <Route path="/seat-window/games/:gameId" element={<SeatPage />} />
+          <Route element={<BookingWindowLayout />}>
+            <Route path="/seat-window/games/:gameId" element={<SeatPage />} />
+          </Route>
 
           <Route element={<ServiceLayout />}>
             <Route path="/games/:gameId/seats" element={<SeatPage />} />
             <Route path="/payments/checkout/sandbox" element={<PaymentCheckoutSandboxPage />} />
+            <Route path="/payments/checkout/toss" element={<PaymentCheckoutTossPage />} />
             <Route path="/payments/checkout" element={<PaymentCheckoutPage />} />
             <Route path="/payments/complete" element={<PaymentCompletePage />} />
             <Route path="/bookings" element={<MyBookingsPage />} />
             <Route path="/my" element={<MyPage />} />
+            <Route path="/coupons" element={<MyCouponsPage />} />
             <Route path="/transactions" element={<TransactionsPage />} />
             <Route path="/group-bookings" element={<GroupBookingPage />} />
             <Route path="/memberships" element={<MembershipPage />} />
@@ -75,6 +83,7 @@ export function AppRouter() {
             </Route>
             <Route element={<AdminRoute requiredRoles={["POLICY_ADMIN", "GAME_ADMIN"]} />}>
               <Route path="/admin/pricing" element={<AdminPricingPage />} />
+              <Route path="/admin/coupons" element={<AdminCouponsPage />} />
             </Route>
             <Route
               element={<AdminRoute requiredRoles={["GAME_ADMIN", "POLICY_ADMIN", "SEAT_ADMIN"]} />}

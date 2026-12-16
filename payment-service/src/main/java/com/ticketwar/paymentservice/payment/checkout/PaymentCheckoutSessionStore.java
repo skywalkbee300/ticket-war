@@ -50,4 +50,10 @@ public class PaymentCheckoutSessionStore {
           HttpStatus.CONFLICT, "Checkout session already consumed or expired.");
     }
   }
+
+  public void invalidateVerifiedOrder(String jti, OffsetDateTime now) {
+    jdbcTemplate.update(
+        "UPDATE payment_checkout_sessions SET status='CONSUMED',consumed_at=:now WHERE jti=:jti AND status='ACTIVE'",
+        java.util.Map.of("jti", jti, "now", now));
+  }
 }

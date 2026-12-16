@@ -86,7 +86,7 @@ describe("session", () => {
     handler.mockResolvedValueOnce("retry-token");
     setRefreshHandler(handler);
 
-    await expect(refreshAccessToken()).resolves.toBeNull();
+    await expect(refreshAccessToken()).rejects.toThrow("network");
     await expect(refreshAccessToken()).resolves.toBe("retry-token");
     expect(handler).toHaveBeenCalledTimes(2);
   });

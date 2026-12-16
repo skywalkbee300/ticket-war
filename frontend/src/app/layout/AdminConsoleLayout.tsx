@@ -5,6 +5,7 @@ const adminNavItems = [
   { to: "/admin/booking-ops", label: "운영" },
   { to: "/admin/games", label: "경기/좌석" },
   { to: "/admin/pricing", label: "가격" },
+  { to: "/admin/coupons", label: "쿠폰·할인" },
   { to: "/admin/sales-channels", label: "판매채널" },
   { to: "/admin/reports/ops", label: "정산" },
   { to: "/admin/audit-logs", label: "감사" },
@@ -27,9 +28,7 @@ export function AdminConsoleLayout() {
               OPS
             </span>
             <span>
-              <span className="block text-xs font-black uppercase tracking-[0.24em] text-brand-100">
-                operator console
-              </span>
+
               <span className="block text-lg font-black tracking-[-0.05em]">운영 콘솔</span>
             </span>
           </Link>

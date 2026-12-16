@@ -126,7 +126,16 @@ public class AdminOpsReportService {
 
   private AdminOpsDashboardOpenStatusDto toOpenStatus(
       ReportingDashboardGameSnapshot game, OffsetDateTime now) {
-    OffsetDateTime openAt = game.startsAt().minusMinutes(game.openMinutesBeforeGame());
+    OffsetDateTime openAt =
+        game.openMinutesBeforeGame() == 10080
+            ? game.startsAt()
+                .atZoneSameInstant(java.time.ZoneId.of("Asia/Seoul"))
+                .toLocalDate()
+                .minusDays(7)
+                .atTime(11, 0)
+                .atZone(java.time.ZoneId.of("Asia/Seoul"))
+                .toOffsetDateTime()
+            : game.startsAt().minusMinutes(game.openMinutesBeforeGame());
     OffsetDateTime closeAt = game.startsAt().minusMinutes(game.closeMinutesBeforeGame());
     return new AdminOpsDashboardOpenStatusDto(
         game.gameId(),

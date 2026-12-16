@@ -59,9 +59,26 @@ class MembershipServiceTest {
   }
 
   @Test
+  void unscopedPlansCannotBeSubscribedOrReturnedAsHistory() {
+    var invalid = org.springframework.beans.BeanUtils.instantiateClass(MembershipPlan.class);
+    ReflectionTestUtils.setField(invalid, "code", "PRESALE_BASIC");
+    when(userRepository.existsById(10L)).thenReturn(true);
+    when(membershipSubscriptionRepository.findActiveByUserId(any(), any(), any()))
+        .thenReturn(
+            List.of(
+                MembershipSubscription.create(10L, invalid, NOW.minusDays(1), NOW.plusDays(1))));
+    assertTrue(membershipService.getMyMemberships(10L).memberships().isEmpty());
+    when(userRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(user(10L)));
+    org.junit.jupiter.api.Assertions.assertThrows(
+        com.ticketwar.backend.global.exception.BusinessException.class,
+        () -> membershipService.subscribe(10L, "PRESALE_BASIC"));
+    verify(membershipPlanRepository, never()).findByCodeAndActiveTrue(any());
+  }
+
+  @Test
   void getPlans_shouldMarkSubscribedPlan() {
     Long userId = 10L;
-    MembershipPlan plan = plan(1L, "PRESALE_BASIC");
+    MembershipPlan plan = plan(1L, "LG_PRESALE_BASIC");
     MembershipBenefit benefit =
         MembershipBenefit.create(plan, BookingAudienceType.PRESALE, null, null, null, true);
     MembershipSubscription subscription =
@@ -84,9 +101,10 @@ class MembershipServiceTest {
   @Test
   void subscribe_shouldCreateSubscriptionWhenNoActiveSubscriptionExists() {
     Long userId = 10L;
-    MembershipPlan plan = plan(1L, "EARLY_PRESALE_PREMIUM");
+    MembershipPlan plan = plan(1L, "LG_SEASON_TICKET_MEMBERSHIP");
     MembershipBenefit benefit =
-        MembershipBenefit.create(plan, BookingAudienceType.EARLY_PRESALE, null, null, null, true);
+        MembershipBenefit.create(
+            plan, BookingAudienceType.SEASON_TICKET_HOLDER, null, null, null, true);
     when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user(userId)));
     when(membershipPlanRepository.findByCodeAndActiveTrue(plan.getCode()))
         .thenReturn(Optional.of(plan));
@@ -102,14 +120,45 @@ class MembershipServiceTest {
         membershipService.subscribe(userId, plan.getCode());
 
     assertEquals(plan.getCode(), response.planCode());
-    assertEquals(List.of(BookingAudienceType.EARLY_PRESALE), response.benefits());
+    assertEquals(OffsetDateTime.parse("2026-01-01T00:00:00+09:00"), response.startsAt());
+    assertEquals(OffsetDateTime.parse("2027-01-01T00:00:00+09:00"), response.endsAt());
+    assertEquals(List.of(BookingAudienceType.SEASON_TICKET_HOLDER), response.benefits());
     verify(membershipSubscriptionRepository).save(any(MembershipSubscription.class));
+  }
+
+  @Test
+  void subscribeRejectsUnpaidMembershipWithPositivePrice() {
+    var paid =
+        MembershipPlan.createForTeam(
+            "LG_PRESALE_BASIC",
+            "Paid",
+            "Paid",
+            10000,
+            365,
+            true,
+            com.ticketwar.backend.membership.entity.MembershipTeam.LG);
+    when(userRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(user(10L)));
+    when(membershipPlanRepository.findByCodeAndActiveTrue("LG_PRESALE_BASIC"))
+        .thenReturn(Optional.of(paid));
+    org.junit.jupiter.api.Assertions.assertThrows(
+        com.ticketwar.backend.global.exception.BusinessException.class,
+        () -> membershipService.subscribe(10L, "LG_PRESALE_BASIC"));
+    verify(membershipSubscriptionRepository, never()).save(any());
+  }
+
+  @Test
+  void subscribeRejectsRetiredPlan() {
+    when(userRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(user(10L)));
+    org.junit.jupiter.api.Assertions.assertThrows(
+        com.ticketwar.backend.global.exception.BusinessException.class,
+        () -> membershipService.subscribe(10L, "EARLY_PRESALE_PREMIUM"));
+    verify(membershipPlanRepository, never()).findByCodeAndActiveTrue(any());
   }
 
   @Test
   void subscribe_shouldReturnExistingActiveSubscription() {
     Long userId = 10L;
-    MembershipPlan plan = plan(1L, "PRESALE_BASIC");
+    MembershipPlan plan = plan(1L, "LG_PRESALE_BASIC");
     MembershipSubscription subscription =
         MembershipSubscription.create(userId, plan, NOW.minusDays(1), NOW.plusDays(364));
     when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user(userId)));
@@ -131,8 +180,8 @@ class MembershipServiceTest {
   @Test
   void getMyMemberships_shouldLoadBenefitsInBatch() {
     Long userId = 10L;
-    MembershipPlan presalePlan = plan(1L, "PRESALE_BASIC");
-    MembershipPlan earlyPlan = plan(2L, "EARLY_PRESALE_PREMIUM");
+    MembershipPlan presalePlan = plan(1L, "LG_PRESALE_BASIC");
+    MembershipPlan earlyPlan = plan(2L, "LG_SEASON_TICKET_MEMBERSHIP");
     MembershipSubscription presaleSubscription =
         MembershipSubscription.create(userId, presalePlan, NOW.minusDays(1), NOW.plusDays(364));
     MembershipSubscription earlySubscription =
@@ -141,7 +190,7 @@ class MembershipServiceTest {
         MembershipBenefit.create(presalePlan, BookingAudienceType.PRESALE, null, null, null, true);
     MembershipBenefit earlyBenefit =
         MembershipBenefit.create(
-            earlyPlan, BookingAudienceType.EARLY_PRESALE, null, null, null, true);
+            earlyPlan, BookingAudienceType.SEASON_TICKET_HOLDER, null, null, null, true);
     when(userRepository.existsById(userId)).thenReturn(true);
     when(membershipSubscriptionRepository.findActiveByUserId(
             any(), any(), any(MembershipSubscriptionStatus.class)))
@@ -154,12 +203,21 @@ class MembershipServiceTest {
     assertEquals(2, response.memberships().size());
     assertEquals(List.of(BookingAudienceType.PRESALE), response.memberships().get(0).benefits());
     assertEquals(
-        List.of(BookingAudienceType.EARLY_PRESALE), response.memberships().get(1).benefits());
+        List.of(BookingAudienceType.SEASON_TICKET_HOLDER),
+        response.memberships().get(1).benefits());
     verify(membershipBenefitRepository).findByPlanIdInAndActiveTrueOrderByIdAsc(List.of(1L, 2L));
   }
 
   private MembershipPlan plan(Long id, String code) {
-    MembershipPlan plan = MembershipPlan.create(code, code, code, 0, 365, true);
+    MembershipPlan plan =
+        MembershipPlan.createForTeam(
+            code,
+            code,
+            code,
+            0,
+            365,
+            true,
+            com.ticketwar.backend.membership.entity.MembershipTeam.LG);
     ReflectionTestUtils.setField(plan, "id", id);
     return plan;
   }

@@ -79,4 +79,12 @@ public class PublicTicketController {
     return ResponseEntity.ok(
         publicTicketQueryService.getTicketForGiftParticipant(userId, ticketNumber));
   }
+
+  @PostMapping("/{ticketNumber}/gift/return")
+  public ResponseEntity<Void> returnGift(
+      @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
+      @PathVariable String ticketNumber) {
+    publicTicketGiftService.returnGift(userId, ticketNumber);
+    return ResponseEntity.noContent().build();
+  }
 }

@@ -169,6 +169,11 @@ public class PublicTicketQueryService {
         recipientViewer,
         recipientViewer,
         senderViewer,
+        !ownerId(ticket).equals(ticket.userId()) || (gift != null && gift.hasCompletedTransfer()),
+        giftStatus == TicketGiftStatus.ACCEPTED
+            && qrToken != null
+            && viewerUserId.equals(gift.toUserId())
+            && !"CANCELED".equals(ticket.gameStatus()),
         qrToken);
   }
 

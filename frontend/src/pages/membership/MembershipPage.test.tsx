@@ -24,6 +24,14 @@ function renderPage() {
 }
 
 describe("MembershipPage", () => {
+  it("never displays unscoped products or subscriptions even from a stale API", async () => {
+    getMembershipPlansApiMock.mockResolvedValue({ plans: [{ code: "PRESALE_BASIC", name: "공통 상품" }] });
+    getMyMembershipsApiMock.mockResolvedValue({ memberships: [{ planCode: "PRESALE_BASIC", planName: "이전 공통 가입" }] });
+    renderPage();
+    await screen.findByText("현재 가입 가능한 멤버십이 없습니다.");
+    expect(screen.queryByText("공통 상품")).toBeNull();
+    expect(screen.queryByText("이전 공통 가입")).toBeNull();
+  });
   beforeEach(() => {
     getMembershipPlansApiMock.mockReset();
     getMyMembershipsApiMock.mockReset();
@@ -35,11 +43,12 @@ describe("MembershipPage", () => {
       plans: [
         {
           id: 1,
-          code: "PRESALE_BASIC",
+          code: "LG_PRESALE_BASIC", teamCode: "LG", teamName: "LG 트윈스",
           name: "선예매 멤버십",
           description: "선예매 자격",
           price: 0,
           durationDays: 365,
+          seasonYear: 2026,
           active: true,
           benefits: ["PRESALE"],
           subscribed: true,
@@ -51,7 +60,7 @@ describe("MembershipPage", () => {
       memberships: [
         {
           id: 1,
-          planCode: "PRESALE_BASIC",
+          planCode: "LG_PRESALE_BASIC",
           planName: "선예매 멤버십",
           startsAt: "2026-06-01T00:00:00+09:00",
           endsAt: "2027-06-01T00:00:00+09:00",
@@ -63,6 +72,7 @@ describe("MembershipPage", () => {
 
     renderPage();
 
+    fireEvent.click(await screen.findByRole("button", { name: "LG 트윈스" }));
     await waitFor(() => {
       expect(screen.getAllByText("선예매 멤버십").length).toBeGreaterThan(0);
     });
@@ -71,6 +81,16 @@ describe("MembershipPage", () => {
       true
     );
     expect(screen.getByText("갱신/해지 문의")).toBeTruthy();
+    expect(screen.getByText("2026 시즌 · 1월 1일 ~ 12월 31일")).toBeTruthy();
+    expect(screen.queryByText("365일")).toBeNull();
+  });
+
+  it("does not display retired early-presale plans", async () => {
+    getMembershipPlansApiMock.mockResolvedValue({ plans: [{ code: "EARLY_PRESALE_PREMIUM", name: "선선예매 멤버십" }] });
+    getMyMembershipsApiMock.mockResolvedValue({ memberships: [] });
+    renderPage();
+    expect(await screen.findByText("현재 가입 가능한 멤버십이 없습니다.")).toBeTruthy();
+    expect(screen.queryByText("선선예매 멤버십")).toBeNull();
   });
 
   it("subscribes membership and reloads membership state", async () => {
@@ -79,13 +99,13 @@ describe("MembershipPage", () => {
         plans: [
           {
             id: 2,
-            code: "EARLY_PRESALE_PREMIUM",
-            name: "선선예매 멤버십",
-            description: "선선예매 자격",
+            code: "LG_SEASON_TICKET_MEMBERSHIP", teamCode: "LG", teamName: "LG 트윈스",
+            name: "시즌권 멤버십",
+            description: "시즌권 자격",
             price: 0,
             durationDays: 365,
             active: true,
-            benefits: ["EARLY_PRESALE"],
+            benefits: ["SEASON_TICKET_HOLDER"],
             subscribed: false,
             subscriptionEndsAt: null,
           },
@@ -95,13 +115,13 @@ describe("MembershipPage", () => {
         plans: [
           {
             id: 2,
-            code: "EARLY_PRESALE_PREMIUM",
-            name: "선선예매 멤버십",
-            description: "선선예매 자격",
+            code: "LG_SEASON_TICKET_MEMBERSHIP", teamCode: "LG", teamName: "LG 트윈스",
+            name: "시즌권 멤버십",
+            description: "시즌권 자격",
             price: 0,
             durationDays: 365,
             active: true,
-            benefits: ["EARLY_PRESALE"],
+            benefits: ["SEASON_TICKET_HOLDER"],
             subscribed: true,
             subscriptionEndsAt: "2027-06-01T00:00:00+09:00",
           },
@@ -110,16 +130,17 @@ describe("MembershipPage", () => {
     getMyMembershipsApiMock.mockResolvedValue({ memberships: [] });
     subscribeMembershipApiMock.mockResolvedValueOnce({
       id: 2,
-      planCode: "EARLY_PRESALE_PREMIUM",
-      planName: "선선예매 멤버십",
+      planCode: "LG_SEASON_TICKET_MEMBERSHIP",
+      planName: "시즌권 멤버십",
       startsAt: "2026-06-01T00:00:00+09:00",
       endsAt: "2027-06-01T00:00:00+09:00",
       status: "ACTIVE",
-      benefits: ["EARLY_PRESALE"],
+      benefits: ["SEASON_TICKET_HOLDER"],
     });
 
     renderPage();
 
+    fireEvent.click(await screen.findByRole("button", { name: "LG 트윈스" }));
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "가입하기" })).toBeTruthy();
     });
@@ -127,10 +148,10 @@ describe("MembershipPage", () => {
 
     await waitFor(() => {
       expect(subscribeMembershipApiMock).toHaveBeenCalledWith({
-        planCode: "EARLY_PRESALE_PREMIUM",
+        planCode: "LG_SEASON_TICKET_MEMBERSHIP",
       });
     });
-    expect(await screen.findByText("선선예매 멤버십 가입이 반영되었습니다.")).toBeTruthy();
+    expect(await screen.findByText("시즌권 멤버십 가입이 반영되었습니다.")).toBeTruthy();
   });
 
   it("keeps success message when refresh fails after subscribe", async () => {
@@ -139,7 +160,7 @@ describe("MembershipPage", () => {
         plans: [
           {
             id: 1,
-            code: "PRESALE_BASIC",
+            code: "LG_PRESALE_BASIC", teamCode: "LG", teamName: "LG 트윈스",
             name: "선예매 멤버십",
             description: "선예매 자격",
             price: 0,
@@ -155,7 +176,7 @@ describe("MembershipPage", () => {
     getMyMembershipsApiMock.mockResolvedValue({ memberships: [] });
     subscribeMembershipApiMock.mockResolvedValueOnce({
       id: 1,
-      planCode: "PRESALE_BASIC",
+      planCode: "LG_PRESALE_BASIC",
       planName: "선예매 멤버십",
       startsAt: "2026-06-01T00:00:00+09:00",
       endsAt: "2027-06-01T00:00:00+09:00",
@@ -165,6 +186,7 @@ describe("MembershipPage", () => {
 
     renderPage();
 
+    fireEvent.click(await screen.findByRole("button", { name: "LG 트윈스" }));
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "가입하기" })).toBeTruthy();
     });

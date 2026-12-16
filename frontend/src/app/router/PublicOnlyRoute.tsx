@@ -1,7 +1,9 @@
-import { Navigate, Outlet } from "react-router";
+import { Navigate, Outlet, useLocation } from "react-router";
+import { resolveLoginDestination } from "@/features/auth/model/login-destination";
 import { useAuth } from "@/features/auth/model";
 
 export function PublicOnlyRoute() {
+  const location = useLocation();
   const { isAuthenticated, isInitializing } = useAuth();
 
   if (isInitializing) {
@@ -9,7 +11,8 @@ export function PublicOnlyRoute() {
   }
 
   if (isAuthenticated) {
-    return <Navigate to="/" replace />;
+    const destination = resolveLoginDestination(location.state);
+    return <Navigate to={destination.to} state={destination.state} replace />;
   }
 
   return <Outlet />;

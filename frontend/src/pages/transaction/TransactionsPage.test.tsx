@@ -84,8 +84,21 @@ describe("TransactionsPage", () => {
     expect(await screen.findByText("rcpt_1")).toBeTruthy();
     expect(screen.getByText("결제 완료")).toBeTruthy();
     expect(screen.getByText("신용카드")).toBeTruthy();
-    expect(screen.getByText("tx_1")).toBeTruthy();
+    expect(screen.queryByText(/tx_1|pay_1|TICKET_WAR_LIVE/)).toBeNull();
     expect(screen.getAllByText("120,000원").length).toBeGreaterThan(0);
+  });
+
+  it("does not display unknown status, method codes, or a synthetic receipt number", async () => {
+    getMyBookingsApiMock.mockResolvedValue({ bookings: [bookingFixture({
+      paymentStatus: "PROVIDER_NEW_STATE",
+      paymentMethodLabel: null,
+      paymentMethodType: "PROVIDER_NEW_METHOD",
+      receiptNumber: null,
+    })] });
+    renderPage();
+    expect(await screen.findByText("상태 확인 필요")).toBeTruthy();
+    expect(screen.getByText("결제수단 정보 없음")).toBeTruthy();
+    expect(screen.queryByText(/PROVIDER_NEW|영수증 번호/)).toBeNull();
   });
 
   it("filters refunded transactions", async () => {

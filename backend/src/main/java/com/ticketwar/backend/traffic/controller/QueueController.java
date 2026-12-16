@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -20,14 +21,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class QueueController {
 
   private final QueueTokenService queueTokenService;
+  private final com.ticketwar.backend.reservation.service.BookingAdmissionService admission;
 
-  public QueueController(QueueTokenService queueTokenService) {
+  public QueueController(
+      QueueTokenService queueTokenService,
+      com.ticketwar.backend.reservation.service.BookingAdmissionService admission) {
     this.queueTokenService = queueTokenService;
+    this.admission = admission;
   }
 
   @PostMapping("/token")
   public ResponseEntity<QueueTokenResponseDto> issueToken(
       @AuthenticationPrincipal Long userId, @Valid @RequestBody QueueTokenRequestDto request) {
+    admission.validate(userId, request.gameId());
     return ResponseEntity.ok(queueTokenService.issueToken(userId, request.gameId()));
   }
 
@@ -38,8 +44,11 @@ public class QueueController {
 
   @DeleteMapping("/session")
   public ResponseEntity<Void> releaseSession(
-      @AuthenticationPrincipal Long userId, @RequestParam("gameId") Long gameId) {
-    queueTokenService.releaseSession(userId, gameId);
+      @AuthenticationPrincipal Long userId,
+      @RequestParam("gameId") Long gameId,
+      @RequestHeader(value = "X-Queue-Session", required = false) String expectedToken) {
+    if (expectedToken == null) queueTokenService.releaseSession(userId, gameId);
+    else queueTokenService.releaseSession(userId, gameId, expectedToken);
     return ResponseEntity.noContent().build();
   }
 }

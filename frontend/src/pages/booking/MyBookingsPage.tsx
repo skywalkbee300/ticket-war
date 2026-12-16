@@ -1,8 +1,10 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import type { ChangeEvent } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { getMyBookingsApi } from "@/features/booking/api/booking-api";
 import type { BookingHistoryItem } from "@/features/booking/model/types";
+import { paymentStatusLabel, reservationStatusLabel, ticketStatusLabel } from "@/features/booking/model/customer-status-labels";
 import { paymentCancelApi } from "@/features/payment/api/payment-api";
 import { getRefundErrorMessage } from "@/features/payment/model/refund-error-message";
 import { getApiErrorMessage } from "@/shared/api";
@@ -18,16 +20,6 @@ const STATUS_OPTIONS = [
   { value: "EXPIRED", label: "만료" },
 ];
 
-const BOOKING_STATUS_LABEL: Record<string, string> = {
-  HOLDING: "선점 중",
-  PAYMENT_PENDING: "결제 대기",
-  CONFIRMED: "예매 확정",
-  CANCELED: "취소",
-  REFUNDED: "환불 완료",
-  EXPIRED: "만료",
-  FAILED: "실패",
-};
-
 const GAME_STATUS_LABEL: Record<string, string> = {
   SCHEDULED: "예정",
   POSTPONED: "연기",
@@ -42,7 +34,7 @@ function formatDateTime(value: string | null): string {
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleString();
+  return formatKoreaDateTime(parsed);
 }
 
 function formatCurrency(value: number | null): string {
@@ -52,12 +44,8 @@ function formatCurrency(value: number | null): string {
   return `${value.toLocaleString()}원`;
 }
 
-function toStatusLabel(status: string): string {
-  return BOOKING_STATUS_LABEL[status] ?? status;
-}
-
 function toGameStatusLabel(status: string): string {
-  return GAME_STATUS_LABEL[status] ?? status;
+  return GAME_STATUS_LABEL[status] ?? "상태 확인 필요";
 }
 
 function toGameStatusGuide(booking: BookingHistoryItem): string | null {
@@ -134,10 +122,7 @@ export function MyBookingsPage() {
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
-          booking history
-        </p>
-        <h1 className="section-title mt-3">마이 예매</h1>
+        <h1 className="section-title">마이 예매</h1>
         <p className="section-desc">
           예약, 결제, 티켓, 취소/환불 상태를 한 화면에서 확인합니다.
         </p>
@@ -222,7 +207,7 @@ export function MyBookingsPage() {
                     {shouldShowBookingChannel(booking) ? (
                       <div className="mt-2 rounded-xl border border-brand-100 bg-white px-3 py-2 text-xs text-ink-700">
                         <p className="font-semibold text-brand-700">
-                          {booking.bookingChannelLabel ?? booking.bookingChannel}
+                          {booking.bookingChannelLabel ?? "기타 예매"}
                         </p>
                         {booking.bookingChannelGuide ? (
                           <p className="mt-1">{booking.bookingChannelGuide}</p>
@@ -231,15 +216,15 @@ export function MyBookingsPage() {
                     ) : null}
                   </div>
                   <span className="rounded-full border border-line-200 bg-white px-2 py-1 text-xs font-medium text-ink-700">
-                    {toStatusLabel(booking.bookingStatus)}
+                    {reservationStatusLabel(booking.bookingStatus)}
                   </span>
                 </div>
 
                 <div className="mt-3 grid gap-2 text-xs text-ink-700 md:grid-cols-2">
-                  <p>예약 상태: {booking.reservationStatus}</p>
-                  <p>결제 상태: {booking.paymentStatus ?? "-"}</p>
+                  <p>예약 상태: {reservationStatusLabel(booking.reservationStatus)}</p>
+                  <p>결제 상태: {paymentStatusLabel(booking.paymentStatus)}</p>
                   <p>결제/발급: {paymentInfoText(booking)}</p>
-                  <p>티켓 상태: {booking.ticketStatus ?? "-"}</p>
+                  <p>티켓 상태: {ticketStatusLabel(booking.ticketStatus)}</p>
                   <p>환불 가능 시각: {formatDateTime(booking.refundableUntil)}</p>
                   <p>안내: {booking.actionMessage}</p>
                 </div>
