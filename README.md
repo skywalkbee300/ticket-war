@@ -51,13 +51,6 @@ LG 트윈스와 두산 베어스의 가상 경기를 예시로, 경기 선택부
 | --- | --- |
 | ![두 좌석의 예매 결과와 총 금액이 표시된 완료 화면](docs/assets/screenshots/result.png) | ![같은 경기의 두 좌석이 각각 발권된 티켓 목록](docs/assets/screenshots/tickets.png) |
 
-<details>
-<summary>가상 경기의 데모 입장 QR</summary>
-
-![입장에 사용할 수 없는 데모 QR이 표시된 모바일 입장 티켓](docs/assets/screenshots/ticket-qr.png)
-
-</details>
-
 ## 시스템 아키텍처
 
 Gateway 직접 라우팅과 Kafka 이벤트를 사용하는 예매·결제·발권의 핵심 흐름입니다. 알림과 운영 리포트는 이 그림에서 생략했습니다.
