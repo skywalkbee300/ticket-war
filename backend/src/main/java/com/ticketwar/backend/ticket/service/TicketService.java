@@ -162,6 +162,7 @@ public class TicketService {
     if (ticket.isGiftPending()) {
       throw new BusinessException(TicketErrorCode.TICKET_GIFT_ALREADY_PENDING);
     }
+    requireUnusedGiftTransfer(ticket);
 
     User recipient =
         userRepository
@@ -199,6 +200,7 @@ public class TicketService {
     Ticket ticket = findTicketForGiftAction(ticketNumber);
     OffsetDateTime now = now();
     validatePendingGift(ticket, now);
+    requireUnusedGiftTransfer(ticket);
     if (!recipientUserId.equals(ticket.getGiftedToUserId())) {
       throw new BusinessException(TicketErrorCode.TICKET_GIFT_RECIPIENT_ONLY);
     }
@@ -335,6 +337,30 @@ public class TicketService {
         .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_NOT_FOUND));
   }
 
+  @Transactional
+  public void returnGift(Long userId, String ticketNumber) {
+    validateUserId(userId);
+    Ticket ticket = findTicketForGiftAction(ticketNumber);
+    if (ticket.getGiftStatus() != TicketGiftStatus.ACCEPTED
+        || ticket.getStatus() != TicketStatus.ISSUED
+        || !ticket.supportsMobileQr()
+        || "CANCELED".equals(ticket.getReservation().getGame().getStatus().name())) {
+      throw new BusinessException(TicketErrorCode.TICKET_NOT_GIFTABLE);
+    }
+    if (!userId.equals(ticket.getGiftedToUserId())
+        || !userId.equals(ticket.getCurrentOwnerUserId())) {
+      throw new BusinessException(TicketErrorCode.TICKET_GIFT_RECIPIENT_ONLY);
+    }
+    ticket.returnGift(now(), generateQrNonce());
+  }
+
+  private void requireUnusedGiftTransfer(Ticket ticket) {
+    if (ticket.hasCompletedGiftTransfer()
+        || "CANCELED".equals(ticket.getReservation().getGame().getStatus().name())) {
+      throw new BusinessException(TicketErrorCode.TICKET_NOT_GIFTABLE);
+    }
+  }
+
   private void validatePendingGift(Ticket ticket, OffsetDateTime now) {
     if (ticket.getStatus() != TicketStatus.ISSUED) {
       throw new BusinessException(TicketErrorCode.TICKET_NOT_GIFTABLE);
@@ -435,6 +461,11 @@ public class TicketService {
         recipientViewer,
         recipientViewer,
         senderViewer,
+        ticket.hasCompletedGiftTransfer(),
+        giftStatus == TicketGiftStatus.ACCEPTED
+            && canExposeQrToken(ticket, viewerUserId)
+            && viewerUserId.equals(ticket.getGiftedToUserId())
+            && !"CANCELED".equals(reservation.getGame().getStatus().name()),
         qrToken);
   }
 

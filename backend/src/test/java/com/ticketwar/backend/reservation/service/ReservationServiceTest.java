@@ -110,7 +110,9 @@ class ReservationServiceTest {
             promotionCodeService,
             bookingAccessGrantService,
             operationalMetricsPort,
-            FIXED_CLOCK);
+            FIXED_CLOCK,
+            org.mockito.Mockito.mock(
+                com.ticketwar.backend.game.service.SeasonSeatProtectionPort.class));
 
     lenient()
         .when(userRepository.findByIdForUpdate(anyLong()))

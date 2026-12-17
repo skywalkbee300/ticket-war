@@ -37,7 +37,13 @@ $seatLine =
 SELECT c.game_id || '|' || c.seat_id || '|' || c.price
 FROM reservation_seat_catalog c
 JOIN reservation_seat_inventory i ON i.seat_id = c.seat_id
+JOIN reservation_seat_identity si ON si.seat_id = c.seat_id
 WHERE c.status = 'AVAILABLE' AND i.status = 'AVAILABLE'
+AND NOT EXISTS (
+  SELECT 1 FROM reservation_season_seats ss WHERE ss.home_team = si.home_team
+    AND ss.season_year = si.season_year AND ss.stadium_name = si.stadium_name
+    AND ss.section = si.section AND ss.row_label = si.row_label AND ss.seat_number = si.seat_number
+)
 ORDER BY c.seat_id
 LIMIT 1;
 "@ |

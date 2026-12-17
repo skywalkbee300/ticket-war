@@ -60,6 +60,10 @@ class SpecialBookingServiceTest {
   @Mock private PaymentTicketPort paymentTicketPort;
   @Mock private AdminAuditLogService adminAuditLogService;
 
+  @Mock
+  private com.ticketwar.backend.membership.service.MembershipEligibilityService
+      membershipEligibilityService;
+
   private SpecialBookingService service;
 
   @BeforeEach
@@ -73,7 +77,10 @@ class SpecialBookingServiceTest {
             ticketHistoryProjectionPort,
             paymentTicketPort,
             adminAuditLogService,
-            FIXED_CLOCK);
+            FIXED_CLOCK,
+            membershipEligibilityService,
+            org.mockito.Mockito.mock(
+                com.ticketwar.backend.game.service.SeasonSeatProtectionPort.class));
   }
 
   @Test
@@ -155,6 +162,8 @@ class SpecialBookingServiceTest {
 
   @Test
   void createSpecialBooking_shouldKeepSeasonTicketPaymentAmountZeroEvenWhenPriceProvided() {
+    when(membershipEligibilityService.resolveAudienceType(any(), any(), any()))
+        .thenReturn(BookingAudienceType.SEASON_TICKET_HOLDER);
     Game game = DomainFixtures.game(1L);
     Seat seat = DomainFixtures.seat(10L, game, SeatStatus.AVAILABLE);
     AdminSpecialBookingCreateRequestDto request =
@@ -185,6 +194,23 @@ class SpecialBookingServiceTest {
     assertEquals(120000, response.priceSnapshot());
     assertEquals(0, response.amount());
     assertEquals("SEASON_TICKET_HOLDER", response.audienceType());
+  }
+
+  @Test
+  void seasonTicketAssignmentRequiresMatchingClubMembership() {
+    Game game = DomainFixtures.game(1L);
+    Seat seat = DomainFixtures.seat(10L, game, SeatStatus.AVAILABLE);
+    when(userRepository.existsById(20L)).thenReturn(true);
+    when(seatRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(seat));
+    when(membershipEligibilityService.resolveAudienceType(any(), any(), any()))
+        .thenReturn(BookingAudienceType.GENERAL);
+    var request =
+        new AdminSpecialBookingCreateRequestDto(
+            1L, 10L, 20L, BookingChannel.SEASON_TICKET, null, "시즌권 배정");
+    assertThrows(
+        BusinessException.class, () -> service.createSpecialBooking(1L, "POLICY_ADMIN", request));
+    verify(reservationRepository, never()).save(any());
+    verifyNoInteractions(paymentRepository, paymentTicketPort);
   }
 
   @Test

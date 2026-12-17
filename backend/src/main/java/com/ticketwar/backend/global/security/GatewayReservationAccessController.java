@@ -1,7 +1,6 @@
 package com.ticketwar.backend.global.security;
 
 import com.ticketwar.backend.global.exception.BusinessException;
-import com.ticketwar.backend.traffic.exception.TrafficErrorCode;
 import com.ticketwar.backend.traffic.service.QueueTokenPayload;
 import com.ticketwar.backend.traffic.service.QueueTokenService;
 import java.util.Optional;
@@ -21,9 +20,13 @@ public class GatewayReservationAccessController {
   static final String AUTHENTICATED_GAME_ID_HEADER = "X-Authenticated-Game-Id";
 
   private final QueueTokenService queueTokenService;
+  private final com.ticketwar.backend.reservation.service.BookingAdmissionService admission;
 
-  public GatewayReservationAccessController(QueueTokenService queueTokenService) {
+  public GatewayReservationAccessController(
+      QueueTokenService queueTokenService,
+      com.ticketwar.backend.reservation.service.BookingAdmissionService admission) {
     this.queueTokenService = queueTokenService;
+    this.admission = admission;
   }
 
   @GetMapping("/internal/gateway/reservation-access")
@@ -31,10 +34,20 @@ public class GatewayReservationAccessController {
       @AuthenticationPrincipal Long userId,
       Authentication authentication,
       @RequestHeader(name = QUEUE_TOKEN_HEADER, required = false) String queueToken) {
-    if (userId == null || queueToken == null || queueToken.isBlank()) {
-      throw new BusinessException(TrafficErrorCode.QUEUE_REQUIRED);
+    if (userId == null) {
+      return ResponseEntity.status(401).build();
     }
-    QueueTokenPayload payload = queueTokenService.verifyActiveSession(userId, queueToken);
+    if (queueToken == null || queueToken.isBlank()) {
+      return ResponseEntity.status(403).build();
+    }
+    QueueTokenPayload payload;
+    try {
+      payload = queueTokenService.verifyActiveSession(userId, queueToken);
+      admission.validate(userId, payload.gameId());
+    } catch (BusinessException exception) {
+      // Nginx auth_request accepts only 2xx/401/403; a queue 429 becomes a misleading 500.
+      return ResponseEntity.status(403).build();
+    }
     return ResponseEntity.noContent()
         .header(AUTHENTICATED_USER_ID_HEADER, String.valueOf(userId))
         .header(AUTHENTICATED_USER_ROLE_HEADER, resolveRole(authentication))

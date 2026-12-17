@@ -86,6 +86,9 @@ describe("MyBookingsPage", () => {
     });
     expect(await screen.findByText("두산 vs LG")).toBeTruthy();
     expect(screen.getAllByText("예매 확정").length).toBeGreaterThan(0);
+    expect(screen.getByText("결제 상태: 결제 완료")).toBeTruthy();
+    expect(screen.getByText("티켓 상태: 발권 완료")).toBeTruthy();
+    expect(screen.queryByText(/CONFIRMED|SUCCESS|ISSUED/)).toBeNull();
     expect(screen.getByRole("button", { name: "취소/환불" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "티켓 상세" })).toBeTruthy();
   });

@@ -47,7 +47,6 @@ export async function refreshAccessToken(): Promise<string | null> {
 
   if (!refreshInFlight) {
     refreshInFlight = refreshHandler()
-      .catch(() => null)
       .finally(() => {
         refreshInFlight = null;
       });

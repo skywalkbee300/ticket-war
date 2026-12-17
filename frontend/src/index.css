@@ -1,5 +1,22 @@
 @import "tailwindcss";
 
+/* Keep native select interactions while giving every single-select a consistent inset arrow. */
+select:not([multiple]):is(:not([size]), [size="1"]) {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234f5968' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 16px center;
+  background-size: 16px 16px;
+  padding-inline-end: 44px;
+}
+
+@media (forced-colors: active) {
+  select:not([multiple]):is(:not([size]), [size="1"]) {
+    appearance: auto;
+    background-image: none;
+  }
+}
+
 @theme {
   --color-brand-50: #fff1f1;
   --color-brand-100: #ffdada;
@@ -17,6 +34,176 @@
   --color-line-200: #dfe4ec;
   --color-surface-50: #f5f7fb;
   --color-surface-100: #edf1f7;
+}
+
+@layer components {
+  .schedule-shell {
+    --schedule-paper: #faf8f4;
+    --schedule-rule: #e7e3dc;
+    @apply pb-12;
+  }
+
+  .schedule-hero {
+    @apply relative flex items-center justify-between gap-8 overflow-hidden px-6 py-8 md:px-10 md:py-10;
+    border-top: 3px solid var(--color-brand-700);
+    border-bottom: 1px solid var(--schedule-rule);
+    background: radial-gradient(ellipse at 90% 0%, #f0e6da 0%, transparent 55%), var(--schedule-paper);
+  }
+
+  .schedule-title {
+    @apply mt-3 text-5xl font-black tracking-[-0.06em] md:text-6xl;
+  }
+
+  .schedule-hero-note {
+    @apply hidden border-l pl-10 text-right md:block;
+    border-color: #d8cfc3;
+  }
+
+  .sport-tab {
+    @apply border-b-2 border-transparent pb-2 text-sm font-bold text-ink-500 disabled:cursor-not-allowed;
+  }
+
+  .sport-tab-active {
+    @apply border-brand-700 text-brand-700;
+  }
+
+  .schedule-utility {
+    @apply flex flex-wrap items-center justify-between gap-3 px-1 py-5;
+  }
+
+  .schedule-board {
+    @apply border border-line-200 bg-white p-5 md:p-8;
+    border-radius: 12px;
+  }
+
+  .schedule-filters {
+    @apply mb-5 border-y border-line-200 py-5;
+  }
+
+  .match-row {
+    @apply grid min-w-0 grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-4 border-b border-line-200 py-6 last:border-b-0 md:grid-cols-[5rem_minmax(0,1fr)_auto] md:gap-7;
+    animation: schedule-reveal 360ms both;
+  }
+
+  .match-date {
+    @apply flex flex-col items-center border-r border-line-200 pr-4 md:pr-7;
+  }
+
+  .match-day {
+    @apply my-1 text-3xl font-black leading-none tabular-nums tracking-tight md:text-4xl;
+  }
+
+  .match-teams {
+    @apply text-lg font-black leading-snug tracking-tight md:text-xl;
+  }
+
+  .match-versus {
+    @apply mx-1 text-xs font-medium italic text-ink-500 md:mx-3;
+    font-family: Georgia, serif;
+  }
+
+  .match-action {
+    @apply col-start-2 flex flex-wrap items-center justify-between gap-3 md:col-auto md:flex-col md:items-end;
+  }
+
+  .schedule-help {
+    @apply mt-8 flex flex-wrap items-center justify-between gap-5 border-t border-line-200 px-1 pt-6;
+  }
+
+  .seat-workspace {
+    @apply mx-auto min-h-screen w-full max-w-[1440px] px-4 py-5 md:px-8 md:py-7;
+  }
+
+  .seat-session-header {
+    @apply mb-6 overflow-hidden border border-line-200 bg-white;
+    border-radius: 12px;
+  }
+
+  .seat-progress {
+    @apply flex border-b border-line-200 bg-surface-50 px-5 py-3 text-xs font-semibold text-ink-500 md:px-6;
+  }
+
+  .seat-progress li {
+    @apply flex-1;
+  }
+
+  .seat-progress li[aria-current="step"] {
+    @apply font-black text-brand-700;
+  }
+
+  .seat-session-main {
+    @apply flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between md:p-6;
+  }
+
+  .seat-clock {
+    @apply flex items-center gap-4 border-l-2 border-brand-700 pl-4;
+  }
+
+  .seat-clock-value {
+    @apply text-xl font-black tabular-nums tracking-tight text-brand-700 md:text-2xl;
+  }
+
+  .payment-countdown {
+    @apply flex items-center gap-5 border-l-2 border-brand-700 pl-4;
+  }
+
+  .checkout-workspace {
+    @apply grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_19rem];
+  }
+
+  .checkout-step-panel {
+    @apply min-w-0 rounded-xl border border-line-200 bg-white p-5 md:p-8;
+  }
+
+  .checkout-order-summary {
+    @apply min-w-0 rounded-xl border border-line-200 bg-white p-5 lg:sticky lg:top-5;
+  }
+
+  .checkout-field {
+    @apply flex max-w-xl flex-col gap-3 text-sm font-bold;
+  }
+
+  .checkout-field select, .checkout-field input {
+    @apply min-h-12 w-full rounded-lg border border-line-200 bg-white px-4 text-sm font-medium outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
+  }
+
+  .seat-workspace-grid {
+    @apply grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem];
+  }
+
+  .seat-canvas {
+    @apply min-w-0 overflow-hidden rounded-xl border border-line-200 bg-white;
+  }
+
+  .seat-canvas-surface {
+    background-color: #fafaf8;
+    background-image: radial-gradient(#dcded9 0.7px, transparent 0.7px);
+    background-size: 12px 12px;
+  }
+
+  .seat-region-sidebar {
+    @apply order-first grid min-w-0 content-start gap-4 lg:order-last lg:sticky lg:top-5;
+  }
+
+  @media (max-width: 1023px) {
+    .seat-region-sidebar { display: contents; }
+    .seat-region-sidebar > :first-child { order: -1; }
+    .seat-region-sidebar > :last-child { order: 1; }
+  }
+
+
+  .seat-region-sidebar .soft-panel {
+    @apply rounded-xl shadow-none;
+  }
+
+  @keyframes schedule-reveal {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .match-row { animation: none; }
+  }
 }
 
 @layer base {
@@ -60,8 +247,32 @@
     @apply rounded-2xl border border-line-200 bg-white shadow-sm;
   }
 
-  .eyebrow {
-    @apply text-xs font-black uppercase tracking-[0.18em] text-brand-700;
-  }
 }
 
+.home-shortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin-top: 2rem; background: var(--color-line-200); border: 1px solid var(--color-line-200); border-radius: 1rem; overflow: hidden; }
+.home-shortcuts a { display: flex; flex-direction: column; gap: .5rem; background: white; padding: 1.3rem; }
+.home-shortcuts a:hover { background: var(--color-brand-50); }
+.schedule-filters[data-expanded="false"] { display: none; }
+.schedule-heading-compact { padding: 1rem 0 1.5rem; border-bottom: 1px solid var(--color-line-200); }
+.schedule-heading { display: flex; flex-direction: column; align-items: flex-start; gap: 1.5rem; }
+.schedule-heading-copy { display: grid; gap: .75rem; max-width: 36rem; }
+.schedule-heading-description { line-height: 1.75; }
+.schedule-heading-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; padding: .65rem .9rem; border: 1px solid var(--color-line-200); border-radius: .65rem; background: white; font-size: .875rem; font-weight: 600; line-height: 1.6; }
+@media (min-width: 768px) { .schedule-heading { flex-direction: row; align-items: center; justify-content: space-between; gap: 2rem; } .schedule-heading-summary { flex-shrink: 0; max-width: 20rem; } }
+.team-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; padding: .2rem; }
+.team-choice { position: relative; display: flex; min-width: 0; min-height: 4rem; align-items: center; justify-content: flex-start; gap: .5rem; padding: .6rem .65rem; border: 1px solid var(--color-line-200); border-radius: .7rem; background: white; color: var(--color-ink-900); text-align: left; }
+.team-choice:hover { border-color: var(--color-brand-500); background: var(--color-surface-50); }
+.team-choice[aria-pressed="true"] { background: var(--color-brand-50); border-color: var(--color-brand-700); box-shadow: inset 0 0 0 1px var(--color-brand-700); }
+.team-choice-logo { flex-shrink: 0; width: 2.5rem; height: 2.5rem; object-fit: contain; }
+.team-choice-name { min-width: 0; padding-right: .3rem; font-size: .78rem; line-height: 1.45; font-weight: 800; word-break: keep-all; overflow-wrap: anywhere; }
+.team-choice-check { position: absolute; top: .3rem; right: .3rem; width: .8rem; height: .8rem; color: var(--color-brand-700); }
+@media (min-width: 768px) { .team-picker { grid-template-columns: repeat(5, minmax(0, 1fr)); } .team-choice { min-height: 4.5rem; } }
+.schedule-status-tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+.schedule-status-tabs button { min-height: 2.75rem; padding: .5rem .85rem; border-radius: 2rem; background: var(--color-surface-50); color: var(--color-ink-700); font-size: .8rem; font-weight: 700; }
+.schedule-status-tabs button[aria-pressed="true"] { background: var(--color-ink-900); color: white; }
+.team-choice:focus-visible, .schedule-status-tabs button:focus-visible { outline: 3px solid var(--color-accent-500); outline-offset: 2px; }
+.home-shortcuts a:focus-visible { outline: 3px solid var(--color-brand-700); outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) { .match-row { animation: none; } }
+.ticket-pass { padding: 1.5rem; border: 1px solid var(--color-line-200); border-radius: 1rem; background: white; }
+.ticket-pass-action { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .7rem 1.3rem; border-radius: .5rem; background: var(--color-brand-700); color: white; font-size: .875rem; font-weight: 800; }
+@media (max-width: 640px) { .home-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ticket-pass { padding: 1rem; } }

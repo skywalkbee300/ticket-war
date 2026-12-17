@@ -1,4 +1,6 @@
-import { Link, NavLink, Outlet } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { BookingWindowLayout } from "./BookingWindowLayout";
+import { isBookingWindow } from "@/features/seat/ui/booking-window";
 import { useAuth } from "@/features/auth/model";
 import type { AuthRole } from "@/features/auth/model/types";
 import {
@@ -40,29 +42,24 @@ function navClass({ isActive }: { isActive: boolean }) {
 
 export function ServiceLayout() {
   const { isAuthenticated, logout, role } = useAuth();
+  const { pathname } = useLocation();
   const canUseAdminConsole = canAccessAnyAdminDomain(role);
   const adminEntryPath = getAdminEntryPath(role);
   const visibleUserNavItems = isAuthenticated
     ? userNavItems
     : userNavItems.filter((item) => item.to === "/" || item.to === "/sports");
 
+  if (isBookingWindow(pathname) && (pathname.startsWith("/payments/") || /^\/games\/\d+\/seats$/.test(pathname))) {
+    return <BookingWindowLayout />;
+  }
+
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-line-200 bg-white">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-0 px-4 md:flex-row md:items-center md:justify-between md:px-8">
           <div className="flex items-center justify-between gap-3 py-3 md:py-0">
-            <Link to="/" className="group flex items-center gap-3">
-              <span className="grid h-10 w-10 place-items-center rounded-lg bg-brand-700 text-sm font-black text-white shadow-sm">
-                TW
-              </span>
-              <span>
-                <span className="block text-[11px] font-black uppercase tracking-[0.2em] text-brand-700">
-                  ticket-war
-                </span>
-                <span className="block text-lg font-black tracking-[-0.05em] text-ink-900">
-                  야구장 예매
-                </span>
-              </span>
+            <Link to="/" className="inline-flex min-h-11 items-center text-lg font-black tracking-[-0.04em] text-ink-900 hover:text-brand-700">
+              야구장 예매
             </Link>
           </div>
 

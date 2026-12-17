@@ -1,3 +1,4 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import {
@@ -41,7 +42,7 @@ function formatDate(value: string | null): string {
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleString();
+  return formatKoreaDateTime(parsed);
 }
 
 function formatCurrency(value: number): string {
@@ -200,8 +201,7 @@ export function AdminOpsPage() {
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">admin</p>
-        <h1 className="section-title mt-3">운영 수동조치 콘솔</h1>
+        <h1 className="section-title">운영 수동조치 콘솔</h1>
         <p className="section-desc">
           장애 대응과 민원 처리 시 예약 강제 해제, 관리자 결제 취소/환불을 수동으로 실행합니다.
         </p>

@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketwar.paymentservice.msa.kafka.KafkaDomainEventEnvelope;
 import com.ticketwar.paymentservice.payment.dto.PaymentOperationResponseDto;
-import com.ticketwar.paymentservice.payment.service.PaymentOperationService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -29,14 +28,37 @@ class PaymentSagaCoordinatorTest {
   private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper().findAndRegisterModules();
 
   @Mock private PaymentSagaStore sagaStore;
-  @Mock private PaymentOperationService paymentOperationService;
+  @Mock private PaymentCompensationService compensationService;
 
   private PaymentSagaCoordinator coordinator;
 
   @BeforeEach
   void setUp() {
-    coordinator =
-        new PaymentSagaCoordinator(sagaStore, paymentOperationService, OBJECT_MAPPER, CLOCK);
+    coordinator = new PaymentSagaCoordinator(sagaStore, compensationService, OBJECT_MAPPER, CLOCK);
+  }
+
+  @Test
+  void uncorrelatedHoldReleaseIsNotASagaFailure() throws Exception {
+    var event = event("reservation.cancelled.v1", "{\"reservationId\":20,\"actorType\":\"USER\"}");
+    org.junit.jupiter.api.Assertions.assertNull(coordinator.process(event, "payload"));
+    org.mockito.Mockito.verifyNoInteractions(compensationService);
+  }
+
+  @Test
+  void numericPaymentCorrelationIsNotSilentlySkipped() throws Exception {
+    var event = event("reservation.expired.v1", "{\"reservationId\":20,\"sourcePaymentId\":9}");
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalStateException.class, () -> coordinator.process(event, "payload"));
+  }
+
+  @Test
+  void correlatedCancellationStillRequiresASaga() throws Exception {
+    var event =
+        event(
+            "reservation.cancelled.v1",
+            "{\"reservationId\":20,\"sourcePaymentRequestId\":\"pay-1\"}");
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalStateException.class, () -> coordinator.process(event, "payload"));
   }
 
   @Test
@@ -58,7 +80,7 @@ class PaymentSagaCoordinatorTest {
   void process_shouldCompensatePaymentWhenReservationFails() throws Exception {
     PaymentSagaRecord saga = saga(PaymentSagaStatus.WAITING_RESERVATION);
     when(sagaStore.findByPaymentRequestId("pay-1")).thenReturn(Optional.of(saga));
-    when(paymentOperationService.cancel(eq("pay-1"), any(), eq("trace-1")))
+    when(compensationService.cancel(eq("pay-1"), any(), eq("trace-1")))
         .thenReturn(
             new PaymentOperationResponseDto("pay-1", 20L, "CANCELLED", true, false, null, now()));
     KafkaDomainEventEnvelope event =
@@ -77,7 +99,7 @@ class PaymentSagaCoordinatorTest {
             "reservation.failed.v1",
             "payload",
             now());
-    verify(paymentOperationService).cancel(eq("pay-1"), any(), eq("trace-1"));
+    verify(compensationService).cancel(eq("pay-1"), any(), eq("trace-1"));
     verify(sagaStore).markCompensated("pay-1", now());
   }
 
@@ -111,13 +133,16 @@ class PaymentSagaCoordinatorTest {
             null,
             null);
     when(sagaStore.findByPaymentRequestId("pay-1")).thenReturn(Optional.of(saga));
-    when(sagaStore.claimRetry("event-1", now())).thenReturn(true);
+    when(sagaStore.claimRetry(eq("event-1"), eq(now()), org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(true);
 
     coordinator.retry("pay-1");
 
     verify(sagaStore)
         .markWaitingTicket("pay-1", "event-1", "reservation.confirmed.v1", payload, now());
-    verify(sagaStore).markEventProcessed("event-1", "pay-1", now());
+    verify(sagaStore)
+        .markEventProcessed(
+            eq("event-1"), eq("pay-1"), eq(now()), org.mockito.ArgumentMatchers.anyString());
   }
 
   @Test

@@ -396,7 +396,7 @@ public class ReservationOperationService {
         eventType.version(),
         reservation.reservationId(),
         dedupeKey,
-        toJson(payload),
+        toJson(payload, reservation),
         occurredAt);
   }
 
@@ -429,9 +429,23 @@ public class ReservationOperationService {
     return "INTERNAL";
   }
 
-  private String toJson(ReservationDomainEventPayload payload) {
+  private String toJson(ReservationDomainEventPayload payload, ReservationRecord reservation) {
     try {
-      return objectMapper.writeValueAsString(payload);
+      com.fasterxml.jackson.databind.node.ObjectNode tree = objectMapper.valueToTree(payload);
+      if (reservation.status() == ReservationStatus.CONFIRMED) {
+        com.fasterxml.jackson.databind.node.ObjectNode display =
+            objectMapper.valueToTree(
+                reservationCommandStore.findTicketDisplaySnapshot(reservation.seatId()));
+        tree.setAll(display);
+        tree.put("ticketType", reservation.ticketType());
+        tree.put("priceSnapshot", reservation.priceSnapshot());
+        tree.put("basePriceSnapshot", reservation.basePriceSnapshot());
+        tree.put("discountAmountSnapshot", reservation.discountAmountSnapshot());
+        tree.put("promotionCode", reservation.promotionCode());
+        tree.put("promotionDiscountAmount", reservation.promotionDiscountAmountSnapshot());
+        tree.put("paymentAmount", reservation.priceSnapshot());
+      }
+      return objectMapper.writeValueAsString(tree);
     } catch (JsonProcessingException exception) {
       throw new IllegalStateException(
           "Reservation domain event payload cannot be serialized.", exception);

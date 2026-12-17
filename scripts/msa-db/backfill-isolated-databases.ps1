@@ -250,6 +250,18 @@ ON CONFLICT (seat_id) DO UPDATE SET
   price = EXCLUDED.price,
   updated_at = EXCLUDED.updated_at;
 
+INSERT INTO reservation_seat_identity (
+    seat_id, game_id, home_team, season_year, starts_at, stadium_name, section, row_label, seat_number, source_status, away_team, game_status, game_status_reason
+)
+SELECT s.id, s.game_id, g.home_team, EXTRACT(YEAR FROM g.starts_at AT TIME ZONE 'Asia/Seoul')::integer,
+    g.starts_at, g.stadium_name, s.section, s.row_label, s.seat_number, s.status, g.away_team, g.status, g.status_reason
+FROM backfill_source.seats s JOIN backfill_source.games g ON g.id = s.game_id
+ON CONFLICT (seat_id) DO UPDATE SET
+  game_id = EXCLUDED.game_id, home_team = EXCLUDED.home_team, season_year = EXCLUDED.season_year,
+  starts_at = EXCLUDED.starts_at, stadium_name = EXCLUDED.stadium_name, section = EXCLUDED.section,
+    row_label = EXCLUDED.row_label, seat_number = EXCLUDED.seat_number, source_status = EXCLUDED.source_status,
+    away_team = EXCLUDED.away_team, game_status = EXCLUDED.game_status, game_status_reason = EXCLUDED.game_status_reason;
+
 INSERT INTO reservation_game_payment_policies (
   game_id, starts_at, cancellation_deadline_minutes_before_game, settlement_closed, updated_at
 )

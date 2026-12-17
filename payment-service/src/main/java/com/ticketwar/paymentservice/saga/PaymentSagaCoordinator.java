@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketwar.paymentservice.msa.kafka.KafkaDomainEventEnvelope;
 import com.ticketwar.paymentservice.payment.dto.PaymentOperationRequestDto;
 import com.ticketwar.paymentservice.payment.dto.PaymentOperationResponseDto;
-import com.ticketwar.paymentservice.payment.service.PaymentOperationService;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import org.springframework.stereotype.Service;
@@ -15,23 +14,24 @@ import org.springframework.transaction.annotation.Transactional;
 public class PaymentSagaCoordinator {
 
   private final PaymentSagaStore sagaStore;
-  private final PaymentOperationService paymentOperationService;
+  private final PaymentCompensationService compensationService;
   private final ObjectMapper objectMapper;
   private final Clock clock;
 
   public PaymentSagaCoordinator(
       PaymentSagaStore sagaStore,
-      PaymentOperationService paymentOperationService,
+      PaymentCompensationService compensationService,
       ObjectMapper objectMapper,
       Clock clock) {
     this.sagaStore = sagaStore;
-    this.paymentOperationService = paymentOperationService;
+    this.compensationService = compensationService;
     this.objectMapper = objectMapper;
     this.clock = clock;
   }
 
   public String process(KafkaDomainEventEnvelope event, String payloadJson) {
     PaymentSagaRecord saga = findSaga(event);
+    if (saga == null) return null;
     OffsetDateTime now = OffsetDateTime.now(clock);
     try {
       switch (event.eventType()) {
@@ -73,7 +73,8 @@ public class PaymentSagaCoordinator {
     if (saga.lastEventId() == null || saga.lastEventPayload() == null) {
       throw new IllegalStateException("Saga recovery event is not available.");
     }
-    if (!sagaStore.claimRetry(saga.lastEventId(), OffsetDateTime.now(clock))) {
+    String lease = java.util.UUID.randomUUID().toString();
+    if (!sagaStore.claimRetry(saga.lastEventId(), OffsetDateTime.now(clock), lease)) {
       throw new IllegalStateException("Saga recovery event cannot be claimed.");
     }
     try {
@@ -81,10 +82,14 @@ public class PaymentSagaCoordinator {
           objectMapper.readValue(saga.lastEventPayload(), KafkaDomainEventEnvelope.class);
       String resolvedPaymentRequestId = process(event, saga.lastEventPayload());
       sagaStore.markEventProcessed(
-          event.eventId(), resolvedPaymentRequestId, OffsetDateTime.now(clock));
+          event.eventId(), resolvedPaymentRequestId, OffsetDateTime.now(clock), lease);
     } catch (Exception exception) {
       sagaStore.markEventFailed(
-          saga.lastEventId(), paymentRequestId, exception.getMessage(), OffsetDateTime.now(clock));
+          saga.lastEventId(),
+          paymentRequestId,
+          exception.getMessage(),
+          OffsetDateTime.now(clock),
+          lease);
       throw new IllegalStateException("Saga event retry failed.", exception);
     }
   }
@@ -100,7 +105,7 @@ public class PaymentSagaCoordinator {
         paymentRequestId, "OPERATOR", reason, null, "manual.compensation.v1", null, now);
     try {
       PaymentOperationResponseDto response =
-          paymentOperationService.cancel(
+          compensationService.cancel(
               paymentRequestId, new PaymentOperationRequestDto(null, reason, null), traceId);
       if ("CANCELLED".equals(response.status())) {
         sagaStore.markCompensated(paymentRequestId, now);
@@ -139,7 +144,7 @@ public class PaymentSagaCoordinator {
         payloadJson,
         now);
     PaymentOperationResponseDto response =
-        paymentOperationService.cancel(
+        compensationService.cancel(
             saga.paymentRequestId(),
             new PaymentOperationRequestDto(event.eventId(), reason, null),
             event.traceId());
@@ -160,9 +165,16 @@ public class PaymentSagaCoordinator {
     if (reservationId == null) {
       throw new IllegalArgumentException("Saga event does not identify a payment or reservation.");
     }
-    return sagaStore
-        .findByReservationId(reservationId)
-        .orElseThrow(() -> new IllegalStateException("Payment Saga not found."));
+    var saga = sagaStore.findByReservationId(reservationId);
+    if (saga.isEmpty()
+        && longValue(event.payload(), "sourcePaymentId") == null
+        && longValue(event.payload(), "paymentId") == null
+        && ("reservation.cancelled.v1".equals(event.eventType())
+            || "reservation.expired.v1".equals(event.eventType()))) {
+      // Uncorrelated hold release/expiry before payment is a normal terminal event.
+      return null;
+    }
+    return saga.orElseThrow(() -> new IllegalStateException("Payment Saga not found."));
   }
 
   private PaymentSagaRecord requireSaga(String paymentRequestId) {

@@ -77,6 +77,7 @@ public class PublicTicketGiftService {
         ticketGiftStore.findByTicketNumberForUpdate(ticketNumber).orElse(null);
     expireIfNeeded(existing, now);
     requireGiftableOwner(ticket, senderUserId);
+    requireUnusedTransfer(ticket, existing);
     if (existing != null && existing.isPendingAt(now)) {
       throw conflict("A ticket gift request is already pending.");
     }
@@ -100,10 +101,34 @@ public class PublicTicketGiftService {
     if (!recipientUserId.equals(gift.toUserId())) {
       throw forbidden("Only the gift recipient can accept this ticket.");
     }
+    requireGiftableOwner(ticket, gift.fromUserId());
+    requireUnusedTransfer(ticket, gift);
     ticketCommandStore.transferOwnership(ticketNumber, recipientUserId, generateQrNonce(), now);
     TicketGiftRecord updated =
         ticketGiftStore.updateStatus(ticketNumber, TicketGiftStatus.ACCEPTED, now, now);
     publishGiftEvent("ticket.gift.accepted.v1", updated, updated.fromUserId(), now);
+  }
+
+  @Transactional
+  public void returnGift(Long userId, String ticketNumber) {
+    requireUser(userId);
+    TicketRecord ticket = findTicketForUpdate(ticketNumber);
+    TicketGiftRecord gift =
+        ticketGiftStore
+            .findByTicketNumberForUpdate(ticket.ticketNumber())
+            .orElseThrow(this::conflictNoGift);
+    if (gift.status() != TicketGiftStatus.ACCEPTED) {
+      throw conflict("Only an accepted gift can be returned.");
+    }
+    if (!userId.equals(gift.toUserId())) {
+      throw forbidden("Only the gift recipient can return this ticket.");
+    }
+    requireGiftableOwner(ticket, userId);
+    OffsetDateTime now = now();
+    ticketCommandStore.transferOwnership(
+        ticket.ticketNumber(), gift.fromUserId(), generateQrNonce(), now);
+    ticketGiftStore.updateStatus(
+        ticket.ticketNumber(), TicketGiftStatus.RETURNED, now, gift.giftedAt());
   }
 
   @Transactional
@@ -185,8 +210,15 @@ public class PublicTicketGiftService {
       throw forbidden("Only the current ticket owner can gift this ticket.");
     }
     if (ticket.status() != TicketStatus.ISSUED
+        || "CANCELED".equals(ticket.gameStatus())
         || !"MOBILE_QR".equals(defaultText(ticket.deliveryMethod(), "MOBILE_QR"))) {
       throw conflict("This ticket cannot be gifted in its current state.");
+    }
+  }
+
+  private void requireUnusedTransfer(TicketRecord ticket, TicketGiftRecord gift) {
+    if (!ownerId(ticket).equals(ticket.userId()) || (gift != null && gift.hasCompletedTransfer())) {
+      throw conflict("This ticket has already been transferred.");
     }
   }
 

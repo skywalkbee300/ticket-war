@@ -536,8 +536,17 @@ class TicketServiceTest {
     assertNotNull(issued.getGiftedAt());
     assertEquals("ACCEPTED", response.giftStatus());
     assertEquals(true, response.gifted());
+    assertEquals(true, response.giftTransferUsed());
+    assertEquals(true, response.canReturnGift());
     assertEquals("accepted-qr-token", response.qrToken());
     verify(notificationRequestPort).notifyTicketGiftAccepted(issued, 50L, 51L);
+
+    String acceptedNonce = issued.getQrNonce();
+    ticketService.returnGift(51L, "tk_gift_accept");
+    assertEquals(50L, issued.getCurrentOwnerUserId());
+    assertEquals(TicketGiftStatus.RETURNED, issued.getGiftStatus());
+    assertEquals(true, issued.hasCompletedGiftTransfer());
+    org.junit.jupiter.api.Assertions.assertNotEquals(acceptedNonce, issued.getQrNonce());
   }
 
   @Test

@@ -1,18 +1,11 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { getMyBookingsApi } from "@/features/booking/api/booking-api";
 import type { BookingHistoryItem } from "@/features/booking/model/types";
+import { paymentStatusLabel } from "@/features/booking/model/customer-status-labels";
 import { getApiErrorMessage } from "@/shared/api";
 import { Button, Card } from "@/shared/ui";
-
-const PAYMENT_STATUS_LABEL: Record<string, string> = {
-  SUCCESS: "결제 완료",
-  FAILED: "결제 실패",
-  CANCELED: "결제 취소",
-  CANCELLED: "결제 취소",
-  REFUNDED: "환불 완료",
-  PENDING: "결제 대기",
-};
 
 function formatDateTime(value: string | null): string {
   if (!value) {
@@ -22,7 +15,7 @@ function formatDateTime(value: string | null): string {
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleString();
+  return formatKoreaDateTime(parsed);
 }
 
 function formatCurrency(value: number | null): string {
@@ -30,13 +23,6 @@ function formatCurrency(value: number | null): string {
     return "-";
   }
   return `${value.toLocaleString()}원`;
-}
-
-function toPaymentStatusLabel(status: string | null): string {
-  if (!status) {
-    return "-";
-  }
-  return PAYMENT_STATUS_LABEL[status] ?? status;
 }
 
 function isRefunded(booking: BookingHistoryItem): boolean {
@@ -49,18 +35,8 @@ function isRefunded(booking: BookingHistoryItem): boolean {
   );
 }
 
-function toReceiptNumber(booking: BookingHistoryItem): string {
-  return booking.receiptNumber ?? `TW-${booking.gameId}-${booking.reservationId}`;
-}
-
 function toPaymentMethodLabel(booking: BookingHistoryItem): string {
-  if (booking.paymentMethodLabel) {
-    return booking.paymentMethodLabel;
-  }
-  if (booking.paymentMethodType && booking.paymentMethodType !== "UNKNOWN") {
-    return booking.paymentMethodType;
-  }
-  return "PG 결제";
+  return booking.paymentMethodLabel || "결제수단 정보 없음";
 }
 
 export function TransactionsPage() {
@@ -106,10 +82,7 @@ export function TransactionsPage() {
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
-          transactions
-        </p>
-        <h1 className="section-title mt-3">거래내역/영수증</h1>
+        <h1 className="section-title">거래내역/영수증</h1>
         <p className="section-desc">
           결제 내역, 환불 내역, 영수증성 거래명세를 한 화면에서 확인합니다.
         </p>
@@ -194,25 +167,13 @@ export function TransactionsPage() {
                 </div>
 
                 <dl className="mt-3 grid gap-2 text-xs text-ink-700 md:grid-cols-2">
-                  <div>
+                  {booking.receiptNumber ? <div>
                     <dt className="font-semibold text-ink-900">영수증 번호</dt>
-                    <dd>{toReceiptNumber(booking)}</dd>
-                  </div>
-                  <div>
-                    <dt className="font-semibold text-ink-900">결제 요청 ID</dt>
-                    <dd>{booking.paymentRequestId}</dd>
-                  </div>
-                  <div>
-                    <dt className="font-semibold text-ink-900">PG 거래 ID</dt>
-                    <dd>{booking.providerTransactionId ?? "-"}</dd>
-                  </div>
-                  <div>
-                    <dt className="font-semibold text-ink-900">PG 공급자</dt>
-                    <dd>{booking.paymentProviderCode ?? "-"}</dd>
-                  </div>
+                    <dd>{booking.receiptNumber}</dd>
+                  </div> : null}
                   <div>
                     <dt className="font-semibold text-ink-900">결제 상태</dt>
-                    <dd>{toPaymentStatusLabel(booking.paymentStatus)}</dd>
+                    <dd>{paymentStatusLabel(booking.paymentStatus)}</dd>
                   </div>
                   <div>
                     <dt className="font-semibold text-ink-900">결제수단</dt>

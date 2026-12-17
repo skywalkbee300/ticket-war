@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: postgres:16
+    ports:
+      - "127.0.0.1::5432"
+    environment:
+      POSTGRES_DB: hold_measurement
+      POSTGRES_USER: measurement
+      POSTGRES_PASSWORD: ${MEASUREMENT_PASSWORD:?Run the measurement harness}
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U measurement -d hold_measurement]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1::6379"
+    environment:
+      REDISCLI_AUTH: ${MEASUREMENT_PASSWORD:?Run the measurement harness}
+    command: [redis-server, --requirepass, "${MEASUREMENT_PASSWORD:?Run the measurement harness}"]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  reservation:
+    build:
+      context: ..
+      dockerfile: reservation-service/Dockerfile
+    ports:
+      - "127.0.0.1:${MEASUREMENT_PORT:-18984}:18084"
+    environment:
+      RESERVATION_DB_URL: jdbc:postgresql://postgres:5432/hold_measurement
+      RESERVATION_DB_USERNAME: measurement
+      RESERVATION_DB_PASSWORD: ${MEASUREMENT_PASSWORD:?Run the measurement harness}
+      RESERVATION_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PASSWORD: ${MEASUREMENT_PASSWORD:?Run the measurement harness}
+      RESERVATION_FLYWAY_ENABLED: "true"
+      RESERVATION_EXPIRY_ENABLED: "false"
+      RESERVATION_HOLD_SECONDS: "480"
+      RESERVATION_INTERNAL_API_TOKEN: ${MEASUREMENT_TOKEN:?Run the measurement harness}
+      MSA_KAFKA_CONSUMER_ENABLED: "false"
+      MSA_KAFKA_RELAY_ENABLED: "false"
+      MSA_KAFKA_DLT_ENABLED: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy

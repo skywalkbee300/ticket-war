@@ -287,6 +287,21 @@ public class Ticket extends BaseTimeEntity {
     this.giftedAt = null;
   }
 
+  public boolean hasCompletedGiftTransfer() {
+    return giftedAt != null
+        || getGiftStatus() == TicketGiftStatus.ACCEPTED
+        || getGiftStatus() == TicketGiftStatus.RETURNED
+        || !java.util.Objects.equals(getCurrentOwnerUserId(), userId);
+  }
+
+  public void returnGift(OffsetDateTime returnedAt, String newQrNonce) {
+    this.ownerUserId = giftedFromUserId;
+    this.giftStatus = TicketGiftStatus.RETURNED;
+    this.giftRespondedAt = returnedAt;
+    this.giftExpiresAt = null;
+    this.qrNonce = newQrNonce;
+  }
+
   public void revokeGift(OffsetDateTime revokedAt) {
     this.giftStatus = TicketGiftStatus.REVOKED;
     this.giftRespondedAt = revokedAt;

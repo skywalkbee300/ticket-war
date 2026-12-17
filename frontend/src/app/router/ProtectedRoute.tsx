@@ -9,8 +9,7 @@ export function ProtectedRoute() {
     return (
       <main className="app-shell grid place-items-center">
         <section className="soft-panel max-w-md p-6 text-center">
-          <p className="eyebrow">ticket-war</p>
-          <h1 className="mt-3 text-2xl font-black tracking-[-0.04em] text-ink-900">
+          <h1 className="text-2xl font-black tracking-[-0.04em] text-ink-900">
             계정 정보를 확인하고 있어요
           </h1>
           <p className="mt-2 text-sm leading-6 text-ink-700">

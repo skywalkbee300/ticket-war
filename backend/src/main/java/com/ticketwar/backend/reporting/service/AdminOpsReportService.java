@@ -146,7 +146,9 @@ public class AdminOpsReportService {
 
   private AdminOpsDashboardOpenStatusDto toOpenStatus(
       ReportingDashboardGameSnapshot game, OffsetDateTime now) {
-    OffsetDateTime openAt = game.startsAt().minusMinutes(game.openMinutesBeforeGame());
+    OffsetDateTime openAt =
+        com.ticketwar.backend.reservation.service.BaseballBookingSchedule.generalOpenAt(
+            game.startsAt(), game.openMinutesBeforeGame());
     OffsetDateTime closeAt = game.startsAt().minusMinutes(game.closeMinutesBeforeGame());
     return new AdminOpsDashboardOpenStatusDto(
         game.gameId(),

@@ -122,6 +122,24 @@ public class KafkaTicketEventConsumer {
             firstText(event, "deliveryMethod", "MOBILE_QR"),
             firstText(event, "bookingChannel", "ONLINE"),
             firstText(event, "bookingAudienceType", "GENERAL"),
+            text(event, "stadiumName"),
+            text(event, "homeTeam"),
+            text(event, "awayTeam"),
+            text(event, "startsAt") == null
+                ? null
+                : java.time.OffsetDateTime.parse(text(event, "startsAt")),
+            text(event, "gameStatus"),
+            text(event, "gameStatusReason"),
+            text(event, "section"),
+            text(event, "rowLabel"),
+            integerValue(event, "seatNumber"),
+            text(event, "ticketType"),
+            integerValue(event, "priceSnapshot"),
+            integerValue(event, "basePriceSnapshot"),
+            integerValue(event, "discountAmountSnapshot"),
+            text(event, "promotionCode"),
+            integerValue(event, "promotionDiscountAmount"),
+            integerValue(event, "paymentAmount"),
             text(event, "reason")),
         event.traceId());
   }
@@ -161,6 +179,11 @@ public class KafkaTicketEventConsumer {
     return event.payload().get(field).canConvertToLong()
         ? event.payload().get(field).asLong()
         : null;
+  }
+
+  private Integer integerValue(KafkaDomainEventEnvelope event, String field) {
+    var value = event.payload() == null ? null : event.payload().get(field);
+    return value != null && value.canConvertToInt() ? value.intValue() : null;
   }
 
   private void validate(KafkaDomainEventEnvelope event) {

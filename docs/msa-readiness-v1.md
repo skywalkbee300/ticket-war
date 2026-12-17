@@ -353,4 +353,14 @@ powershell -ExecutionPolicy Bypass -File scripts/spec/check-time-dependency-base
 
 ## 현재 결론
 
+### 구단별 시즌권 배정 자격
+
+고정 좌석 점유는 reservation-service 소유 `reservation_season_seats`에서 처리합니다. backend의 구단·시즌 멤버십 판정 후 내부 API로 배정하며, 경기 좌석 조회 및 기존 예약/관리자 배정은 game 도메인의 `SeasonSeatProtectionPort`를 통해 점유 상태를 확인합니다. membership → game 의존 증가는 경기별 좌석을 물리 좌석으로 해석하는 읽기 조합에 한정합니다. 서비스 간 DB JOIN이나 공통 DB 쓰기는 추가하지 않습니다.
+
+`SpecialBookingService`의 시즌권 좌석 배정은 `MembershipEligibilityService`의 읽기 전용 자격 판정을 사용합니다. 구단·시즌이 다른 사용자의 시즌권 발권을 막기 위해 specialbooking → membership 의존을 1개 파일에 한정해 허용합니다. 멤버십 데이터 쓰기나 서비스 소유 DB 간 JOIN을 추가하지 않습니다.
+
+### 예매 오픈 정책 검증 경계
+
+`BookingAdmissionService`는 대기열 발급 및 gateway 좌석 선점 접근에 공통으로 쓰이는 backend 입장 정책입니다. 경기 상태와 구장 마감 정책, 선예매 자격을 읽기 위해 reservation → game 및 reservation → pricing 의존을 각 1개 파일에서 추가합니다. 직접 쓰기나 shared DB 소유권 확장은 없으며, 이 명시적 정책 조합에 한해서 의존 기준선을 갱신합니다.
+
 지금 당장 MSA로 분리하지 않는다. 먼저 Notification을 이벤트 소비자로 분리할 수 있게 Outbox 표준을 도입하고, 이후 Payment, Ticket, Reporting 순서로 경계를 단단히 만든다. 이 순서가 현재 코드의 결합도를 가장 적게 흔들면서 운영 안정성을 높이는 경로다.

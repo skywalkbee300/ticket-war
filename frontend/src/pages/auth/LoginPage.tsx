@@ -8,6 +8,7 @@ import {
 } from "@/features/account/api/account-api";
 import { loginFormSchema, type LoginFormValues } from "@/features/auth/model/auth-form-schema";
 import { useAuth } from "@/features/auth/model";
+import { resolveLoginDestination } from "@/features/auth/model/login-destination";
 import { getApiErrorMessage } from "@/shared/api";
 import { consumeAuthFailureReason } from "@/shared/auth/session";
 import { Button, Card, FormField, Input } from "@/shared/ui";
@@ -43,10 +44,9 @@ export function LoginPage() {
   });
 
   const hasFieldError = Boolean(errors.email || errors.password);
-  const routeState = location.state as { from?: string; message?: string } | null;
+  const routeState = location.state as { from?: string; message?: string; bookingGameId?: number } | null;
   const routeNotice = routeState?.message ?? null;
-  const loginRedirectPath =
-    routeState?.from && routeState.from.startsWith("/") ? routeState.from : "/";
+  const { to: loginRedirectPath, state: redirectState } = resolveLoginDestination(location.state);
   const notice = useMemo(() => {
     if (errorMessage || hasFieldError) {
       return null;
@@ -55,7 +55,7 @@ export function LoginPage() {
   }, [errorMessage, hasFieldError, routeNotice, sessionNotice]);
 
   if (isAuthenticated) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={loginRedirectPath} state={redirectState} replace />;
   }
 
   const onValidSubmit = async (values: LoginFormValues) => {
@@ -65,7 +65,7 @@ export function LoginPage() {
 
     try {
       await login(values);
-      navigate(loginRedirectPath, { replace: true });
+      navigate(loginRedirectPath, { replace: true, state: redirectState });
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "로그인 처리 중 오류가 발생했습니다."));
     }

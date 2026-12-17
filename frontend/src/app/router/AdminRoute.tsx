@@ -23,8 +23,7 @@ export function AdminRoute({ requiredRoles }: AdminRouteProps) {
     return (
       <main className="app-shell">
         <section className="soft-panel p-6">
-          <p className="eyebrow">access denied</p>
-          <h1 className="mt-3 text-2xl font-black tracking-[-0.04em] text-ink-900">
+          <h1 className="text-2xl font-black tracking-[-0.04em] text-ink-900">
             이 운영 메뉴에 접근할 수 없습니다
           </h1>
           <p className="mt-2 text-sm leading-6 text-ink-700">

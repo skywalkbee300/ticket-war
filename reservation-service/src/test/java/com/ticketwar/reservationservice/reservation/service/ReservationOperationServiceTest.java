@@ -45,6 +45,14 @@ class ReservationOperationServiceTest {
     assertThat(response.seatStatus()).isEqualTo("BOOKED");
     assertThat(store.reservation.confirmedAt()).isEqualTo(OffsetDateTime.now(clock));
     assertThat(store.events).singleElement().asString().contains("reservation.confirmed.v1");
+    assertThat(store.payloads)
+        .singleElement()
+        .asString()
+        .contains(
+            "\"homeTeam\":\"LG\"",
+            "\"awayTeam\":\"DOOSAN\"",
+            "\"seatNumber\":8",
+            "\"priceSnapshot\":12000");
   }
 
   @Test
@@ -213,6 +221,11 @@ class ReservationOperationServiceTest {
     private ReservationRecord reservation;
     private final List<String> events = new ArrayList<>();
     private final List<String> payloads = new ArrayList<>();
+
+    @Override
+    public java.util.Map<String, Object> findTicketDisplaySnapshot(Long seatId) {
+      return java.util.Map.of("homeTeam", "LG", "awayTeam", "DOOSAN", "seatNumber", 8);
+    }
 
     @Override
     public Optional<ReservationRecord> findById(Long reservationId) {

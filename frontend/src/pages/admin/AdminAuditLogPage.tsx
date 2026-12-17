@@ -1,3 +1,4 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { getAdminAuditLogsApi } from "@/features/admin-ops/api/admin-ops-api";
@@ -26,7 +27,7 @@ function formatDateTime(value: string | null): string {
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleString();
+  return formatKoreaDateTime(parsed);
 }
 
 export function AdminAuditLogPage() {
@@ -85,8 +86,7 @@ export function AdminAuditLogPage() {
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">admin</p>
-        <h1 className="section-title mt-3">운영 감사로그</h1>
+        <h1 className="section-title">운영 감사로그</h1>
         <p className="section-desc">
           운영자가 수행한 강제 해제, 관리자 취소/환불 등 주요 조치 이력을 조회합니다.
         </p>

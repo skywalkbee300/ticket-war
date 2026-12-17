@@ -46,6 +46,73 @@ class PaymentEntryServiceTest {
   }
 
   @Test
+  void entryHeldBatch_shouldResaveChangedOptionsWithoutCreatingAnotherPayment() {
+    var existing = payment("pay_1", 20L, 30L, 40L, 50L);
+    when(paymentCommandStore.findByIdempotencyKey("entry-1")).thenReturn(Optional.of(existing));
+    when(reservationClient.prepareHeldBatch(any()))
+        .thenReturn(
+            new ReservationBatchPrepareResponse(List.of(reservation(20L, 30L, 40L, 50L, 12000))));
+    var request =
+        new PublicPaymentBatchEntryRequestDto(
+            30L,
+            List.of(
+                new PublicPaymentBatchEntryItemRequestDto(
+                    40L, 12000, "entry-1", "YOUTH", null, "PAPER_PICKUP", 20L)));
+
+    var response = service.entryHeldBatch(50L, request);
+
+    assertThat(response.payments().getFirst().paymentRequestId()).isEqualTo("pay_1");
+    var captor =
+        org.mockito.ArgumentCaptor.forClass(
+            PaymentEntryReservationClient.ReservationBatchPrepareRequest.class);
+    verify(reservationClient).prepareHeldBatch(captor.capture());
+    assertThat(captor.getValue().items().getFirst().ticketType()).isEqualTo("YOUTH");
+    assertThat(captor.getValue().items().getFirst().deliveryMethod()).isEqualTo("PAPER_PICKUP");
+    verify(paymentCommandStore, never()).insertEntry(any());
+    verify(reservationClient, never()).prepareBatch(any());
+  }
+
+  @Test
+  void entryHeldBatch_shouldKeepExistingHoldWhenOptionValidationFails() {
+    when(paymentCommandStore.findByIdempotencyKey("entry-1"))
+        .thenReturn(Optional.of(payment("pay_1", 20L, 30L, 40L, 50L)));
+    when(reservationClient.prepareHeldBatch(any()))
+        .thenThrow(
+            new ResponseStatusException(
+                org.springframework.http.HttpStatus.CONFLICT, "Invalid coupon"));
+    assertThatThrownBy(
+            () ->
+                service.entryHeldBatch(
+                    50L,
+                    new PublicPaymentBatchEntryRequestDto(
+                        30L,
+                        List.of(
+                            new PublicPaymentBatchEntryItemRequestDto(
+                                40L, 12000, "entry-1", "ADULT", "INVALID", "MOBILE_QR", 20L)))))
+        .isInstanceOf(ResponseStatusException.class);
+    verify(reservationClient, never()).release(any(), any());
+    verify(paymentCommandStore, never()).insertEntry(any());
+  }
+
+  @Test
+  void entryHeldBatch_shouldRejectEditingSuccessfulPayment() {
+    when(paymentCommandStore.findByIdempotencyKey("entry-1"))
+        .thenReturn(Optional.of(payment("pay_1", 20L, 30L, 40L, 50L, PaymentStatus.SUCCESS)));
+    assertThatThrownBy(
+            () ->
+                service.entryHeldBatch(
+                    50L,
+                    new PublicPaymentBatchEntryRequestDto(
+                        30L,
+                        List.of(
+                            new PublicPaymentBatchEntryItemRequestDto(
+                                40L, 12000, "entry-1", "YOUTH", null, "PAPER_PICKUP", 20L)))))
+        .isInstanceOf(ResponseStatusException.class)
+        .hasMessageContaining("no longer editable");
+    verify(reservationClient, never()).prepareHeldBatch(any());
+  }
+
+  @Test
   void entry_shouldPrepareReservationAndOwnPaymentCreation() {
     var request = request(30L, 40L, 12000, "entry-1");
     var reservation = reservation(20L, 30L, 40L, 50L, 12000);
@@ -174,6 +241,16 @@ class PaymentEntryServiceTest {
 
   private PaymentRecord payment(
       String paymentRequestId, Long reservationId, Long gameId, Long seatId, Long userId) {
+    return payment(paymentRequestId, reservationId, gameId, seatId, userId, PaymentStatus.READY);
+  }
+
+  private PaymentRecord payment(
+      String paymentRequestId,
+      Long reservationId,
+      Long gameId,
+      Long seatId,
+      Long userId,
+      PaymentStatus status) {
     return new PaymentRecord(
         10L,
         paymentRequestId,
@@ -182,7 +259,7 @@ class PaymentEntryServiceTest {
         seatId,
         userId,
         seatId.equals(41L) ? 13000 : 12000,
-        PaymentStatus.READY,
+        status,
         "TICKET_WAR_SANDBOX",
         null,
         "UNKNOWN",

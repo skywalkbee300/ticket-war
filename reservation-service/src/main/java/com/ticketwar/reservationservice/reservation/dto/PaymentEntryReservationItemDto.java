@@ -7,4 +7,14 @@ public record PaymentEntryReservationItemDto(
     @NotNull Integer expectedAmount,
     String ticketType,
     String promotionCode,
-    String deliveryMethod) {}
+    String deliveryMethod,
+    Long reservationId) {
+  public PaymentEntryReservationItemDto(
+      Long seatId,
+      Integer expectedAmount,
+      String ticketType,
+      String promotionCode,
+      String deliveryMethod) {
+    this(seatId, expectedAmount, ticketType, promotionCode, deliveryMethod, null);
+  }
+}

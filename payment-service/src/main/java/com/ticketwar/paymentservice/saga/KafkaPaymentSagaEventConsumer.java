@@ -20,12 +20,17 @@ public class KafkaPaymentSagaEventConsumer {
   private final ObjectMapper objectMapper;
   private final PaymentSagaStore sagaStore;
   private final PaymentSagaCoordinator coordinator;
+  private final java.time.Clock clock;
 
   public KafkaPaymentSagaEventConsumer(
-      ObjectMapper objectMapper, PaymentSagaStore sagaStore, PaymentSagaCoordinator coordinator) {
+      ObjectMapper objectMapper,
+      PaymentSagaStore sagaStore,
+      PaymentSagaCoordinator coordinator,
+      java.time.Clock clock) {
     this.objectMapper = objectMapper;
     this.sagaStore = sagaStore;
     this.coordinator = coordinator;
+    this.clock = clock;
   }
 
   @KafkaListener(
@@ -39,18 +44,27 @@ public class KafkaPaymentSagaEventConsumer {
     if (!SUPPORTED_EVENTS.contains(event.eventType())) {
       return false;
     }
-    if (!sagaStore.claimEvent(event.eventId(), event.eventType(), message, event.occurredAt())) {
-      return false;
+    String lease = java.util.UUID.randomUUID().toString();
+    if (!sagaStore.claimEvent(
+        event.eventId(), event.eventType(), message, java.time.OffsetDateTime.now(clock), lease)) {
+      if (sagaStore.isEventProcessed(event.eventId())) return false;
+      throw new IllegalStateException(
+          "Saga event is still being processed; retry after its lease expires.");
     }
 
     String paymentRequestId = null;
     try {
       paymentRequestId = coordinator.process(event, message);
-      sagaStore.markEventProcessed(event.eventId(), paymentRequestId, event.occurredAt());
+      sagaStore.markEventProcessed(
+          event.eventId(), paymentRequestId, java.time.OffsetDateTime.now(clock), lease);
       return true;
     } catch (RuntimeException exception) {
       sagaStore.markEventFailed(
-          event.eventId(), paymentRequestId, exception.getMessage(), event.occurredAt());
+          event.eventId(),
+          paymentRequestId,
+          exception.getMessage(),
+          java.time.OffsetDateTime.now(clock),
+          lease);
       throw exception;
     }
   }

@@ -94,6 +94,40 @@ describe("http client", () => {
     });
   });
 
+  it("propagates transient refresh failures without notifying session expiry", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(jsonResponse(401, { detail: "unauthorized" })));
+    refreshAccessTokenMock.mockRejectedValueOnce(new ApiError(503, "refresh unavailable"));
+    await expect(request("/test", { auth: true })).rejects.toMatchObject({ status: 503 });
+    expect(notifyAuthFailureMock).not.toHaveBeenCalled();
+  });
+
+  it("expires the session if the refreshed token is also rejected without refreshing again", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(401, {})).mockResolvedValueOnce(jsonResponse(401, {}));
+    vi.stubGlobal("fetch", fetchMock);
+    refreshAccessTokenMock.mockResolvedValue("refreshed-token");
+    getAccessTokenMock.mockReturnValue("refreshed-token");
+    await expect(request("/secure", { auth: true })).rejects.toMatchObject({ status: 401 });
+    expect(notifyAuthFailureMock).toHaveBeenCalledOnce();
+    expect(refreshAccessTokenMock).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not expire a newer session when an older refreshed request is rejected", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(jsonResponse(401, {})).mockResolvedValueOnce(jsonResponse(401, {})));
+    refreshAccessTokenMock.mockResolvedValue("older-refreshed-token");
+    getAccessTokenMock.mockReturnValue("new-account-token");
+    await expect(request("/secure", { auth: true })).rejects.toMatchObject({ status: 401 });
+    expect(notifyAuthFailureMock).not.toHaveBeenCalled();
+  });
+
+  it("does not expire the session for a permission error after refresh", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(jsonResponse(401, {})).mockResolvedValueOnce(jsonResponse(403, {})));
+    refreshAccessTokenMock.mockResolvedValue("refreshed-token");
+    getAccessTokenMock.mockReturnValue("refreshed-token");
+    await expect(request("/secure", { auth: true })).rejects.toMatchObject({ status: 403 });
+    expect(notifyAuthFailureMock).not.toHaveBeenCalled();
+  });
+
   it("notifies auth failure when refresh token is unavailable", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(401, { detail: "unauthorized" }));
     vi.stubGlobal("fetch", fetchMock);

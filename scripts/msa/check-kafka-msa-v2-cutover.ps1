@@ -47,7 +47,7 @@ function Assert-TextContains {
 function Assert-ServiceKafkaDependency {
   param([Parameter(Mandatory = $true)][string]$Service)
 
-  Assert-TextContains "$Service/build.gradle" @("org.springframework.kafka:spring-kafka")
+  Assert-TextContains "$Service/build.gradle" @("org.springframework.boot:spring-boot-starter-kafka")
   Assert-TextContains "$Service/src/main/resources/application.yml" @(
     "spring:",
     "kafka:",

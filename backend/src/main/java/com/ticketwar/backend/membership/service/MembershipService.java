@@ -50,7 +50,10 @@ public class MembershipService {
   public MembershipPlanListResponseDto getPlans(Long userId) {
     validateUser(userId);
     OffsetDateTime now = now();
-    List<MembershipPlan> plans = membershipPlanRepository.findByActiveTrueOrderByIdAsc();
+    List<MembershipPlan> plans =
+        membershipPlanRepository.findByActiveTrueOrderByIdAsc().stream()
+            .filter(plan -> MembershipSeason.teamPlan(plan.getCode()) && plan.getTeamName() != null)
+            .toList();
     Map<Long, List<MembershipBenefit>> benefitsByPlanId = findBenefitsByPlanId(plans);
     Map<String, MembershipSubscription> activeSubscriptionsByPlanCode =
         membershipSubscriptionRepository
@@ -78,8 +81,14 @@ public class MembershipService {
     validateUser(userId);
     OffsetDateTime now = now();
     List<MembershipSubscription> subscriptions =
-        membershipSubscriptionRepository.findActiveByUserId(
-            userId, now, MembershipSubscriptionStatus.ACTIVE);
+        membershipSubscriptionRepository
+            .findActiveByUserId(userId, now, MembershipSubscriptionStatus.ACTIVE)
+            .stream()
+            .filter(
+                subscription ->
+                    MembershipSeason.teamPlan(subscription.getPlan().getCode())
+                        && subscription.getPlan().getTeamName() != null)
+            .toList();
     Map<Long, List<MembershipBenefit>> benefitsByPlanId =
         findBenefitsByPlanId(subscriptions.stream().map(MembershipSubscription::getPlan).toList());
 
@@ -96,11 +105,17 @@ public class MembershipService {
   @Transactional
   public MembershipSubscriptionResponseDto subscribe(Long userId, String planCode) {
     lockUserForSubscription(userId);
+    if (!MembershipSeason.teamPlan(planCode))
+      throw new BusinessException(CommonErrorCode.NOT_FOUND);
     OffsetDateTime now = now();
+    MembershipSeason season = MembershipSeason.current(clock);
     MembershipPlan plan =
         membershipPlanRepository
             .findByCodeAndActiveTrue(planCode)
             .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+
+    if (plan.getTeamName() == null || !plan.getCode().startsWith(plan.getTeamCode() + "_"))
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
 
     return membershipSubscriptionRepository
         .findActiveByUserIdAndPlanCode(
@@ -108,9 +123,9 @@ public class MembershipService {
         .map(this::toSubscriptionResponse)
         .orElseGet(
             () -> {
+              if (plan.getPrice() > 0) throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
               MembershipSubscription subscription =
-                  MembershipSubscription.create(
-                      userId, plan, now, now.plusDays(plan.getDurationDays()));
+                  MembershipSubscription.create(userId, plan, season.startsAt(), season.endsAt());
               return toSubscriptionResponse(membershipSubscriptionRepository.save(subscription));
             });
   }
@@ -141,17 +156,24 @@ public class MembershipService {
       MembershipPlan plan,
       List<MembershipBenefit> benefits,
       MembershipSubscription activeSubscription) {
+    MembershipSeason season = MembershipSeason.current(clock);
     return new MembershipPlanResponseDto(
         plan.getId(),
         plan.getCode(),
-        plan.getName(),
+        season.year() + " " + plan.getName(),
         plan.getDescription(),
         plan.getPrice(),
-        plan.getDurationDays(),
+        Math.toIntExact(
+            java.time.temporal.ChronoUnit.DAYS.between(season.startsAt(), season.endsAt())),
         plan.getActive(),
         toAudienceTypes(benefits),
         activeSubscription != null,
-        activeSubscription == null ? null : activeSubscription.getEndsAt());
+        activeSubscription == null ? null : activeSubscription.getEndsAt(),
+        season.year(),
+        season.startsAt(),
+        season.endsAt(),
+        plan.getTeamCode(),
+        plan.getTeamName());
   }
 
   private MembershipSubscriptionResponseDto toSubscriptionResponse(
@@ -165,11 +187,14 @@ public class MembershipService {
     return new MembershipSubscriptionResponseDto(
         subscription.getId(),
         plan.getCode(),
-        plan.getName(),
+        MembershipSeason.yearOf(subscription.getStartsAt()) + " " + plan.getName(),
         subscription.getStartsAt(),
         subscription.getEndsAt(),
         subscription.getStatus(),
-        toAudienceTypes(benefits));
+        plan.getTeamName() == null ? List.of() : toAudienceTypes(benefits),
+        plan.getTeamCode(),
+        plan.getTeamName(),
+        MembershipSeason.yearOf(subscription.getStartsAt()));
   }
 
   private MembershipSubscriptionResponseDto toSubscriptionResponse(
@@ -178,15 +203,25 @@ public class MembershipService {
     return new MembershipSubscriptionResponseDto(
         subscription.getId(),
         plan.getCode(),
-        plan.getName(),
+        MembershipSeason.yearOf(subscription.getStartsAt()) + " " + plan.getName(),
         subscription.getStartsAt(),
         subscription.getEndsAt(),
         subscription.getStatus(),
-        toAudienceTypes(benefits));
+        plan.getTeamName() == null ? List.of() : toAudienceTypes(benefits),
+        plan.getTeamCode(),
+        plan.getTeamName(),
+        MembershipSeason.yearOf(subscription.getStartsAt()));
   }
 
   private List<BookingAudienceType> toAudienceTypes(List<MembershipBenefit> benefits) {
-    return benefits.stream().map(MembershipBenefit::getAudienceType).distinct().toList();
+    return benefits.stream()
+        .map(MembershipBenefit::getAudienceType)
+        .filter(
+            type ->
+                type == BookingAudienceType.PRESALE
+                    || type == BookingAudienceType.SEASON_TICKET_HOLDER)
+        .distinct()
+        .toList();
   }
 
   private OffsetDateTime now() {

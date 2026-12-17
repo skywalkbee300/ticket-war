@@ -6,6 +6,9 @@ export interface GameSummary {
   stadiumName: string;
   status: "SCHEDULED" | "POSTPONED" | "CANCELED" | string;
   statusReason: string | null;
+  generalOpenAt?: string;
+  presaleOpenAt?: string;
+  bookingCloseAt?: string;
 }
 
 export interface GameListResponse {

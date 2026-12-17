@@ -1,3 +1,4 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { NoticeBanner } from "@/features/booking-ops/ui/NoticeBanner";
@@ -5,7 +6,8 @@ import { useAuth } from "@/features/auth/model";
 import { getUnreadNotificationCountApi } from "@/features/notification/api/notification-api";
 import { getGamesApi } from "@/features/seat/api/seat-api";
 import type { GameSummary } from "@/features/seat/model/types";
-import { openSeatSelectionWindow } from "@/features/seat/ui/open-seat-selection-window";
+import { inUpcomingFortnight, bookingPhase } from "@/features/seat/model/booking-schedule";
+import { useSeatSelectionEntry } from "@/features/seat/ui/use-seat-selection-entry";
 import { Button, Card } from "@/shared/ui";
 
 const quickLinks = [
@@ -21,7 +23,8 @@ function formatGameDate(value: string): string {
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleString(undefined, {
+  return formatKoreaDateTime(parsed, {
+    timeZone: "Asia/Seoul",
     month: "long",
     day: "numeric",
     weekday: "short",
@@ -32,7 +35,13 @@ function formatGameDate(value: string): string {
 
 export function HomePage() {
   const { isAuthenticated } = useAuth();
+  const { enterSeats, pendingGameId } = useSeatSelectionEntry();
   const [games, setGames] = useState<GameSummary[]>([]);
+  const [gamesLoading, setGamesLoading] = useState(true);
+  const [gamesFailed, setGamesFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30000); return () => window.clearInterval(timer); }, []);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
 
   useEffect(() => {
@@ -46,15 +55,17 @@ export function HomePage() {
         }
       } catch {
         if (mounted) {
-          setGames([]);
+          setGamesFailed(true);
         }
+      } finally {
+        if (mounted) setGamesLoading(false);
       }
     })();
 
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [loadAttempt]);
 
   useEffect(() => {
     let mounted = true;
@@ -80,113 +91,26 @@ export function HomePage() {
   }, [isAuthenticated]);
 
   const availableGames = useMemo(
-    () => games.filter((game) => game.status === "SCHEDULED").slice(0, 3),
-    [games]
+    () => games.filter((game) => game.status === "SCHEDULED" && inUpcomingFortnight(game, now) && bookingPhase(game, now) !== "CLOSED")
+      .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)).slice(0, 3),
+    [games, now]
   );
 
   return (
     <main className="app-shell">
       <NoticeBanner screen="HOME" />
 
-      <section className="service-hero">
-        <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-stretch">
-          <div>
-            <p className="eyebrow">ticket-war ticketing</p>
-            <h1 className="section-title mt-3">스포츠 티켓 예매를 한 곳에서.</h1>
-            <p className="section-desc">
-              경기 일정 확인, 좌석 선택, 결제, 모바일 티켓 확인까지 실제 예매 흐름에 맞춰
-              필요한 메뉴만 빠르게 이동할 수 있게 정리했습니다.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-2">
-              <Link to="/sports">
-                <Button type="button">스포츠 예매 시작</Button>
-              </Link>
-              <Link to="/bookings">
-                <Button type="button" variant="ghost">
-                  내 예매 확인
-                </Button>
-              </Link>
-              <Link to="/tickets">
-                <Button type="button" variant="ghost">
-                  내 티켓 보기
-                </Button>
-              </Link>
-            </div>
-
-            <div className="mt-7 grid grid-cols-2 gap-2 sm:grid-cols-5">
-              {quickLinks.map((item) => (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  className="rounded-xl border border-line-200 bg-surface-50 p-3 transition hover:border-brand-100 hover:bg-brand-50"
-                >
-                  <p className="text-sm font-black text-ink-900">{item.label}</p>
-                  <p className="mt-1 text-xs leading-5 text-ink-600">{item.description}</p>
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid overflow-hidden rounded-2xl border border-line-200 bg-surface-50">
-            <div className="border-b border-line-200 bg-ink-900 p-5 text-white">
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-brand-100">sports</p>
-              <p className="mt-2 text-2xl font-black tracking-[-0.05em]">야구 예매</p>
-              <p className="mt-2 text-sm leading-6 text-white/75">
-                팀, 구장, 날짜로 경기를 찾고 바로 좌석 선택으로 이동합니다.
-              </p>
-            </div>
-            <Link
-              to="/sports"
-              className="group flex items-center justify-between border-b border-line-200 bg-white px-5 py-4 transition hover:bg-brand-50"
-            >
-              <span>
-                <span className="block text-sm font-black text-ink-900">KBO 경기 보기</span>
-                <span className="mt-1 block text-xs text-ink-600">예매 가능한 경기와 변경 일정을 확인</span>
-              </span>
-              <span className="text-sm font-black text-brand-700">바로가기</span>
-            </Link>
-            <Link
-              className="flex items-center justify-between bg-white px-5 py-4 transition hover:bg-brand-50"
-              to={isAuthenticated ? "/notifications" : "/login"}
-            >
-              <span>
-                <span className="block text-sm font-black text-ink-900">알림 확인</span>
-                <span className="mt-1 block text-xs text-ink-600">
-                  {isAuthenticated
-                    ? unreadNotificationCount > 0
-                      ? `읽지 않은 알림 ${unreadNotificationCount}건`
-                      : "새 알림 없음"
-                    : "로그인 후 내 알림을 확인"}
-                </span>
-              </span>
-              <span className="text-sm font-black text-brand-700">보기</span>
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      <section className="mt-5 grid gap-4 md:grid-cols-3">
-        <Card title="스포츠 선택" description="야구 예매 흐름을 중심으로 경기 탐색과 좌석 선택을 제공합니다.">
-          <Link to="/sports" className="text-sm font-black text-brand-700 hover:text-brand-500">
-            스포츠 예매로 이동
-          </Link>
-        </Card>
-        <Card title="단체 관람" description="단체 좌석 배정과 운영자 검토가 필요한 예매를 신청합니다.">
-          <Link to="/group-bookings" className="text-sm font-black text-brand-700 hover:text-brand-500">
-            단체 관람 신청
-          </Link>
-        </Card>
-        <Card title="고객지원" description="예매번호나 티켓번호를 기준으로 문의를 등록합니다.">
-          <Link to="/support" className="text-sm font-black text-brand-700 hover:text-brand-500">
-            문의하기
-          </Link>
-        </Card>
-      </section>
-
+      <header className="schedule-heading">
+        <div><h1 className="section-title">스포츠 티켓 예매를 한 곳에서.</h1><p className="section-desc">다음 경기를 찾고, 함께 응원할 자리를 골라보세요.</p></div>
+        <Link to="/sports"><Button type="button">스포츠 예매 시작</Button></Link>
+      </header>
+      {pendingGameId ? <p role="status" className="mt-5 rounded-xl border border-line-200 bg-white px-5 py-4 text-sm leading-7 text-ink-700">로그인되었습니다. 선택한 경기의 ‘좌석 선택’을 누르면 예매 전용 창이 열립니다.</p> : null}
       <section className="mt-5">
-        <Card title="곧 예매 가능한 경기" description="예매 가능한 경기 일부를 먼저 보여드립니다. 전체 일정은 스포츠 예매에서 확인하세요.">
-          {availableGames.length === 0 ? (
-            <p className="text-sm text-ink-700">현재 바로 예매 가능한 경기가 없습니다.</p>
+        <Card title="다가오는 경기" description="경기 일정을 확인하고 좌석 선택으로 이동하세요. 전체 일정과 예매 상태는 스포츠 화면에서 확인할 수 있습니다.">
+          {gamesLoading ? <p role="status" className="py-6 text-sm text-ink-600">경기 일정을 불러오는 중입니다.</p> : gamesFailed ? (
+            <div role="alert" className="rounded-xl bg-red-50 p-5 text-sm text-red-700"><p>경기 일정을 불러오지 못했습니다.</p><Button type="button" variant="ghost" className="mt-3" onClick={() => { setGamesFailed(false); setGamesLoading(true); setLoadAttempt((value) => value + 1); }}>다시 불러오기</Button></div>
+          ) : availableGames.length === 0 ? (
+            <p className="py-6 text-sm text-ink-700">2주 이내 예정된 경기가 없습니다.</p>
           ) : (
             <ul className="divide-y divide-line-200 rounded-xl border border-line-200">
               {availableGames.map((game) => (
@@ -206,9 +130,10 @@ export function HomePage() {
                     type="button"
                     variant="ghost"
                     className="min-h-10 px-4"
-                    onClick={() => openSeatSelectionWindow(game.gameId)}
+                    disabled={bookingPhase(game, now) === "UPCOMING"}
+                    onClick={() => enterSeats(game.gameId)}
                   >
-                    좌석 선택
+                    {bookingPhase(game, now) === "UPCOMING" ? "오픈 예정" : bookingPhase(game, now) === "PRESALE" ? "선예매 좌석 선택" : "좌석 선택"}
                   </Button>
                 </li>
               ))}
@@ -216,6 +141,10 @@ export function HomePage() {
           )}
         </Card>
       </section>
+      <nav aria-label="서비스 바로가기" className="home-shortcuts">
+        {quickLinks.map((item) => <Link key={item.to} to={item.to}><span className="font-bold">{item.label}</span><span className="text-xs text-ink-600">{item.description}</span></Link>)}
+        <Link to={isAuthenticated ? "/notifications" : "/login"}><span className="font-bold">알림 확인</span><span className="text-xs text-ink-600">{isAuthenticated ? `읽지 않은 알림 ${unreadNotificationCount}건` : "로그인 후 내 알림을 확인"}</span></Link>
+      </nav>
     </main>
   );
 }

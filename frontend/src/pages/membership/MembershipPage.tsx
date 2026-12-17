@@ -1,5 +1,8 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { HomeTeamChoice } from "@/features/seat/ui/HomeTeamChoice";
+import { SeasonSeatPicker } from "@/features/membership/ui/SeasonSeatPicker";
 import {
   getMembershipPlansApi,
   getMyMembershipsApi,
@@ -40,7 +43,7 @@ function formatDateTime(value: string | null): string {
   if (!value) {
     return "-";
   }
-  return new Date(value).toLocaleString();
+  return formatKoreaDateTime(value);
 }
 
 function formatBenefits(benefits: BookingAudienceType[]): string {
@@ -51,10 +54,12 @@ function formatBenefits(benefits: BookingAudienceType[]): string {
 }
 
 function toMembershipStatusLabel(status: string): string {
-  return MEMBERSHIP_STATUS_LABEL[status] ?? status;
+  return MEMBERSHIP_STATUS_LABEL[status] ?? "상태 확인 필요";
 }
 
 export function MembershipPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedTeam = searchParams.get("team") ?? "";
   const [plans, setPlans] = useState<MembershipPlan[]>([]);
   const [memberships, setMemberships] = useState<MembershipSubscription[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,8 +72,8 @@ export function MembershipPage() {
       getMembershipPlansApi(),
       getMyMembershipsApi(),
     ]);
-    setPlans(planResponse.plans);
-    setMemberships(membershipResponse.memberships);
+    setPlans(planResponse.plans.filter((plan) => plan.teamCode && plan.teamName));
+    setMemberships(membershipResponse.memberships.filter(membership => membership.teamCode && membership.teamName));
   };
 
   useEffect(() => {
@@ -124,10 +129,9 @@ export function MembershipPage() {
   return (
     <main className="app-shell">
       <header className="service-hero mb-8">
-        <p className="eyebrow">membership</p>
-        <h1 className="section-title mt-3">멤버십 센터</h1>
+        <h1 className="section-title">멤버십 센터</h1>
         <p className="section-desc">
-          선예매와 시즌권 혜택을 확인하고, 내 예매 자격이 언제까지 유지되는지 관리합니다.
+          응원하는 구단을 선택하고 이번 시즌의 혜택을 확인하세요.
         </p>
       </header>
 
@@ -142,20 +146,32 @@ export function MembershipPage() {
         </p>
       ) : null}
 
-      <section className="grid gap-4 lg:grid-cols-[1.35fr_0.85fr]">
-        <Card title="멤버십 플랜" description="가격, 기간, 예매 혜택을 비교한 뒤 가입을 진행합니다.">
+      <section className="space-y-6">
+        <Card title="구단 선택">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {Array.from(new Map(plans.map(plan => [plan.teamCode!, plan.teamName!]))).map(([code, name]) => (
+              <HomeTeamChoice key={code} team={name} selected={selectedTeam === code} onSelect={() => {
+                setSearchParams({ team: code }); setMessage(null); setError(null);
+              }} />
+            ))}
+          </div>
+          {!loading && plans.length === 0 ? <p className="text-sm text-ink-600">현재 가입 가능한 멤버십이 없습니다.</p> : null}
+        </Card>
+        <Card title={plans.find(plan => plan.teamCode === selectedTeam)?.teamName ?? "시즌 멤버십"} description="혜택은 선택한 구단의 해당 연도 홈경기에만 적용됩니다.">
           {loading ? <p className="text-sm text-ink-600">멤버십 정보를 불러오는 중입니다.</p> : null}
-          {!loading && plans.length === 0 ? (
-            <p className="text-sm text-ink-600">현재 가입 가능한 멤버십이 없습니다.</p>
+          {!loading && !plans.some(plan => plan.teamCode === selectedTeam) ? (
+            <p className="text-sm text-ink-600">구단을 선택하면 가입할 수 있는 상품이 표시됩니다.</p>
           ) : null}
           <div className="space-y-3">
-            {plans.map((plan) => (
+            {plans.filter(plan => plan.teamCode === selectedTeam).map((plan) => (
               <article key={plan.code} className="rounded-[1.5rem] border border-line-200 bg-white/80 p-4">
                 <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                   <div>
                     <p className="text-xl font-black tracking-[-0.04em] text-ink-900">{plan.name}</p>
                     <p className="mt-2 text-sm leading-6 text-ink-600">
-                      {plan.description ?? "구단 예매 정책에 따라 우선 예매 자격을 제공합니다."}
+                      {plan.code.endsWith("_SEASON_TICKET_MEMBERSHIP")
+                        ? "가입 후 고정 좌석을 선택하면 해당 시즌의 대상 홈경기에서 그 좌석을 일반 예매할 수 없습니다."
+                        : plan.description ?? "구단 예매 정책에 따라 우선 예매 자격을 제공합니다."}
                     </p>
                     <dl className="mt-4 grid gap-2 text-xs text-ink-600 md:grid-cols-3">
                       <div className="rounded-2xl bg-surface-100 p-3">
@@ -163,8 +179,8 @@ export function MembershipPage() {
                         <dd className="mt-1 text-base font-black text-ink-900">{formatPrice(plan.price)}</dd>
                       </div>
                       <div className="rounded-2xl bg-surface-100 p-3">
-                        <dt className="font-black text-ink-800">기간</dt>
-                        <dd className="mt-1 font-bold">{plan.durationDays}일</dd>
+                        <dt className="font-black text-ink-800">시즌</dt>
+                        <dd className="mt-1 font-bold">{plan.seasonYear ?? (plan.subscriptionEndsAt ? new Date(new Date(plan.subscriptionEndsAt).getTime() - 1).getFullYear() : "현재")} 시즌 · 1월 1일 ~ 12월 31일</dd>
                       </div>
                       <div className="rounded-2xl bg-surface-100 p-3">
                         <dt className="font-black text-ink-800">예매 혜택</dt>
@@ -173,7 +189,7 @@ export function MembershipPage() {
                     </dl>
                     {plan.subscribed ? (
                       <p className="mt-3 rounded-full bg-accent-100 px-3 py-1 text-xs font-black text-accent-700">
-                        현재 이용 중 · 만료 {formatDateTime(plan.subscriptionEndsAt)}
+                        현재 이용 중 · 시즌 종료 {formatDateTime(plan.subscriptionEndsAt ? new Date(new Date(plan.subscriptionEndsAt).getTime() - 1).toISOString() : null)}
                       </p>
                     ) : null}
                   </div>
@@ -181,7 +197,7 @@ export function MembershipPage() {
                     <Button
                       type="button"
                       onClick={() => void handleSubscribe(plan)}
-                      disabled={plan.subscribed || subscribingCode === plan.code || plan.price > 0}
+                      disabled={plan.subscribed || subscribingCode !== null || plan.price > 0}
                     >
                       {plan.subscribed
                         ? "이용 중"
@@ -202,12 +218,13 @@ export function MembershipPage() {
                     ) : null}
                   </div>
                 </div>
+                {plan.subscribed && plan.code.endsWith("_SEASON_TICKET_MEMBERSHIP") ? <SeasonSeatPicker planCode={plan.code} /> : null}
               </article>
             ))}
           </div>
         </Card>
 
-        <Card title="내 멤버십" description="현재 예매 접근 자격으로 계산되는 활성 멤버십입니다.">
+        <Card title="내 멤버십">
           {memberships.length === 0 ? (
             <p className="text-sm text-ink-600">
               활성 멤버십이 없습니다. 일반 예매 오픈 시각 이후 예매할 수 있습니다.
@@ -224,7 +241,7 @@ export function MembershipPage() {
                     상태: {toMembershipStatusLabel(membership.status)}
                   </p>
                   <p className="mt-1 text-xs text-ink-600">
-                    기간: {formatDateTime(membership.startsAt)} ~ {formatDateTime(membership.endsAt)}
+                    시즌: {new Date(membership.startsAt).toLocaleDateString("ko-KR", { year: "numeric", timeZone: "Asia/Seoul" })} · 1월 1일 ~ 12월 31일
                   </p>
                 </li>
               ))}

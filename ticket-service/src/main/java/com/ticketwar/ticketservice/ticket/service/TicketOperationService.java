@@ -67,6 +67,20 @@ public class TicketOperationService {
     }
     String paymentRequestId = request.paymentRequestId().trim();
     validateIssueState(request);
+    ticketCommandStore.lockIssuanceKey("payment:" + paymentRequestId);
+    ticketCommandStore.lockIssuanceKey("reservation:" + request.reservationId());
+    if (ticketCommandStore.wasCancelled(paymentRequestId, request.reservationId())) {
+      return new TicketOperationResponseDto(
+          null,
+          null,
+          request.reservationId(),
+          request.paymentId(),
+          "NOT_ISSUED",
+          false,
+          true,
+          "CANCELLED_BEFORE_ISSUANCE",
+          now());
+    }
     TicketIssueCandidate candidate = toIssueCandidate(request, paymentRequestId);
     TicketRecord existing =
         ticketCommandStore.findByPaymentRequestId(paymentRequestId).orElse(null);
@@ -102,9 +116,11 @@ public class TicketOperationService {
     if (paymentRequestId == null || paymentRequestId.isBlank()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment request id is required.");
     }
+    ticketCommandStore.lockIssuanceKey("payment:" + paymentRequestId.trim());
     TicketRecord ticket =
         ticketCommandStore.findByPaymentRequestIdForUpdate(paymentRequestId.trim()).orElse(null);
     if (ticket == null) {
+      ticketCommandStore.rememberCancellation("payment:" + paymentRequestId.trim(), now());
       return new TicketOperationResponseDto(
           null, null, null, null, "NOT_ISSUED", false, false, "TICKET_NOT_ISSUED", now());
     }
@@ -117,9 +133,11 @@ public class TicketOperationService {
     if (reservationId == null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reservation id is required.");
     }
+    ticketCommandStore.lockIssuanceKey("reservation:" + reservationId);
     TicketRecord ticket =
         ticketCommandStore.findByReservationIdForUpdate(reservationId).orElse(null);
     if (ticket == null) {
+      ticketCommandStore.rememberCancellation("reservation:" + reservationId, now());
       return new TicketOperationResponseDto(
           null, null, reservationId, null, "NOT_ISSUED", false, false, "TICKET_NOT_ISSUED", now());
     }

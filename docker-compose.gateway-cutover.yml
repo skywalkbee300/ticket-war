@@ -31,6 +31,6 @@ services:
       - >-
         envsubst '$$REPORTING_INTERNAL_API_TOKEN $$PAYMENT_INTERNAL_API_TOKEN $$RESERVATION_INTERNAL_API_TOKEN $$TICKET_INTERNAL_API_TOKEN'
         < /opt/ticket-war/nginx.cutover.conf.template
-        > /etc/nginx/nginx.conf && exec nginx -g 'daemon off;'
+        > /tmp/nginx.cutover.conf && exec nginx -c /tmp/nginx.cutover.conf -g 'daemon off;'
     volumes:
       - ./gateway/nginx.cutover.conf.template:/opt/ticket-war/nginx.cutover.conf.template:ro

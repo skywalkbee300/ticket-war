@@ -127,6 +127,28 @@ function Assert-ServiceBlockContains {
 Write-Host "MSA gateway operational independence check" -ForegroundColor Cyan
 Write-Host "Repository: $RepoRoot"
 
+foreach ($path in @("gateway/nginx.conf", "gateway/nginx.cutover.conf.template")) {
+  Assert-TextContains $path @("resolver 127.0.0.11 valid=10s ipv6=off;")
+  $content = Get-Content -Raw -Path (Resolve-RepoPath $path)
+  foreach ($upstream in [regex]::Matches($content, 'upstream\s+\w+\s*\{(?<body>.*?)\}', 'Singleline')) {
+    if ($upstream.Groups['body'].Value -notmatch 'zone\s+\w+\s+64k;' -or
+        $upstream.Groups['body'].Value -notmatch 'server\s+[^;]+\s+resolve;') {
+      Add-Failure "$path upstream must use a shared zone and dynamic DNS resolution"
+    }
+  }
+}
+
+# Location-level proxy headers suppress inherited server headers in Nginx.
+$cutover = Get-Content -Raw -Path (Resolve-RepoPath "gateway/nginx.cutover.conf.template")
+foreach ($location in [regex]::Matches($cutover, 'location\s+[^\{]+\{(?<body>.*?)\}', 'Singleline')) {
+  $body = $location.Groups['body'].Value
+  if ($body -match 'proxy_pass\s' -and
+      ($body -notmatch 'proxy_set_header Host \$host;' -or
+       $body -notmatch 'proxy_set_header X-Trace-Id \$ticketwar_trace_id;')) {
+    Add-Failure "Cutover proxy locations must explicitly preserve Host and trace headers"
+  }
+}
+
 Assert-PathExists "gateway/nginx.conf"
 Assert-PathExists "gateway/nginx.public.conf"
 Assert-PathExists "docker-compose.gateway-public.yml"

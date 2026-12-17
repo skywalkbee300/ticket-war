@@ -1,3 +1,4 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import {
@@ -51,7 +52,7 @@ function formatDateTime(value: string | null): string {
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleString();
+  return formatKoreaDateTime(parsed);
 }
 
 function toRoleLabel(role: AuthRole): string {
@@ -123,8 +124,7 @@ export function AdminAccountPage() {
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">admin</p>
-        <h1 className="section-title mt-3">계정/권한 관리</h1>
+        <h1 className="section-title">계정/권한 관리</h1>
         <p className="section-desc">
           사용자 계정 상태를 확인하고 SUPER_ADMIN 권한으로 운영 역할을 부여하거나 회수합니다.
         </p>

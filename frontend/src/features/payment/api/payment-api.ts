@@ -43,7 +43,8 @@ export function paymentBatchEntryApi(
 ): Promise<PaymentBatchEntryResponse> {
   const headers = options.queueToken ? { "X-Queue-Token": options.queueToken } : undefined;
 
-  return request<PaymentBatchEntryResponse>("/api/v1/payments/entry/batch", {
+  const held = payload.items.length > 0 && payload.items.every((item) => Number.isSafeInteger(item.reservationId) && (item.reservationId ?? 0) > 0);
+  return request<PaymentBatchEntryResponse>(held ? "/api/v1/payments/entry/held/batch" : "/api/v1/payments/entry/batch", {
     method: "POST",
     body: payload,
     ...(headers ? { headers } : {}),

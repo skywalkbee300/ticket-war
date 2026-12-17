@@ -8,9 +8,11 @@ import {
   storeCheckoutResult,
 } from "@/features/payment/model/checkout-result-storage";
 import { storePendingCheckoutHoldReservationIds } from "@/features/payment/model/pending-checkout-holds";
+import { storeCheckoutDraft } from "@/features/payment/model/checkout-draft";
 import type { SeatItem } from "@/features/seat/model/types";
 
 const getSeatsApiMock = vi.fn();
+const getOwnedHoldApiMock = vi.fn();
 const holdSeatBatchApiMock = vi.fn();
 const releaseHoldApiMock = vi.fn();
 const issueQueueTokenApiMock = vi.fn();
@@ -21,6 +23,13 @@ const paymentBatchEntryApiMock = vi.fn();
 const paymentCheckoutPrepareApiMock = vi.fn();
 const paymentBatchCancelApiMock = vi.fn();
 const getRefundablePaymentsApiMock = vi.fn();
+vi.mock("@/features/coupon/api", () => ({
+  getDiscountPolicies: () => Promise.resolve({ policies: [] }),
+  quoteCoupon: ({ reservationIds }: { reservationIds: number[] }) => Promise.resolve({ items: reservationIds.map(reservationId=>({ reservationId,amount:120000 })),totalAmount:reservationIds.length*120000,discountAmount:0,requiresProof:false }),
+}));
+vi.mock("@/features/coupon/CouponWallet", () => ({
+  CouponPicker: ({value,onChange}:{value:string;onChange:(value:string)=>void}) => <label>쿠폰/프로모션 코드<input value={value} onChange={event=>onChange(event.target.value)}/></label>,
+}));
 
 const seatEventsMockState = vi.hoisted(() => ({
   options: null as null | Record<string, unknown>,
@@ -28,6 +37,7 @@ const seatEventsMockState = vi.hoisted(() => ({
 
 vi.mock("@/features/seat/api/seat-api", () => ({
   getSeatsApi: (...args: unknown[]) => getSeatsApiMock(...args),
+  getOwnedHoldApi: (...args: unknown[]) => getOwnedHoldApiMock(...args),
   holdSeatBatchApi: (...args: unknown[]) => holdSeatBatchApiMock(...args),
   releaseHoldApi: (...args: unknown[]) => releaseHoldApiMock(...args),
 }));
@@ -52,6 +62,14 @@ vi.mock("@/features/seat/model/use-seat-events", () => ({
     seatEventsMockState.options = options;
     return { connected: true };
   },
+}));
+
+vi.mock("@/features/security/CaptchaChallenge", () => ({
+  CaptchaChallenge: ({ onChange }: { onChange: (token: string) => void }) => (
+    <button type="button" onClick={() => onChange("verified-captcha-token")}>
+      테스트 캡챠 인증 완료
+    </button>
+  ),
 }));
 
 function renderSeatPage(initialEntry = "/games/1/seats") {
@@ -117,7 +135,43 @@ function createQueueResponse(token = "queue-token-1", queuePosition = 0) {
 }
 
 describe("SeatPage", () => {
+  it("restores held seats from the reservation owner after refresh without queue reentry", async () => {
+    const deadline = new Date(Date.now() + 300000).toISOString();
+    window.sessionStorage.setItem("ticket-war:payment-deadline:1", deadline);
+    window.sessionStorage.setItem("ticket-war:booking-window-game:holds:1", "[9001]");
+    getSeatsApiMock.mockResolvedValue({ gameId: 1, seats: [createAvailableSeat(101, 11)] });
+    getOwnedHoldApiMock.mockResolvedValue({ reservationId: 9001, seatId: 101, gameId: 1,
+      seatStatus: "HELD", holdExpiresAt: deadline, price: 120000, ticketType: "ADULT", deliveryMethod: "MOBILE_QR" });
+    renderSeatPage();
+    expect(await screen.findByRole("heading", { name: "티켓종류, 할인, 매수 선택" })).toBeTruthy();
+    expect(screen.getByRole("timer", { name: "결제 가능 시간" })).toBeTruthy();
+    expect(screen.queryByText("좌석 선택 가능 시간")).toBeNull();
+    expect(issueQueueTokenApiMock).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem("ticket-war:payment-deadline:1")).toBe(deadline);
+  });
+
+  it("restores ticket, coupon, delivery, payment choice and stage on refresh", async () => {
+    const deadline = new Date(Date.now() + 300000).toISOString();
+    window.sessionStorage.setItem("ticket-war:payment-deadline:1", deadline);
+    window.sessionStorage.setItem("ticket-war:booking-window-game:holds:1", "[9001]");
+    storeCheckoutDraft(1, { deadline, ticketType: "YOUTH", promotionCode: "DRAFT-CODE",
+      deliveryMethod: "PAPER_PICKUP", paymentMethodType: "EASY_PAY", step: "DELIVERY" });
+    getSeatsApiMock.mockResolvedValue({ gameId: 1, seats: [createAvailableSeat(101, 11)] });
+    getOwnedHoldApiMock.mockResolvedValue({ reservationId: 9001, seatId: 101, gameId: 1,
+      seatStatus: "HELD", holdExpiresAt: deadline, price: 120000, ticketType: "ADULT", deliveryMethod: "MOBILE_QR" });
+    renderSeatPage();
+    expect(await screen.findByRole("heading", { name: "수령 방법과 결제 확인" })).toBeTruthy();
+    expect((screen.getByLabelText("티켓 수령 방식") as HTMLSelectElement).value).toBe("PAPER_PICKUP");
+    expect(screen.queryByLabelText("결제수단")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "이전단계" }));
+    expect((screen.getByLabelText("권종") as HTMLSelectElement).value).toBe("YOUTH");
+    expect((screen.getByLabelText("쿠폰/프로모션 코드") as HTMLInputElement).value).toBe("DRAFT-CODE");
+    expect(issueQueueTokenApiMock).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem("ticket-war:payment-deadline:1")).toBe(deadline);
+  });
+
   beforeEach(() => {
+    vi.restoreAllMocks();
     window.sessionStorage.clear();
     getSeatsApiMock.mockReset();
     holdSeatBatchApiMock.mockReset();
@@ -163,6 +217,25 @@ describe("SeatPage", () => {
     expect(screen.queryByRole("button", { name: "좌석 새로고침" })).toBeNull();
     expect(screen.queryByText("결제 옵션 확인")).toBeNull();
     expect(screen.queryByLabelText("권종")).toBeNull();
+  });
+
+  it("shows the captcha requirement and retries admission with the verified token", async () => {
+    getSeatsApiMock.mockResolvedValue({
+      gameId: 1, cancellationDeadlineMinutesBeforeGame: 30,
+      seats: [createAvailableSeat(101, 11)],
+    });
+    issueQueueTokenApiMock.mockRejectedValueOnce(
+      new ApiError(429, "보안 인증이 필요합니다.", { code: "CAPTCHA_REQUIRED" })
+    );
+    renderSeatPage();
+    await waitFor(() => expect(screen.getByText("입장 전 보안 확인")).toBeTruthy());
+    expect(holdSeatBatchApiMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "테스트 캡챠 인증 완료" }));
+    await waitFor(() => expect(issueQueueTokenApiMock).toHaveBeenCalledWith(
+      { gameId: 1 }, { captchaToken: "verified-captcha-token" }
+    ));
+    await waitFor(() => expect(screen.queryByText("입장 전 보안 확인")).toBeNull());
+    expect(paymentBatchEntryApiMock).not.toHaveBeenCalled();
   });
 
   it("resyncs seats and queue status after websocket reconnect", async () => {
@@ -317,6 +390,22 @@ describe("SeatPage", () => {
     ).toBeTruthy();
   });
 
+  it("preserves pending holds on an explicit option review return", async () => {
+    const deadline = new Date(Date.now() + 240000).toISOString();
+    window.sessionStorage.setItem("ticket-war:payment-deadline:1", deadline);
+    window.sessionStorage.setItem("ticket-war:booking-window-game:holds:1", "[9001]");
+    storePendingCheckoutHoldReservationIds(1, [9001]);
+    storeCheckoutDraft(1, { deadline, ticketType: "YOUTH", promotionCode: "OPENING10", deliveryMethod: "PAPER_PICKUP", paymentMethodType: "CARD", step: "DISCOUNT" });
+    getSeatsApiMock.mockResolvedValue({ gameId: 1, seats: [createAvailableSeat(101, 11)] });
+    getOwnedHoldApiMock.mockResolvedValue({ reservationId: 9001, seatId: 101, gameId: 1, seatStatus: "HELD", holdExpiresAt: deadline, price: 120000, ticketType: "ADULT", deliveryMethod: "MOBILE_QR" });
+    renderSeatPage("/games/1/seats?review=1");
+    expect(await screen.findByRole("heading", { name: "티켓종류, 할인, 매수 선택" })).toBeTruthy();
+    expect((screen.getByLabelText("권종") as HTMLSelectElement).value).toBe("YOUTH");
+    expect(releaseHoldApiMock).not.toHaveBeenCalled();
+    expect(issueQueueTokenApiMock).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem("ticket-war:payment-deadline:1")).toBe(deadline);
+  });
+
   it("shows waiting room without manual queue refresh while waiting", async () => {
     getSeatsApiMock.mockResolvedValueOnce({
       gameId: 1,
@@ -336,7 +425,15 @@ describe("SeatPage", () => {
     expect(screen.queryByRole("button", { name: "대기열 재진입" })).toBeNull();
   });
 
-  it("holds selected seats first and enters checkout with selected payment options", async () => {
+  it.each([false, true])("holds selected seats and enters checkout even if summary storage is blocked: %s", async (storageBlocked) => {
+    const originalSetItem = Storage.prototype.setItem;
+    if (storageBlocked) {
+      sessionStorage.setItem("ticket-war:last-payment-checkout-summary", "stale-summary");
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
+        if (key === "ticket-war:last-payment-checkout-summary") throw new DOMException("blocked", "QuotaExceededError");
+        originalSetItem.call(this, key, value);
+      });
+    }
     getSeatsApiMock.mockResolvedValueOnce({
       gameId: 1,
       cancellationDeadlineMinutesBeforeGame: 30,
@@ -406,8 +503,8 @@ describe("SeatPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "12" }));
     expect(screen.queryByText("결제 옵션 확인")).toBeNull();
     expect(screen.queryByLabelText("권종")).toBeNull();
-    expect(screen.getByText(/결제하기를 누르면 좌석을 먼저 선점한 뒤 권종\/할인 단계로 이동합니다/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "결제하기 (2석)" }));
+    expect(screen.getByText(/다음 단계를 누르면 좌석을 먼저 선점한 뒤 권종\/할인 단계로 이동합니다/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "다음 단계 (2석)" }));
 
     await waitFor(() => {
       expect(holdSeatBatchApiMock).toHaveBeenCalledWith(
@@ -424,7 +521,7 @@ describe("SeatPage", () => {
     expect(paymentBatchEntryApiMock).not.toHaveBeenCalled();
     expect(screen.getByText(/선택 좌석 2석을 선점했습니다/)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "티켓종류, 할인, 매수 선택" })).toBeTruthy();
-    expect(screen.getByText(/ticket type & discount/i)).toBeTruthy();
+    expect(screen.queryByText(/ticket & discount/i)).toBeNull();
 
     fireEvent.change(screen.getByLabelText("권종"), { target: { value: "YOUTH" } });
     fireEvent.change(screen.getByLabelText("쿠폰/프로모션 코드"), {
@@ -432,14 +529,14 @@ describe("SeatPage", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "다음단계" }));
 
-    expect(screen.getByRole("heading", { name: "수령선택/예매확인" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "수령 방법과 결제 확인" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "권종·할인 수정" })).toBeNull();
+    expect(screen.getByRole("button", { name: "이전단계" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("티켓 수령 방식"), {
       target: { value: "PAPER_PICKUP" },
     });
-    fireEvent.change(screen.getByLabelText("결제수단"), {
-      target: { value: "EASY_PAY" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "결제하기" }));
+    expect(screen.queryByLabelText("결제수단")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "결제창으로 이동" }));
 
     expect(holdSeatBatchApiMock).toHaveBeenCalledTimes(1);
     await waitFor(() => {
@@ -449,7 +546,7 @@ describe("SeatPage", () => {
           {
             seatId: 101,
             amount: 120000,
-            idempotencyKey: "checkout-1-9001-101",
+            idempotencyKey: "checkout-1-9001-101", reservationId: 9001,
             ticketType: "YOUTH",
             promotionCode: "OPENING10",
             deliveryMethod: "PAPER_PICKUP",
@@ -457,7 +554,7 @@ describe("SeatPage", () => {
           {
             seatId: 102,
             amount: 120000,
-            idempotencyKey: "checkout-1-9002-102",
+            idempotencyKey: "checkout-1-9002-102", reservationId: 9002,
             ticketType: "YOUTH",
             promotionCode: "OPENING10",
             deliveryMethod: "PAPER_PICKUP",
@@ -468,13 +565,16 @@ describe("SeatPage", () => {
     expect(paymentCheckoutPrepareApiMock).toHaveBeenCalledWith({
       gameId: 1,
       paymentRequestIds: ["pay-1", "pay-2"],
-      paymentMethodType: "EASY_PAY",
-      paymentMethodLabel: "간편결제",
     });
-    expect(releaseQueueSessionApiMock).toHaveBeenCalledWith(1);
+    expect(releaseQueueSessionApiMock).toHaveBeenCalledWith(1, "queue-token-1");
     const checkoutSummary = readCheckoutSummary(1);
-    expect(checkoutSummary?.totalAmount).toBe(200000);
-    expect(checkoutSummary?.seats.reduce((sum, seat) => sum + seat.price, 0)).toBe(200000);
+    if (storageBlocked) {
+      expect(checkoutSummary).toBeNull();
+      expect(sessionStorage.getItem("ticket-war:last-payment-checkout-summary")).toBeNull();
+    } else {
+      expect(checkoutSummary?.totalAmount).toBe(200000);
+      expect(checkoutSummary?.seats.reduce((sum, seat) => sum + seat.price, 0)).toBe(200000);
+    }
     await waitFor(() => {
       expect(screen.getByText("샌드박스 결제창 화면")).toBeTruthy();
     });
@@ -549,7 +649,7 @@ describe("SeatPage", () => {
     renderSeatPage();
 
     await waitFor(() => {
-      expect(screen.getByText("오른쪽에서 구역을 선택해 주세요")).toBeTruthy();
+      expect(screen.getByText("구역을 선택해 주세요")).toBeTruthy();
     });
     expect(screen.queryByRole("button", { name: "1" })).toBeNull();
 
@@ -578,7 +678,7 @@ describe("SeatPage", () => {
     renderSeatPage();
 
     await waitFor(() => {
-      expect(screen.getByText("오른쪽에서 구역을 선택해 주세요")).toBeTruthy();
+      expect(screen.getByText("구역을 선택해 주세요")).toBeTruthy();
     });
 
     fireEvent.click(
@@ -652,7 +752,7 @@ describe("SeatPage", () => {
 
     expect(screen.getByText("A-1-11, A-1-12")).toBeTruthy();
     expect(screen.getByText("예상 금액 240,000원")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "결제하기 (2석)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "다음 단계 (2석)" })).toBeTruthy();
   });
 
   it("recommends adjacent seats within current filters", async () => {
@@ -717,7 +817,7 @@ describe("SeatPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "21" }));
     fireEvent.click(screen.getByRole("button", { name: "22" }));
-    fireEvent.click(screen.getByRole("button", { name: "결제하기 (2석)" }));
+    fireEvent.click(screen.getByRole("button", { name: "다음 단계 (2석)" }));
 
     await waitFor(() => {
       expect(screen.getByText("이미 다른 사용자가 선점한 좌석입니다. 다른 좌석을 선택해 주세요.")).toBeTruthy();
@@ -766,7 +866,7 @@ describe("SeatPage", () => {
     expect(screen.getAllByText("120,000원").length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: "다음단계" }));
-    fireEvent.click(screen.getByRole("button", { name: "결제하기" }));
+    fireEvent.click(screen.getByRole("button", { name: "결제창으로 이동" }));
 
     await waitFor(() => {
       expect(paymentBatchEntryApiMock).toHaveBeenCalledTimes(1);
@@ -777,7 +877,7 @@ describe("SeatPage", () => {
         {
           seatId: 101,
           amount: 120000,
-          idempotencyKey: "checkout-1-9001-101",
+          idempotencyKey: "checkout-1-9001-101", reservationId: 9001,
           ticketType: "ADULT",
           promotionCode: null,
           deliveryMethod: "MOBILE_QR",
@@ -787,10 +887,8 @@ describe("SeatPage", () => {
     expect(paymentCheckoutPrepareApiMock).toHaveBeenCalledWith({
       gameId: 1,
       paymentRequestIds: ["pay-1"],
-      paymentMethodType: "CARD",
-      paymentMethodLabel: "신용/체크카드",
     });
-    expect(releaseQueueSessionApiMock).toHaveBeenCalledWith(1);
+    expect(releaseQueueSessionApiMock).toHaveBeenCalledWith(1, "queue-token-1");
     await waitFor(() => {
       expect(screen.getByText("샌드박스 결제창 화면")).toBeTruthy();
     });
@@ -871,7 +969,7 @@ describe("SeatPage", () => {
     });
     expect(
       screen.getByText(
-        "환불 처리 완료 (1석) · 좌석/내 선점/결제요청 상태를 동기화했습니다."
+        "환불 처리 완료 (1석)"
       )
     ).toBeTruthy();
   });

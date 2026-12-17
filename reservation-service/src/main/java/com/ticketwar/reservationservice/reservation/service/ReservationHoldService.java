@@ -1,6 +1,7 @@
 package com.ticketwar.reservationservice.reservation.service;
 
 import com.ticketwar.reservationservice.reservation.config.ReservationHoldProperties;
+import com.ticketwar.reservationservice.reservation.domain.ReservationStatus;
 import com.ticketwar.reservationservice.reservation.domain.SeatStatus;
 import com.ticketwar.reservationservice.reservation.dto.ReservationHoldBatchRequestDto;
 import com.ticketwar.reservationservice.reservation.dto.ReservationHoldBatchResponseDto;
@@ -27,16 +28,19 @@ public class ReservationHoldService {
   private final ReservationHoldLockService lockService;
   private final ReservationHoldProperties properties;
   private final Clock clock;
+  private final com.ticketwar.reservationservice.seasonseat.SeasonSeatService seasonSeats;
 
   public ReservationHoldService(
       ReservationCommandStore commandStore,
       ReservationHoldLockService lockService,
       ReservationHoldProperties properties,
-      Clock clock) {
+      Clock clock,
+      com.ticketwar.reservationservice.seasonseat.SeasonSeatService seasonSeats) {
     this.commandStore = commandStore;
     this.lockService = lockService;
     this.properties = properties;
     this.clock = clock;
+    this.seasonSeats = seasonSeats;
   }
 
   @Transactional
@@ -98,6 +102,7 @@ public class ReservationHoldService {
     if (seats.size() != seatIds.size()) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Seat projection not found.");
     }
+    seasonSeats.assertOrdinaryHoldAllowed(seatIds);
 
     List<ReservationRecord> existing = new ArrayList<>();
     for (SeatCatalogRecord seat : seats) {
@@ -143,7 +148,7 @@ public class ReservationHoldService {
                   expiresAt,
                   seat.price(),
                   defaultText(itemBySeatId.get(seat.seatId()).ticketType(), "ADULT"),
-                  normalize(itemBySeatId.get(seat.seatId()).promotionCode()),
+                  null,
                   defaultText(itemBySeatId.get(seat.seatId()).deliveryMethod(), "MOBILE_QR"),
                   now);
         }
@@ -222,14 +227,40 @@ public class ReservationHoldService {
         deliveryGuide(reservation.deliveryMethod()));
   }
 
+  @Transactional(readOnly = true)
+  public ReservationHoldResponseDto getOwnedHold(Long userId, Long reservationId) {
+    requireUser(userId);
+    var reservation =
+        commandStore
+            .findById(reservationId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Reservation not found."));
+    if (!reservation.userId().equals(userId)) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Reservation not found.");
+    }
+    if ((reservation.status() != ReservationStatus.HOLDING
+            && reservation.status() != ReservationStatus.PAYMENT_PENDING)
+        || reservation.holdExpiresAt() == null
+        || !OffsetDateTime.now(clock).isBefore(reservation.holdExpiresAt())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Payment hold expired.");
+    }
+    return toResponse(reservation);
+  }
+
   private String deliveryLabel(String deliveryMethod) {
-    return "BOX_OFFICE_PAPER".equals(deliveryMethod) ? "현장 종이 티켓" : "모바일 QR";
+    return switch (deliveryMethod == null ? "MOBILE_QR" : deliveryMethod) {
+      case "PAPER_PICKUP" -> "현장 종이 수령";
+      case "BOX_OFFICE_PAPER" -> "현장 판매 종이 티켓";
+      default -> "모바일 QR";
+    };
   }
 
   private String deliveryGuide(String deliveryMethod) {
-    return "BOX_OFFICE_PAPER".equals(deliveryMethod)
-        ? "현장에서 종이 티켓으로 수령합니다."
-        : "모바일 QR로 입장할 수 있습니다.";
+    return switch (deliveryMethod == null ? "MOBILE_QR" : deliveryMethod) {
+      case "PAPER_PICKUP" -> "온라인 예매 후 현장에서 종이 티켓을 수령하는 방식입니다.";
+      case "BOX_OFFICE_PAPER" -> "매표소 현장 판매로 발급된 종이 티켓입니다.";
+      default -> "모바일 QR로 입장할 수 있습니다.";
+    };
   }
 
   private String defaultText(String value, String fallback) {

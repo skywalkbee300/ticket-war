@@ -34,6 +34,40 @@ public class MembershipPlan extends BaseTimeEntity {
   @Column(nullable = false)
   private Boolean active;
 
+  @Column(nullable = false, length = 20)
+  private String teamCode;
+
+  public String getTeamCode() {
+    return teamCode;
+  }
+
+  public String getTeamName() {
+    MembershipTeam team = MembershipTeam.fromCode(teamCode);
+    return team == null ? null : team.teamName();
+  }
+
+  public static MembershipPlan createForTeam(
+      String code,
+      String name,
+      String description,
+      Integer price,
+      Integer durationDays,
+      Boolean active,
+      MembershipTeam team) {
+    if (team == null
+        || !(team.name() + "_PRESALE_BASIC").equals(code)
+            && !(team.name() + "_SEASON_TICKET_MEMBERSHIP").equals(code)) {
+      throw new IllegalArgumentException("Membership must belong to a matching club plan.");
+    }
+    MembershipPlan plan = new MembershipPlan(code, name, description, price, durationDays, active);
+    plan.teamCode = team.name();
+    return plan;
+  }
+
+  public boolean appliesToHomeTeam(String homeTeam) {
+    return getTeamName() != null && getTeamName().equals(homeTeam);
+  }
+
   protected MembershipPlan() {}
 
   private MembershipPlan(
@@ -49,16 +83,6 @@ public class MembershipPlan extends BaseTimeEntity {
     this.price = price == null ? 0 : price;
     this.durationDays = durationDays == null ? 365 : durationDays;
     this.active = active == null ? Boolean.TRUE : active;
-  }
-
-  public static MembershipPlan create(
-      String code,
-      String name,
-      String description,
-      Integer price,
-      Integer durationDays,
-      Boolean active) {
-    return new MembershipPlan(code, name, description, price, durationDays, active);
   }
 
   public Long getId() {

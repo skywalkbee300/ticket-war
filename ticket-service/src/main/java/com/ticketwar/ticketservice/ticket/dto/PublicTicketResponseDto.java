@@ -44,4 +44,6 @@ public record PublicTicketResponseDto(
     boolean canAcceptGift,
     boolean canDeclineGift,
     boolean canRevokeGift,
+    boolean giftTransferUsed,
+    boolean canReturnGift,
     String qrToken) {}

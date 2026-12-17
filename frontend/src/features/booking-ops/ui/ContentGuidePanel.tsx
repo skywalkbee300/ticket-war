@@ -48,10 +48,7 @@ export function ContentGuidePanel({ screen }: ContentGuidePanelProps) {
             <img src={content.imageUrl} alt="" className="h-28 w-full object-cover" />
           ) : null}
           <div className="p-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-brand-700">
-              {content.contentType}
-            </p>
-            <h2 className="mt-1 font-semibold text-ink-900">{content.title}</h2>
+            <h2 className="font-semibold text-ink-900">{content.title}</h2>
             <p className="mt-2 whitespace-pre-line text-sm text-ink-700">{content.body}</p>
           </div>
         </article>

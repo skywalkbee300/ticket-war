@@ -20,13 +20,22 @@ public class MembershipEligibilityService {
 
   @Transactional(readOnly = true)
   public BookingAudienceType resolveAudienceType(Long userId, Game game, OffsetDateTime now) {
-    if (userId == null || game == null) {
+    if (userId == null
+        || game == null
+        || game.getStartsAt() == null
+        || MembershipSeason.yearOf(game.getStartsAt()) != MembershipSeason.yearOf(now)) {
       return BookingAudienceType.GENERAL;
     }
 
     return membershipBenefitRepository
         .findActiveBenefitsByUserId(userId, now, MembershipSubscriptionStatus.ACTIVE)
         .stream()
+        .filter(benefit -> MembershipSeason.teamPlan(benefit.getPlan().getCode()))
+        .filter(benefit -> benefit.getPlan().appliesToHomeTeam(game.getHomeTeam()))
+        .filter(
+            benefit ->
+                benefit.getAudienceType() == BookingAudienceType.PRESALE
+                    || benefit.getAudienceType() == BookingAudienceType.SEASON_TICKET_HOLDER)
         .filter(benefit -> benefit.isActiveAt(game.getId(), now))
         .map(MembershipBenefit::getAudienceType)
         .reduce(BookingAudienceType.GENERAL, this::pickHigherPriority);

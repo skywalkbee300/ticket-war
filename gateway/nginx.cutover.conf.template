@@ -11,6 +11,8 @@ http {
   sendfile on;
   keepalive_timeout 65;
 
+  resolver 127.0.0.11 valid=10s ipv6=off;
+
   map $http_upgrade $connection_upgrade {
     default upgrade;
     "" close;
@@ -22,27 +24,33 @@ http {
   }
 
   upstream frontend_upstream {
-    server frontend:80;
+    zone frontend_upstream 64k;
+    server frontend:80 resolve;
   }
 
   upstream backend_upstream {
-    server backend:8080;
+    zone backend_upstream 64k;
+    server backend:8080 resolve;
   }
 
   upstream reporting_upstream {
-    server reporting-service:18082;
+    zone reporting_upstream 64k;
+    server reporting-service:18082 resolve;
   }
 
   upstream payment_upstream {
-    server payment-service:18083;
+    zone payment_upstream 64k;
+    server payment-service:18083 resolve;
   }
 
   upstream reservation_upstream {
-    server reservation-service:18084;
+    zone reservation_upstream 64k;
+    server reservation-service:18084 resolve;
   }
 
   upstream ticket_upstream {
-    server ticket-service:18085;
+    zone ticket_upstream 64k;
+    server ticket-service:18085 resolve;
   }
 
   server {
@@ -71,6 +79,12 @@ http {
 
     location = /_gateway/auth/reporting {
       internal;
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://backend_upstream/internal/gateway/auth;
       proxy_pass_request_body off;
       proxy_set_header Content-Length "";
@@ -80,6 +94,12 @@ http {
 
     location = /_gateway/auth/user {
       internal;
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://backend_upstream/internal/gateway/auth;
       proxy_pass_request_body off;
       proxy_set_header Content-Length "";
@@ -89,6 +109,12 @@ http {
 
     location = /_gateway/auth/payment-ops {
       internal;
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://backend_upstream/internal/gateway/auth;
       proxy_pass_request_body off;
       proxy_set_header Content-Length "";
@@ -98,6 +124,12 @@ http {
 
     location = /_gateway/auth/reservation-access {
       internal;
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://backend_upstream/internal/gateway/reservation-access;
       proxy_pass_request_body off;
       proxy_set_header Content-Length "";
@@ -116,6 +148,12 @@ http {
       proxy_set_header X-MSA-Route-Owner reporting-service;
       proxy_set_header Authorization "";
       rewrite ^/api/v1/admin/reports/ops(.*)$ /internal/reports/ops$1 break;
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://reporting_upstream;
     }
 
@@ -128,6 +166,12 @@ http {
       proxy_set_header X-Authenticated-User-Role $authenticated_user_role;
       proxy_set_header X-MSA-Route-Owner payment-service;
       proxy_set_header Authorization "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://payment_upstream;
     }
 
@@ -139,6 +183,29 @@ http {
       proxy_set_header X-Authenticated-User-Id $authenticated_user_id;
       proxy_set_header X-Authenticated-User-Role $authenticated_user_role;
       proxy_set_header X-MSA-Route-Owner payment-service;
+      proxy_set_header Authorization "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
+      proxy_pass http://payment_upstream;
+    }
+
+    location = /api/v1/payments/entry/held/batch {
+      auth_request /_gateway/auth/user;
+      auth_request_set $authenticated_user_id $upstream_http_x_authenticated_user_id;
+      auth_request_set $authenticated_user_role $upstream_http_x_authenticated_user_role;
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-MSA-Route-Owner payment-service;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
+      proxy_set_header X-Gateway-Service-Token "${PAYMENT_INTERNAL_API_TOKEN}";
+      proxy_set_header X-Authenticated-User-Id $authenticated_user_id;
+      proxy_set_header X-Authenticated-User-Role $authenticated_user_role;
       proxy_set_header Authorization "";
       proxy_pass http://payment_upstream;
     }
@@ -154,6 +221,12 @@ http {
       proxy_set_header X-Authenticated-Game-Id $authenticated_game_id;
       proxy_set_header X-MSA-Route-Owner payment-service;
       proxy_set_header Authorization "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://payment_upstream;
     }
 
@@ -166,6 +239,12 @@ http {
       proxy_set_header X-Authenticated-User-Role $authenticated_user_role;
       proxy_set_header X-MSA-Route-Owner payment-service;
       proxy_set_header Authorization "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://payment_upstream;
     }
 
@@ -178,6 +257,12 @@ http {
       proxy_set_header X-Authenticated-User-Role $authenticated_user_role;
       proxy_set_header X-MSA-Route-Owner payment-service;
       proxy_set_header Authorization "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://payment_upstream;
     }
 
@@ -190,6 +275,12 @@ http {
       proxy_set_header X-Authenticated-User-Role $authenticated_user_role;
       proxy_set_header X-MSA-Route-Owner payment-service;
       proxy_set_header Authorization "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://payment_upstream;
     }
 
@@ -202,6 +293,12 @@ http {
       proxy_set_header X-Authenticated-User-Role $authenticated_user_role;
       proxy_set_header X-MSA-Route-Owner payment-service;
       proxy_set_header Authorization "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://payment_upstream;
     }
 
@@ -214,6 +311,12 @@ http {
       proxy_set_header X-Authenticated-User-Role $authenticated_user_role;
       proxy_set_header X-MSA-Route-Owner ticket-service;
       proxy_set_header Authorization "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://ticket_upstream;
     }
 
@@ -226,11 +329,17 @@ http {
       proxy_set_header X-Authenticated-User-Role $authenticated_user_role;
       proxy_set_header X-MSA-Route-Owner ticket-service;
       proxy_set_header Authorization "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://ticket_upstream;
     }
 
     location ~ ^/api/v1/reservations/[^/]+/hold$ {
-      auth_request /_gateway/auth/reservation-access;
+      auth_request /_gateway/auth/user;
       auth_request_set $authenticated_user_id $upstream_http_x_authenticated_user_id;
       auth_request_set $authenticated_user_role $upstream_http_x_authenticated_user_role;
       proxy_set_header X-Gateway-Service-Token "${RESERVATION_INTERNAL_API_TOKEN}";
@@ -238,6 +347,31 @@ http {
       proxy_set_header X-Authenticated-User-Role $authenticated_user_role;
       proxy_set_header X-MSA-Route-Owner reservation-service;
       proxy_set_header Authorization "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
+      proxy_pass http://reservation_upstream;
+    }
+
+    # Coupon wallets and checkout pricing share the Reservation transaction boundary.
+    location ~ ^/api/v1/(?:coupons(?:/|$)|admin/coupons(?:/|$)) {
+      auth_request /_gateway/auth/user;
+      auth_request_set $authenticated_user_id $upstream_http_x_authenticated_user_id;
+      auth_request_set $authenticated_user_role $upstream_http_x_authenticated_user_role;
+      proxy_set_header X-Gateway-Service-Token "${RESERVATION_INTERNAL_API_TOKEN}";
+      proxy_set_header X-Authenticated-User-Id $authenticated_user_id;
+      proxy_set_header X-Authenticated-User-Role $authenticated_user_role;
+      proxy_set_header X-MSA-Route-Owner reservation-service;
+      proxy_set_header Authorization "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://reservation_upstream;
     }
 
@@ -253,6 +387,12 @@ http {
       proxy_set_header X-Authenticated-Game-Id $authenticated_game_id;
       proxy_set_header X-MSA-Route-Owner reservation-service;
       proxy_set_header Authorization "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://reservation_upstream;
     }
 
@@ -261,11 +401,37 @@ http {
       proxy_set_header X-Authenticated-User-Id "";
       proxy_set_header X-Authenticated-User-Role "";
       proxy_set_header X-MSA-Route-Owner payment-service;
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
+      proxy_pass http://payment_upstream;
+    }
+
+    location = /api/v1/payments/toss/webhook {
+      proxy_set_header X-Gateway-Service-Token "";
+      proxy_set_header X-Authenticated-User-Id "";
+      proxy_set_header X-Authenticated-User-Role "";
+      proxy_set_header Authorization "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://payment_upstream;
     }
 
     location /api/ {
       proxy_set_header X-MSA-Route-Owner backend;
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://backend_upstream;
     }
 
@@ -276,10 +442,22 @@ http {
       proxy_read_timeout 3600s;
       proxy_send_timeout 3600s;
       proxy_buffering off;
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://backend_upstream;
     }
 
     location / {
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Trace-Id $ticketwar_trace_id;
       proxy_pass http://frontend_upstream;
     }
   }

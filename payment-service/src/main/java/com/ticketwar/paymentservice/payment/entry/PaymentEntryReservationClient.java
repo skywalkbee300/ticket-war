@@ -71,6 +71,22 @@ public class PaymentEntryReservationClient {
     }
   }
 
+  public ReservationBatchPrepareResponse prepareHeldBatch(ReservationBatchPrepareRequest request) {
+    try {
+      return restClient
+          .post()
+          .uri(BASE_PATH + "/prepare/held/batch")
+          .headers(this::addHeaders)
+          .body(request)
+          .retrieve()
+          .body(ReservationBatchPrepareResponse.class);
+    } catch (RestClientResponseException exception) {
+      throw downstreamFailure(exception);
+    } catch (RestClientException exception) {
+      throw unavailable(exception);
+    }
+  }
+
   public void release(Long userId, List<Long> reservationIds) {
     if (reservationIds == null || reservationIds.isEmpty()) {
       return;
@@ -126,7 +142,17 @@ public class PaymentEntryReservationClient {
       Integer expectedAmount,
       String ticketType,
       String promotionCode,
-      String deliveryMethod) {}
+      String deliveryMethod,
+      Long reservationId) {
+    public ReservationPrepareItem(
+        Long seatId,
+        Integer expectedAmount,
+        String ticketType,
+        String promotionCode,
+        String deliveryMethod) {
+      this(seatId, expectedAmount, ticketType, promotionCode, deliveryMethod, null);
+    }
+  }
 
   public record ReservationBatchPrepareRequest(
       Long userId, Long gameId, List<ReservationPrepareItem> items) {}

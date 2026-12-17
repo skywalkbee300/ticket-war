@@ -54,6 +54,8 @@ public record TicketResponseDto(
     @Schema(description = "선물 수락 가능 여부", example = "true") boolean canAcceptGift,
     @Schema(description = "선물 거절 가능 여부", example = "true") boolean canDeclineGift,
     @Schema(description = "선물 회수 가능 여부", example = "true") boolean canRevokeGift,
+    boolean giftTransferUsed,
+    boolean canReturnGift,
     @Schema(description = "서명 QR 토큰", example = "ticket-qr-token-example") String qrToken) {
 
   public TicketResponseDto(
@@ -111,6 +113,8 @@ public record TicketResponseDto(
         null,
         null,
         null,
+        false,
+        false,
         false,
         false,
         false,

@@ -1,3 +1,4 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import {
@@ -57,7 +58,7 @@ function formatDate(value: string | null): string {
   if (Number.isNaN(date.getTime())) {
     return value;
   }
-  return date.toLocaleString();
+  return formatKoreaDateTime(date);
 }
 
 export function AdminSalesChannelPage() {
@@ -319,8 +320,7 @@ export function AdminSalesChannelPage() {
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">admin</p>
-        <h1 className="section-title mt-3">판매 채널 운영 콘솔</h1>
+        <h1 className="section-title">판매 채널 운영 콘솔</h1>
         <p className="section-desc">
           단체 관람 신청을 검토하고, 현장 예매/매표소 발권을 운영합니다.
         </p>

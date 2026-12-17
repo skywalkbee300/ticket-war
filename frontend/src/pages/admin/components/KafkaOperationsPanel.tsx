@@ -1,3 +1,4 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import { useCallback, useEffect, useState } from "react";
 import {
   getAdminMsaKafkaOpsApi,
@@ -13,7 +14,7 @@ import { Button, Card } from "@/shared/ui";
 function formatDate(value: string | null): string {
   if (!value) return "-";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString("ko-KR");
+  return Number.isNaN(date.getTime()) ? value : formatKoreaDateTime(date);
 }
 
 function recoveryLabel(event: KafkaFailedEventItem): string {

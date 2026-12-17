@@ -1,0 +1,13 @@
+{
+  "name": "ticket-war-measurement",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "measure:batch-hold": "node measure-batch-hold.mjs",
+    "test": "node --test crowd-hold.test.mjs"
+  },
+  "devDependencies": {
+    "pg": "8.23.1",
+    "redis": "6.4.0"
+  }
+}

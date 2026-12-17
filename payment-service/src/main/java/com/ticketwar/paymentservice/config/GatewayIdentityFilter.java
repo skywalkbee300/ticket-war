@@ -31,6 +31,7 @@ public class GatewayIdentityFilter extends OncePerRequestFilter {
   protected boolean shouldNotFilter(HttpServletRequest request) {
     String requestUri = request.getRequestURI();
     return PAYMENT_WEBHOOK_PATH.equals(requestUri)
+        || "/api/v1/payments/toss/webhook".equals(requestUri)
         || (!requestUri.startsWith(PAYMENT_API_PREFIX) && !requestUri.startsWith(SAGA_API_PREFIX));
   }
 

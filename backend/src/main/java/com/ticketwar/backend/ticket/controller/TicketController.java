@@ -67,4 +67,11 @@ public class TicketController implements TicketApiDocs {
       @AuthenticationPrincipal Long userId, @PathVariable String ticketNumber) {
     return ResponseEntity.ok(ticketService.revokeGift(userId, ticketNumber));
   }
+
+  @PostMapping("/{ticketNumber}/gift/return")
+  public ResponseEntity<Void> returnGift(
+      @AuthenticationPrincipal Long userId, @PathVariable String ticketNumber) {
+    ticketService.returnGift(userId, ticketNumber);
+    return ResponseEntity.noContent().build();
+  }
 }

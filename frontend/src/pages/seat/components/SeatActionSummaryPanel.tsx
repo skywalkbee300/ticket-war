@@ -47,29 +47,29 @@ export function SeatActionSummaryPanel({
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line-200 bg-white/95 px-4 py-3 shadow-[0_-12px_30px_rgba(15,23,42,0.12)] backdrop-blur">
+    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line-200 bg-white/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 shadow-[0_-4px_16px_rgba(15,23,42,0.05)] backdrop-blur">
       <div className="mx-auto grid max-w-6xl gap-3">
         {selectedSeatIds.length > 0 ? (
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <p className="text-sm font-semibold text-ink-900">
+              <p className="text-sm font-black text-ink-900">
                 선택 좌석 ({selectedSeatIds.length}/{maxSelectableSeatCount})
               </p>
-              <p className="mt-1 text-xs text-ink-700">
+              <p className="mt-1 max-w-2xl truncate text-xs text-ink-700" title={selectedSeatSummary.seats.map(formatSeatLabel).join(", ")}>
                 {selectedSeatSummary.seats.map(formatSeatLabel).join(", ")}
               </p>
               <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
                 <span className="font-semibold text-brand-700">
                   예상 금액 {formatCurrency(selectedSeatSummary.totalPrice)}
                 </span>
-                <span className="text-ink-600">
-                  결제하기를 누르면 좌석을 먼저 선점한 뒤 권종/할인 단계로 이동합니다.
+                <span className="hidden text-ink-600 sm:inline">
+                  다음 단계를 누르면 좌석을 먼저 선점한 뒤 권종/할인 단계로 이동합니다.
                 </span>
               </div>
             </div>
             <Button
               type="button"
-              className="w-full lg:w-auto"
+              className="min-h-12 w-full lg:w-auto lg:min-w-48"
               onClick={onBatchHold}
               disabled={
                 batchHolding ||
@@ -81,7 +81,7 @@ export function SeatActionSummaryPanel({
                 isGameCanceled
               }
             >
-              {batchHolding ? "좌석 선점 중..." : `결제하기 (${selectedSeatIds.length}석)`}
+              {batchHolding ? "좌석 선점 중..." : `다음 단계 (${selectedSeatIds.length}석)`}
             </Button>
           </div>
         ) : null}

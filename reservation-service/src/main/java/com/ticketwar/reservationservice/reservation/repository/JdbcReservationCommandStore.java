@@ -17,6 +17,30 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class JdbcReservationCommandStore implements ReservationCommandStore {
 
+  @Override
+  public Map<String, Object> findTicketDisplaySnapshot(Long seatId) {
+    return jdbcTemplate
+        .query(
+            "SELECT * FROM reservation_seat_identity WHERE seat_id=:seat",
+            Map.of("seat", seatId),
+            (rs, row) -> {
+              var snapshot = new java.util.HashMap<String, Object>();
+              snapshot.put("stadiumName", rs.getString("stadium_name"));
+              snapshot.put("homeTeam", rs.getString("home_team"));
+              snapshot.put("awayTeam", rs.getString("away_team"));
+              snapshot.put("startsAt", rs.getObject("starts_at", OffsetDateTime.class).toString());
+              snapshot.put("gameStatus", rs.getString("game_status"));
+              snapshot.put("gameStatusReason", rs.getString("game_status_reason"));
+              snapshot.put("section", rs.getString("section"));
+              snapshot.put("rowLabel", rs.getString("row_label"));
+              snapshot.put("seatNumber", rs.getInt("seat_number"));
+              return snapshot;
+            })
+        .stream()
+        .findFirst()
+        .orElseGet(java.util.HashMap::new);
+  }
+
   private static final String RESERVATION_SELECT_BASE =
       """
       SELECT
@@ -216,6 +240,21 @@ public class JdbcReservationCommandStore implements ReservationCommandStore {
         """,
         new MapSqlParameterSource().addValue("now", now).addValue("limit", limit),
         Long.class);
+  }
+
+  @Override
+  public void updateCheckoutOptions(
+      Long reservationId, String ticketType, String deliveryMethod, OffsetDateTime updatedAt) {
+    jdbcTemplate.update(
+        """
+        UPDATE reservations SET ticket_type = :ticketType, delivery_method = :deliveryMethod, updated_at = :updatedAt
+        WHERE id = :reservationId AND status IN ('HOLDING', 'PAYMENT_PENDING')
+        """,
+        new MapSqlParameterSource()
+            .addValue("reservationId", reservationId)
+            .addValue("ticketType", ticketType)
+            .addValue("deliveryMethod", deliveryMethod)
+            .addValue("updatedAt", updatedAt));
   }
 
   @Override

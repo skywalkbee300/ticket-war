@@ -8,11 +8,13 @@ import com.ticketwar.backend.game.entity.GameStatus;
 import com.ticketwar.backend.game.entity.Seat;
 import com.ticketwar.backend.game.entity.SeatStatus;
 import com.ticketwar.backend.game.repository.SeatRepository;
+import com.ticketwar.backend.game.service.SeasonSeatProtectionPort;
 import com.ticketwar.backend.global.exception.BusinessException;
 import com.ticketwar.backend.global.exception.CommonErrorCode;
 import com.ticketwar.backend.global.security.Role;
 import com.ticketwar.backend.integration.payment.PaymentTicketPort;
 import com.ticketwar.backend.integration.payment.PaymentTicketResult;
+import com.ticketwar.backend.membership.service.MembershipEligibilityService;
 import com.ticketwar.backend.payment.entity.Payment;
 import com.ticketwar.backend.payment.entity.PaymentStatus;
 import com.ticketwar.backend.payment.repository.PaymentRepository;
@@ -63,6 +65,8 @@ public class SpecialBookingService {
   private final PaymentTicketPort paymentTicketPort;
   private final AdminAuditLogService adminAuditLogService;
   private final Clock clock;
+  private final MembershipEligibilityService membershipEligibilityService;
+  private final SeasonSeatProtectionPort seasonSeats;
 
   public SpecialBookingService(
       SeatRepository seatRepository,
@@ -72,7 +76,9 @@ public class SpecialBookingService {
       TicketHistoryProjectionPort ticketHistoryProjectionPort,
       PaymentTicketPort paymentTicketPort,
       AdminAuditLogService adminAuditLogService,
-      Clock clock) {
+      Clock clock,
+      MembershipEligibilityService membershipEligibilityService,
+      SeasonSeatProtectionPort seasonSeats) {
     this.seatRepository = seatRepository;
     this.userRepository = userRepository;
     this.reservationRepository = reservationRepository;
@@ -81,6 +87,8 @@ public class SpecialBookingService {
     this.paymentTicketPort = paymentTicketPort;
     this.adminAuditLogService = adminAuditLogService;
     this.clock = clock;
+    this.membershipEligibilityService = membershipEligibilityService;
+    this.seasonSeats = seasonSeats;
   }
 
   public AdminSpecialBookingResponseDto createSpecialBooking(
@@ -100,6 +108,16 @@ public class SpecialBookingService {
     }
     validateGameAssignable(game);
     validateSeatAssignable(seat);
+    Long seasonOwner = seasonSeats.syncAndFindOwners(List.of(seat)).get(seat.getId());
+    if (seasonOwner != null
+        && (channel != BookingChannel.SEASON_TICKET || !seasonOwner.equals(request.userId())))
+      throw new BusinessException(
+          CommonErrorCode.INVALID_REQUEST, "시즌권 고정 좌석은 소유자의 시즌권 발권에만 사용할 수 있습니다.");
+    if (channel == BookingChannel.SEASON_TICKET
+        && membershipEligibilityService.resolveAudienceType(request.userId(), game, now())
+            != BookingAudienceType.SEASON_TICKET_HOLDER) {
+      throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+    }
 
     if (channel == BookingChannel.ADMIN_HOLD) {
       return createAdminHold(adminId, actorRole, request, reason, game, seat);

@@ -16,6 +16,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.Set;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -101,6 +102,9 @@ public class TrafficGuardFilter extends OncePerRequestFilter {
       }
 
       filterChain.doFilter(request, response);
+    } catch (RedisConnectionFailureException exception) {
+      handlerExceptionResolver.resolveException(
+          request, response, null, new BusinessException(TrafficErrorCode.QUEUE_UNAVAILABLE));
     } catch (Exception exception) {
       handlerExceptionResolver.resolveException(request, response, null, exception);
     }

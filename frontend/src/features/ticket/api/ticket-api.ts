@@ -84,3 +84,10 @@ export function revokeTicketGiftApi(ticketNumber: string): Promise<TicketSummary
     }
   );
 }
+
+export function returnTicketGiftApi(ticketNumber: string): Promise<void> {
+  return request<void>(`/api/v1/tickets/${encodeURIComponent(ticketNumber)}/gift/return`, {
+    method: "POST",
+    auth: true,
+  });
+}

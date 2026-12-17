@@ -1,3 +1,4 @@
+import { formatKoreaDateTime } from "@/shared/lib/korea-date";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import {
@@ -32,7 +33,7 @@ function formatDateTime(value: string | null): string {
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleString();
+  return formatKoreaDateTime(parsed);
 }
 
 function toTypeLabel(type: string): string {
@@ -148,10 +149,7 @@ export function MyNotificationsPage() {
   return (
     <main className="app-shell">
       <header className="mb-8 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
-          notifications
-        </p>
-        <h1 className="section-title mt-3">내 알림</h1>
+        <h1 className="section-title">내 알림</h1>
         <p className="section-desc">
           결제 완료, 취소/환불, 경기 취소/연기 안내를 한 곳에서 확인합니다.
         </p>

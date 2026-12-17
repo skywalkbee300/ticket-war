@@ -40,6 +40,9 @@ describe("ServiceLayout", () => {
     renderLayout();
 
     expect(screen.getByText("야구장 예매")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "야구장 예매" }).getAttribute("href")).toBe("/");
+    expect(screen.queryByText("TW")).toBeNull();
+    expect(screen.queryByText("ticket-war")).toBeNull();
     expect(screen.getByRole("link", { name: "홈" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "스포츠" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "예매" })).toBeTruthy();

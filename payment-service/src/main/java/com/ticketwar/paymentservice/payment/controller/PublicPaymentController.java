@@ -21,6 +21,7 @@ import com.ticketwar.paymentservice.payment.dto.PublicPaymentResultResponseDto;
 import com.ticketwar.paymentservice.payment.dto.PublicRefundablePaymentListResponseDto;
 import com.ticketwar.paymentservice.payment.entry.PaymentEntryService;
 import com.ticketwar.paymentservice.payment.service.PaymentOperationService;
+import com.ticketwar.paymentservice.payment.toss.TossCheckoutService;
 import com.ticketwar.paymentservice.payment.webhook.PaymentWebhookService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -46,6 +47,12 @@ public class PublicPaymentController {
   private final PaymentEntryService paymentEntryService;
   private final PaymentWebhookService paymentWebhookService;
   private final PaymentWebhookProperties paymentWebhookProperties;
+  private TossCheckoutService tossCheckoutService;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  void setTossCheckoutService(TossCheckoutService service) {
+    tossCheckoutService = service;
+  }
 
   public PublicPaymentController(
       PaymentOperationService paymentOperationService,
@@ -78,6 +85,13 @@ public class PublicPaymentController {
       @Valid @RequestBody PublicPaymentBatchEntryRequestDto request) {
     requireActiveSelectionGame(request.gameId(), authenticatedGameId);
     return ResponseEntity.ok(paymentEntryService.entryBatch(userId, request));
+  }
+
+  @PostMapping("/entry/held/batch")
+  public ResponseEntity<PublicPaymentBatchEntryResponseDto> entryHeldBatch(
+      @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
+      @Valid @RequestBody PublicPaymentBatchEntryRequestDto request) {
+    return ResponseEntity.ok(paymentEntryService.entryHeldBatch(userId, request));
   }
 
   @PostMapping("/webhook")
@@ -148,6 +162,17 @@ public class PublicPaymentController {
       @PathVariable String paymentRequestId,
       @RequestBody(required = false) PublicPaymentActionRequestDto request,
       @RequestHeader(name = "X-Trace-Id", required = false) String traceId) {
+    if (tossCheckoutService != null && tossCheckoutService.ownsPayment(paymentRequestId)) {
+      return ResponseEntity.ok(
+          tossCheckoutService
+              .cancel(
+                  userId,
+                  List.of(paymentRequestId),
+                  request == null ? null : request.reason(),
+                  traceId)
+              .payments()
+              .getFirst());
+    }
     requireSandboxActions();
     return ResponseEntity.ok(
         paymentOperationService.cancelForUser(
@@ -190,6 +215,12 @@ public class PublicPaymentController {
       @RequestAttribute(GatewayIdentityFilter.USER_ID_ATTRIBUTE) Long userId,
       @Valid @RequestBody PublicPaymentBatchActionRequestDto request,
       @RequestHeader(name = "X-Trace-Id", required = false) String traceId) {
+    if (tossCheckoutService != null
+        && request.paymentRequestIds().stream().anyMatch(tossCheckoutService::ownsPayment)) {
+      return ResponseEntity.ok(
+          tossCheckoutService.cancel(
+              userId, request.paymentRequestIds(), request.reason(), traceId));
+    }
     requireSandboxActions();
     List<PublicPaymentResultResponseDto> results =
         request.paymentRequestIds().stream()

@@ -1,11 +1,11 @@
 package com.ticketwar.backend.global.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.ticketwar.backend.global.exception.BusinessException;
+import com.ticketwar.backend.traffic.exception.TrafficErrorCode;
 import com.ticketwar.backend.traffic.service.QueueTokenPayload;
 import com.ticketwar.backend.traffic.service.QueueTokenService;
 import java.util.List;
@@ -24,7 +24,10 @@ class GatewayReservationAccessControllerTest {
   @Test
   void authorize_shouldReturnVerifiedUserRoleAndGameHeaders() {
     GatewayReservationAccessController controller =
-        new GatewayReservationAccessController(queueTokenService);
+        new GatewayReservationAccessController(
+            queueTokenService,
+            org.mockito.Mockito.mock(
+                com.ticketwar.backend.reservation.service.BookingAdmissionService.class));
     var authentication =
         new UsernamePasswordAuthenticationToken(
             10L, null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
@@ -43,9 +46,35 @@ class GatewayReservationAccessControllerTest {
   @Test
   void authorize_shouldRejectMissingQueueToken() {
     GatewayReservationAccessController controller =
-        new GatewayReservationAccessController(queueTokenService);
+        new GatewayReservationAccessController(
+            queueTokenService,
+            org.mockito.Mockito.mock(
+                com.ticketwar.backend.reservation.service.BookingAdmissionService.class));
 
-    assertThatThrownBy(() -> controller.authorize(10L, null, " "))
-        .isInstanceOf(BusinessException.class);
+    assertThat(controller.authorize(10L, null, " ").getStatusCode().value()).isEqualTo(403);
+  }
+
+  @Test
+  void authorize_shouldReturnForbiddenForRejectedQueueSession() {
+    var controller =
+        new GatewayReservationAccessController(
+            queueTokenService,
+            org.mockito.Mockito.mock(
+                com.ticketwar.backend.reservation.service.BookingAdmissionService.class));
+    when(queueTokenService.verifyActiveSession(10L, "expired-token"))
+        .thenThrow(new BusinessException(TrafficErrorCode.QUEUE_REQUIRED));
+    assertThat(controller.authorize(10L, null, "expired-token").getStatusCode().value())
+        .isEqualTo(403);
+  }
+
+  @Test
+  void authorize_shouldReturnUnauthorizedWithoutUser() {
+    var controller =
+        new GatewayReservationAccessController(
+            queueTokenService,
+            org.mockito.Mockito.mock(
+                com.ticketwar.backend.reservation.service.BookingAdmissionService.class));
+    assertThat(controller.authorize(null, null, "queue-token").getStatusCode().value())
+        .isEqualTo(401);
   }
 }

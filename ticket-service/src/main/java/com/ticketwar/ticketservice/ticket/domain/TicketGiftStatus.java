@@ -5,6 +5,7 @@ import java.util.Locale;
 public enum TicketGiftStatus {
   PENDING,
   ACCEPTED,
+  RETURNED,
   DECLINED,
   REVOKED,
   EXPIRED;

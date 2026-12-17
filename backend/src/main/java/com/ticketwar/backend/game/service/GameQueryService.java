@@ -41,6 +41,8 @@ public class GameQueryService {
   private final ReservationPolicyService reservationPolicyService;
   private final PricingPolicyService pricingPolicyService;
   private final Clock clock;
+  private final SeasonSeatProtectionPort seasonSeats;
+  private final SeatOccupancyPort seatOccupancy;
 
   public GameQueryService(
       GameRepository gameRepository,
@@ -48,13 +50,17 @@ public class GameQueryService {
       ReservationRepository reservationRepository,
       ReservationPolicyService reservationPolicyService,
       PricingPolicyService pricingPolicyService,
-      Clock clock) {
+      Clock clock,
+      SeasonSeatProtectionPort seasonSeats,
+      SeatOccupancyPort seatOccupancy) {
     this.gameRepository = gameRepository;
     this.seatRepository = seatRepository;
     this.reservationRepository = reservationRepository;
     this.reservationPolicyService = reservationPolicyService;
     this.pricingPolicyService = pricingPolicyService;
     this.clock = clock;
+    this.seasonSeats = seasonSeats;
+    this.seatOccupancy = seatOccupancy;
   }
 
   @Cacheable(cacheNames = OpsCacheNames.GAME_LIST)
@@ -73,21 +79,36 @@ public class GameQueryService {
     ReservationPolicySnapshot policy = reservationPolicyService.resolveForGame(game);
 
     OffsetDateTime now = OffsetDateTime.now(clock);
-    Map<Long, Reservation> activeHoldBySeatId =
-        reservationRepository.findActiveGameHolds(gameId, ACTIVE_HOLD_STATUSES, now).stream()
-            .collect(
-                Collectors.toMap(
-                    reservation -> reservation.getSeat().getId(),
-                    Function.identity(),
-                    (first, ignored) -> first));
     List<PricingPolicy> activePricingPolicies = pricingPolicyService.getActivePolicies();
 
+    List<Seat> catalog =
+        seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(gameId);
+    Map<Long, Long> seasonOwners = seasonSeats.syncAndFindOwners(catalog);
+    var remoteOccupancy = seatOccupancy.find(gameId, userId);
+    if (remoteOccupancy.isPresent()
+        && catalog.stream().anyMatch(seat -> !remoteOccupancy.get().containsKey(seat.getId())))
+      throw new BusinessException(
+          com.ticketwar.backend.global.exception.CommonErrorCode.UPSTREAM_SERVICE_UNAVAILABLE);
+    Map<Long, Reservation> activeHoldBySeatId =
+        remoteOccupancy.isPresent()
+            ? Map.of()
+            : reservationRepository.findActiveGameHolds(gameId, ACTIVE_HOLD_STATUSES, now).stream()
+                .collect(
+                    Collectors.toMap(
+                        reservation -> reservation.getSeat().getId(),
+                        Function.identity(),
+                        (first, ignored) -> first));
     List<SeatResponseDto> seats =
-        seatRepository.findAllByGameIdOrderBySectionAscRowLabelAscSeatNumberAsc(gameId).stream()
+        catalog.stream()
             .map(
                 seat ->
                     toSeatResponse(
-                        seat, userId, activeHoldBySeatId.get(seat.getId()), activePricingPolicies))
+                        seat,
+                        userId,
+                        activeHoldBySeatId.get(seat.getId()),
+                        activePricingPolicies,
+                        seasonOwners.containsKey(seat.getId()),
+                        remoteOccupancy.map(rows -> rows.get(seat.getId())).orElse(null)))
             .toList();
 
     return new SeatListResponseDto(
@@ -99,6 +120,10 @@ public class GameQueryService {
   }
 
   private GameSummaryResponseDto toGameSummary(Game game) {
+    var policy = reservationPolicyService.resolveForGame(game);
+    var open =
+        com.ticketwar.backend.reservation.service.BaseballBookingSchedule.generalOpenAt(
+            game.getStartsAt(), policy.openMinutesBeforeGame());
     return new GameSummaryResponseDto(
         game.getId(),
         game.getHomeTeam(),
@@ -106,11 +131,22 @@ public class GameQueryService {
         game.getStartsAt(),
         game.getStadiumName(),
         game.getStatus().name(),
-        game.getStatusReason());
+        game.getStatusReason(),
+        open,
+        open.minusHours(1),
+        game.getStartsAt().minusMinutes(policy.closeMinutesBeforeGame()));
   }
 
   private SeatResponseDto toSeatResponse(
-      Seat seat, Long userId, Reservation activeHold, List<PricingPolicy> activePricingPolicies) {
+      Seat seat,
+      Long userId,
+      Reservation activeHold,
+      List<PricingPolicy> activePricingPolicies,
+      boolean seasonReserved,
+      SeatOccupancyPort.Occupancy occupancy) {
+    boolean blocked =
+        seasonReserved
+            || seat.getStatus() == com.ticketwar.backend.game.entity.SeatStatus.ADMIN_HELD;
     boolean heldByMe =
         activeHold != null && userId != null && activeHold.getUserId().equals(userId);
     PricingQuote pricingQuote =
@@ -127,9 +163,13 @@ public class GameQueryService {
         pricingQuote.discountAmount(),
         pricingQuote.ticketType().name(),
         pricingQuote.policyName(),
-        seat.getStatus().name(),
-        heldByMe,
-        activeHold == null ? null : activeHold.getId(),
-        activeHold == null ? null : activeHold.getHoldExpiresAt());
+        blocked ? "ADMIN_HELD" : occupancy == null ? seat.getStatus().name() : occupancy.status(),
+        !blocked && (occupancy == null ? heldByMe : occupancy.heldByMe()),
+        occupancy == null
+            ? activeHold == null ? null : activeHold.getId()
+            : occupancy.holdReservationId(),
+        occupancy == null
+            ? activeHold == null ? null : activeHold.getHoldExpiresAt()
+            : occupancy.holdExpiresAt());
   }
 }

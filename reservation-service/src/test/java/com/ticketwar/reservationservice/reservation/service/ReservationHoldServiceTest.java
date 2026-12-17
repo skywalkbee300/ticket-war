@@ -43,7 +43,59 @@ class ReservationHoldServiceTest {
     ReservationHoldProperties properties = new ReservationHoldProperties();
     properties.setSeconds(480);
     properties.setMaxPerUser(2);
-    service = new ReservationHoldService(commandStore, lockService, properties, CLOCK);
+    service =
+        new ReservationHoldService(
+            commandStore,
+            lockService,
+            properties,
+            CLOCK,
+            org.mockito.Mockito.mock(
+                com.ticketwar.reservationservice.seasonseat.SeasonSeatService.class));
+  }
+
+  @Test
+  void getOwnedHold_shouldRestoreOriginalExpiryWithoutRenewingLock() {
+    var hold = reservation(900L, 101L, 12000);
+    when(commandStore.findById(900L)).thenReturn(Optional.of(hold));
+    assertThat(service.getOwnedHold(hold.userId(), 900L).holdExpiresAt())
+        .isEqualTo(hold.holdExpiresAt());
+    org.mockito.Mockito.verifyNoInteractions(lockService);
+  }
+
+  @Test
+  void getOwnedHold_shouldHideOtherUsersReservation() {
+    when(commandStore.findById(900L)).thenReturn(Optional.of(reservation(900L, 101L, 12000)));
+    assertThatThrownBy(() -> service.getOwnedHold(999L, 900L))
+        .isInstanceOf(ResponseStatusException.class)
+        .hasMessageContaining("404");
+  }
+
+  @Test
+  void getOwnedHold_shouldDescribeOnlinePaperPickupAsPaper() {
+    var hold = reservation(900L, 101L, 12000);
+    when(commandStore.findById(900L))
+        .thenReturn(
+            Optional.of(
+                new ReservationRecord(
+                    hold.reservationId(),
+                    hold.userId(),
+                    hold.gameId(),
+                    hold.seatId(),
+                    hold.status(),
+                    hold.seatStatus(),
+                    hold.holdExpiresAt(),
+                    null,
+                    null,
+                    null,
+                    "ONLINE",
+                    "GENERAL",
+                    12000,
+                    "ADULT",
+                    "PAPER_PICKUP")));
+    var response = service.getOwnedHold(hold.userId(), 900L);
+    assertThat(response.deliveryMethodLabel()).isEqualTo("현장 종이 수령");
+    assertThat(response.deliveryMethodGuide()).contains("온라인 예매", "종이 티켓");
+    assertThat(response.deliveryMethodGuide()).doesNotContain("QR");
   }
 
   @Test
