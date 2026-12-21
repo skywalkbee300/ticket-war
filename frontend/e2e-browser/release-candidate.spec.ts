@@ -228,7 +228,12 @@ test.describe("booking transaction", () => {
   }, testInfo) => {
     test.skip(process.env.PLAYWRIGHT_RUN_BOOKING !== "true", "Run with the simulation booking seed.");
     test.skip(testInfo.project.name !== "desktop-chromium", "The booking fixture is consumed once.");
+    test.setTimeout(120_000);
+    const loginResponse = page.waitForResponse((response) =>
+      response.url().endsWith("/api/v1/auth/login") && response.ok());
     await login(page, "sim-browser@example.com");
+    const { accessToken } = await (await loginResponse).json();
+    const headers = { Authorization: `Bearer ${accessToken}` };
     await page.goto("/sports");
 
     await expect(page.getByRole("button", { name: "LG 트윈스", exact: true })).toBeAttached();
@@ -265,14 +270,39 @@ test.describe("booking transaction", () => {
     await seatWindow.getByRole("button", { name: "결제창으로 이동", exact: true }).click();
 
     await expect(seatWindow).toHaveURL(/\/payments\/checkout\/sandbox/);
+    const completion = seatWindow.waitForResponse((response) =>
+      response.url().endsWith("/api/v1/payments/checkout/complete") && response.request().method() === "POST");
     await seatWindow.getByRole("button", { name: "결제 승인 (샌드박스)" }).click();
+    const response = await completion;
+    expect(response.ok()).toBe(true);
+    const result = await response.json();
+    expect(result.checkoutResult).toBe("SUCCESS");
+    expect(result.allApplied).toBe(true);
+    expect(result.payments).toHaveLength(1);
+    const paymentRequestId = result.payments[0].paymentRequestId;
 
     await expect(seatWindow.getByRole("heading", { name: "예매 결과 확인" })).toBeVisible({
       timeout: 30_000,
     });
-    await expect(seatWindow.getByRole("heading", { name: "예매가 완료되었습니다" })).toBeVisible();
+    await expect(seatWindow.getByRole("heading", { name: /예매가 완료되었습니다|결제가 접수되었습니다/ })).toBeVisible();
 
-    await seatWindow.getByRole("button", { name: "내 티켓 확인" }).first().click();
-    await expect(seatWindow.getByRole("heading", { name: "내 티켓" })).toBeVisible();
+    // The payment response precedes Kafka reservation confirmation and ticket issuance.
+    let ticketNumber: string | undefined;
+    await expect.poll(async () => {
+      const tickets = await context.request.get("/api/v1/tickets", { headers });
+      expect(tickets.ok()).toBe(true);
+      const ticket = (await tickets.json()).tickets.find((item: { paymentRequestId: string }) =>
+        item.paymentRequestId === paymentRequestId);
+      ticketNumber = ticket?.ticketNumber;
+      return ticket?.status;
+    }, { timeout: 60_000 }).toBe("ISSUED");
+    expect(ticketNumber).toBeTruthy();
+
+    // Ticket navigation belongs to the main window, not the booking popup.
+    await page.goto("/tickets");
+    await expect(page.getByRole("heading", { name: "내 티켓" })).toBeVisible();
+    await page.locator(`a[href="/tickets/${encodeURIComponent(ticketNumber!)}"]`).click();
+    await expect(page.getByRole("img", { name: "모바일 입장 QR 코드" })).toBeVisible();
+    await seatWindow.close();
   });
 });

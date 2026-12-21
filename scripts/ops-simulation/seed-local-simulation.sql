@@ -152,7 +152,9 @@ VALUES
 
 WITH game_row AS (
   INSERT INTO games (home_team, away_team, starts_at, stadium_name, status, status_reason, created_at, updated_at)
-  VALUES ('LG 트윈스', '두산 베어스', NOW() + INTERVAL '7 days', '잠실 야구장', 'SCHEDULED', 'Local operations validation scenario', NOW(), NOW())
+  -- General booking opens at 11:00 KST seven calendar days before the game.
+  -- Six days keeps the fixture bookable even during the early-morning CI run.
+  VALUES ('LG 트윈스', '두산 베어스', NOW() + INTERVAL '6 days', '잠실 야구장', 'SCHEDULED', 'Local operations validation scenario', NOW(), NOW())
   RETURNING id
 ), sections AS (
   SELECT * FROM (VALUES
