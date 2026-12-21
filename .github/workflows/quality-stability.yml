@@ -114,6 +114,14 @@ jobs:
   browser-release-candidate:
     name: Browser Release Candidate Smoke
     runs-on: ubuntu-latest
+    env:
+      PAYMENT_PROVIDER: TICKET_WAR_SANDBOX
+      PAYMENT_FRONTEND_BASE_URL: http://localhost:18080
+      PAYMENT_PUBLIC_SANDBOX_ACTIONS_ENABLED: "true"
+      PAYMENT_SAGA_CONSUMER_ENABLED: "true"
+      MSA_KAFKA_RELAY_ENABLED: "true"
+      MSA_KAFKA_CONSUMER_ENABLED: "true"
+      NOTIFICATION_EMAIL_ENABLED: "false"
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -135,7 +143,8 @@ jobs:
           -f docker-compose.local.yml
           -f docker-compose.msa-isolated.yml
           -f docker-compose.gateway-public.yml
-          up -d --build
+          -f docker-compose.gateway-cutover.yml
+          up -d --build --wait --wait-timeout 180
 
       - name: Wait for gateway health
         shell: bash
@@ -152,6 +161,10 @@ jobs:
       - name: Seed browser simulation data
         shell: pwsh
         run: ./scripts/ops-simulation/seed-local-simulation.ps1 -PreferDocker
+
+      - name: Backfill isolated service databases
+        shell: pwsh
+        run: ./scripts/msa-db/backfill-isolated-databases.ps1
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -178,7 +191,14 @@ jobs:
 
       - name: Show container logs on failure
         if: failure()
-        run: docker compose --env-file compose.local.env -f docker-compose.yml logs --tail=200
+        run: >
+          docker compose --env-file compose.local.env
+          -f docker-compose.yml
+          -f docker-compose.local.yml
+          -f docker-compose.msa-isolated.yml
+          -f docker-compose.gateway-public.yml
+          -f docker-compose.gateway-cutover.yml
+          logs --tail=200
 
       - name: Stop release candidate stack
         if: always()
@@ -188,4 +208,5 @@ jobs:
           -f docker-compose.local.yml
           -f docker-compose.msa-isolated.yml
           -f docker-compose.gateway-public.yml
+          -f docker-compose.gateway-cutover.yml
           down -v
