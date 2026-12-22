@@ -136,6 +136,42 @@ jobs:
       - name: Prepare local compose environment
         run: cp compose.local.env.example compose.local.env
 
+      - name: Set up cached JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Restore release image build cache
+        id: release-image-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/ticket-war-release-build-cache
+          key: ${{ runner.os }}-ticket-war-release-images-v1-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ticket-war-release-images-v1-
+
+      - name: Verify release image build and retry policy
+        run: python -B -m unittest discover -s scripts/ci -p 'test_*.py'
+
+      - name: Build release images with shared caches
+        run: |
+          chmod +x backend/gradlew
+          python scripts/ci/build_release_images.py \
+            --env-file compose.local.env \
+            --cache-dir "${{ runner.temp }}/ticket-war-release-build-cache"
+
+      - name: Save release image build cache
+        if: steps.release-image-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ticket-war-release-build-cache
+          key: ${{ steps.release-image-cache.outputs.cache-primary-key }}
+
       - name: Start release candidate stack
         run: >
           docker compose --env-file compose.local.env
@@ -144,7 +180,7 @@ jobs:
           -f docker-compose.msa-isolated.yml
           -f docker-compose.gateway-public.yml
           -f docker-compose.gateway-cutover.yml
-          up -d --build --wait --wait-timeout 180
+          up -d --no-build --pull never --wait --wait-timeout 180
 
       - name: Wait for gateway health
         shell: bash
